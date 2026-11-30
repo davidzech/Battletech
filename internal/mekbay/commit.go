@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -159,4 +160,35 @@ func resetCrew(state map[string]any) {
 			cm["name"], cm["gunnerySkill"], cm["pilotingSkill"], cm["hits"], cm["state"] = "", DefaultGunnery, DefaultPiloting, 0, 0
 		}
 	}
+}
+
+// BattleCrewHits reads the hits each named pilot took in a battle (ReadBattleUnits' units, either version), by pilot name as written into the battle's
+// forces, lower-cased. A pilot whose unit's crew is dead counts six (see CrewIsDead).
+func BattleCrewHits(battle map[string]map[string]any) map[string]int {
+	out := map[string]int{}
+	for _, bu := range battle {
+		var hu HangarUnit
+		if bu[v2Marker] == true {
+			v, err := v2UnitView(bu, "")
+			if err != nil {
+				continue
+			}
+			hu = v
+		} else {
+			state, _ := bu["state"].(map[string]any)
+			hu = unitView(state, bu["unit"])
+		}
+		name := strings.ToLower(strings.TrimSpace(hu.Pilot))
+		if name == "" {
+			continue
+		}
+		hits := hu.CrewHits
+		if hu.CrewDead && hits < 6 {
+			hits = 6
+		}
+		if hits > out[name] {
+			out[name] = hits
+		}
+	}
+	return out
 }

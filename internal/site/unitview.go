@@ -51,6 +51,16 @@ type hangarUnitView struct {
 	SwapOptions []hangar.SwapOption `json:"swapOptions,omitempty"`
 	// Card is the unit's catalog card, the same as a scenario's unit links show (catalog.CardFor), for the overview's hover card; nil for an unknown unit.
 	Card *catalog.UnitCard `json:"card,omitempty"`
+	// An Aces unit's Alpha Strike card (internal/aces): its PV at Skill 4, size, Alpha Strike type and ENE special, and its size on the sortie log's Repairs
+	// lines in half points. PVOnly makes the row show PV instead of BV.
+	PV       int    `json:"pv,omitempty"`
+	ASSize   int    `json:"asSize,omitempty"`
+	ASType   string `json:"asType,omitempty"`
+	ENE      bool   `json:"ene,omitempty"`
+	HalfSize int    `json:"halfSize,omitempty"`
+	PVOnly   bool   `json:"pvOnly,omitempty"`
+	// ASCard is an Aces unit's Alpha Strike card, which its hover card shows instead of the Classic one (unitcard.js).
+	ASCard *catalog.ASCard `json:"asCard,omitempty"`
 }
 
 // deployedGroup is the hangar group whose units the Deploy wizard gives Player 1 to start with (a group the player may have made in MekBay).

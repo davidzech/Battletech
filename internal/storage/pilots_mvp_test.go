@@ -74,3 +74,60 @@ func TestPilotMVPs(t *testing.T) {
 		t.Fatalf("a rollback to the start undoes the MVPs: %d", n)
 	}
 }
+
+// Wounds: a mission's outcome wounds the pilots whose crews took hits (not one killed); the next mission's completion heals them, since a wounded pilot sat
+// it out, and wounds whoever it wounds. A database from before wounds gains the column.
+func TestWoundsHealAfterTheNextMission(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "wounds.db")
+	s, err := OpenSQLite(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.EnsurePlaythrough(ctx, "pt"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.StartRun(ctx, "pt", "camp", []byte(`{"name":"h","groups":[]}`)); err != nil {
+		t.Fatal(err)
+	}
+	a, err := s.AddPilot(ctx, "pt", "camp", "Alrek", "", pilot.SPAllocation{}, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := s.AddPilot(ctx, "pt", "camp", "Katarina", "", pilot.SPAllocation{}, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A database from before wounds: opened again, the column is added and every pilot is healthy.
+	if _, err := s.db.Exec(`ALTER TABLE named_pilots DROP COLUMN wounded`); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	if s, err = OpenSQLite(path); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	wounded := func() map[string]bool {
+		ps, _ := s.Pilots(ctx, "pt", "camp")
+		out := map[string]bool{}
+		for _, p := range ps {
+			out[p.Name] = p.Wounded
+		}
+		return out
+	}
+	if w := wounded(); len(w) != 2 || w["Alrek"] || w["Katarina"] {
+		t.Fatalf("after the migration: %v", w)
+	}
+	if err := s.CompleteWithOutcome(ctx, "pt", "camp", "s1", content.OutcomeResult{Pilots: []content.PilotOutcome{{PilotID: a.ID, Name: "Alrek", Wounded: true}, {PilotID: b.ID, Name: "Katarina"}}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if w := wounded(); !w["Alrek"] || w["Katarina"] {
+		t.Fatalf("after s1: %v", w)
+	}
+	if err := s.CompleteWithOutcome(ctx, "pt", "camp", "s2", content.OutcomeResult{Pilots: []content.PilotOutcome{{PilotID: b.ID, Name: "Katarina", Wounded: true}}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if w := wounded(); w["Alrek"] || !w["Katarina"] {
+		t.Fatalf("after s2 Alrek is healed and Katarina wounded: %v", w)
+	}
+}

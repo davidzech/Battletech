@@ -29,7 +29,16 @@ const (
 type ForceDraft struct {
 	Name   string
 	Groups []GroupDraft
+	// System is the game the force is for: "" (or SystemCBT) for Classic BattleTech, SystemAS for Alpha Strike (a BattleTech: Aces sortie). An Alpha Strike
+	// unit's pilot has one Skill, its UnitDraft's Gunnery, and the force counts PV rather than BV.
+	System string
 }
+
+// The game systems a force can be for, as MekBay names them (its GameSystem).
+const (
+	SystemCBT = "cbt"
+	SystemAS  = "as"
+)
 
 // GroupDraft is one named group of units inside a ForceDraft.
 type GroupDraft struct {
@@ -41,6 +50,7 @@ type GroupDraft struct {
 type UnitDraft struct {
 	Unit      string
 	BV        int
+	PV        int // an Alpha Strike unit's point value (its force's total)
 	Pilot     string
 	Gunnery   int
 	Piloting  int
@@ -73,6 +83,8 @@ type HangarUnit struct {
 	// CrewDead is the crew's own record: its stored state is dead, or it has taken the hits that kill (see CrewIsDead). A crew reset to an unnamed 4/5
 	// when a battle is written back into the hangar is alive.
 	CrewDead bool
+	// CrewHits is how many hits the crew has taken (version 1's hits, version 2's health.wounds): 1 to 5 wound a Classic named pilot, 6 kill.
+	CrewHits int
 	// CockpitGone is the unit's damage: its cockpit slot is destroyed, or its head has no internal structure left. MekBay's record sheet shows whoever sits
 	// in it dead then, whatever the crew's stored state says. It stays with the unit (in the hangar too) until it is repaired, so on its own it says
 	// nothing about a pilot: see PilotKilled.
@@ -258,6 +270,7 @@ func (st unitState) view(id, unit, group string) HangarUnit {
 		c := st.Crew[0]
 		hu.Pilot, hu.Gunnery, hu.Piloting = c.Name, c.Gunnery, c.Piloting
 		hu.CrewDead = CrewIsDead(c.State, c.Hits)
+		hu.CrewHits = c.Hits
 	}
 	for k, l := range st.Locations {
 		loss := LocationLoss{Armor: l.Armor + l.PendingArmor, Internal: l.Internal + l.PendingInternal}

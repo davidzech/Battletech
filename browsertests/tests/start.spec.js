@@ -231,3 +231,37 @@ test('a restored start wizard keeps only what still holds', async ({ page }) => 
   await expect(wiz).toBeHidden();
   await expect(page).not.toHaveURL(/#start=/);
 });
+
+// Tab in an empty box with a suggested name (its placeholder) takes the suggestion; in a box with text, or with Shift, Tab moves on as usual (dom.js).
+test('Tab takes the suggested name in an empty box', async ({ page }) => {
+  await newAccount(page);
+  await page.goto('/refusalwar/');
+  await page.locator('#wizard-open').click();
+  const wiz = page.locator('#start-wizard');
+  const force = wiz.locator('#wiz-force');
+  await expect(force).toBeFocused();
+  const suggested = await force.getAttribute('placeholder');
+  expect(suggested).toBeTruthy();
+  // Shift+Tab never fills.
+  await page.keyboard.press('Shift+Tab');
+  await expect(force).toHaveValue('');
+  await force.focus();
+  // Tab in the empty box fills it, as if typed (Next comes on), and stays there.
+  await page.keyboard.press('Tab');
+  await expect(force).toHaveValue(suggested);
+  await expect(force).toBeFocused();
+  await expect(wiz.locator('#wiz-next')).toBeEnabled();
+  // With text in it, Tab moves on and changes nothing.
+  await page.keyboard.press('Tab');
+  await expect(force).not.toBeFocused();
+  await expect(force).toHaveValue(suggested);
+  // The pilot's name box takes its suggestion the same way.
+  await wiz.locator('#wiz-next').click();
+  await wiz.getByRole('button', { name: '1 player', exact: true }).click();
+  await wiz.locator('#wiz-next').click();
+  const name = wiz.locator('#wiz-name');
+  const pilot = await name.getAttribute('placeholder');
+  await name.focus();
+  await page.keyboard.press('Tab');
+  await expect(name).toHaveValue(pilot);
+});

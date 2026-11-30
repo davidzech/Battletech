@@ -209,3 +209,18 @@ func TestCommitBattleReadErrors(t *testing.T) {
 		t.Errorf("a battle with no unit from the hangar: %+v %v", rep, err)
 	}
 }
+
+// A battle's crew hits, by pilot name, from units of either version: version 1's crew hits, version 2's health.wounds; a dead crew counts six; an unnamed crew
+// is left out.
+func TestBattleCrewHits(t *testing.T) {
+	battle := map[string]map[string]any{
+		"u1": {"id": "u1", "unit": "BMKoshi_E", "state": map[string]any{"crew": []any{map[string]any{"name": "Alrek", "hits": 2, "state": 0}}}},
+		"u2": {"id": "u2", "unit": "BMUller_J", "state": map[string]any{"crew": []any{map[string]any{"name": "Dan", "hits": 1, "state": 2}}}},
+		"u3": {"id": "u3", "unit": "BMGrizzly", "state": map[string]any{"crew": []any{map[string]any{"name": "", "hits": 4}}}},
+		"u4": {v2Marker: true, "id": "~AZ9YPsXdeLqfxfFLr233VA", "uuid": "AZ9YPsXdeLqfxfFLr233VA", "crew": []any{map[string]any{"id": "p1", "name": "Katarina", "health": map[string]any{"wounds": 3}}}},
+	}
+	got := BattleCrewHits(battle)
+	if len(got) != 3 || got["alrek"] != 2 || got["dan"] != 6 || got["katarina"] != 3 {
+		t.Errorf("BattleCrewHits = %v", got)
+	}
+}

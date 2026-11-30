@@ -53,7 +53,8 @@ type BattlePlayer struct {
 	Commander string
 }
 
-// BattleOpFor is the OpFor's force.
+// BattleOpFor is the OpFor's force. One with no groups and nothing to reuse means the battle has none on the table (a BattleTech: Aces sortie, whose
+// opposing force is played from its AI cards): the operation then holds only the players' forces.
 type BattleOpFor struct {
 	Draft ForceDraft
 	// Reuse is the OpFor force of an earlier start of this battle to keep (with whatever damage it has recorded); "" builds a fresh one.
@@ -197,7 +198,7 @@ func (c *Client) StartBattle(ctx context.Context, req BattleRequest) (BattleResu
 			return BattleResult{}, errors.New("the OpFor force from the last start of this battle is gone from MekBay; reset the OpFor to build a new one")
 		}
 		opforTS = forceTimestamp(d)
-	} else {
+	} else if len(req.OpFor.Draft.Groups) > 0 {
 		res.OpForInstance = NewID()
 		now := time.Now().UTC()
 		f, err := buildDraft(res.OpForInstance, now, req.OpFor.Draft)
@@ -282,7 +283,9 @@ func (c *Client) StartBattle(ctx context.Context, req BattleRequest) (BattleResu
 			return BattleResult{}, err
 		}
 	}
-	forces = append(forces, map[string]any{"instanceId": res.OpForInstance, "alignment": "enemy", "timestamp": opforTS})
+	if res.OpForInstance != "" {
+		forces = append(forces, map[string]any{"instanceId": res.OpForInstance, "alignment": "enemy", "timestamp": opforTS})
+	}
 	op := map[string]any{"operationId": res.OperationID, "name": req.OperationName, "note": "", "timestamp": time.Now().UnixMilli(), "forces": forces}
 	if err := s.saveOperation(ctx, op, res.OperationID); err != nil {
 		c.discardBattle(ctx, req.Account, saved, newOperation)

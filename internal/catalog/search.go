@@ -19,7 +19,7 @@ var (
 	searchable []searchEntry
 )
 
-// searchEntry is a mech with the text it is matched on prepared once.
+// searchEntry is a unit with the text it is matched on prepared once.
 type searchEntry struct {
 	unit  Unit
 	key   string   // chassis, model and name, lowercased with everything but letters and digits removed
@@ -41,7 +41,7 @@ func buildSearch() {
 	searchOnce.Do(func() {
 		loadUnits()
 		for _, u := range unitsByName {
-			if u.Type != "Mek" {
+			if !u.Ground() {
 				continue
 			}
 			text := u.Chassis + " " + u.Model
@@ -63,6 +63,26 @@ const minInnerMatch = 3
 // of the chassis or model ("Timber Wolf A" finds the A, not every Timber Wolf for the "a" in "Mad Cat"); a longer one may also be found inside one
 // ("madcat" finds "Mad Cat", "as7d" finds "AS7-D"). An empty query finds nothing. available, when not nil, limits the results to those units.
 func Search(query string, available map[string]bool) (units []Unit, total int) {
+	return search(query, available, func(u Unit) bool { return u.Type == "Mek" })
+}
+
+// SearchGround is Search over every ground unit (Ground) rather than mechs only, for BattleTech: Aces forces, which may field vehicles, battle armor,
+// infantry and ProtoMeks.
+func SearchGround(query string) (units []Unit, total int) {
+	return search(query, nil, Unit.Ground)
+}
+
+// Ground reports whether a unit fights on the ground table: a mech, vehicle (tracked, wheeled, hover or VTOL), battle armor or infantry, or ProtoMek; not an
+// aerospace unit, a naval one or a handheld weapon.
+func (u Unit) Ground() bool {
+	switch u.Type {
+	case "Mek", "Tank", "VTOL", "Infantry", "ProtoMek":
+		return true
+	}
+	return false
+}
+
+func search(query string, available map[string]bool, keep func(Unit) bool) (units []Unit, total int) {
 	buildSearch()
 	var tokens []string
 	for _, t := range strings.Fields(query) {
@@ -79,7 +99,7 @@ func Search(query string, available map[string]bool) (units []Unit, total int) {
 	}
 	var hits []hit
 	for _, e := range searchable {
-		if available != nil && !available[e.unit.Name] {
+		if !keep(e.unit) || (available != nil && !available[e.unit.Name]) {
 			continue
 		}
 		rank := 0

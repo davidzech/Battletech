@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"strings"
 
 	"github.com/davidzech/Battletech/internal/content"
 	"github.com/davidzech/Battletech/internal/mekbay"
@@ -102,9 +103,18 @@ func (s *Server) commitOutcome(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Choose the mission's MVP: every mission has one when a named pilot took part and stays in the campaign.", http.StatusBadRequest)
 		return
 	}
-	writeBack, ok := s.battleWriteBack(w, r, pt, c, sc)
+	writeBack, battle, ok := s.battleWriteBack(w, r, pt, c, sc)
 	if !ok {
 		return
+	}
+	// Wounds: a named pilot whose crew took 1 to 5 hits in the battle is wounded (6 kill, which the player reports as killed).
+	if battle != nil {
+		hits := mekbay.BattleCrewHits(battle)
+		for i, p := range res.Pilots {
+			if h := hits[strings.ToLower(strings.TrimSpace(p.Name))]; h > 0 && h < 6 && !p.KIA {
+				res.Pilots[i].Wounded = true
+			}
+		}
 	}
 	// The battle being completed, if there is one: once the mission is, nothing refers to it any more, so it is deleted in MekBay.
 	op, hadBattle, err := s.store.MekBayOperation(r.Context(), pt.ID, c.Slug, sc.ID)
@@ -132,34 +142,34 @@ func (s *Server) commitOutcome(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// battleWriteBack, for a mission fought with the player's own force (not a provided one) that has a battle in progress, reads the battle's units from MekBay and
-// returns the edit that writes them back into the hangar (see internal/mekbay/commit.go), which completing the mission makes in the same transaction: a failure
-// leaves both as they were, and the mission open to try again. It returns a nil edit when there is no battle to write back, or no hangar to write it into (a
-// campaign whose hangar couldn't be imported from MekBay: the mission still completes, and that is logged). It answers the request itself and returns false
-// when it fails.
-func (s *Server) battleWriteBack(w http.ResponseWriter, r *http.Request, pt storage.Playthrough, c *content.Campaign, sc *content.Scenario) (storage.HangarEdit, bool) {
-	if sc.Provides() {
-		return nil, true
-	}
+// battleWriteBack, for a mission with a battle in progress, reads the battle's units from MekBay (returned too, for the pilots' wounds) and, when it was fought
+// with the player's own force (not a provided one), returns the edit that writes them back into the hangar (see internal/mekbay/commit.go), which completing
+// the mission makes in the same transaction: a failure leaves both as they were, and the mission open to try again. It returns a nil edit when there is no
+// battle to write back, or no hangar to write it into (a campaign whose hangar couldn't be imported from MekBay: the mission still completes, and that is
+// logged). It answers the request itself and returns false when it fails.
+func (s *Server) battleWriteBack(w http.ResponseWriter, r *http.Request, pt storage.Playthrough, c *content.Campaign, sc *content.Scenario) (storage.HangarEdit, map[string]map[string]any, bool) {
 	op, had, err := s.store.MekBayOperation(r.Context(), pt.ID, c.Slug, sc.ID)
 	if err != nil {
 		http.Error(w, "could not load the battle", http.StatusInternalServerError)
-		return nil, false
+		return nil, nil, false
 	}
 	if !had {
-		return nil, true
-	}
-	if _, err := s.store.Hangar(r.Context(), pt.ID, c.Slug); errors.Is(err, storage.ErrNoHangar) {
-		log.Printf("complete %s: the campaign has no hangar, so the battle's damage is not written back", sc.ID)
-		return nil, true
-	} else if err != nil {
-		http.Error(w, "could not load your hangar", http.StatusInternalServerError)
-		return nil, false
+		return nil, nil, true
 	}
 	battle, err := s.mekbay.ReadBattleUnits(r.Context(), mekbay.AccountUID(currentSeed(r), mekbay.SlotHangar), op.OperationID, skipAllies(op.AlliesInstance))
 	if err != nil {
 		http.Error(w, "Could not read the battle's damage from MekBay to write it back into your hangar: "+err.Error(), http.StatusBadGateway)
-		return nil, false
+		return nil, nil, false
+	}
+	if sc.Provides() {
+		return nil, battle, true
+	}
+	if _, err := s.store.Hangar(r.Context(), pt.ID, c.Slug); errors.Is(err, storage.ErrNoHangar) {
+		log.Printf("complete %s: the campaign has no hangar, so the battle's damage is not written back", sc.ID)
+		return nil, battle, true
+	} else if err != nil {
+		http.Error(w, "could not load your hangar", http.StatusInternalServerError)
+		return nil, nil, false
 	}
 	return func(hangar map[string]any) (int, error) {
 		if err := mekbay.UpgradeHangar(hangar); err != nil {
@@ -169,5 +179,5 @@ func (s *Server) battleWriteBack(w http.ResponseWriter, r *http.Request, pt stor
 			log.Printf("battle write-back: %d units written, no match in the hangar for %v", rep.Matched, rep.Skipped)
 		}
 		return 0, nil
-	}, true
+	}, battle, true
 }

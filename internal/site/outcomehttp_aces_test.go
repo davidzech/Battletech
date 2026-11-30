@@ -146,6 +146,7 @@ Rest, then raid again.
 	// The battle's damage goes into the hangar in the transaction that completes the mission, with the crew reset to an unnamed 4/5.
 	fought := hangarOf("BMKoshi_E")
 	fought.Units[0].Locations, fought.Units[0].Damaged, fought.Units[0].Pilot, fought.Units[0].Gunnery = map[string]mekbay.LocationLoss{"CT": {Armor: 7}}, true, "Alrek", 3
+	fought.Units[0].CrewHits = 2 // Alrek took two hits: wounded
 	fake.mu.Lock()
 	fake.unitsErr, fake.battleUnits = nil, battleUnitsOf(fought)
 	fake.mu.Unlock()
@@ -174,6 +175,9 @@ Rest, then raid again.
 		want := map[string]int{"Alrek": 80, "Katarina": 0, "Jarek": 100, "Sybille": 40}[p.Name]
 		if p.TotalSP != total[p.Name]+want || p.Fallen != (p.Name == "Katarina") {
 			t.Errorf("%s: total %d (was %d, want +%d), fallen %v", p.Name, p.TotalSP, total[p.Name], want, p.Fallen)
+		}
+		if p.Wounded != (p.Name == "Alrek") {
+			t.Errorf("%s: wounded %v (only Alrek's crew took hits)", p.Name, p.Wounded)
 		}
 	}
 	if run, _, _ := store.Run(ctx, id, "refusalwar"); run.Warchest != run0.Warchest+400 || run.FreeRecruits != 0 {

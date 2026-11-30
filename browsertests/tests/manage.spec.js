@@ -234,7 +234,7 @@ test('applying SP asks for a confirmation', async ({ page }) => {
   await expect(sp).toBeVisible();
   await sp.locator('#sp-apply').click();
   await ask.getByRole('button', { name: 'Apply' }).click();
-  await expect(card.locator('.pilot-stat.unalloc')).toContainText('40');
+  await expect(card.locator('.pilot-sp')).toHaveText('Manage SP (40)'); // unallocated SP shows on the button
 });
 
 // More, Dismiss: after a confirmation the pilot leaves the force for good (no memorial).
@@ -327,6 +327,21 @@ test('sets a pilot\'s MVP count and total SP in Advanced Management', async ({ p
 
   await rec.locator('#records-close').click();
   await expect(page.locator('.pilot', { hasText: 'Alrek' }).locator('.pilot-mvp')).toHaveText(/MVP\s*7/);
-  await expect(page.locator('.pilot', { hasText: 'Alrek' })).toContainText('Unallocated 100');
+  await expect(page.locator('.pilot', { hasText: 'Alrek' })).toContainText('Manage SP (100)');
   await expect(page.locator('.pilot', { hasText: 'Katarina' }).locator('.pilot-mvp')).toHaveText(/MVP\s*0/);
+});
+
+// The campaign overview's force summary: a damaged unit's tile has hazard stripes; the others don't.
+test('stripes a damaged unit in the force overview', async ({ page }) => {
+  await newAccount(page);
+  await startCampaign(page, 'refusalwar', ['Alrek', 'Katarina']);
+  const units = STARTING.slice();
+  units[1] = unit('ub', 'BMUller_J', { Damaged: true, Locations: { LA: { Armor: 3, Internal: 1 } } });
+  await setHangar(page, units, 'refusalwar');
+  await page.goto('/refusalwar/');
+  const icons = page.locator('.force-summary .icons img');
+  await expect(icons).toHaveCount(5);
+  await expect(page.locator('.force-summary .icons img.damaged')).toHaveCount(1);
+  await expect(page.locator('.force-summary .notes')).toHaveText('1 damaged');
+  await expect(page.locator('.force-summary .icons img.damaged')).toHaveCSS('background-image', /repeating-linear-gradient/);
 });

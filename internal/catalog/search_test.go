@@ -19,7 +19,7 @@ func unavailableMech(t *testing.T) (Unit, string) {
 	wolf := Available("Clan Wolf", "Clan Invasion")
 	buildSearch()
 	for _, e := range searchable {
-		if e.unit.TechBase == "Inner Sphere" && !wolf[e.unit.Name] && e.unit.Model != "" {
+		if e.unit.Type == "Mek" && e.unit.TechBase == "Inner Sphere" && !wolf[e.unit.Name] && e.unit.Model != "" {
 			return e.unit, e.unit.Chassis + " " + e.unit.Model
 		}
 	}
@@ -135,6 +135,27 @@ func TestSearchShortWordsStartAWord(t *testing.T) {
 		}
 		if !found {
 			t.Errorf("%q should still find %s", q, want)
+		}
+	}
+}
+
+// The ground search (for Aces forces) also finds vehicles, VTOLs, battle armor and ProtoMeks, but never an aerospace unit; Search stays mechs only.
+func TestSearchGround(t *testing.T) {
+	for q, want := range map[string]string{"savior repair": "SVSaviorRepairVehicle", "aeron strike": "CVAeronStrikeVTOL",
+		"elemental ap gauss sqd5": "BAElementalBattleArmor_APGaussSqd5", "timber wolf prime": "BMMadCat_Prime", "basilisk": "PMBasilisk"} {
+		if got, _ := SearchGround(q); !contains(got, want) {
+			t.Errorf("SearchGround(%q) should find %s", q, want)
+		}
+	}
+	if got, _ := Search("savior repair", nil); len(got) != 0 {
+		t.Errorf("Search found non-mechs: %v", got)
+	}
+	for _, q := range []string{"shilone", "sabre"} {
+		got, _ := SearchGround(q)
+		for _, u := range got {
+			if !u.Ground() {
+				t.Errorf("SearchGround(%q) found %s, a %s", q, u.Name, u.Type)
+			}
 		}
 	}
 }

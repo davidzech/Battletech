@@ -1,0 +1,276 @@
+package site
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+
+	"github.com/davidzech/Battletech/internal/aces"
+	"github.com/davidzech/Battletech/internal/catalog"
+)
+
+// postJSON posts body as JSON from the given origin ("" for none) and returns the status and the reply's text.
+func postJSON(t *testing.T, srv *httptest.Server, path string, body any, cookie *http.Cookie, origin string) (int, string) {
+	t.Helper()
+	b, _ := json.Marshal(body)
+	req, _ := http.NewRequest("POST", srv.URL+path, bytes.NewReader(b))
+	req.Header.Set("Content-Type", "application/json")
+	if cookie != nil {
+		req.AddCookie(cookie)
+	}
+	if origin != "" {
+		req.Header.Set("Origin", origin)
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	text, _ := io.ReadAll(res.Body)
+	return res.StatusCode, string(text)
+}
+
+// acesAccount is a named account on a fresh server.
+func acesAccount(t *testing.T, seed string) (*httptest.Server, *http.Cookie) {
+	t.Helper()
+	srv, _ := newTestServer(t)
+	cookie := post(t, srv, "/api/seed", url.Values{"seed": {seed}}, nil, "").Cookies()[0]
+	post(t, srv, "/api/account", url.Values{"account": {"Sand Foxes"}}, cookie, srv.URL)
+	return srv, cookie
+}
+
+func mustUnit(t *testing.T, name string) catalog.Unit {
+	t.Helper()
+	u, ok := catalog.ByName(name)
+	if !ok {
+		t.Fatalf("%s is not in the catalog", name)
+	}
+	return u
+}
+
+func TestAcesForce(t *testing.T) {
+	srv, cookie := acesAccount(t, "acesforce2026")
+	wolf, lynx, savior := mustUnit(t, "BMMadCat_Prime"), mustUnit(t, "BMKoshi_A"), mustUnit(t, "SVSaviorRepairVehicle")
+	// Each starting pilot has 150 SP, all allocated: Steve's on Skill, Mario's buying 2 Edge tokens and an Edge ability.
+	steveCard := map[string]any{"callsign": "Steve", "type": "BM", "sp": map[string]int{"skill": 150}}
+	marioCard := map[string]any{"callsign": "Mario", "type": "BM", "sp": map[string]int{"edge_tokens": 90, "edge_abilities": 60}, "abilities": []string{"nimble"}}
+	newForce := map[string]any{"name": "Sand Foxes", "campaign": "scouring_sands", "pvLevel": "standard", "spLevel": "veteran",
+		"pilots": []map[string]any{steveCard, marioCard}, "units": []string{wolf.Name, lynx.Name, savior.Name, savior.Name, savior.Name, savior.Name, savior.Name, savior.Name}}
+
+	// Guards: another site's page, and an account without a name, can't make a force.
+	if code, _ := postJSON(t, srv, "/api/aces/force", newForce, cookie, "https://evil.example"); code != http.StatusForbidden {
+		t.Errorf("cross-origin: %d", code)
+	}
+	other := post(t, srv, "/api/seed", url.Values{"seed": {"unnamedseed1"}}, nil, "").Cookies()[0]
+	if code, _ := postJSON(t, srv, "/api/aces/force", newForce, other, srv.URL); code != http.StatusBadRequest {
+		t.Errorf("unnamed account: %d", code)
+	}
+	pepper := func(sp map[string]int) map[string]any {
+		return map[string]any{"callsign": "Pepper", "type": "BM", "sp": sp}
+	}
+	// Refused: starting units over the PV limit (Elite: 80% of 400), an unknown campaign, a missing modifier, a duplicate callsign, a bad type, too few
+	// pilots, starting SP not all allocated, an Edge ability paid for but not chosen, and an aerospace fighter.
+	for name, change := range map[string]func(m map[string]any){
+		"over the PV limit": func(m map[string]any) {
+			m["pvLevel"] = "elite"
+			m["units"] = []string{wolf.Name, wolf.Name, wolf.Name, wolf.Name, wolf.Name, wolf.Name}
+		},
+		"unknown campaign": func(m map[string]any) { m["campaign"] = "nope" },
+		"no SP Earned %":   func(m map[string]any) { m["spLevel"] = "" },
+		"duplicate callsign": func(m map[string]any) {
+			m["pilots"] = []map[string]any{steveCard, {"callsign": "steve", "type": "CV", "sp": map[string]int{"skill": 150}}}
+		},
+		"bad type": func(m map[string]any) {
+			m["pilots"] = []map[string]any{steveCard, {"callsign": "Pepper", "type": "XX", "sp": map[string]int{"skill": 150}}}
+		},
+		"one pilot": func(m map[string]any) { m["pilots"] = []map[string]any{steveCard} },
+		"unallocated SP": func(m map[string]any) {
+			m["pilots"] = []map[string]any{steveCard, pepper(map[string]int{"skill": 100})}
+		},
+		"ability not chosen": func(m map[string]any) {
+			m["pilots"] = []map[string]any{steveCard, pepper(map[string]int{"edge_abilities": 150})}
+		},
+		"aerospace":          func(m map[string]any) { m["units"] = []string{"AFShilone_SL17"} },
+		"fewer than 8 units": func(m map[string]any) { m["units"] = []string{wolf.Name, lynx.Name, savior.Name} },
+	} {
+		m := map[string]any{}
+		for k, v := range newForce {
+			m[k] = v
+		}
+		change(m)
+		if code, text := postJSON(t, srv, "/api/aces/force", m, cookie, srv.URL); code != http.StatusBadRequest {
+			t.Errorf("%s: %d %s", name, code, text)
+		}
+	}
+
+	code, text := postJSON(t, srv, "/api/aces/force", newForce, cookie, srv.URL)
+	if code != http.StatusOK {
+		t.Fatalf("create: %d %s", code, text)
+	}
+	var created struct{ ID, URL string }
+	_ = json.Unmarshal([]byte(text), &created)
+	if !strings.HasPrefix(created.URL, "/aces/forces/") {
+		t.Fatalf("url: %q", created.URL)
+	}
+	// The force page is its account's alone; the list shows it.
+	if page := body(t, srv, created.URL, cookie); !strings.Contains(page, "aces-force") || !strings.Contains(page, "Sand Foxes") {
+		t.Error("the force page")
+	}
+	if res := get(t, srv, created.URL, other); res.StatusCode != http.StatusNotFound {
+		t.Errorf("another account sees the force: %d", res.StatusCode)
+	}
+	if list := body(t, srv, "/aces/", cookie); !strings.Contains(list, created.URL) {
+		t.Error("the forces list")
+	}
+
+	force := func(code int, text string) acesForceView {
+		t.Helper()
+		if code != http.StatusOK {
+			t.Fatalf("%d %s", code, text)
+		}
+		var v acesForceView
+		if err := json.Unmarshal([]byte(text), &v); err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	f := force(postJSON(t, srv, "/api/aces/force/settings", map[string]any{"force": created.ID, "name": "Sand Foxes", "pvLevel": "standard", "spLevel": "standard"}, cookie, srv.URL))
+	if f.Warchest != 400 || f.TotalPV != wolf.PV+lynx.PV+6*savior.PV || len(f.Units) != 8 || len(f.Pilots) != 2 || f.PVLevel.ID != "standard" || f.SPLevel.ID != "standard" {
+		t.Fatalf("the new force: %+v", f)
+	}
+	if p := f.Pilots[1]; p.Earned != 150 || p.EdgeTokens != 2 || p.EdgeAbilities != 1 || len(p.Learned) != 1 || p.Learned[0].Name != "Nimble" || f.Pilots[0].Skill != 4 {
+		t.Fatalf("starting pilots: %+v", f.Pilots)
+	}
+	steve, mario := f.Pilots[0].ID, f.Pilots[1].ID
+	unitID := func(name string) string {
+		for _, u := range f.Units {
+			if u.Unit == name && !u.Lost {
+				return u.ID
+			}
+		}
+		t.Fatalf("no %s in the roster", name)
+		return ""
+	}
+
+	// Buying costs PV x40; more than the warchest holds is refused.
+	if code, _ := postJSON(t, srv, "/api/aces/units/buy", map[string]any{"force": created.ID, "units": []string{"BMAtlas_AS7D"}}, cookie, srv.URL); code != http.StatusConflict {
+		t.Errorf("an Atlas on 400 SP: %d", code)
+	}
+	f = force(postJSON(t, srv, "/api/aces/units/buy", map[string]any{"force": created.ID, "units": []string{savior.Name}}, cookie, srv.URL))
+	if f.Warchest != 400-savior.PV*40 || f.OpeningPurchases != savior.PV*40 {
+		t.Fatalf("after buying a Savior: %+v", f)
+	}
+
+	// Reconfiguring the Timber Wolf to a cheaper variant costs its size x5.
+	var cheaper catalog.Unit
+	for _, v := range aces.OmniVariants(wolf) {
+		if v.PV <= wolf.PV {
+			cheaper = v
+			break
+		}
+	}
+	before := f.Warchest
+	f = force(postJSON(t, srv, "/api/aces/units/reconfigure", map[string]any{"force": created.ID, "unit": unitID(wolf.Name), "to": cheaper.Name}, cookie, srv.URL))
+	if f.Warchest != before-wolf.ASSize*5 {
+		t.Fatalf("reconfigure: %d → %d", before, f.Warchest)
+	}
+
+	// Selling pays half the purchase price, PV x20, into the warchest (a negative purchase), whatever the unit's condition; the unit leaves the roster.
+	before, units := f.Warchest, len(f.Units)
+	f = force(postJSON(t, srv, "/api/aces/units/sell", map[string]any{"force": created.ID, "unit": unitID(savior.Name)}, cookie, srv.URL))
+	if f.Warchest != before+savior.PV*20 || len(f.Units) != units-1 {
+		t.Fatalf("after selling a Savior: warchest %d → %d, %d units → %d", before, f.Warchest, units, len(f.Units))
+	}
+	if code, _ := postJSON(t, srv, "/api/aces/units/sell", map[string]any{"force": created.ID, "unit": "nope"}, cookie, srv.URL); code != http.StatusBadRequest {
+		t.Errorf("selling a unit not on the roster: %d", code)
+	}
+
+	// The sortie log: the repairs are worked out from the units' damage (the Mist Lynx's size in full, the Savior's at half), the MVP gets +20.
+	sortie := map[string]any{"force": created.ID, "playedOn": "2025-12-22", "number": 1, "name": "Meeting the Locals", "win": true, "keywords": "Early Warning",
+		"primary": 900, "other": 450, "rearm": 2,
+		"damage": map[string]string{unitID(lynx.Name): "armor", unitID(savior.Name): "destroyed"}, "lost": []string{unitID(savior.Name)},
+		"awards": []map[string]any{{"pilot": steve, "sp": 100, "played": true, "mvp": true}, {"pilot": mario, "sp": 50, "played": false, "wounded": true}}}
+	bad := map[string]any{}
+	for k, v := range sortie {
+		bad[k] = v
+	}
+	bad["lost"] = []string{unitID(lynx.Name)}
+	if code, text := postJSON(t, srv, "/api/aces/sorties", bad, cookie, srv.URL); code != http.StatusBadRequest {
+		t.Errorf("an armor-damaged unit truly destroyed: %d %s", code, text)
+	}
+	before = f.Warchest
+	f = force(postJSON(t, srv, "/api/aces/sorties", sortie, cookie, srv.URL))
+	s := f.Sorties[0]
+	wantRepairs := lynx.ASSize*20 + savior.ASSize*100/2
+	if s.Repairs != wantRepairs || s.Income != 1350 || s.Expenses != 40+wantRepairs || s.PilotsSP != 170 {
+		t.Fatalf("the sortie: %+v (repairs want %d)", s, wantRepairs)
+	}
+	if f.Warchest != before+s.Earnings-170 || s.Balance != f.Warchest {
+		t.Fatalf("warchest: %d, balance %d", f.Warchest, s.Balance)
+	}
+	if f.Pilots[0].Earned != 150+120 || f.Pilots[0].MVPs != 1 || !f.Pilots[1].Wounded {
+		t.Fatalf("pilots: %+v", f.Pilots)
+	}
+	lostSeen := false
+	for _, u := range f.Units {
+		lostSeen = lostSeen || (u.Unit == savior.Name && u.Lost)
+	}
+	if !lostSeen {
+		t.Fatal("the truly destroyed Savior is on the Memorial")
+	}
+	// A wounded pilot may not take part in the next sortie.
+	sortie["awards"] = []map[string]any{{"pilot": mario, "sp": 10, "played": true}}
+	sortie["damage"], sortie["lost"] = map[string]string{}, []string{}
+	if code, text := postJSON(t, srv, "/api/aces/sorties", sortie, cookie, srv.URL); code != http.StatusBadRequest || !strings.Contains(text, "wounded") {
+		t.Errorf("a wounded pilot played: %d %s", code, text)
+	}
+
+	// Allocating SP: no more than earned, and Edge abilities only as many as earned.
+	save := map[string]any{"force": created.ID, "pilot": steve, "callsign": "Steve", "total": 270, "sp": map[string]int{"skill": 210, "edge_tokens": 60}, "mvps": 1, "sorties": 1}
+	f = force(postJSON(t, srv, "/api/aces/pilots/save", save, cookie, srv.URL))
+	if f.Pilots[0].EdgeTokens != 2 || f.Pilots[0].Unallocated != 0 {
+		t.Fatalf("allocated: %+v", f.Pilots[0])
+	}
+	save["sp"] = map[string]int{"skill": 400}
+	if code, _ := postJSON(t, srv, "/api/aces/pilots/save", save, cookie, srv.URL); code != http.StatusBadRequest {
+		t.Errorf("allocated more than earned: %d", code)
+	}
+	save["sp"], save["abilities"] = map[string]int{}, []string{"assassin"}
+	if code, _ := postJSON(t, srv, "/api/aces/pilots/save", save, cookie, srv.URL); code != http.StatusBadRequest {
+		t.Errorf("an Edge ability not earned: %d", code)
+	}
+
+	// Undo takes the sortie back: SP, MVP, the wound, the Memorial and the warchest.
+	f = force(postJSON(t, srv, "/api/aces/sorties/undo", map[string]any{"force": created.ID}, cookie, srv.URL))
+	if len(f.Sorties) != 0 || f.Warchest != before || f.Pilots[0].Earned != 150 || f.Pilots[1].Wounded {
+		t.Fatalf("after undo: %+v", f)
+	}
+
+	// Another account can't touch it; its owner can delete it.
+	if code, _ := postJSON(t, srv, "/api/aces/force/delete", map[string]any{"force": created.ID}, other, srv.URL); code == http.StatusNoContent {
+		t.Error("another account deleted the force")
+	}
+	if code, _ := postJSON(t, srv, "/api/aces/force/delete", map[string]any{"force": created.ID}, cookie, srv.URL); code != http.StatusNoContent {
+		t.Errorf("delete: %d", code)
+	}
+}
+
+// The unit search's ground mode (the Aces purchase) finds vehicles and battle armor with their PV, and never aerospace units.
+func TestAcesUnitSearch(t *testing.T) {
+	srv, _ := newTestServer(t)
+	var res searchResult
+	if err := json.Unmarshal([]byte(body(t, srv, "/api/units/search?ground=1&q=savior+repair", nil)), &res); err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Units) == 0 || res.Units[0].Unit != "SVSaviorRepairVehicle" || res.Units[0].PV == 0 || !res.Units[0].PVOnly || !res.Units[0].ENE {
+		t.Fatalf("ground search: %+v", res.Units)
+	}
+	if err := json.Unmarshal([]byte(body(t, srv, "/api/units/search?q=savior+repair", nil)), &res); err != nil || len(res.Units) != 0 {
+		t.Errorf("the Classic search stays mechs only: %+v", res.Units)
+	}
+}

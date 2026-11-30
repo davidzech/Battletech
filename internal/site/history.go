@@ -84,16 +84,16 @@ var repairLevelText = map[string]string{
 
 // historyView is one line of the History dialog.
 type historyView struct {
-	When  string // e.g. "25 Nov 2026, 14:03"
-	Kind  string
-	Label string // the kind as the dialog shows it
-	Text  string
-	SP    string // the change to the warchest, e.g. "+360 SP" or "−300 SP"; "" for none
-	Gain  bool
+	When  string `json:"when"` // e.g. "25 Nov 2026, 14:03"
+	Kind  string `json:"kind"`
+	Label string `json:"label"` // the kind as the dialog shows it
+	Text  string `json:"text"`
+	SP    string `json:"sp"` // the change to the warchest, e.g. "+360 SP" or "−300 SP"; "" for none
+	Gain  bool   `json:"gain"`
 	// Checkpoint is the rollback point taken right after this line (its seq), which the row offers to roll back to; 0 for a line with none. CheckpointLabel
 	// is its label, for the confirmation.
-	Checkpoint      int
-	CheckpointLabel string
+	Checkpoint      int    `json:"checkpoint,omitempty"`
+	CheckpointLabel string `json:"checkpointLabel,omitempty"`
 }
 
 // startCheckpointLabel is the label of the checkpoint taken as a campaign starts.
@@ -110,8 +110,9 @@ var historyLabels = map[string]string{
 
 // historyFilter is one of the History dialog's filter buttons: every kind has one, disabled when the history holds none of it.
 type historyFilter struct {
-	Kind, Label string
-	Disabled    bool
+	Kind     string `json:"kind"`
+	Label    string `json:"label"`
+	Disabled bool   `json:"disabled"`
 }
 
 // historyOrder is the order of the filter buttons.
@@ -128,7 +129,13 @@ func shownInHistory(e storage.HistoryEntry) bool {
 
 // historyViews reads a campaign's history for the History dialog, newest first (without the lines shownInHistory hides), and its filters (one per kind, disabled for a kind it doesn't hold).
 func (s *Server) historyViews(r *http.Request, playthroughID string, c *content.Campaign) ([]historyView, []historyFilter) {
-	entries, err := s.store.History(r.Context(), playthroughID, c.Slug)
+	return s.historyViewsOf(r, playthroughID, c.Slug, historyLabels, startCheckpointLabel)
+}
+
+// historyViewsOf is historyViews for any history: a Classic campaign's or an Aces force's (its key storage.AcesCampaign), with its own names for the kinds
+// and the label of the checkpoint its start takes.
+func (s *Server) historyViewsOf(r *http.Request, playthroughID, key string, labels map[string]string, startLabel string) ([]historyView, []historyFilter) {
+	entries, err := s.store.History(r.Context(), playthroughID, key)
 	if err != nil {
 		log.Printf("read the campaign history: %v", err)
 		return nil, nil
@@ -148,14 +155,14 @@ func (s *Server) historyViews(r *http.Request, playthroughID string, c *content.
 	// belongs to the backfilled start line only if it is the start's own. A checkpoint's own last line may be one the dialog hides (a portrait changed while the
 	// checkpoint was being taken), so it is offered on the newest line shown at or before it.
 	atLine := map[int]storage.Checkpoint{}
-	if cps, err := s.store.Checkpoints(r.Context(), playthroughID, c.Slug); err != nil {
+	if cps, err := s.store.Checkpoints(r.Context(), playthroughID, key); err != nil {
 		log.Printf("read the checkpoints for the history: %v", err)
 	} else {
 		for _, cp := range cps {
-			if cp.HistorySeq == 0 && cp.Label != startCheckpointLabel {
+			if cp.HistorySeq == 0 && cp.Label != startLabel {
 				continue
 			}
-			if !cp.HasHangar { // its hangar couldn't be imported from MekBay: it can't be rolled back to
+			if !cp.HasHangar && !strings.HasPrefix(key, "aces:") { // its hangar couldn't be imported from MekBay: it can't be rolled back to (an Aces force has none)
 				continue
 			}
 			n := sort.Search(len(entries), func(i int) bool { return entries[i].Seq > cp.HistorySeq }) // entries are oldest first
@@ -170,12 +177,15 @@ func (s *Server) historyViews(r *http.Request, playthroughID string, c *content.
 	}
 	filters := make([]historyFilter, 0, len(historyOrder))
 	for _, k := range historyOrder {
-		filters = append(filters, historyFilter{k, historyLabels[k], !held[k]})
+		if labels[k] == "" {
+			continue
+		}
+		filters = append(filters, historyFilter{k, labels[k], !held[k]})
 	}
 	out := make([]historyView, 0, len(entries))
 	for i := len(entries) - 1; i >= 0; i-- {
 		e := entries[i]
-		v := historyView{When: e.At.Format("2 Jan 2006, 15:04"), Kind: e.Kind, Label: historyLabels[e.Kind], Text: e.Text}
+		v := historyView{When: e.At.Format("2 Jan 2006, 15:04"), Kind: e.Kind, Label: labels[e.Kind], Text: e.Text}
 		if cp, ok := atLine[e.Seq]; ok {
 			v.Checkpoint, v.CheckpointLabel = cp.Seq, cp.Label
 		}
@@ -228,7 +238,7 @@ func outcomeHistory(c *content.Campaign, sc *content.Scenario, res content.Outco
 	if res.Pool > 0 {
 		parts = append(parts, fmt.Sprintf("objectives awarded %s SP", format.Commas(res.Pool)))
 	}
-	var earned, lost, promoted []string
+	var earned, lost, promoted, wounded []string
 	for _, p := range res.Pilots {
 		if p.SP > 0 {
 			e := fmt.Sprintf("%s +%s SP", p.Name, format.Commas(p.SP))
@@ -240,6 +250,9 @@ func outcomeHistory(c *content.Campaign, sc *content.Scenario, res content.Outco
 		if p.KIA {
 			lost = append(lost, p.Name)
 		}
+		if p.Wounded {
+			wounded = append(wounded, p.Name)
+		}
 		if p.Rank != "" {
 			promoted = append(promoted, p.Name+" to "+p.Rank)
 		}
@@ -249,6 +262,9 @@ func outcomeHistory(c *content.Campaign, sc *content.Scenario, res content.Outco
 	}
 	if len(lost) > 0 {
 		parts = append(parts, "lost "+strings.Join(lost, ", "))
+	}
+	if len(wounded) > 0 {
+		parts = append(parts, "wounded "+strings.Join(wounded, ", "))
 	}
 	if len(promoted) > 0 {
 		parts = append(parts, "promoted "+strings.Join(promoted, ", "))

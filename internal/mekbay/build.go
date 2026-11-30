@@ -27,6 +27,12 @@ func NewHangar(d ForceDraft, now time.Time) ([]byte, error) {
 
 // buildDraft builds a pristine force from a draft in the format the site writes (see V2).
 func buildDraft(instance string, now time.Time, d ForceDraft) (any, error) {
+	if d.System == SystemAS {
+		if V2() {
+			return buildASForceV2(instance, now, d)
+		}
+		return buildASForce(instance, now, d), nil
+	}
 	if V2() {
 		return BuildForceV2(instance, now, d)
 	}

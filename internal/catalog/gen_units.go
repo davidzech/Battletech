@@ -63,6 +63,37 @@ type entry struct {
 	// MulID is the unit's Master Unit List ID, read for the availability lookup and never written.
 	MulID int         `json:"mul1id,omitempty"`
 	Ammo  []ammoEntry `json:"ammo,omitempty"`
+	// The unit's Alpha Strike card, for BattleTech: Aces forces (internal/aces): its point value at Skill 4, size, unit type (BM, CV, BA...) and
+	// whether it has the ENE special (energy weapons only: no rearming). AS is read from data/units.json and never written.
+	PV     int    `json:"pv,omitempty"`
+	ASSize int    `json:"asSize,omitempty"`
+	ASType string `json:"asType,omitempty"`
+	ENE    bool   `json:"ene,omitempty"`
+	// The rest of the Alpha Strike card, for an Aces unit's hover card: TMM, movement as the card prints it (10"j), damage at short, medium, long and extreme
+	// range (UsesE says the extreme one counts), overheat, armor and structure, and the specials.
+	ASTMM      int      `json:"asTMM,omitempty"`
+	ASMove     string   `json:"asMV,omitempty"`
+	ASDamage   []string `json:"asDmg,omitempty"`
+	ASUsesE    bool     `json:"asUsesE,omitempty"`
+	ASOV       int      `json:"asOV,omitempty"`
+	ASArmor    int      `json:"asArm,omitempty"`
+	ASStruct   int      `json:"asStr,omitempty"`
+	ASSpecials []string `json:"asSpecials,omitempty"`
+	AS         *asEntry `json:"as,omitempty"`
+}
+
+// asEntry is the part of a unit's Alpha Strike card in data/units.json the index keeps.
+type asEntry struct {
+	SZ       int               `json:"SZ"`
+	TP       string            `json:"TP"`
+	Specials []string          `json:"specials"`
+	TMM      int               `json:"TMM"`
+	MV       string            `json:"MV"`
+	Dmg      map[string]string `json:"dmg"`
+	UsesE    bool              `json:"usesE"`
+	OV       int               `json:"OV"`
+	Arm      int               `json:"Arm"`
+	Str      int               `json:"Str"`
 }
 
 type compEntry struct {
@@ -196,6 +227,19 @@ func main() {
 			}
 		}
 		doc.Units[i].Comp = nil
+		if as := doc.Units[i].AS; as != nil {
+			doc.Units[i].ASSize, doc.Units[i].ASType = as.SZ, as.TP
+			switch doc.Units[i].Type { // ground units only (catalog.Unit.Ground): the rest never join an Aces force
+			case "Mek", "Tank", "VTOL", "Infantry", "ProtoMek":
+				u := &doc.Units[i]
+				u.ASTMM, u.ASMove, u.ASUsesE, u.ASOV, u.ASArmor, u.ASStruct, u.ASSpecials = as.TMM, as.MV, as.UsesE, as.OV, as.Arm, as.Str, as.Specials
+				u.ASDamage = []string{as.Dmg["dmgS"], as.Dmg["dmgM"], as.Dmg["dmgL"], as.Dmg["dmgE"]}
+			}
+			for _, s := range as.Specials {
+				doc.Units[i].ENE = doc.Units[i].ENE || s == "ENE"
+			}
+			doc.Units[i].AS = nil
+		}
 		if doc.Units[i].Type != "Mek" {
 			u := &doc.Units[i]
 			u.Armor, u.ArmorType, u.Internal, u.StructureType, u.Heat, u.Dissipation, u.Walk, u.Run, u.Jump = 0, "", 0, "", 0, 0, 0, 0, 0

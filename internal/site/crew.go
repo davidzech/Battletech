@@ -28,8 +28,13 @@ func parseCrewPairs(units, names []string, h mekbay.HangarForce, pilots []pilot.
 		inHangar[u.ID] = true
 	}
 	byName := map[string]pilot.NamedPilot{}
+	wounded := map[string]string{}
 	for _, p := range pilots {
-		if !p.Fallen {
+		switch {
+		case p.Fallen:
+		case p.Wounded:
+			wounded[strings.ToLower(p.Name)] = p.Name
+		default:
 			byName[strings.ToLower(p.Name)] = p
 		}
 	}
@@ -49,6 +54,9 @@ func parseCrewPairs(units, names []string, h mekbay.HangarForce, pilots []pilot.
 			continue
 		}
 		p, ok := byName[strings.ToLower(name)]
+		if w, hurt := wounded[strings.ToLower(name)]; hurt {
+			return nil, fmt.Errorf("%s is wounded and sits out this mission.", w)
+		}
 		if !ok {
 			return nil, fmt.Errorf("%q is not one of your living named pilots.", name)
 		}

@@ -91,6 +91,11 @@ type Page struct {
 	Commit         string          // git commit the server was built from, short form ("dev" if unknown)
 	DevReload      bool            // the server runs with -dev-reload, so the layout loads static/devreload.js
 	Lock           *BattleLock     // the battle in progress that locks the campaign (nil when none)
+	// The Aces pages (aces.go): AcesSetup is the choices and rules as JSON, AcesForce the force a force page draws as JSON, AcesForces the /aces/ list.
+	AcesSetup  string
+	AcesForce  string
+	AcesForces []acesForceCard
+	AcesDeploy *acesDeployPage // a force page's Deploy wizard (acessortie.go)
 }
 
 // BattleLock is the battle in progress that locks a campaign: while it runs nothing else may change the campaign (see battleLock), so the pages say so and
@@ -194,7 +199,7 @@ func NewHandler(contentRoot string, store *storage.Store, opts ...Option) http.H
 	if s.onProxy != nil {
 		s.onProxy(s.proxy)
 	}
-	for _, name := range []string{"home", "campaign", "manage", "scenario", "notfound"} {
+	for _, name := range []string{"home", "campaign", "manage", "scenario", "notfound", "aces", "acesforce"} {
 		s.pages[name] = template.Must(template.ParseFS(assets, "templates/layout.html", "templates/"+name+".html"))
 	}
 
@@ -252,6 +257,25 @@ func NewHandler(contentRoot string, store *storage.Store, opts ...Option) http.H
 	mux.HandleFunc("POST /api/pilots/dismiss", s.dismissPilot)
 	mux.HandleFunc("POST /api/pilots/portrait", s.setPortrait)
 	mux.HandleFunc("GET /api/mekbay/hangar", s.hangarJSON)
+	mux.HandleFunc("POST /api/aces/force", s.createAcesForce)
+	mux.HandleFunc("POST /api/aces/force/settings", s.acesSettings)
+	mux.HandleFunc("POST /api/aces/force/delete", s.acesDeleteForce)
+	mux.HandleFunc("POST /api/aces/units/buy", s.acesBuy)
+	mux.HandleFunc("POST /api/aces/units/reconfigure", s.acesReconfigure)
+	mux.HandleFunc("POST /api/aces/units/lost", s.acesUnitLost)
+	mux.HandleFunc("POST /api/aces/units/sell", s.acesUnitSell)
+	mux.HandleFunc("POST /api/aces/rollback", s.acesRollback)
+	mux.HandleFunc("POST /api/aces/pilots/add", s.acesAddPilot)
+	mux.HandleFunc("POST /api/aces/pilots/save", s.acesSavePilot)
+	mux.HandleFunc("POST /api/aces/pilots/delete", s.acesDeletePilot)
+	mux.HandleFunc("POST /api/aces/sorties", s.acesLogSortie)
+	mux.HandleFunc("POST /api/aces/sorties/undo", s.acesUndoSortie)
+	mux.HandleFunc("POST /api/aces/sorties/edit", s.acesEditSortie)
+	mux.HandleFunc("GET /api/aces/sortie/setup", s.acesSortieSetup)
+	mux.HandleFunc("POST /api/aces/sortie/start", s.acesSortieStart)
+	mux.HandleFunc("POST /api/aces/sortie/abort", s.acesSortieAbort)
+	mux.HandleFunc("GET /aces/{$}", s.acesHome)
+	mux.HandleFunc("GET /aces/forces/{force}/{$}", s.acesForcePage)
 	mux.HandleFunc("GET /{$}", s.home)
 	mux.HandleFunc("GET /{campaign}/{$}", s.campaign)
 	mux.HandleFunc("GET /{campaign}/manage/{$}", s.manage)

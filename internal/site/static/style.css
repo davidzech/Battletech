@@ -433,6 +433,8 @@ dialog.wizard { width: min(46rem, calc(100vw - 2rem)); }
 .force-summary .icons { display: flex; align-items: center; gap: 0.2rem; flex-wrap: wrap; }
 .force-summary .icons img { box-sizing: border-box; width: 3.4rem; height: 2.7rem; padding: 0.2rem; object-fit: contain; background: var(--bg); border: 1px solid var(--line); }
 .force-summary .icons img.destroyed { opacity: 0.35; }
+/* A damaged unit's tile: faint yellow hazard stripes behind its icon, like a construction barrier (kept on hover, under the hover tint). */
+.force-summary .icons img.damaged { --hazard: repeating-linear-gradient(-45deg, rgb(242 184 0 / 0.16) 0 5px, transparent 5px 11px); background: var(--hazard), var(--bg); border-color: rgb(242 184 0 / 0.45); }
 .force-summary .icons .more { font: 700 0.8rem var(--display); letter-spacing: 0.06em; color: var(--muted); padding-left: 0.2rem; }
 .force-summary b { font: 700 1.05rem var(--display); letter-spacing: 0.06em; text-transform: uppercase; }
 .force-summary .notes { font: 700 0.65rem var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
@@ -608,16 +610,19 @@ dialog.deploy { width: min(68rem, calc(100vw - 2rem)); }
 /* The mech list scrolls on its own, a little below the Pilots box. */
 .deploy-list-wrap { position: relative; margin: 1rem 0 0.75rem; }
 .deploy-list { position: relative; list-style: none; margin: 0; padding: 0; max-height: 42vh; overflow-y: auto; } /* relative: the rows measure their place in it (updateMore) */
-/* Scroll shadows (mekbay.js updateMore): a soft shadow along an edge with mechs hidden past it, over the list, fading in and out. */
-.deploy-list-wrap::before, .deploy-list-wrap::after { content: ''; position: absolute; left: 0; right: 0; height: 1.1rem; pointer-events: none; opacity: 0; transition: opacity 0.2s ease; z-index: 1; }
-.deploy-list-wrap::before { top: 0; background: linear-gradient(to bottom, rgb(0 0 0 / 0.35), transparent); }
-.deploy-list-wrap::after { bottom: 0; background: linear-gradient(to top, rgb(0 0 0 / 0.35), transparent); }
-.deploy-list-wrap.shadow-above::before, .deploy-list-wrap.shadow-below::after { opacity: 1; }
-@media (prefers-reduced-motion: reduce) { .deploy-list-wrap::before, .deploy-list-wrap::after { transition: none; } }
+/* Scroll shadows (mekbay.js updateMore, and Dom.scrollCue for the unit search's results): a soft shadow along an edge with rows hidden past it, over the list,
+   fading in and out. */
+.scroll-cue { position: relative; }
+.scroll-cue > .purchase-found { position: relative; } /* the rows measure their place in it */
+.deploy-list-wrap::before, .deploy-list-wrap::after, .scroll-cue::before, .scroll-cue::after { content: ''; position: absolute; left: 0; right: 0; height: 1.1rem; pointer-events: none; opacity: 0; transition: opacity 0.2s ease; z-index: 1; }
+.deploy-list-wrap::before, .scroll-cue::before { top: 0; background: linear-gradient(to bottom, rgb(0 0 0 / 0.35), transparent); }
+.deploy-list-wrap::after, .scroll-cue::after { bottom: 0; background: linear-gradient(to top, rgb(0 0 0 / 0.35), transparent); }
+.deploy-list-wrap.shadow-above::before, .deploy-list-wrap.shadow-below::after, .scroll-cue.shadow-above::before, .scroll-cue.shadow-below::after { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .deploy-list-wrap::before, .deploy-list-wrap::after, .scroll-cue::before, .scroll-cue::after { transition: none; } }
 /* "▾ N more" under the list while mechs are hidden below it (mekbay.js updateMore). */
-dialog button.deploy-more { display: block; margin: -0.35rem auto 0.5rem; padding: 0.2rem 0.7rem; font: 700 0.72rem var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); background: none; border: 0; cursor: pointer; }
-dialog button.deploy-more:hover, dialog button.deploy-more:focus-visible { color: var(--accent); background: none; }
-dialog button.deploy-more[hidden] { display: none; }
+dialog button.deploy-more, dialog button.scroll-more { display: block; margin: -0.35rem auto 0.5rem; padding: 0.2rem 0.7rem; font: 700 0.72rem var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); background: none; border: 0; cursor: pointer; }
+dialog button.deploy-more:hover, dialog button.deploy-more:focus-visible, dialog button.scroll-more:hover, dialog button.scroll-more:focus-visible { color: var(--accent); background: none; }
+dialog button.deploy-more[hidden], dialog button.scroll-more[hidden] { display: none; }
 .deploy-unit { margin-bottom: 0.5rem; }
 dialog .deploy-unit label {
   display: grid;
@@ -1055,6 +1060,7 @@ a.unit-link.tip-open { color: var(--accent); }
 .mr-chip[aria-describedby="pill-tip"]:hover, .mr-chip[aria-describedby="pill-tip"]:focus-visible { background: color-mix(in srgb, currentColor 32%, transparent); }
 .force-summary .icons img { transition: border-color 0.12s, background-color 0.12s; cursor: default; }
 .force-summary .icons img:hover, .force-summary .icons img:focus-visible { border-color: var(--accent); background: rgba(255, 204, 0, 0.1); outline: none; }
+.force-summary .icons img.damaged:hover, .force-summary .icons img.damaged:focus-visible { background: linear-gradient(rgba(255, 204, 0, 0.1), rgba(255, 204, 0, 0.1)), var(--hazard), var(--bg); }
 
 /* Manage page: pilot cards with the wizard's stat boxes, and the Manage SP dialog. */
 .pilot-main .stat-boxes { margin: 0.6rem 0 0.5rem; max-width: 100%; }
@@ -1151,7 +1157,12 @@ details.more > summary:focus-visible { outline: none; }
 .more-menu button.pilot-dismiss svg { flex: none; }
 .more-menu button.pilot-dismiss:hover, .more-menu button.pilot-dismiss:focus-visible { color: #fff; background: #c0392b; outline: none; }
 @media (prefers-reduced-motion: reduce) { details.more > summary::before, details.more > summary::after { transition: none; } }
-dialog select { display: block; width: 100%; margin-top: 0.4rem; padding: 0.55rem 0.7rem; font: 700 1rem var(--display); letter-spacing: 0.05em; color: var(--text); background: var(--bg); border: 1px solid var(--line); }
+dialog select { display: block; width: 100%; margin-top: 0.4rem; padding: 0.55rem 2.2rem 0.55rem 0.7rem; font: 700 1rem var(--display); letter-spacing: 0.05em; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 0; -webkit-appearance: none; appearance: none; cursor: pointer;
+  /* the browser's own control (Safari's is rounded, with its own arrows) gives way to the site's square box and a drawn chevron in the accent colour */
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%23f2b800' stroke-width='2'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 0.8rem center; background-size: 0.75rem; }
+dialog select:disabled { opacity: 0.5; cursor: not-allowed; }
+dialog select option { background: var(--panel); color: var(--text); }
 dialog select:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 /* The name pencil on a pilot card (the same editor as in Advanced Management). */
@@ -1463,7 +1474,10 @@ dialog input.themed-box:focus, dialog .themed-check input:focus { outline: none;
 .deploy-players-label, .deploy-step-label { font: 700 0.8rem var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
 .deploy-players-pick { display: inline-flex; }
 dialog button.deploy-count { min-width: 2.6rem; padding: 0.35rem 0.8rem; font: 700 0.95rem var(--display); letter-spacing: 0.05em; color: var(--text); background: var(--bg); border: 1px solid var(--line); cursor: pointer; }
-dialog button.deploy-count + button.deploy-count { border-left: 0; }
+/* Joined buttons: each has its whole border and overlaps the one before by a pixel, and the hovered or chosen one sits on top, so all four of its sides show. */
+dialog button.deploy-count { position: relative; }
+dialog button.deploy-count + button.deploy-count { margin-left: -1px; }
+dialog button.deploy-count:hover, dialog button.deploy-count:focus-visible, dialog button.deploy-count[aria-pressed="true"] { z-index: 1; }
 dialog button.deploy-count:hover { color: var(--accent); background: var(--bg); border-color: var(--accent); }
 dialog button.deploy-count[aria-pressed="true"] { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); }
 .deploy-step { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.9rem; margin: 0.5rem 0 0; font: 700 1.3rem var(--display); letter-spacing: 0.06em; text-transform: uppercase; }
@@ -1518,7 +1532,9 @@ dialog button.deploy-count[aria-pressed="true"] { color: var(--accent-ink); back
 .overview-players { align-content: center; }
 .overview-players-pick { display: inline-flex; margin-top: 0.3rem; }
 .overview-players button.deploy-count { min-width: 2.6rem; padding: 0.35rem 0.8rem; font: 700 0.95rem var(--display); letter-spacing: 0.05em; color: var(--text); background: var(--bg); border: 1px solid var(--line); cursor: pointer; }
-.overview-players button.deploy-count + button.deploy-count { border-left: 0; }
+.overview-players button.deploy-count { position: relative; }
+.overview-players button.deploy-count + button.deploy-count { margin-left: -1px; }
+.overview-players button.deploy-count:hover, .overview-players button.deploy-count:focus-visible, .overview-players button.deploy-count[aria-pressed="true"] { z-index: 1; }
 .overview-players button.deploy-count:hover:not(:disabled):not([aria-pressed="true"]) { color: var(--accent); border-color: var(--accent); } /* not the chosen one: yellow on its yellow would hide the number */
 .overview-players button.deploy-count[aria-pressed="true"] { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); }
 dialog button.deploy-count:disabled, .overview-players button.deploy-count:disabled { opacity: 0.4; cursor: not-allowed; }
@@ -1816,3 +1832,158 @@ fieldset.battle-lock-scope:disabled button:not(.button) { opacity: 0.45; cursor:
 .outcome-who.has-card .outcome-face { transition: border-color 0.12s; }
 .outcome-who.has-card:hover b, .outcome-who.has-card.tip-open b, .outcome-who.has-card:focus-visible b { color: var(--accent); }
 .outcome-who.has-card:hover .outcome-face, .outcome-who.has-card.tip-open .outcome-face, .outcome-who.has-card:focus-visible .outcome-face { border-color: var(--accent); }
+
+/* BattleTech: Aces (aces.js): the forces list, a force's page and its dialogs. */
+.aces-card .aces-card-stats { display: block; color: var(--muted); font-size: 0.9rem; margin-top: 0.15rem; }
+.aces-head { margin-bottom: 1rem; }
+.aces-head .bt-title { margin-bottom: 0.2rem; }
+.aces-stats { display: flex; flex-wrap: wrap; gap: 0.6rem; margin: 0.8rem 0; }
+.aces-stat { background: var(--panel); border: 1px solid var(--line); padding: 0.4rem 0.8rem; min-width: 8rem; }
+.aces-stat-label { display: block; color: var(--muted); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; }
+.aces-stat-value { font-family: var(--display); font-size: 1.25rem; color: var(--accent); }
+.aces-tools { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.aces-section { margin: 1.75rem 0; }
+.aces-unit-list { display: grid; gap: 0.4rem; }
+.aces-boxes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.4rem; }
+.aces-log-wrap { overflow-x: auto; }
+.aces-log-table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
+.aces-log-table th, .aces-log-table td { border-bottom: 1px solid var(--line); padding: 0.35rem 0.5rem; text-align: left; white-space: nowrap; }
+.aces-log-table th { color: var(--muted); font-weight: 600; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; }
+.aces-log-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.aces-log-start td { color: var(--muted); }
+.aces-log-actions { display: flex; gap: 0.3rem; }
+.aces-dialog { max-width: min(46rem, calc(100vw - 2rem)); }
+.aces-dialog-body { display: grid; gap: 0.75rem; max-height: 70vh; overflow-y: auto; overflow-x: hidden; padding: 4px 0.5rem 4px 4px; margin-left: -4px; } /* room for the inputs' focus outline, which overflow would clip */
+.aces-dialog-body > *, .aces-edit-nums > * { min-width: 0; }
+.aces-field { display: grid; gap: 0.25rem; min-width: 0; }
+.aces-field input:not([type=checkbox]):not([type=radio]), .aces-field select { width: 100%; min-width: 0; margin-top: 0; }
+.aces-field-label { display: block; }
+dialog .aces-field { margin-top: 0.9rem; }
+dialog .aces-field:first-child, .aces-edit-nums .aces-field, .aces-edit-top .aces-field { margin-top: 0; }
+dialog input[type="date"] { padding: 0.5rem 0.7rem; font: 1.05rem ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--text); background: var(--bg); border: 1px solid var(--line); color-scheme: dark; }
+dialog .aces-check { margin-top: 0; text-transform: none; letter-spacing: 0; font-family: inherit; font-size: 0.95rem; }
+.aces-tools { align-items: center; }
+.aces-field-label { color: var(--muted); font-size: 0.85rem; }
+.aces-field-note { font-size: 0.8rem; }
+.aces-check { display: flex; align-items: center; gap: 0.4rem; }
+.aces-face-btn { padding: 0; border: 1px solid var(--line); background: none; cursor: pointer; line-height: 0; }
+.aces-face-btn img { display: block; }
+.aces-edit-top { display: flex; gap: 0.75rem; align-items: end; flex-wrap: wrap; }
+.aces-edit-nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; }
+.aces-ability-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 0.25rem 0.75rem; border: 1px solid var(--line); padding: 0.5rem 0.75rem; }
+.aces-edit-flags { display: grid; gap: 0.3rem; }
+@media (max-width: 600px) {
+  .aces-edit-nums { grid-template-columns: 1fr; }
+}
+/* The Aces start wizard is the Classic one (#start-wizard) with the pilot card's three stat boxes instead of four. */
+.aces-wizard .stat-boxes { grid-template-columns: repeat(3, 5.6rem); }
+@media (max-width: 40rem) { .aces-wizard .stat-boxes { grid-template-columns: repeat(3, 1fr); } }
+.aces-wizard .pilot-name select { margin-top: 0; }
+.aces-start-summary { margin-top: 0.3rem; }
+.aces-mods { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; }
+@media (max-width: 40rem) { .aces-mods { grid-template-columns: 1fr; } }
+.aces-wizard .aces-ability-pick { margin-top: 0.75rem; }
+.aces-ability-pick > p, .aces-ability-pick > legend { grid-column: 1 / -1; margin: 0 0 0.25rem; }
+.deploy-stats.three { grid-template-columns: repeat(3, 1fr); }
+/* An Aces sortie's first page (mekbay.js renderSortie), laid out like a wizard step: the players, the sortie's name on its own line, its number and the book's PV
+   side by side, and what the force may field. */
+.deploy-sortie { display: grid; grid-template-columns: 1fr 1fr; gap: 0.9rem 1rem; margin: 0.9rem 0 0.4rem; }
+.deploy-sortie[hidden] { display: none; }
+.deploy-sortie-row, .deploy-sortie-intro, .deploy-sortie .wide, .deploy-sortie-head, .deploy-sortie-limit { grid-column: 1 / -1; }
+.deploy-sortie-players { display: flex; align-items: center; gap: 0.9rem; }
+.deploy-sortie-label { font: 0.85rem var(--display); letter-spacing: 0.08em; text-transform: uppercase; }
+.deploy-sortie-intro { margin: 0; }
+dialog .deploy-sortie-field { display: grid; gap: 0.4rem; margin: 0; }
+dialog .deploy-sortie-field input { width: 100%; min-width: 0; padding: 0.55rem 0.7rem; font: 1.05rem ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: 0.04em; color: var(--text); background: var(--bg); border: 1px solid var(--line); }
+/* The PV the force may field, as a calculation: the book's PV times the Player Force PV % equals the limit, each a small box like the site's stat boxes. */
+.sortie-calc { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0.5rem; margin-top: 0.3rem; }
+.sortie-calc-term { display: grid; align-content: center; gap: 0.15rem; min-width: 7.5rem; padding: 0.45rem 0.8rem; background: var(--bg); border: 1px solid var(--line); }
+.sortie-calc-label { font: 700 0.68rem var(--display); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+.sortie-calc-value { font: 700 1.35rem var(--display); letter-spacing: 0.03em; color: var(--text); font-variant-numeric: tabular-nums; }
+.sortie-calc-term.result { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--bg)); }
+.sortie-calc-term.result .sortie-calc-label { color: var(--accent); }
+.sortie-calc-term.result .sortie-calc-value { color: var(--accent); }
+.sortie-calc-op { align-self: center; font: 700 1.2rem var(--display); color: var(--muted); }
+@media (max-width: 40rem) { .deploy-sortie { grid-template-columns: 1fr; } }
+/* A pilot held over a unit of another type (Aces): the slot says why it won't take them. */
+.deploy-slot.incompatible { opacity: 0.6; }
+/* Aces named pilots: the Classic pilot cards (manage.html), two to a row (an Aces card, with three stat boxes, is shorter), one on narrow screens. */
+#aces-pilots .pilot-list, #aces-memorial .pilot-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 60rem) { #aces-pilots .pilot-list, #aces-memorial .pilot-list { grid-template-columns: minmax(0, 1fr); } }
+#aces-pilots .stat-boxes, #aces-memorial .stat-boxes, .aces-manage-sp .stat-boxes { grid-template-columns: repeat(3, minmax(0, 5.6rem)); }
+.pilot .tag.aces-wounded { padding: 0.15rem 0.6rem; font: 700 0.75rem var(--display); letter-spacing: 0.12em; text-transform: uppercase; color: #ffb347; background: rgba(255, 179, 71, 0.1); border: 1px solid #c98a2e; }
+.more-menu button.more-item { display: flex; align-items: center; width: 100%; padding: 0.65rem 0.8rem; text-align: left; font: 700 0.85rem var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--text); background: none; border: 0; border-left: 3px solid transparent; cursor: pointer; }
+.more-menu button.more-item:hover, .more-menu button.more-item:focus-visible { color: var(--accent-ink); background: var(--accent); outline: none; }
+.more-menu button + button { margin-top: 0.15rem; }
+/* A unit the pilot being dragged or held can't take (Aces: a pilot takes only units of their type) is greyed out until the pilot is let go. */
+.deploy-unit.incompatible .mech-row, .deploy-unit.incompatible .deploy-slot { opacity: 0.35; filter: grayscale(1); transition: opacity 0.15s, filter 0.15s; }
+/* "▾ N more" while a pilot is dragged over it: lit, as the list scrolls under it. */
+dialog button.deploy-more.over { color: var(--accent); }
+/* An Aces unit's hover card: its Alpha Strike card (unitcard.js buildAS), in rows like the printed card's. */
+.unit-tip .as-card { min-width: 19rem; }
+.as-card .as-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 1rem; padding: 0.4rem 0; border-top: 1px solid var(--line); }
+.as-card .as-row.as-stats + .as-row.as-stats { border-top: 0; padding-top: 0; }
+.as-card .as-k { font: 700 0.7rem var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.as-card .as-fact b { margin-left: 0.3rem; font: 700 1.05rem var(--display); letter-spacing: 0.03em; }
+.as-card .as-damage { align-items: center; }
+.as-card .as-side { font: 700 0.65rem var(--display); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); writing-mode: vertical-rl; transform: rotate(180deg); }
+.as-card .as-range { display: grid; justify-items: center; min-width: 3.4rem; padding: 0.2rem 0.4rem; background: var(--bg); border: 1px solid var(--line); }
+.as-card .as-range b { font: 700 1.3rem var(--display); color: var(--accent); }
+.as-card .as-scale { display: inline-flex; align-items: center; gap: 0.25rem; }
+.as-card .as-scale .as-k { margin-right: 0.3rem; }
+.as-card .as-heat-box { display: inline-grid; place-items: center; width: 1.5rem; height: 1.4rem; font: 700 0.8rem var(--display); color: var(--text); background: var(--panel-2); border: 1px solid var(--line); }
+.as-card .as-track { display: grid; gap: 0.3rem; }
+.as-card .as-pips { display: grid; grid-template-columns: 1.4rem 1fr auto; align-items: center; gap: 0.4rem; }
+.as-card .as-pip-row { display: flex; flex-wrap: wrap; gap: 3px; }
+.as-card .as-pip { width: 0.7rem; height: 0.7rem; border-radius: 50%; border: 1.5px solid var(--text); }
+.as-card .structure .as-pip { background: var(--muted); border-color: var(--muted); }
+.as-card .as-count { font: 700 0.85rem var(--display); color: var(--muted); }
+.as-card .as-special { flex-wrap: nowrap; align-items: flex-start; font-size: 0.85rem; }
+.as-card .as-special .as-k { margin-top: 0.2rem; }
+.as-card .as-special-chips { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+/* An Aces force's campaign and modifiers under its name (aces.js draw): the campaign as a tag, then each modifier as a small readout, label over value. */
+.aces-terms { display: flex; flex-wrap: wrap; align-items: center; gap: 0.8rem 1.6rem; margin: 0.4rem 0 1.4rem; }
+.aces-campaign-tag { padding: 0.35rem 0.8rem 0.3rem; font: 700 0.95rem var(--display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent); border: 1px solid var(--accent); border-left-width: 4px; background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.aces-term { display: grid; gap: 0.1rem; padding-left: 1.6rem; border-left: 1px solid var(--line); }
+.aces-term-label { font: 700 0.68rem var(--display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+.aces-term-value { display: flex; align-items: baseline; gap: 0.45rem; }
+.aces-term-value b { font: 700 1.3rem var(--display); letter-spacing: 0.03em; color: var(--text); }
+.aces-term-level { font: 700 0.75rem var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+@media (max-width: 40rem) {
+  .aces-terms { display: grid; grid-template-columns: auto 1fr; gap: 0.8rem 1.2rem; }
+  .aces-campaign-tag { grid-column: 1 / -1; justify-self: start; }
+  .aces-campaign-tag + .aces-term { padding-left: 0; border-left: 0; }
+  .aces-term { padding-left: 1.2rem; }
+}
+/* A pilot card's MVP and Status boxes, side by side under the portrait (manage.html, aces.js), each a small label over its value. */
+.pilot-card > .pilot-main > .pilot-badges { grid-column: 1; align-self: start; justify-self: stretch; display: grid; grid-template-columns: auto 1fr; gap: 0.35rem; margin-top: 0.4rem; }
+.pilot-badges > .pilot-badge { width: auto; height: auto; min-height: 2.5rem; margin: 0; padding: 0.25rem 0.5rem; box-sizing: border-box; display: grid; align-content: center; justify-items: center; gap: 0.1rem; background: var(--bg); border: 1px solid var(--line); }
+.pilot-badges .pilot-mvp-label { font-size: 0.6rem; }
+.pilot-badges .pilot-mvp-value { font-size: 1.15rem; }
+.pilot-status-value { font: 700 0.8rem/1.4 var(--display); letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.pilot-status.wounded { border-color: var(--alert); }
+.pilot-status.wounded .pilot-status-value { color: var(--alert); }
+/* On a phone the portrait's column is too narrow for both: MVP and Status take a row of their own under the card's top, the buttons the row under that. */
+@media (max-width: 40rem) {
+  .pilot-card > .pilot-main > .pilot-badges { grid-column: 1 / -1; grid-template-columns: 1fr 2fr; }
+  .pilot-card > .pilot-main > .pilot-badges ~ .pilot-actions { grid-column: 1 / -1; }
+}
+/* A pilot card's Abilities row (Edge abilities): always there and one line high (None, the abilities, or a small Choose button), so the cards keep one layout. */
+.edge-row { min-height: 1.9rem; }
+.edge-row .skill-chip { white-space: nowrap; }
+.edge-none { font: 700 0.72rem var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.edge-row button.button.skill-pick { padding: 0.3rem 0.7rem; font-size: 0.7rem; white-space: nowrap; }
+/* A pilot card's rows line up across its two columns (Classic's manage.html and Aces' aces.js, class aligned): the portrait beside the name and the stat boxes (compact, so they end where the portrait does),
+   the type plate beside the Abilities row, then MVP and Status beside the buttons. */
+.pilot-card.aligned > .pilot-side { display: contents; }
+.pilot-card.aligned .portrait-btn { grid-column: 1; grid-row: 1 / span 2; align-self: stretch; height: auto; min-height: 8rem; }
+.pilot-card.aligned .pilot-side .rank-label { grid-column: 1; grid-row: 3; align-self: center; margin: 0.5rem 0 0; }
+.pilot-card.aligned > .pilot-main > .stat-boxes { margin: 0.15rem 0 0; }
+.pilot-card.aligned .stat-main { align-items: center; } /* the value's wrapper hugs the number (not the whole stretched row), so the "-> next level" sits on it */
+.pilot-card.aligned .stat-to { bottom: 0.4rem; } /* on the smaller value's baseline */
+.pilot-card.aligned > .pilot-main > .edge-row { grid-row: 3; align-self: center; margin-top: 0.5rem; }
+.pilot-card.aligned .stat-box { grid-template-rows: auto 1fr auto auto; padding: 0.35rem 0.3rem 0.35rem; align-content: space-between; }
+.pilot-card.aligned .stat-label { font-size: 0.6rem; }
+.pilot-card.aligned .stat-value { font-size: 2.1rem; }
+/* On a phone the stat boxes go two by two, taller than the portrait: the portrait stays square at the top rather than stretching beside them. */
+@media (max-width: 40rem) { .pilot-card.aligned .portrait-btn { align-self: start; min-height: 0; aspect-ratio: 1; } }
