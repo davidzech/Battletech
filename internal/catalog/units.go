@@ -65,6 +65,22 @@ type Unit struct {
 	Missile   int `json:"missile"`
 	// CockpitLoc is where a mech's cockpit is when it is not in the head ("CT" for a torso-mounted cockpit); "" for a head cockpit (gen_units.go).
 	CockpitLoc string `json:"cockpitLoc"`
+	// The unit's Alpha Strike card, for BattleTech: Aces forces (internal/aces): PV is its point value at Skill 4, ASSize its size (1 to 4 for ground
+	// units), ASType its Alpha Strike unit type (BM and IM for 'Meks, CV, SV, BA, CI, PM...) and ENE whether it has the ENE special (no ammunition).
+	PV     int    `json:"pv"`
+	ASSize int    `json:"asSize"`
+	ASType string `json:"asType"`
+	ENE    bool   `json:"ene"`
+	// The rest of a ground unit's Alpha Strike card (ASCardFor): TMM, movement as printed (10"j), damage at S/M/L/E (UsesE: the E one counts), overheat,
+	// armor, structure and specials.
+	ASTMM      int      `json:"asTMM"`
+	ASMove     string   `json:"asMV"`
+	ASDamage   []string `json:"asDmg"`
+	ASUsesE    bool     `json:"asUsesE"`
+	ASOV       int      `json:"asOV"`
+	ASArmor    int      `json:"asArm"`
+	ASStruct   int      `json:"asStr"`
+	ASSpecials []string `json:"asSpecials"`
 }
 
 var (

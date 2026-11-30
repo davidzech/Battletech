@@ -11,7 +11,10 @@
 var VariantPicker = (function () {
   var el = Dom.el, commas = Dom.commas;
 
-  function dir(o, u) { return o.bv > u.bv ? 'up' : o.bv < u.bv ? 'down' : 'same'; }
+  // A unit's points: BV, or PV for an Aces unit (pvOnly), and what they are called.
+  function pts(x) { return x.pvOnly ? (x.pv || 0) : (x.bv || 0); }
+  function unitOf(x) { return x.pvOnly ? 'PV' : 'BV'; }
+  function dir(o, u) { return pts(o) > pts(u) ? 'up' : pts(o) < pts(u) ? 'down' : 'same'; }
 
   function option(u, value) {
     return (u.swapOptions || []).filter(function (o) { return o.unit === value; })[0];
@@ -24,7 +27,7 @@ var VariantPicker = (function () {
     var here = document.createElement('option');
     here.value = '';
     here.className = 'swap-same';
-    here.textContent = '● ' + (u.model || 'This variant') + ' — ' + commas(u.bv) + ' BV — ' + (opts.current || 'current');
+    here.textContent = '● ' + (u.model || 'This variant') + ' — ' + commas(pts(u)) + ' ' + unitOf(u) + ' — ' + (opts.current || 'current');
     select.appendChild(here);
     (u.swapOptions || []).forEach(function (o) {
       if (opts.onlyAvailable && o.available === false) return;
@@ -32,7 +35,7 @@ var VariantPicker = (function () {
       var d = dir(o, u);
       opt.value = o.unit;
       opt.className = 'swap-' + d;
-      opt.textContent = (d === 'up' ? '▲ ' : d === 'down' ? '▼ ' : '') + (o.model || o.name) + ' — ' + commas(o.bv) + ' BV' + (opts.price ? ' — ' + opts.price(o) : '');
+      opt.textContent = (d === 'up' ? '▲ ' : d === 'down' ? '▼ ' : '') + (o.model || o.name) + ' — ' + commas(pts(o)) + ' ' + unitOf(o) + (opts.price ? ' — ' + opts.price(o) : '');
       select.appendChild(opt);
     });
     select.value = opts.value || '';
@@ -50,7 +53,7 @@ var VariantPicker = (function () {
   // A mech row with its unit card: under the row, right-aligned with it, the row lit while it is open. Coming back off a status pill (which has a card of its
   // own) brings the unit's card back.
   function row(v, card) {
-    var view = { name: v.name, model: v.model, role: v.role, icon: v.icon, class: v.class, tons: v.tons, bv: v.bv };
+    var view = { name: v.name, model: v.model, role: v.role, icon: v.icon, class: v.class, tons: v.tons, bv: v.bv, pv: v.pv, pvOnly: v.pvOnly, asSize: v.asSize, asType: v.asType, asCard: v.asCard };
     if (v.mekbayUrl) view.externalUrl = v.mekbayUrl;
     var built = MechRow.build(view);
     if (card && typeof UnitCard !== 'undefined') MechRow.attachCard(built, card);
@@ -64,15 +67,15 @@ var VariantPicker = (function () {
     box.appendChild(el('div', 'swap-label', o ? 'From' : 'Current variant'));
     box.appendChild(row(u, function () { return UnitCard.forUnit(u); }));
     if (!o) return;
-    var d = dir(o, u), diff = o.bv - u.bv;
+    var d = dir(o, u), diff = pts(o) - pts(u), un = unitOf(u);
     var f = el('div', 'swap-flow swap-' + d);
     f.appendChild(el('span', 'swap-arrow', '↓'));
-    f.appendChild(el('span', null, commas(u.bv) + ' → ' + commas(o.bv) + ' BV'));
-    if (diff) f.appendChild(el('b', null, (diff > 0 ? '+' : '−') + commas(Math.abs(diff)) + ' BV'));
+    f.appendChild(el('span', null, commas(pts(u)) + ' → ' + commas(pts(o)) + ' ' + un));
+    if (diff) f.appendChild(el('b', null, (diff > 0 ? '+' : '−') + commas(Math.abs(diff)) + ' ' + un));
     if (opts.price) f.appendChild(el('span', 'swap-flow-cost', opts.price(o)));
     box.appendChild(f);
     box.appendChild(el('div', 'swap-label', 'To'));
-    box.appendChild(row(o, function () { return o.card ? UnitCard.build(o.card) : UnitCard.unknown(o.name); }));
+    box.appendChild(row(o, function () { return o.asCard ? UnitCard.buildAS(o.asCard) : o.card ? UnitCard.build(o.card) : UnitCard.unknown(o.name); }));
   }
 
   return { fill: fill, option: option, flow: flow, mark: mark };

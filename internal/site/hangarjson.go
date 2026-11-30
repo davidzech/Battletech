@@ -86,7 +86,7 @@ func (p Page) PilotsJSON() string {
 	}
 	out := []tray{}
 	for _, v := range p.Pilots {
-		if v.Fallen {
+		if v.Fallen || v.Wounded { // a wounded pilot sits this mission out
 			continue
 		}
 		t := tray{Name: v.Name, Rank: v.Rank, PortraitURL: v.PortraitURL, Gunnery: v.Gunnery, Piloting: v.Piloting, EdgeTokens: v.EdgeTokens, Abilities: v.Abilities, Earned: v.Earned, Columns: []column{}, Learned: []learned{}}

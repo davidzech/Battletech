@@ -1,0 +1,500 @@
+package site
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/davidzech/Battletech/internal/aces"
+	"github.com/davidzech/Battletech/internal/catalog"
+	"github.com/davidzech/Battletech/internal/mekbay"
+	"github.com/davidzech/Battletech/internal/pilot"
+	"github.com/davidzech/Battletech/internal/storage"
+)
+
+// Launching a BattleTech: Aces sortie: the Classic Deploy wizard (mekbay.js, in its Aces mode) divides the force's units and its named pilots among 1 to 4
+// players, each pilot only in a unit of their type, picks a commander, and POST /api/aces/sortie/start builds an Alpha Strike force per player in MekBay and one
+// operation for them (no OpFor: Aces plays it from its AI cards). The sortie stays in progress (storage.AcesOperation) until it is logged (the sortie log) or
+// aborted. Completing it from MekBay's damage is a later step.
+
+// acesLinkCampaign is what a force's MekBay links are kept under (storage.EnsureMekBayLink names a campaign; an Aces force is its own).
+func acesLinkCampaign(forceID string) string { return "aces:" + forceID }
+
+// acesSortieOperationName is the operation's name in MekBay: the force and the sortie.
+func acesSortieOperationName(f storage.AcesForce, number int, name string) string {
+	return fmt.Sprintf("%s - Sortie %03d: %s", f.Name, number, name) // the book numbers its sorties 000, 001...
+}
+
+// acesTypeFlies says which Alpha Strike unit types a pilot of each type may take (VTOLs are combat vehicles; a support vehicle counts as one).
+var acesTypeFlies = map[string][]string{"BM": {"BM", "IM"}, "CV": {"CV", "SV"}, "BA": {"BA"}, "CI": {"CI"}, "PM": {"PM"}}
+
+func acesCanFly(pilotType, asType string) bool {
+	for _, t := range acesTypeFlies[pilotType] {
+		if t == asType {
+			return true
+		}
+	}
+	return false
+}
+
+// acesDeployPilot is a named pilot as the Deploy wizard shows them (pilotcard.js): their card's columns and learned abilities, their type as the line under
+// their name, and their Alpha Strike stats in place of Gunnery and Piloting.
+type acesDeployPilot struct {
+	pilot.AcesPilotView
+	Rank  string      `json:"rank"`  // the line under the name in the pilot chips: the pilot's type
+	Stats [][3]string `json:"stats"` // the chips' strip (PilotCard.strip): Skill, Edge tokens, Edge abilities
+}
+
+var acesDeployStats = [][3]string{{"skill", "SKL", "Skill"}, {"edgeTokens", "EDGE", "Edge tokens"}, {"abilities", "ABIL", "Edge abilities"}}
+
+// acesDeployPilots are the pilots who can take part in a sortie: living and not wounded.
+func acesDeployPilots(pilots []pilot.AcesPilot) []acesDeployPilot {
+	out := []acesDeployPilot{}
+	for _, p := range pilots {
+		if p.Fallen || p.Wounded {
+			continue
+		}
+		v := p.View()
+		out = append(out, acesDeployPilot{AcesPilotView: v, Rank: v.TypeName, Stats: acesDeployStats})
+	}
+	return out
+}
+
+// acesDeployUnits are the force's units that can take part in a sortie (not lost), as the Deploy wizard lists them: by roster ID, with their PV and Alpha
+// Strike type.
+func acesDeployUnits(units []storage.AcesUnit) []hangarUnitView {
+	out := []hangarUnitView{}
+	for _, u := range units {
+		if u.Lost {
+			continue
+		}
+		cu, ok := catalog.ByName(u.Unit)
+		if !ok {
+			continue
+		}
+		v := acesUnitView(cu)
+		v.ID = u.ID
+		v.SwapOptions = acesSwapOptions(cu) // the wizard proposes OMNI reconfigurations, paid when the sortie launches
+		out = append(out, v)
+	}
+	return out
+}
+
+// acesDeployPage is what an Aces force's page gives its Deploy wizard (acesforce.html): the force, its Player Force PV %, its pilots who can take part, and the
+// sortie in progress (its MekBay link and title) when there is one.
+type acesDeployPage struct {
+	Force        string
+	PVLevel      string // the Player Force PV % level's name, e.g. "Veteran"
+	PVPercent    int
+	Pilots       string // acesDeployPilots as JSON
+	InProgress   bool
+	OperationURL string
+	Title        string // "Sortie 4: Tunnel Raid"
+}
+
+func (s *Server) acesDeploy(r *http.Request, pt string, f storage.AcesForce, pilots []pilot.AcesPilot) *acesDeployPage {
+	level, _ := aces.DifficultyByID(f.PVLevel)
+	b, _ := json.Marshal(acesDeployPilots(pilots))
+	d := &acesDeployPage{Force: f.ID, PVLevel: level.Name, PVPercent: level.Percent, Pilots: string(b)}
+	if op := f.Operation; op != nil {
+		d.InProgress, d.Title = true, fmt.Sprintf("Sortie %03d: %s", op.Number, op.Name)
+		link, err := s.mekbayLink(r, pt, acesLinkCampaign(f.ID), tableLabel, mekbay.AccountUID(currentSeed(r), mekbay.SlotHangar), url.Values{"operation": {op.OperationID}})
+		if err != nil {
+			log.Printf("link to the Aces sortie: %v", err)
+		}
+		d.OperationURL = link
+	}
+	return d
+}
+
+// acesSortieSetup is GET /api/aces/sortie/setup?force=: the force's units for the Deploy wizard (its pilots are in the page), in the shape the Classic
+// hangar answers.
+func (s *Server) acesSortieSetup(w http.ResponseWriter, r *http.Request) {
+	seed := currentSeed(r)
+	if seed == "" {
+		http.Error(w, "Choose a seed first.", http.StatusBadRequest)
+		return
+	}
+	f, units, _, err := s.store.AcesForce(r.Context(), playthroughID(seed), r.URL.Query().Get("force"))
+	if errors.Is(err, storage.ErrAcesForceNotFound) {
+		http.Error(w, "That force is not yours, or no longer exists.", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		http.Error(w, "could not load the force", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	// swaps and paidSwaps: the wizard's Reconfigure buttons, priced as on the force page, the total staged against the warchest and paid by the launch.
+	_ = json.NewEncoder(w).Encode(map[string]any{"units": acesDeployUnits(units), "force": f.Name, "swaps": true, "paidSwaps": true, "warchest": f.Warchest()})
+}
+
+// acesSortieStart is POST /api/aces/sortie/start: the Deploy wizard's plan (players, pN_units, pN_assign_unit / pN_assign_pilot, commander) and the sortie's
+// number, name and book PV. Everything is checked again here before MekBay is touched.
+func (s *Server) acesSortieStart(w http.ResponseWriter, r *http.Request) {
+	pt, ok := s.acesFormRequest(w, r)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	f, units, pilots, err := s.store.AcesForce(ctx, pt.ID, r.PostFormValue("force"))
+	if errors.Is(err, storage.ErrAcesForceNotFound) {
+		http.Error(w, "That force is not yours, or no longer exists.", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		http.Error(w, "could not load the force", http.StatusInternalServerError)
+		return
+	}
+	if f.Operation != nil {
+		http.Error(w, fmt.Sprintf("Sortie %03d: %s is in progress. Abort it first.", f.Operation.Number, f.Operation.Name), http.StatusConflict)
+		return
+	}
+	plan, drafts, op, swaps, err := parseAcesSortie(r.PostForm, f, units, pilots)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	// The OMNI reconfigurations the wizard proposed are paid for and made on the roster first, in one transaction, as Classic's Start battle does; they stay
+	// if MekBay then fails (the units are simply in their new configurations).
+	if len(swaps) > 0 {
+		err := s.store.EditAcesForce(ctx, pt.ID, f.ID, func(e *storage.AcesEdit) error {
+			if e.Force.Operation != nil {
+				return storage.ErrSortieInProgress
+			}
+			for _, sw := range swaps {
+				u, ok := e.Unit(sw.unit)
+				if !ok || u.Lost || u.Unit != sw.from {
+					return acesProblem("A unit you reconfigured changed meanwhile. Reopen the wizard to reload it.")
+				}
+				if err := e.Spend(sw.cost); err != nil {
+					return err
+				}
+				if err := e.SetUnit(sw.unit, sw.to); err != nil {
+					return err
+				}
+				from, _ := catalog.ByName(sw.from)
+				to, _ := catalog.ByName(sw.to)
+				if err := e.Log(storage.HistoryHangar, fmt.Sprintf("Reconfigured %s to %s for %s.", acesUnitName(from), acesVariantName(to), acesSortieLabel(op.Number, op.Name)), -sw.cost); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		var problem acesProblem
+		switch {
+		case errors.As(err, &problem):
+			http.Error(w, string(problem), http.StatusConflict)
+			return
+		case errors.Is(err, storage.ErrInsufficientFunds):
+			http.Error(w, "The warchest can't pay for the reconfigurations.", http.StatusConflict)
+			return
+		case errors.Is(err, storage.ErrSortieInProgress):
+			http.Error(w, "Another sortie was launched meanwhile.", http.StatusConflict)
+			return
+		case err != nil:
+			log.Printf("Aces sortie reconfigure: %v", err)
+			http.Error(w, "could not reconfigure the units", http.StatusInternalServerError)
+			return
+		}
+	}
+	account := mekbay.AccountUID(currentSeed(r), mekbay.SlotHangar)
+	req := mekbay.BattleRequest{Account: account, Provided: true, OperationName: acesSortieOperationName(f, op.Number, op.Name)}
+	for i, d := range drafts {
+		req.Players = append(req.Players, mekbay.BattlePlayer{Number: i + 1, Name: d.Name, Draft: d})
+	}
+	got, err := s.mekbay.StartBattle(ctx, req)
+	if err != nil {
+		log.Printf("launch Aces sortie: %v", err)
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	for i := range plan.Players {
+		if i < len(got.PlayerInstances) {
+			plan.Players[i].Instance = got.PlayerInstances[i]
+		}
+	}
+	op.OperationID, op.Plan, op.StartedAt = got.OperationID, plan, time.Now().Unix()
+	if err := s.store.EditAcesForce(ctx, pt.ID, f.ID, func(e *storage.AcesEdit) error {
+		if err := e.StartOperation(op); err != nil {
+			return err
+		}
+		return e.Log(storage.HistoryMission, acesLaunchHistory(acesSortieLabel(op.Number, op.Name), drafts), 0)
+	}); err != nil {
+		log.Printf("record Aces sortie: %v", err)
+		s.deleteBattle(ctx, currentSeed(r), got.OperationID) // nothing remembers the sortie just built, so it is deleted in MekBay rather than left behind
+		status, msg := http.StatusInternalServerError, "The sortie could not be recorded, so it was not launched. Try again."
+		if errors.Is(err, storage.ErrSortieInProgress) {
+			status, msg = http.StatusConflict, "Another sortie was launched meanwhile."
+		}
+		http.Error(w, msg, status)
+		return
+	}
+	link, err := s.mekbayLink(r, pt.ID, acesLinkCampaign(f.ID), tableLabel, account, url.Values{"operation": {got.OperationID}})
+	if err != nil {
+		log.Printf("link to the Aces sortie: %v", err)
+		http.Error(w, "could not make the link", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(battleResponse{URL: link, Operation: got.OperationID})
+}
+
+// parseAcesSortie checks a sortie's plan against the force: 1 to 4 players, each with units of the force's roster (not lost, each taken once) and named pilots
+// (living, not wounded, each in one unit of their type), the force within the sortie's PV limit (the book's PV at the force's Player Force PV %), and the
+// commander one of the named pilots deployed. A unit taken may be reconfigured (variant_unit / variant_to pairs) to another of its OMNI configurations; it is
+// counted and built as that variant, and the reconfigurations are returned with their prices for the launch to pay for and make. It returns the plan, each
+// player's Alpha Strike force, the sortie's details and the reconfigurations.
+func parseAcesSortie(form url.Values, f storage.AcesForce, units []storage.AcesUnit, pilots []pilot.AcesPilot) (storage.AcesPlan, []mekbay.ForceDraft, storage.AcesOperation, []acesSwap, error) {
+	var plan storage.AcesPlan
+	var op storage.AcesOperation
+	var swaps []acesSwap
+	fail := func(format string, a ...any) (storage.AcesPlan, []mekbay.ForceDraft, storage.AcesOperation, []acesSwap, error) {
+		return plan, nil, op, nil, fmt.Errorf(format, a...)
+	}
+	variants := map[string]string{}
+	vu, vt := form["variant_unit"], form["variant_to"]
+	if len(vu) != len(vt) {
+		return fail("A reconfigured unit needs a variant.")
+	}
+	for i, id := range vu {
+		if _, dup := variants[id]; dup {
+			return fail("A unit was reconfigured twice.")
+		}
+		variants[id] = vt[i]
+	}
+	name, err := aces.ParseSortieName(form.Get("sortie_name"))
+	if err != nil {
+		return fail("%s", err.Error())
+	}
+	number, _ := strconv.Atoi(strings.TrimSpace(form.Get("sortie_number")))
+	if number < 0 || number > 999 {
+		return fail("The sortie number is the book's, from 0 to 999.")
+	}
+	book, _ := strconv.Atoi(strings.TrimSpace(form.Get("book_pv")))
+	if book < 1 || book > 9999 {
+		return fail("Enter the PV the book lists for this sortie.")
+	}
+	level, _ := aces.DifficultyByID(f.PVLevel)
+	op = storage.AcesOperation{Number: number, Name: name, BookPV: book, PVLimit: aces.Percent(book, level.Percent)}
+
+	players, _ := strconv.Atoi(form.Get("players"))
+	if players < 1 || players > mekbay.MaxPlayers {
+		return fail("A sortie is played by 1 to %d players.", mekbay.MaxPlayers)
+	}
+	roster := map[string]storage.AcesUnit{}
+	for _, u := range units {
+		if !u.Lost {
+			roster[u.ID] = u
+		}
+	}
+	callsigns := map[string]pilot.AcesPilot{}
+	for _, p := range pilots {
+		if !p.Fallen {
+			callsigns[strings.ToLower(p.Callsign)] = p
+		}
+	}
+	takenUnits, takenPilots := map[string]bool{}, map[string]bool{}
+	type deployed struct {
+		player int
+		unit   string
+		pilot  pilot.AcesPilot
+	}
+	var named []deployed
+	drafts := make([]mekbay.ForceDraft, players)
+	total := 0
+	for i := 0; i < players; i++ {
+		pre := fmt.Sprintf("p%d_", i+1)
+		pp := storage.AcesPlayerPlan{Crew: map[string]string{}}
+		crew := map[string]pilot.AcesPilot{}
+		ids, pilotNames := form[pre+"assign_unit"], form[pre+"assign_pilot"]
+		if len(ids) != len(pilotNames) {
+			return fail("bad request")
+		}
+		for j, id := range ids {
+			name := strings.TrimSpace(pilotNames[j])
+			if name == "" {
+				continue
+			}
+			p, ok := callsigns[strings.ToLower(name)]
+			if !ok {
+				return fail("%s is not one of your living named pilots.", name)
+			}
+			if p.Wounded {
+				return fail("%s is wounded and may not take part in a sortie.", p.Callsign)
+			}
+			if takenPilots[p.ID] {
+				return fail("%s was given two units.", p.Callsign)
+			}
+			takenPilots[p.ID] = true
+			crew[id] = p
+		}
+		draft := mekbay.ForceDraft{Name: f.Name, System: mekbay.SystemAS}
+		if players > 1 {
+			draft.Name = fmt.Sprintf("%s - Player %d", f.Name, i+1)
+		}
+		group := mekbay.GroupDraft{Name: "Deployed"}
+		for _, id := range form[pre+"units"] {
+			u, ok := roster[id]
+			if !ok {
+				return fail("A unit you took is no longer on your roster. Reopen the wizard to reload it.")
+			}
+			if takenUnits[id] {
+				return fail("A unit was taken twice.")
+			}
+			takenUnits[id] = true
+			cu, ok := catalog.ByName(u.Unit)
+			if !ok {
+				return fail("%s is not in the unit catalog.", u.Unit)
+			}
+			if to, ok := variants[id]; ok {
+				v, found := catalog.Unit{}, false
+				for _, o := range aces.OmniVariants(cu) {
+					if o.Name == to {
+						v, found = o, true
+					}
+				}
+				if !found {
+					return fail("%s can't be reconfigured to that variant.", cu.Chassis)
+				}
+				swaps = append(swaps, acesSwap{unit: id, from: cu.Name, to: v.Name, cost: aces.ReconfigureCost(cu, v)})
+				cu = v // counted and built as the variant it will be
+			}
+			total += cu.PV
+			ud := mekbay.UnitDraft{Unit: cu.Name, PV: cu.PV, Gunnery: mekbay.DefaultSkill}
+			if p, ok := crew[id]; ok {
+				if !acesCanFly(p.Type, cu.ASType) {
+					return fail("%s is a %s pilot and can't pilot a %s.", p.Callsign, p.View().TypeName, cu.Chassis)
+				}
+				ud.Pilot, ud.Gunnery, ud.Edge = p.Callsign, p.Skill(), p.EdgeTokens()
+				pp.Crew[id] = p.ID
+				named = append(named, deployed{i, id, p})
+			}
+			group.Units = append(group.Units, ud)
+			pp.Units = append(pp.Units, id)
+		}
+		for id := range crew {
+			if !takenUnits[id] {
+				return fail("A named pilot was put in a unit their player didn't take.")
+			}
+		}
+		if len(group.Units) == 0 {
+			return fail("Every player takes at least one unit.")
+		}
+		draft.Groups = []mekbay.GroupDraft{group}
+		drafts[i] = draft
+		plan.Players = append(plan.Players, pp)
+	}
+	for id := range variants {
+		if !takenUnits[id] {
+			return fail("A unit was reconfigured but not taken.")
+		}
+	}
+	cost := 0
+	for _, sw := range swaps {
+		cost += sw.cost
+	}
+	if cost > f.Warchest() {
+		return fail("Reconfiguring costs %d SP; the warchest holds %d SP.", cost, f.Warchest())
+	}
+	if total > op.PVLimit {
+		return fail("The force totals %d PV, over the sortie's %d PV.", total, op.PVLimit)
+	}
+	// The commander: the one named pilot deployed, or the one chosen among several.
+	if len(named) > 0 {
+		cmd := named[0]
+		if len(named) > 1 {
+			want, found := strings.ToLower(strings.TrimSpace(form.Get("commander"))), false
+			for _, d := range named {
+				if strings.ToLower(d.pilot.Callsign) == want {
+					cmd, found = d, true
+				}
+			}
+			if !found {
+				return fail("Choose which of your named pilots commands the force.")
+			}
+		}
+		plan.Commander = cmd.pilot.ID
+		for j, id := range plan.Players[cmd.player].Units {
+			if id == cmd.unit {
+				drafts[cmd.player].Groups[0].Units[j].Commander = true
+			}
+		}
+	}
+	return plan, drafts, op, swaps, nil
+}
+
+// acesSwap is one OMNI reconfiguration a sortie's launch pays for and makes: the roster unit, from and to which variant, at what price.
+type acesSwap struct {
+	unit, from, to string
+	cost           int
+}
+
+// acesSortieAbort is POST /api/aces/sortie/abort (form: force): the sortie in progress given up, its forces and operation deleted in MekBay, nothing logged.
+func (s *Server) acesSortieAbort(w http.ResponseWriter, r *http.Request) {
+	pt, ok := s.acesFormRequest(w, r)
+	if !ok {
+		return
+	}
+	var operation string
+	err := s.store.EditAcesForce(r.Context(), pt.ID, r.PostFormValue("force"), func(e *storage.AcesEdit) error {
+		if e.Force.Operation == nil {
+			return errNoAcesSortie
+		}
+		operation = e.Force.Operation.OperationID
+		label := acesSortieLabel(e.Force.Operation.Number, e.Force.Operation.Name)
+		if err := e.EndOperation(); err != nil {
+			return err
+		}
+		return e.Log(storage.HistoryMission, "Aborted "+label+".", 0)
+	})
+	switch {
+	case errors.Is(err, storage.ErrAcesForceNotFound), errors.Is(err, errNoAcesSortie):
+		http.Error(w, "There is no sortie in progress.", http.StatusNotFound)
+		return
+	case err != nil:
+		http.Error(w, "could not abort the sortie", http.StatusInternalServerError)
+		return
+	}
+	s.deleteBattle(r.Context(), currentSeed(r), operation)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+var errNoAcesSortie = errors.New("no sortie in progress")
+
+// acesFormRequest checks what the Deploy wizard's form posts need (same origin, a seed whose account is named) and parses the form. It answers the request
+// itself and returns false on a problem.
+func (s *Server) acesFormRequest(w http.ResponseWriter, r *http.Request) (storage.Playthrough, bool) {
+	if !sameOrigin(r) {
+		http.Error(w, "cross-origin request refused", http.StatusForbidden)
+		return storage.Playthrough{}, false
+	}
+	seed := currentSeed(r)
+	if seed == "" {
+		http.Error(w, "Choose a seed first.", http.StatusBadRequest)
+		return storage.Playthrough{}, false
+	}
+	pt, found, err := s.store.Playthrough(r.Context(), playthroughID(seed))
+	if err != nil {
+		http.Error(w, "could not load your account", http.StatusInternalServerError)
+		return pt, false
+	}
+	if !found || !pt.Configured() {
+		http.Error(w, "Name your account first.", http.StatusBadRequest)
+		return pt, false
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return pt, false
+	}
+	return pt, true
+}

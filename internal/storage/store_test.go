@@ -106,6 +106,7 @@ func storeContract(t *testing.T, s *Store) {
 	rankStore(t, s, id)
 	abilityStore(t, s, id)
 	warchestStore(t, s, id)
+	acesStore(t, s, id)
 }
 
 // warchestStore: a charge and a payment each return the warchest they left, so a reply can show it even when another request changed it since the run was

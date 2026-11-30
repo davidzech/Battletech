@@ -57,3 +57,33 @@ func CardFor(u Unit) *UnitCard {
 	}
 	return card
 }
+
+// ASCard is a ground unit's Alpha Strike card, as an Aces page's hover card shows it (unitcard.js buildAS): what the printed card says, but its Critical Hits
+// box (the same on every card).
+type ASCard struct {
+	Name     string   `json:"name"`
+	Model    string   `json:"model"`
+	Icon     string   `json:"icon"`
+	PV       int      `json:"pv"`
+	Type     string   `json:"tp"`
+	Size     int      `json:"sz"`
+	TMM      int      `json:"tmm"`
+	Move     string   `json:"mv"`
+	Role     string   `json:"role"`
+	Damage   []string `json:"dmg"`   // short, medium, long, extreme
+	UsesE    bool     `json:"usesE"` // the extreme range counts (aerospace-capable cards print it)
+	OV       int      `json:"ov"`
+	Armor    int      `json:"armor"`
+	Struct   int      `json:"structure"`
+	Specials []string `json:"specials"`
+}
+
+// ASCardFor is a unit's Alpha Strike card; nil for a unit with none (not a ground unit).
+func ASCardFor(u Unit) *ASCard {
+	if u.ASType == "" || len(u.ASDamage) != 4 {
+		return nil
+	}
+	name, model := Names(u)
+	return &ASCard{Name: name, Model: model, Icon: IconURL(u), PV: u.PV, Type: u.ASType, Size: u.ASSize, TMM: u.ASTMM, Move: u.ASMove, Role: RoleLabel(u),
+		Damage: u.ASDamage, UsesE: u.ASUsesE, OV: u.ASOV, Armor: u.ASArmor, Struct: u.ASStruct, Specials: u.ASSpecials}
+}

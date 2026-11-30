@@ -45,6 +45,17 @@ func (s *Store) CompleteWithOutcome(ctx context.Context, playthroughID, campaign
 	if n > 0 {
 		return ErrAlreadyCompleted
 	}
+	// Wounds: whoever was wounded sat this mission out (a wounded pilot can't be deployed) and is healed; whoever the battle wounded is wounded now.
+	if _, err := tx.ExecContext(ctx, s.q(`UPDATE named_pilots SET wounded = 0 WHERE playthrough_id = ? AND campaign = ? AND wounded <> 0`), playthroughID, campaign); err != nil {
+		return err
+	}
+	for _, p := range res.Pilots {
+		if p.Wounded && !p.KIA {
+			if _, err := tx.ExecContext(ctx, s.q(`UPDATE named_pilots SET wounded = 1 WHERE id = ? AND playthrough_id = ? AND campaign = ? AND fallen = 0`), p.PilotID, playthroughID, campaign); err != nil {
+				return err
+			}
+		}
+	}
 	for _, p := range res.Pilots {
 		if p.SP > 0 {
 			r, err := tx.ExecContext(ctx, s.q(`UPDATE named_pilots SET sp_total = sp_total + ? WHERE id = ? AND playthrough_id = ? AND campaign = ? AND fallen = 0`), p.SP, p.PilotID, playthroughID, campaign)

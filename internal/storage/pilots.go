@@ -11,12 +11,12 @@ import (
 
 // The named pilots' queries: their SP, ranks, portraits, Edge abilities and the Advanced Management corrections (see pilot.go for the rules).
 
-const pilotColumns = `id, name, portrait, rank, fallen, sp_gunnery, sp_piloting, sp_edge_tokens, sp_edge_abilities, sp_total, mvps`
+const pilotColumns = `id, name, portrait, rank, fallen, sp_gunnery, sp_piloting, sp_edge_tokens, sp_edge_abilities, sp_total, mvps, wounded`
 
 func scanPilot(row interface{ Scan(...any) error }) (p pilot.NamedPilot, err error) {
-	var fallen int
-	err = row.Scan(&p.ID, &p.Name, &p.Portrait, &p.Rank, &fallen, &p.SP.Gunnery, &p.SP.Piloting, &p.SP.EdgeTokens, &p.SP.EdgeAbilities, &p.TotalSP, &p.MVPs)
-	p.Fallen = fallen != 0
+	var fallen, wounded int
+	err = row.Scan(&p.ID, &p.Name, &p.Portrait, &p.Rank, &fallen, &p.SP.Gunnery, &p.SP.Piloting, &p.SP.EdgeTokens, &p.SP.EdgeAbilities, &p.TotalSP, &p.MVPs, &wounded)
+	p.Fallen, p.Wounded = fallen != 0, wounded != 0
 	return p, err
 }
 

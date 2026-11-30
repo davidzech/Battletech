@@ -16,13 +16,38 @@ const MaxCheckpoints = 20
 
 // snapshotTables are the tables a snapshot holds, with the condition that selects one campaign run's rows (two placeholders: playthrough, campaign), in the order
 // they are restored (and the reverse of the order they are cleared).
-var snapshotTables = []struct{ table, where string }{
+type snapshotTable struct{ table, where string }
+
+var snapshotTables = []snapshotTable{
 	{"campaign_runs", "playthrough_id = ? AND campaign = ?"},
 	{"named_pilots", "playthrough_id = ? AND campaign = ?"},
 	{"pilot_abilities", "pilot_id IN (SELECT id FROM named_pilots WHERE playthrough_id = ? AND campaign = ?)"},
 	{"scenario_completions", "playthrough_id = ? AND campaign = ?"},
 	{"campaign_keywords", "playthrough_id = ? AND campaign = ?"},
 	{"mekbay_operations", "playthrough_id = ? AND campaign = ?"},
+}
+
+// AcesCampaign is the key an Aces force's history and checkpoints are kept under in campaign_history and campaign_checkpoints, beside the Classic campaigns'
+// (its MekBay links use the same key).
+func AcesCampaign(forceID string) string { return acesCampaignPrefix + forceID }
+
+const acesCampaignPrefix = "aces:"
+
+// acesSnapshotTables are an Aces force's tables, selected by playthrough and force ID. The sortie in progress (aces_operations) is not part of a snapshot: a force
+// with one can't be rolled back (ErrSortieInProgress).
+var acesSnapshotTables = []snapshotTable{
+	{"aces_forces", "playthrough_id = ? AND id = ?"},
+	{"aces_units", "force_id IN (SELECT id FROM aces_forces WHERE playthrough_id = ? AND id = ?)"},
+	{"aces_pilots", "force_id IN (SELECT id FROM aces_forces WHERE playthrough_id = ? AND id = ?)"},
+	{"aces_sorties", "force_id IN (SELECT id FROM aces_forces WHERE playthrough_id = ? AND id = ?)"},
+}
+
+// snapshotOf is what a snapshot of this campaign key holds: an Aces force's tables, or a Classic campaign run's, and the two arguments that select its rows.
+func snapshotOf(playthroughID, campaign string) ([]snapshotTable, []any) {
+	if id, ok := strings.CutPrefix(campaign, acesCampaignPrefix); ok {
+		return acesSnapshotTables, []any{playthroughID, id}
+	}
+	return snapshotTables, []any{playthroughID, campaign}
 }
 
 // Checkpoint is one rollback point.
@@ -47,8 +72,9 @@ type snapshotQuerier interface {
 // snapshot reads a campaign run's rows from every snapshot table as JSON.
 func (s *Store) snapshot(ctx context.Context, q snapshotQuerier, playthroughID, campaign string) (string, error) {
 	out := map[string][]map[string]any{}
-	for _, t := range snapshotTables {
-		rows, err := q.QueryContext(ctx, s.q("SELECT * FROM "+t.table+" WHERE "+t.where), playthroughID, campaign)
+	tables, args := snapshotOf(playthroughID, campaign)
+	for _, t := range tables {
+		rows, err := q.QueryContext(ctx, s.q("SELECT * FROM "+t.table+" WHERE "+t.where), args...)
 		if err != nil {
 			return "", err
 		}
@@ -226,27 +252,46 @@ func (s *Store) RestoreCheckpoint(ctx context.Context, playthroughID, campaign s
 	if err != nil {
 		return fmt.Errorf("the checkpoint could not be read: %w", err)
 	}
-	if len(snap["campaign_runs"]) == 0 {
-		return ErrCheckpointNoHangar
-	}
-	if h, _ := snap["campaign_runs"][0]["hangar"].(string); h == "" {
-		return ErrCheckpointNoHangar
+	tables, args := snapshotOf(playthroughID, campaign)
+	aces := strings.HasPrefix(campaign, acesCampaignPrefix)
+	if !aces {
+		if len(snap["campaign_runs"]) == 0 {
+			return ErrCheckpointNoHangar
+		}
+		if h, _ := snap["campaign_runs"][0]["hangar"].(string); h == "" {
+			return ErrCheckpointNoHangar
+		}
+	} else if len(snap["aces_forces"]) != 1 {
+		return fmt.Errorf("the checkpoint holds no force")
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	if err := s.lockRun(ctx, tx, playthroughID, campaign); err != nil { // before the pilots' rows, as everywhere
+	if aces {
+		// The force's row lock, as every edit of it takes; a force with a sortie in progress isn't rolled back (its launch's plan names the units of now).
+		forceID := strings.TrimPrefix(campaign, acesCampaignPrefix)
+		if err := s.lockAcesForce(ctx, tx, playthroughID, forceID); err != nil {
+			return err
+		}
+		var n int
+		if err := tx.QueryRowContext(ctx, s.q(`SELECT COUNT(*) FROM aces_operations WHERE force_id = ?`), forceID).Scan(&n); err != nil {
+			return err
+		}
+		if n > 0 {
+			return ErrSortieInProgress
+		}
+	} else if err := s.lockRun(ctx, tx, playthroughID, campaign); err != nil { // before the pilots' rows, as everywhere
 		return err
 	}
-	for i := len(snapshotTables) - 1; i >= 0; i-- {
-		t := snapshotTables[i]
-		if _, err := tx.ExecContext(ctx, s.q("DELETE FROM "+t.table+" WHERE "+t.where), playthroughID, campaign); err != nil {
+	for i := len(tables) - 1; i >= 0; i-- {
+		t := tables[i]
+		if _, err := tx.ExecContext(ctx, s.q("DELETE FROM "+t.table+" WHERE "+t.where), args...); err != nil {
 			return err
 		}
 	}
-	for _, t := range snapshotTables {
+	for _, t := range tables {
 		// A snapshot holds the columns its table had when it was taken: one a later version dropped is left out (a checkpoint from before hangars lived in
 		// the database still names hangar_instance, say).
 		have, err := tableColumns(ctx, tx, t.table)

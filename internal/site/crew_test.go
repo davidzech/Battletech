@@ -14,6 +14,7 @@ func TestParseCrewPairs(t *testing.T) {
 		{Name: "Alrek", SP: pilot.SPAllocation{Gunnery: 90, Piloting: 100}},
 		{Name: "Katarina", SP: pilot.SPAllocation{Gunnery: 90}},
 		{Name: "Dead Dan", Fallen: true},
+		{Name: "Sore Sam", Wounded: true},
 	}
 	h := hangarOf("BMMadCat_H", "BMKoshi_E", "BMGrizzly") // ua, ub, uc
 	parse := func(pairs ...string) ([]mekbay.CrewAssignment, error) {
@@ -35,11 +36,12 @@ func TestParseCrewPairs(t *testing.T) {
 		t.Errorf("an empty pilot clears the unit: %+v", got[1])
 	}
 	for name, pairs := range map[string][]string{
-		"unknown unit":   {"zz", "Alrek"},
-		"unknown pilot":  {"ua", "Nobody"},
-		"a killed pilot": {"ua", "Dead Dan"},
-		"one pilot, two": {"ua", "Alrek", "ub", "alrek"},
-		"one unit, two":  {"ua", "Alrek", "ua", "Katarina"},
+		"unknown unit":                           {"zz", "Alrek"},
+		"unknown pilot":                          {"ua", "Nobody"},
+		"a killed pilot":                         {"ua", "Dead Dan"},
+		"a wounded pilot (sits the mission out)": {"ua", "Sore Sam"},
+		"one pilot, two":                         {"ua", "Alrek", "ub", "alrek"},
+		"one unit, two":                          {"ua", "Alrek", "ua", "Katarina"},
 	} {
 		if _, err := parse(pairs...); err == nil {
 			t.Errorf("%s should be refused", name)

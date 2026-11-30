@@ -44,7 +44,7 @@ func TestEdgeAbilitiesThroughThePages(t *testing.T) {
 		t.Fatal(err)
 	}
 	p = page()
-	if !strings.Contains(p, `class="button skill-pick">Choose a new Edge ability</button>`) || !strings.Contains(p, `data-edge-pending="1"`) {
+	if !strings.Contains(p, `aria-label="Choose a new Edge ability">Choose one</button>`) || !strings.Contains(p, `data-edge-pending="1"`) {
 		t.Error("a pilot with a new Edge abilities level is offered a choice")
 	}
 	if got := post(t, srv, "/api/pilots/abilities", url.Values{"campaign": {"refusalwar"}, "pilot": {pl.ID}, "ability": {"marksman"}}, cookie, "https://evil.example").StatusCode; got != http.StatusForbidden {

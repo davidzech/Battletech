@@ -9,6 +9,7 @@
 //     opts.price(o)      the price shown after a variant, e.g. '38 SP' or 'Free'
 //     opts.cost(o)       the SP a variant costs, for the breakdown and the cost line; with opts.warchest unset there is no cost line (nothing is paid)
 //     opts.warchest      the SP there is to pay with
+//     opts.breakdown(o)  the price's breakdown as [label, value] rows, the cost row last (default: the Classic one, half the tonnage plus half the BV gained)
 //     opts.value         the variant chosen to begin with ('' for the current one)
 //     opts.current       the label of the current variant's line (default 'current')
 //     opts.apply         the button's label (default 'Reconfigure')
@@ -117,9 +118,9 @@ var SwapDialog = (function () {
     if (o && paid) {
       // Half the tonnage, plus half the BV gained (nothing for a variant worth less).
       var gained = Math.max(0, o.bv - u.bv);
-      [['50% of tonnage', u.tons + 't · ' + Math.ceil(u.tons / 2) + ' SP'],
+      (opts.breakdown ? opts.breakdown(o) : [['50% of tonnage', u.tons + 't · ' + Math.ceil(u.tons / 2) + ' SP'],
        ['50% of BV gained', (gained ? '+' + commas(gained) + ' BV' : 'no BV gained') + ' · ' + Math.floor(gained / 2) + ' SP'],
-       ['Cost', opts.cost(o) + ' SP']].forEach(function (r) { breakdown.appendChild(el('dt', null, r[0])); breakdown.appendChild(el('dd', null, r[1])); });
+       ['Cost', opts.cost(o) + ' SP']]).forEach(function (r) { breakdown.appendChild(el('dt', null, r[0])); breakdown.appendChild(el('dd', null, r[1])); });
     }
     var short = false;
     if (!o) {
@@ -153,5 +154,15 @@ var SwapDialog = (function () {
     if (!dlg.open) dlg.showModal();
   }
 
-  return { open: open };
+  // An Aces unit's price breakdown (opts.breakdown), the rulebook's OMNI reconfiguration: to a variant of equal or lower PV, its size × 5 SP; to a dearer
+  // one, the PV gained × 40 SP. The price itself is the server's (o.cost).
+  function acesBreakdown(u) {
+    return function (o) {
+      var gained = (o.pv || 0) - (u.pv || 0);
+      return [gained > 0 ? ['PV gained \u00d7 40', '+' + commas(gained) + ' PV \u00b7 ' + commas(o.cost) + ' SP'] : ['Size \u00d7 5 (no PV gained)', 'SZ ' + (u.asSize || 0) + ' \u00b7 ' + commas(o.cost) + ' SP'],
+        ['Cost', commas(o.cost) + ' SP']];
+    };
+  }
+
+  return { open: open, acesBreakdown: acesBreakdown };
 })();

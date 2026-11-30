@@ -60,14 +60,15 @@
     return box;
   }
 
-  function players(box, min, max, onPick) {
+  function players(box, min, max, onPick, noun) {
+    noun = noun || ['player', 'players']; // what is being counted, singular and plural, for the buttons' labels
     box.textContent = '';
     var buttons = [];
     for (var n = min; n <= max; n++) {
       (function (n) {
         var b = el('button', 'deploy-count', String(n));
         b.type = 'button';
-        b.setAttribute('aria-label', n + (n === 1 ? ' player' : ' players'));
+        b.setAttribute('aria-label', n + ' ' + (n === 1 ? noun[0] : noun[1]));
         b.addEventListener('click', function () { onPick(n); });
         box.appendChild(b);
         buttons.push(b);
@@ -88,5 +89,56 @@
     return { text: text, short: short };
   }
 
-  window.Dom = { el: el, commas: commas, ARROW: ARROW, REFRESH_ICON: REFRESH_ICON, statBox: statBox, players: players, costLine: costLine };
+  // The Deploy wizard's scroll cue (mekbay.js updateMore), for any list that scrolls on its own: macOS hides scrollbars, so an edge with rows hidden past it
+  // shows a soft shadow, as if the list slid under it, and while rows are hidden below it a "▾ N more" button under it says how many (a row cut off at the
+  // edge counts) and, clicked, scrolls down by most of the list's height. Each goes once the list reaches that end. Returns { wrap, more, update }: put wrap
+  // (which holds the list) and more where the list was, and call update() after changing the rows.
+  function scrollCue(list) {
+    var wrap = el('div', 'scroll-cue');
+    var more = el('button', 'scroll-more');
+    more.type = 'button';
+    more.hidden = true;
+    wrap.appendChild(list);
+    function update() {
+      wrap.classList.toggle('shadow-below', list.scrollTop + list.clientHeight < list.scrollHeight - 1);
+      wrap.classList.toggle('shadow-above', list.scrollTop > 1);
+      var bottom = list.scrollTop + list.clientHeight, hidden = 0;
+      for (var i = 0; i < list.children.length; i++) if (list.children[i].offsetTop + list.children[i].offsetHeight > bottom + 1) hidden++;
+      more.hidden = hidden === 0;
+      more.textContent = '\u25BE ' + hidden + ' more';
+    }
+    more.addEventListener('click', function () { list.scrollBy({ top: list.clientHeight * 0.8, behavior: 'smooth' }); });
+    list.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update);
+    return { wrap: wrap, more: more, update: update };
+  }
+
+  // Tab takes a suggestion: in a text box marked data-tab-fill whose placeholder is a randomly suggested name (a force or pilot name), Tab while the box is
+  // empty fills it with the placeholder (an input event follows, as if it had been typed) and keeps the focus there, the caret at the end. In a box with
+  // text in it, and for Shift+Tab, Tab does what it always does.
+  document.addEventListener('keydown', function (e) {
+    var t = e.target;
+    if (e.key !== 'Tab' || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
+    if (!t || t.tagName !== 'INPUT' || !t.hasAttribute('data-tab-fill') || t.value !== '' || !t.placeholder || t.readOnly || t.disabled) return;
+    e.preventDefault();
+    t.value = t.placeholder.slice(0, t.maxLength > 0 ? t.maxLength : undefined);
+    t.setSelectionRange(t.value.length, t.value.length);
+    t.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+
+  // A number box that takes at most `digits` digits (a number input ignores maxlength): a key that would add another, or anything but a digit (a number box
+  // also takes e, + , - and .), is refused, and a paste that goes over is put back to the last value that fitted.
+  function capDigits(input, digits) {
+    var last = input.value;
+    input.addEventListener('keydown', function (e) {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1) return; // arrows, Backspace, Tab, shortcuts
+      if (!/[0-9]/.test(e.key)) e.preventDefault(); // a digit too many is put back by the input handler (a number box can't say what is selected)
+    });
+    input.addEventListener('input', function () {
+      if (input.value.replace(/[^0-9]/g, '').length > digits || /[^0-9]/.test(input.value)) input.value = last;
+      last = input.value;
+    }, true); // first, so the box's own listeners see the value that stays
+  }
+
+  window.Dom = { el: el, commas: commas, capDigits: capDigits, ARROW: ARROW, REFRESH_ICON: REFRESH_ICON, statBox: statBox, players: players, costLine: costLine, scrollCue: scrollCue };
 })();

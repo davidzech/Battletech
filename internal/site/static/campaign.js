@@ -152,6 +152,7 @@
     label.setAttribute('for', 'wiz-force');
     var input = document.createElement('input');
     input.type = 'text'; input.id = 'wiz-force'; input.className = 'wide'; input.maxLength = 40; input.autocomplete = 'off'; input.spellcheck = false;
+    input.setAttribute('data-tab-fill', ''); // Tab in the empty box takes the suggested name (dom.js)
     input.placeholder = window.PilotNames ? PilotNames.randomForce() : 'Wolf’s Dragoons';
     input.value = forceName;
     input.addEventListener('input', function () { forceName = input.value; error.textContent = ''; updateNext(); });
@@ -208,6 +209,7 @@
     nameLabel.setAttribute('for', 'wiz-name');
     var nameInput = document.createElement('input');
     nameInput.type = 'text'; nameInput.id = 'wiz-name'; nameInput.maxLength = 30; nameInput.autocomplete = 'off';
+    nameInput.setAttribute('data-tab-fill', '');
     nameInput.placeholder = window.PilotNames ? PilotNames.random(PilotNames.groupOf(portraits, p.portrait)) : 'Alrek'; nameInput.spellcheck = false; nameInput.value = p.name;
     nameInput.addEventListener('input', function () { p.name = nameInput.value; error.textContent = ''; updateNext(); });
     nameBlock.appendChild(nameLabel);

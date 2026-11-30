@@ -2,7 +2,7 @@
 // and chips for BV, tonnage and the pilot's Gunnery/Piloting. Everywhere the site lists mechs builds its rows here, so
 // they look the same. The name is the Clan name when the design has one (the server decides; this only displays).
 //
-//   MechRow.build({ name, model, role, icon, tons, bv, gunnery, piloting, pilot,
+//   MechRow.build({ name, model, role, icon, tons, bv, pv, pvOnly, gunnery, piloting, pilot,
 //                   unknown, destroyed, damaged, notMech, externalUrl }) -> HTMLElement
 //   MechRow.attachCard(row, build)  the row's unit card (build() makes it) on hover or focus, right-aligned under it
 //   MechRow.withoutPilot(unit)      a copy of a unit view without gunnery, piloting and pilot, for a row that leaves the pilot out
@@ -196,8 +196,14 @@
     main.appendChild(nameLine);
 
     var chips = el('span', 'mr-chips');
-    chips.appendChild(chip('', u.unknown ? 'BV: ?' : 'BV: ' + Dom.commas(u.bv)));
-    if (u.tons) chips.appendChild(chip('', String(u.tons), WEIGHT));
+    // An Aces unit (Alpha Strike) shows its PV at Skill 4 instead of its BV.
+    if (u.pvOnly) chips.appendChild(chip('', u.unknown ? 'PV: ?' : 'PV: ' + Dom.commas(u.pv)));
+    else chips.appendChild(chip('', u.unknown ? 'BV: ?' : 'BV: ' + Dom.commas(u.bv)));
+    // An Aces unit (Alpha Strike) has a size, not a tonnage.
+    // An Aces unit (Alpha Strike): its size and its target movement modifier, from its AS card.
+    if (u.pvOnly && u.asSize != null && u.asType) chips.appendChild(chip('mr-size', 'SZ: ' + u.asSize));
+    if (u.pvOnly && u.asCard) chips.appendChild(chip('mr-tmm', 'TMM: ' + u.asCard.tmm));
+    else if (u.tons) chips.appendChild(chip('', String(u.tons), WEIGHT));
     if (u.gunnery !== undefined && u.piloting !== undefined) {
       var pilot = chip('pilot', u.gunnery + '/' + u.piloting, HELMET);
       if (u.pilot) pilot.title = u.pilot;

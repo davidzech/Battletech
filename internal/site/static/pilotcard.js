@@ -6,7 +6,8 @@
 //   PilotCard.build(p)         the card's content
 //   PilotCard.attach(node, p)  shows it after half a second of hovering node (or at once on keyboard focus)
 //   PilotCard.chip(p, sub)     the compact card (portrait, name, a line under it, and the GUN/PIL/EDGE/ABIL strip) the Deploy popup's tray and slots and
-//                              the start wizard use; p needs only name, portraitUrl and the levels gunnery, piloting, edgeTokens, abilities
+//                              the start wizard use; p needs only name, portraitUrl and the levels gunnery, piloting, edgeTokens, abilities (or, with
+//                              p.stats as [[key, short label, name], ...], those levels instead: an Aces pilot's skill, edgeTokens, abilities)
 //   PilotCard.top(p, sub), PilotCard.strip(p), PilotCard.summary(p)  its parts, and the four levels as a sentence (for an aria-label)
 //
 // p is { name, rank, portraitUrl, earned, columns: [{ label, level, sp, hasNext, nextAt, nextLvl, percent }], learned: [{ id, name }] }, as Page.PilotsJSON sends it.
@@ -63,11 +64,13 @@
   }
 
   // ---- The compact card: a pilot's four levels in a strip of mini stat boxes (a tiny label over a bold number), under the portrait, name and a line of text.
+  // A pilot's own stats (p.stats, the same [key, short label, name] rows) replace these: an Alpha Strike pilot has one Skill instead of Gunnery and Piloting.
   var STATS = [['gunnery', 'GUN', 'Gunnery'], ['piloting', 'PIL', 'Piloting'], ['edgeTokens', 'EDGE', 'Edge tokens'], ['abilities', 'ABIL', 'Edge abilities']];
-  function summary(p) { return STATS.map(function (s) { return s[2] + ' ' + (p[s[0]] || 0); }).join(', '); }
+  function statsOf(p) { return p.stats || STATS; }
+  function summary(p) { return statsOf(p).map(function (s) { return s[2] + ' ' + (p[s[0]] || 0); }).join(', '); }
   function strip(p) {
-    var box = el('span', 'deploy-stats');
-    STATS.forEach(function (s) {
+    var box = el('span', 'deploy-stats' + (statsOf(p).length === 3 ? ' three' : ''));
+    statsOf(p).forEach(function (s) {
       var cell = el('span', 'deploy-stat');
       cell.appendChild(el('span', 'deploy-stat-label', s[1]));
       cell.appendChild(el('span', 'deploy-stat-value', String(p[s[0]] || 0)));

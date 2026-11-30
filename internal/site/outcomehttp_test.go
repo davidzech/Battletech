@@ -3,6 +3,7 @@ package site
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -326,9 +327,8 @@ func TestCompletingWithoutAHangarSkipsTheWriteBack(t *testing.T) {
 	if after, _, _ := store.Run(ctx, id, "refusalwar"); after.Warchest != before.Warchest+100 {
 		t.Errorf("the outcome is applied: %d, was %d", after.Warchest, before.Warchest)
 	}
-	fake.mu.Lock()
-	defer fake.mu.Unlock()
-	if len(fake.unitReads) != 0 {
-		t.Errorf("the battle's units are not read: %v", fake.unitReads)
+	// The battle is still read (its crews' hits wound the pilots), but nothing is written back: the campaign has no hangar to write it into.
+	if _, err := store.Hangar(ctx, id, "refusalwar"); !errors.Is(err, storage.ErrNoHangar) {
+		t.Errorf("a hangar was written: %v", err)
 	}
 }

@@ -305,6 +305,9 @@ type PilotOutcome struct {
 	// rank they hold ("" when they already hold it or a higher one). The commit sets Rank.
 	Promote string `json:"promote,omitempty"`
 	Rank    string `json:"rank,omitempty"`
+	// Wounded: the pilot's crew took 1 to 5 hits in the battle (6 kill). A wounded pilot sits out the next mission and is healed when it is completed. Set
+	// from the battle by the commit, never by the outcome rules.
+	Wounded bool `json:"wounded,omitempty"`
 }
 
 // OutcomeResult is the full outcome of a mission: what it does to each pilot and to the force.

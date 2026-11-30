@@ -229,10 +229,13 @@ func (s *Store) init() error {
 			return fmt.Errorf("drop the old links table: %w", err)
 		}
 	}
-	for _, stmt := range s.schemaStatements() {
+	for _, stmt := range append(s.schemaStatements(), s.acesSchema()...) {
 		if _, err := s.db.Exec(stmt); err != nil {
 			return fmt.Errorf("apply schema: %w", err)
 		}
+	}
+	if err := s.migrateAces(); err != nil {
+		return fmt.Errorf("migrate the Aces tables: %w", err)
 	}
 	// Columns added after a table first shipped. CREATE TABLE IF NOT EXISTS leaves an existing table as it was, so they
 	// are added here (neither database has ADD COLUMN IF NOT EXISTS in common).
@@ -250,6 +253,10 @@ func (s *Store) init() error {
 		return err
 	}
 	if err := s.ensureColumn("campaign_runs", "warchest", "INTEGER NOT NULL DEFAULT 0"); err != nil {
+		return err
+	}
+	// A named pilot wounded in their last mission (1 to 5 crew hits): they sit out the next one and are healed when it is completed.
+	if err := s.ensureColumn("named_pilots", "wounded", "INTEGER NOT NULL DEFAULT 0"); err != nil {
 		return err
 	}
 	if err := s.ensureColumn("campaign_runs", "players", "INTEGER NOT NULL DEFAULT 0"); err != nil {

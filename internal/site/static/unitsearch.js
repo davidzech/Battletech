@@ -7,6 +7,7 @@
 //     faction: 'Clan Wolf', era: 'Clan Invasion',   // optional: both, to offer the "only what this faction fields" box (ticked)
 //     placeholder: 'Search units, e.g. Timber Wolf',
 //     idPrefix: 'purchase',                           // optional: ids for its parts (purchase-search, -clear, -available, -results)
+//     ground: true,                                   // optional: every ground unit (vehicles, battle armor...) with PV, for an Aces force, not mechs only
 //     decorate: function (row, unit) { ... },        // optional: mark a result (row.picked, row.badge) from the caller's state
 //     onPick: function (unit) { ... },               // a result was clicked
 //     onUnpick: function (unit) { ... },             // optional: a result was right-clicked (take one back)
@@ -59,6 +60,7 @@
 
     var last = null, lastQuery = '', seq = 0, timer = null;
     var painted = null; // the reply the list on screen shows, so a repaint after a pick updates its rows in place
+    var cue = null;     // the results list's scroll cue (Dom.scrollCue)
 
     function rowFor(u) {
       var row = MechRow.withoutPilot(u); // skills belong to assigning pilots, not to a unit being picked
@@ -82,6 +84,7 @@
         var focused = Array.prototype.findIndex.call(list.children, function (r) { return r.contains(active); });
         units.forEach(function (u, i) { list.replaceChild(rowFor(u), list.children[i]); });
         if (focused >= 0) (list.children[focused].querySelector('.mr-pick') || list.children[focused]).focus({ preventScroll: true });
+        if (cue) cue.update();
         return;
       }
       var keep = list ? list.scrollTop : 0;
@@ -95,8 +98,12 @@
       }
       list = el('div', 'mech-list purchase-found');
       units.forEach(function (u) { list.appendChild(rowFor(u)); });
-      results.appendChild(list);
+      // The Deploy wizard's scroll cue: a shadow along an edge with units past it, and "▾ N more" while some are hidden below.
+      cue = Dom.scrollCue(list);
+      results.appendChild(cue.wrap);
+      results.appendChild(cue.more);
       list.scrollTop = keep;
+      cue.update();
       if (last.limited) results.appendChild(el('p', 'muted', 'Showing the first ' + units.length + ' of ' + last.total + ' matches. Type more to narrow them down.'));
     }
 
@@ -104,7 +111,8 @@
       var q = input.value.trim();
       var mine = ++seq;
       if (!q) { last = null; results.textContent = ''; return; } // nothing typed: nothing to show (the placeholder says what to do)
-      var url = '/api/units/search?campaign=' + encodeURIComponent(opts.campaign) + '&q=' + encodeURIComponent(q) + (available && !available.checked ? '&all=1' : '');
+      var url = '/api/units/search?campaign=' + encodeURIComponent(opts.campaign || '') + '&q=' + encodeURIComponent(q) + (available && !available.checked ? '&all=1' : '') +
+        (opts.ground ? '&ground=1' : '');
       fetch(url, { credentials: 'same-origin' }).then(function (res) {
         if (!res.ok) throw new Error('search failed');
         return res.json();

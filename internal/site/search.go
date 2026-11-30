@@ -2,6 +2,7 @@ package site
 
 import (
 	"encoding/json"
+	"github.com/davidzech/Battletech/internal/aces"
 	"net/http"
 	"strings"
 
@@ -45,11 +46,28 @@ func (s *Server) searchUnitsHandler(w http.ResponseWriter, r *http.Request) {
 			available = nil
 		}
 	}
-	found, total := catalog.Search(strings.TrimSpace(r.URL.Query().Get("q")), available)
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	if r.URL.Query().Get("ground") == "1" { // an Aces force's purchase: every ground unit, by PV
+		res.Filter = searchFilter{}
+		found, total := catalog.SearchGround(q)
+		for _, u := range found {
+			if aces.Buyable(u) {
+				res.Units = append(res.Units, acesUnitView(u))
+			}
+		}
+		res.Total, res.Limited = total, total > len(found)
+		writeSearch(w, res)
+		return
+	}
+	found, total := catalog.Search(q, available)
 	for _, u := range found {
 		res.Units = append(res.Units, catalogUnitView(u))
 	}
 	res.Total, res.Limited = total, total > len(found)
+	writeSearch(w, res)
+}
+
+func writeSearch(w http.ResponseWriter, res searchResult) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	_ = json.NewEncoder(w).Encode(res)
@@ -66,8 +84,10 @@ func (s *Server) unitsByIDHandler(w http.ResponseWriter, r *http.Request) {
 		if i == maxUnitLookup {
 			break
 		}
-		if u, ok := catalog.ByName(strings.TrimSpace(id)); ok && u.Type == "Mek" {
+		if u, ok := catalog.ByName(strings.TrimSpace(id)); ok && u.Type == "Mek" && r.URL.Query().Get("ground") != "1" {
 			out.Units = append(out.Units, catalogUnitView(u))
+		} else if ok && r.URL.Query().Get("ground") == "1" && aces.Buyable(u) {
+			out.Units = append(out.Units, acesUnitView(u))
 		}
 	}
 	w.Header().Set("Content-Type", "application/json")

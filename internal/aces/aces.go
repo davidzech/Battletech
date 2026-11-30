@@ -1,0 +1,273 @@
+// Package aces holds the rules of BattleTech: Aces force management, the Alpha Strike campaign game played from Catalyst's printable log sheets: which
+// campaigns a force can be for, the difficulty levels, what units cost and what a sortie earns. It automates the sheets' arithmetic only; the campaigns'
+// sorties themselves (their story, objectives and waypoints) stay in the books.
+package aces
+
+import (
+	"errors"
+	"sort"
+	"strings"
+	"sync"
+	"unicode/utf8"
+
+	"github.com/davidzech/Battletech/internal/catalog"
+)
+
+// Campaign is one of the Aces campaign boxes a force can play through, with what a new force for it starts with.
+type Campaign struct {
+	ID               string `json:"id"` // stored with a force; never changes
+	Name             string `json:"name"`
+	StartingPV       int    `json:"startingPV"`       // the most PV of units a new force may start with, at Skill 4, before the difficulty's PV %
+	MinStartingUnits int    `json:"minStartingUnits"` // the fewest units a new force may start with
+	StartingWarchest int    `json:"startingWarchest"` // SP
+	StartingPilotSP  int    `json:"startingPilotSP"`  // SP each starting named pilot has to allocate
+	// A new force starts with MinPilots to MaxStartingPilots named pilots (the player chooses how many).
+	MinPilots         int `json:"minPilots"`
+	MaxStartingPilots int `json:"maxStartingPilots"`
+}
+
+// Campaigns are the Aces campaigns, in the order they came out.
+var Campaigns = []Campaign{
+	{ID: "scouring_sands", Name: "Scouring Sands", StartingPV: 400, MinStartingUnits: 8, StartingWarchest: 400, StartingPilotSP: 150, MinPilots: 2, MaxStartingPilots: 6},
+	{ID: "snowblind", Name: "Snowblind", StartingPV: 400, MinStartingUnits: 8, StartingWarchest: 400, StartingPilotSP: 150, MinPilots: 2, MaxStartingPilots: 6}, // assumed like Scouring Sands
+}
+
+// CampaignByID looks a campaign up.
+func CampaignByID(id string) (Campaign, bool) {
+	for _, c := range Campaigns {
+		if c.ID == id {
+			return c, true
+		}
+	}
+	return Campaign{}, false
+}
+
+// Difficulty is a difficulty level. The roster sheet has two difficulty modifiers, chosen apart: the Player Force PV % (the share of each PV limit the
+// player's force may field) and the SP Earned % (the share of each sortie's income it earns). Each is set to one of these levels.
+type Difficulty struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Percent int    `json:"percent"`
+}
+
+// Difficulties are the rulebook's Campaign Difficulty Adjustments, easiest first: Rookie fields and earns 20% more, Standard plays the sorties as written,
+// and each level after takes 10% more off both (Legendary's "or less" is left to the players).
+var Difficulties = []Difficulty{
+	{ID: "rookie", Name: "Rookie", Percent: 120},
+	{ID: "standard", Name: "Standard", Percent: 100},
+	{ID: "veteran", Name: "Veteran", Percent: 90},
+	{ID: "elite", Name: "Elite", Percent: 80},
+	{ID: "legendary", Name: "Legendary", Percent: 70},
+}
+
+// DefaultDifficulty is the level a new force starts at: the sorties as written.
+const DefaultDifficulty = "standard"
+
+// DifficultyByID looks a difficulty level up.
+func DifficultyByID(id string) (Difficulty, bool) {
+	for _, d := range Difficulties {
+		if d.ID == id {
+			return d, true
+		}
+	}
+	return Difficulty{}, false
+}
+
+// Percent is pct percent of n, rounded to the nearest whole number (halves up).
+func Percent(n, pct int) int { return (n*pct + 50) / 100 }
+
+// StartingPVLimit is the most PV of units a new force of the campaign may start with at this Player Force PV level.
+func StartingPVLimit(c Campaign, pv Difficulty) int { return Percent(c.StartingPV, pv.Percent) }
+
+const (
+	// SPPerPV is what a unit costs to buy: its PV (at Skill 4) times 40 SP.
+	SPPerPV = 40
+	// OmniSizeRate is what reconfiguring an OMNI unit as a variant of no more PV costs, per point of the unit's size (ReconfigureCost).
+	OmniSizeRate = 5
+	// MVPBonus is the extra SP the sortie's MVP earns.
+	MVPBonus = 20
+	// MaxPilots is how many living named pilots a force may have: the roster sheet's six lines.
+	MaxPilots = 6
+	// MaxUnits is a mistake guard on how many units a force may hold.
+	MaxUnits = 60
+)
+
+// PurchaseCost is what buying a unit of this PV costs.
+func PurchaseCost(pv int) int { return pv * SPPerPV }
+
+// SellPerPV is what a unit sells for: half its purchase price, its PV times 20 SP, whatever its condition (rulebook, Purchase Additional Units).
+const SellPerPV = SPPerPV / 2
+
+// SellValue is what a unit of this PV sells for.
+func SellValue(pv int) int { return pv * SellPerPV }
+
+// ReconfigureCost is what changing an OMNI unit's configuration costs (rulebook, Player Force A): to a variant of equal or lower PV, the unit's size
+// times 5 SP; to one of more PV, the difference in PV times 40 SP.
+func ReconfigureCost(from, to catalog.Unit) int {
+	if to.PV <= from.PV {
+		return from.ASSize * OmniSizeRate
+	}
+	return (to.PV - from.PV) * SPPerPV
+}
+
+var (
+	omniOnce     sync.Once
+	omniVariants map[[2]string][]catalog.Unit // by type and chassis
+)
+
+// OmniVariants are the other configurations an OMNI unit can change to: buyable units of its type and chassis that are OMNI too, lowest PV first. None
+// for a unit that isn't OMNI.
+func OmniVariants(u catalog.Unit) []catalog.Unit {
+	if u.Omni == 0 {
+		return nil
+	}
+	omniOnce.Do(func() {
+		omniVariants = map[[2]string][]catalog.Unit{}
+		for _, v := range catalog.All() {
+			if v.Omni != 0 && Buyable(v) {
+				k := [2]string{v.Type, v.Chassis}
+				omniVariants[k] = append(omniVariants[k], v)
+			}
+		}
+		for _, list := range omniVariants {
+			sort.Slice(list, func(i, j int) bool {
+				if list[i].PV != list[j].PV {
+					return list[i].PV < list[j].PV
+				}
+				return list[i].Name < list[j].Name
+			})
+		}
+	})
+	var out []catalog.Unit
+	for _, v := range omniVariants[[2]string{u.Type, u.Chassis}] {
+		if v.Name != u.Name {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// Buyable reports whether a unit can be part of an Aces force: a ground unit with an Alpha Strike card.
+func Buyable(u catalog.Unit) bool { return u.Ground() && u.PV > 0 && u.ASSize > 0 }
+
+// IsMech reports whether a unit counts as a 'Mech on the sortie log, where every other unit counts at half its size.
+func IsMech(u catalog.Unit) bool { return u.ASType == "BM" || u.ASType == "IM" }
+
+// HalfSize is a unit's size on the sortie log's Repairs lines, in half points so the halving is exact: a 'Mech's Alpha Strike size counts in full (size 3
+// is 6 half points), anything else's at half (size 1 is 1 half point).
+func HalfSize(u catalog.Unit) int {
+	if IsMech(u) {
+		return 2 * u.ASSize
+	}
+	return u.ASSize
+}
+
+// NeedsRearm reports whether a unit that fought pays for rearming: every unit without the ENE special.
+func NeedsRearm(u catalog.Unit) bool { return !u.ENE }
+
+// Damage is how badly a unit came out of a sortie, the sortie log's four Repairs lines (worst first) and none.
+type Damage string
+
+const (
+	DamageNone      Damage = ""
+	DamageArmor     Damage = "armor"     // only armor damage
+	DamageStructure Damage = "structure" // any structure damage or critical hits
+	DamageCrippled  Damage = "crippled"
+	DamageDestroyed Damage = "destroyed"
+)
+
+// ParseDamage checks a damage level.
+func ParseDamage(s string) (Damage, error) {
+	switch d := Damage(s); d {
+	case DamageNone, DamageArmor, DamageStructure, DamageCrippled, DamageDestroyed:
+		return d, nil
+	}
+	return "", errors.New("unknown damage level")
+}
+
+// RepairRate is the SP per size point the Repairs line charges for a damage level.
+func RepairRate(d Damage) int {
+	switch d {
+	case DamageArmor:
+		return 20
+	case DamageStructure:
+		return 40
+	case DamageCrippled:
+		return 60
+	case DamageDestroyed:
+		return 100
+	}
+	return 0
+}
+
+const (
+	RearmRate    = 20  // SP per unit without ENE
+	WoundedRate  = 100 // SP per wounded (or killed) crew
+	NewPilotRate = 150 // SP per new or replacement named pilot
+)
+
+// SortieLog is one sortie's sortie log sheet: its income, its expenses and the counts they come from.
+type SortieLog struct {
+	Primary   int `json:"primary"`   // SP for the primary objective
+	Other     int `json:"other"`     // SP for the other objectives
+	SPPercent int `json:"spPercent"` // the difficulty's SP Earned %
+
+	Recon     int `json:"recon"`     // SP spent on reconnaissance before the sortie
+	Waypoints int `json:"waypoints"` // SP the waypoints read during the sortie cost
+	Rearm     int `json:"rearm"`     // units without ENE
+	Wounded   int `json:"wounded"`   // wounded or killed crew
+	NewPilots int `json:"newPilots"` // new or replacement named pilots
+	// The Repairs lines: total size per damage level, in half points (HalfSize), so a vehicle's half size stays exact.
+	Destroyed int `json:"destroyed"`
+	Crippled  int `json:"crippled"`
+	Structure int `json:"structure"`
+	Armor     int `json:"armor"`
+}
+
+// Income is the objectives' SP times the difficulty's SP Earned %.
+func (l SortieLog) Income() int { return Percent(l.Primary+l.Other, l.SPPercent) }
+
+// Repairs is what the Repairs lines charge in all.
+func (l SortieLog) Repairs() int {
+	half := l.Destroyed*RepairRate(DamageDestroyed) + l.Crippled*RepairRate(DamageCrippled) + l.Structure*RepairRate(DamageStructure) + l.Armor*RepairRate(DamageArmor)
+	return half / 2 // every rate is even, so this is exact
+}
+
+// Expenses is every expense line in all.
+func (l SortieLog) Expenses() int {
+	return l.Recon + l.Waypoints + l.Rearm*RearmRate + l.Wounded*WoundedRate + l.NewPilots*NewPilotRate + l.Repairs()
+}
+
+// Earnings is income minus expenses, what the campaign log records (it may be negative).
+func (l SortieLog) Earnings() int { return l.Income() - l.Expenses() }
+
+// Valid reports whether every number is in range.
+func (l SortieLog) Valid() error {
+	for _, n := range []int{l.Primary, l.Other, l.Recon, l.Waypoints, l.Rearm, l.Wounded, l.NewPilots, l.Destroyed, l.Crippled, l.Structure, l.Armor} {
+		if n < 0 || n > 1_000_000 {
+			return errors.New("Every amount on the sortie log must be a whole number from 0 up.")
+		}
+	}
+	if l.SPPercent < 1 || l.SPPercent > 200 {
+		return errors.New("The SP Earned % must be from 1 to 200.")
+	}
+	return nil
+}
+
+// ParseForceName validates a force's name: 1 to 40 characters.
+func ParseForceName(raw string) (string, error) {
+	name := strings.Join(strings.Fields(raw), " ")
+	if name == "" || utf8.RuneCountInString(name) > 40 {
+		return "", errors.New("Give your force a name of 1 to 40 characters.")
+	}
+	return name, nil
+}
+
+// ParseSortieName validates a sortie's name (the book's, e.g. "Meeting the Locals"): 1 to 60 characters.
+func ParseSortieName(raw string) (string, error) {
+	name := strings.Join(strings.Fields(raw), " ")
+	if name == "" || utf8.RuneCountInString(name) > 60 {
+		return "", errors.New("Give the sortie its name, 1 to 60 characters.")
+	}
+	return name, nil
+}

@@ -1,0 +1,36 @@
+{{define "content"}}<p class="kicker">BattleTech: Aces</p>
+<h1 class="bt-title">Aces forces</h1>
+<p class="lede">Your Alpha Strike campaign forces: roster, named pilots and campaign log, with every sortie log worked out for you.</p>
+<section class="aces-home" id="aces-home" data-setup="{{.AcesSetup}}" data-ready="{{if .Play.Configured}}1{{end}}">
+{{if .AcesForces}}<ul class="cards plain aces-forces" id="aces-forces">
+{{range .AcesForces}}<li><a class="card aces-card" href="{{.URL}}"><span class="name">{{.Name}}<span class="sub">{{.Campaign}} · {{.Difficulty}}</span><span class="aces-card-stats">{{.Sorties}} sorties · {{.Units}} units · {{.Pilots}} pilots · {{.Warchest}} SP</span></span><span class="go">Open &rsaquo;</span></a></li>
+{{end}}</ul>{{else if .Play.Configured}}<p class="muted" id="aces-empty">No forces yet.</p>{{end}}
+{{if .Play.Configured}}<button type="button" class="button" id="aces-new">New force</button>{{else}}<p class="muted">Set a seed and name your account (top right) to keep Aces forces.</p>{{end}}
+</section>
+{{if .Play.Configured}}<dialog id="start-wizard" class="wizard aces-wizard" aria-labelledby="wiz-title">
+  <form id="wiz-form" autocomplete="off" novalidate>
+    <h2 id="wiz-title"></h2>
+    <div id="wiz-body"></div>
+    <p id="wiz-hint" class="wiz-hint" aria-live="polite"></p>
+    <p id="wiz-error" class="form-error" role="alert"></p>
+    <div class="form-actions">
+      <button type="button" id="wiz-back" data-wizard-back>Back</button>
+      <button type="submit" class="button" id="wiz-next" data-wizard-next>Next</button>
+      <button type="button" id="wiz-cancel">Cancel</button>
+    </div>
+    <div class="wiz-footer">
+      <span class="wiz-count" id="wiz-count"></span>
+      <div class="wiz-progress" id="wiz-progress" role="progressbar" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><span id="wiz-bar"></span></div>
+    </div>
+  </form>
+</dialog>{{end}}
+<script src="/static/confirm.js" defer></script>
+<script src="/static/mechrow.js" defer></script>
+<script src="/static/unitcard.js" defer></script>
+<script src="/static/unitsearch.js" defer></script>
+<script src="/static/portraitpicker.js" defer></script>
+<script src="/static/allocator.js" defer></script>
+<script src="/static/pilotnames.js" defer></script>
+<script src="/static/abilitycard.js" defer></script>
+<script src="/static/aces.js" defer></script>
+{{end}}

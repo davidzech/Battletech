@@ -120,10 +120,71 @@
     if (u.ammoExpended) pills.appendChild(el('span', 'mr-chip ammo', 'Ammo expended'));
     return pills;
   }
+  // An Aces unit's card: its Alpha Strike card as printed (catalog.ASCardFor), but the Critical Hits box, the same on every card. The PV and the role head it
+  // as the PV and the role head a unit row.
+  function buildAS(c, extra) {
+    extra = extra || {};
+    var box = el('div', 'unit-card as-card');
+    box.appendChild(head(c.name, c.model, c.icon, 'PV: ' + commas(c.pv)));
+    if (extra.status) box.appendChild(extra.status);
+    function fact(k, v) { var f = el('span', 'as-fact'); f.appendChild(el('span', 'as-k', k)); f.appendChild(el('b', null, v)); return f; }
+    var stats = el('div', 'as-row as-stats');
+    stats.appendChild(fact('TP', c.tp));
+    stats.appendChild(fact('SZ', String(c.sz)));
+    stats.appendChild(fact('TMM', String(c.tmm)));
+    stats.appendChild(fact('MV', c.mv));
+    var line2 = el('div', 'as-row as-stats');
+    if (c.role) line2.appendChild(fact('Role', c.role));
+    line2.appendChild(fact('Skill', String(extra.skill != null ? extra.skill : 4)));
+    box.appendChild(stats);
+    box.appendChild(line2);
+    // Damage at short, medium and long range (and extreme, for a card that uses it), with each range's to-hit modifier.
+    var dmg = el('div', 'as-row as-damage');
+    dmg.appendChild(el('span', 'as-side', 'Damage'));
+    [['S', '+0'], ['M', '+2'], ['L', '+4'], ['E', '+6']].forEach(function (r, i) {
+      if (i === 3 && !c.usesE) return;
+      var cell = el('span', 'as-range');
+      cell.appendChild(el('span', 'as-k', r[0] + ' (' + r[1] + ')'));
+      cell.appendChild(el('b', null, (c.dmg && c.dmg[i]) || '0'));
+      dmg.appendChild(cell);
+    });
+    box.appendChild(dmg);
+    var heat = el('div', 'as-row as-heat');
+    heat.appendChild(fact('OV', String(c.ov)));
+    var scale = el('span', 'as-scale');
+    scale.appendChild(el('span', 'as-k', 'Heat scale'));
+    ['1', '2', '3', 'S'].forEach(function (h) { scale.appendChild(el('span', 'as-heat-box', h)); });
+    heat.appendChild(scale);
+    box.appendChild(heat);
+    // Armor and structure as the card's pips.
+    var track = el('div', 'as-row as-track');
+    [['A', c.armor, 'armor'], ['S', c.structure, 'structure']].forEach(function (t) {
+      var line = el('div', 'as-pips ' + t[2]);
+      line.appendChild(el('span', 'as-k', t[0] + ':'));
+      var pips = el('span', 'as-pip-row');
+      pips.setAttribute('aria-label', t[1] + ' ' + t[2]);
+      for (var i = 0; i < t[1]; i++) pips.appendChild(el('span', 'as-pip'));
+      line.appendChild(pips);
+      line.appendChild(el('span', 'as-count', String(t[1])));
+      track.appendChild(line);
+    });
+    box.appendChild(track);
+    var special = el('div', 'as-row as-special');
+    special.appendChild(el('span', 'as-k', 'Special:'));
+    // Each special a chip, as a unit row's PV and SZ are.
+    var chips = el('span', 'as-special-chips');
+    if (c.specials && c.specials.length) c.specials.forEach(function (sp) { chips.appendChild(el('span', 'mr-chip', sp)); });
+    else chips.appendChild(el('span', 'muted', '\u2014'));
+    special.appendChild(chips);
+    box.appendChild(special);
+    return box;
+  }
+
   function forUnit(u) {
+    if (u.asCard) return buildAS(u.asCard, { status: status(u) });
     if (u.unknown || !u.card) return unknown(u.name);
     return build(u.card, { status: status(u), pilot: u.pilot });
   }
 
-  window.UnitCard = { build: build, unknown: unknown, forUnit: forUnit };
+  window.UnitCard = { build: build, buildAS: buildAS, unknown: unknown, forUnit: forUnit };
 })();

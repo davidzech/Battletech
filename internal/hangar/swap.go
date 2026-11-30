@@ -32,6 +32,13 @@ type SwapOption struct {
 	MekBayURL string  `json:"mekbayUrl"`
 	// Card is the variant's unit card, shown when its row in the Reconfigure dialog is hovered (the same card as everywhere else, see catalog.CardFor).
 	Card *catalog.UnitCard `json:"card,omitempty"`
+	// ASCard is the variant's Alpha Strike card, which an Aces page's Reconfigure dialog shows instead (catalog.ASCardFor).
+	ASCard *catalog.ASCard `json:"asCard,omitempty"`
+	// PV and PVOnly: an Aces variant, counted and shown in PV, not BV (the dialog and its rows say PV); ASSize and ASType for its row's chips.
+	PV     int    `json:"pv,omitempty"`
+	PVOnly bool   `json:"pvOnly,omitempty"`
+	ASSize int    `json:"asSize,omitempty"`
+	ASType string `json:"asType,omitempty"`
 	// Available is whether the campaign's faction fields this variant in its era (availability_faction and availability_era in Intro.md, the same
 	// list the purchase search filters by); the Reconfigure dialog offers only these unless the player unticks the box. A campaign that names no
 	// faction and era leaves every variant available. Set by markSwapAvailability, which knows the campaign.

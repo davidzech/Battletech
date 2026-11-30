@@ -121,7 +121,9 @@ type NamedPilot struct {
 	// MVPs is how many missions the pilot has been chosen MVP of.
 	MVPs   int
 	Fallen bool // died, and is permanently removed from the campaign (kept so the record isn't lost)
-	SP     SPAllocation
+	// Wounded: their crew took 1 to 5 hits in the last mission they fought. They sit out the next mission and are healed when it is completed.
+	Wounded bool
+	SP      SPAllocation
 	// Learned are the IDs of the Edge abilities the pilot has chosen (see abilities.go), in the order they were chosen. A pilot may hold as
 	// many as their Edge abilities level (EdgeAbilities); what they haven't chosen yet is PendingAbilities.
 	Learned []string
@@ -177,6 +179,7 @@ type PilotView struct {
 	Portrait, PortraitURL                    string // the file picked (or worked out) and where it is served
 	Rank                                     string // the pilot's rank (the lowest if none was chosen); "" when the campaign has no ranks
 	Fallen                                   bool
+	Wounded                                  bool // sits out the next mission (see NamedPilot.Wounded)
 	Gunnery, Piloting, EdgeTokens, Abilities int
 	Earned, Unallocated, Allocated           int           // total SP earned, the part not yet in a column, and the part that is
 	EdgeLearned                              []EdgeAbility // the Edge abilities the pilot has chosen, in order
@@ -197,7 +200,7 @@ func (p NamedPilot) View(ranks []string) PilotView {
 		return c
 	}
 	return PilotView{
-		ID: p.ID, Name: p.Name, Rank: RankFor(ranks, p.Rank), Fallen: p.Fallen, Portrait: portraitOf(p.ID, p.Portrait), PortraitURL: portraitURL(portraitOf(p.ID, p.Portrait)),
+		ID: p.ID, Name: p.Name, Rank: RankFor(ranks, p.Rank), Fallen: p.Fallen, Wounded: p.Wounded, Portrait: portraitOf(p.ID, p.Portrait), PortraitURL: portraitURL(portraitOf(p.ID, p.Portrait)),
 		Gunnery: p.Gunnery(), Piloting: p.Piloting(), EdgeTokens: p.EdgeTokens(), Abilities: p.EdgeAbilities(),
 		Earned: p.Earned(), Unallocated: p.Unallocated(), Allocated: p.SP.Total(), MVPs: p.MVPs,
 		EdgeLearned: edgeAbilityList(p.Learned), EdgePending: p.PendingAbilities(),

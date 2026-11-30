@@ -50,3 +50,11 @@ func PageURL(unitID string) string {
 	}
 	return "https://mekbay.com/?" + url.Values{"gs": {"cbt"}, "shareUnit": {unitID}, "tab": {"General"}}.Encode()
 }
+
+// ASPageURL is PageURL for Alpha Strike (an Aces page's links): the same design's page with MekBay in its Alpha Strike mode, on its Card tab.
+func ASPageURL(unitID string) string {
+	if unitID == "" {
+		return ""
+	}
+	return "https://mekbay.com/?" + url.Values{"gs": {"as"}, "shareUnit": {unitID}, "tab": {"Card"}}.Encode()
+}

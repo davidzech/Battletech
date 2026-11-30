@@ -234,7 +234,7 @@ func forceOf(h mekbay.HangarForce) []byte {
 			}
 		}
 		state := map[string]any{
-			"crew":      []any{map[string]any{"id": 0, "name": u.Pilot, "gunnerySkill": u.Gunnery, "pilotingSkill": u.Piloting, "hits": 0, "state": crewState}},
+			"crew":      []any{map[string]any{"id": 0, "name": u.Pilot, "gunnerySkill": u.Gunnery, "pilotingSkill": u.Piloting, "hits": u.CrewHits, "state": crewState}},
 			"crits":     crits,
 			"locations": locs,
 			"heat":      map[string]any{"current": 0, "previous": 0},

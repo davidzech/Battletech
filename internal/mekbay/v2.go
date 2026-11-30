@@ -273,7 +273,8 @@ func v2UnitView(um map[string]any, group string) (HangarUnit, error) {
 			hu.Gunnery, hu.Piloting = intField(c, "g", DefaultGunnery), intField(c, "p", DefaultPiloting)
 			if health, ok := c["health"].(map[string]any); ok {
 				dead, _ := health["dead"].(bool)
-				hu.CrewDead = dead || intField(health, "wounds", 0) >= 6
+				hu.CrewHits = intField(health, "wounds", 0)
+				hu.CrewDead = dead || hu.CrewHits >= 6
 			}
 		}
 	}
