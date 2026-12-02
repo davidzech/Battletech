@@ -238,6 +238,7 @@ func (s *Store) insertAcesPilot(ctx context.Context, tx *sql.Tx, forceID string,
 type AcesForceSummary struct {
 	ID, Name, Campaign, PVLevel, SPLevel string
 	Sorties, Warchest, Units, Pilots     int
+	Force                                AcesForce // the force itself: its logged sorties and the sortie in progress, for where it stands
 }
 
 // AcesForces lists an account's forces, oldest first.
@@ -265,7 +266,7 @@ func (s *Store) AcesForces(ctx context.Context, playthroughID string) ([]AcesFor
 		if err != nil {
 			return nil, err
 		}
-		sum := AcesForceSummary{ID: f.ID, Name: f.Name, Campaign: f.Campaign, PVLevel: f.PVLevel, SPLevel: f.SPLevel, Sorties: len(f.Sorties), Warchest: f.Warchest()}
+		sum := AcesForceSummary{ID: f.ID, Name: f.Name, Campaign: f.Campaign, PVLevel: f.PVLevel, SPLevel: f.SPLevel, Sorties: len(f.Sorties), Warchest: f.Warchest(), Force: f}
 		for _, u := range units {
 			if !u.Lost {
 				sum.Units++

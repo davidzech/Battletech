@@ -12,6 +12,7 @@ import (
 
 	"github.com/davidzech/Battletech/internal/aces"
 	"github.com/davidzech/Battletech/internal/catalog"
+	"github.com/davidzech/Battletech/internal/storage"
 )
 
 // postJSON posts body as JSON from the given origin ("" for none) and returns the status and the reply's text.
@@ -289,5 +290,29 @@ func TestAcesUnitSearch(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte(body(t, srv, "/api/units/search?q=savior+repair", nil)), &res); err != nil || len(res.Units) != 0 {
 		t.Errorf("the Classic search stays mechs only: %+v", res.Units)
+	}
+}
+
+// A force's card on its campaign's page says where it stands: the sortie in progress, else the sorties its path offers next (numbers only when there are more
+// than two), else the last logged sortie (a free-form force).
+func TestAcesForceStatus(t *testing.T) {
+	won := func(n int, name string) storage.AcesSortie {
+		return storage.AcesSortie{Number: n, Name: name, Win: true}
+	}
+	for _, c := range []struct {
+		name string
+		f    storage.AcesForce
+		want string
+		live bool
+	}{
+		{"new book force", storage.AcesForce{Book: "scouring_sands"}, "Next: 001, 002 or 003", false},
+		{"after 001", storage.AcesForce{Book: "scouring_sands", Sorties: []storage.AcesSortie{won(1, "Meeting the Locals")}}, "Next: 004 Tunnel Raid or 005 Not One Step More", false},
+		{"in progress", storage.AcesForce{Book: "scouring_sands", Operation: &storage.AcesOperation{Number: 2, Name: "Putting Down Roots"}}, "Sortie 002: Putting Down Roots", true},
+		{"free-form", storage.AcesForce{Sorties: []storage.AcesSortie{won(3, "Coming in Hot")}}, "Last: Sortie 003: Coming in Hot", false},
+		{"free-form, new", storage.AcesForce{}, "", false},
+	} {
+		if got, live := acesForceStatus(c.f); got != c.want || live != c.live {
+			t.Errorf("%s: %q (live %v), want %q (live %v)", c.name, got, live, c.want, c.live)
+		}
 	}
 }

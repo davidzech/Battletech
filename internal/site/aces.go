@@ -153,11 +153,53 @@ func acesSetupJSON() string {
 	return string(b)
 }
 
-// acesForceCard is one force on the /aces/ list.
+// acesForceCard is one force on the /aces/ list: its name, its difficulty when not Standard (a tag per modifier, "PV Veteran 90%"), where it stands (the
+// sortie in progress, else the next sorties its path offers, else the last logged), and its numbers as stat boxes, the warchest first.
 type acesForceCard struct {
-	URL, Name, Campaign, Difficulty string // Difficulty: the two modifiers, e.g. "PV Standard 100%, SP Veteran 90%"
-	Sorties, Units, Pilots          int
-	Warchest                        string
+	URL, Name, Campaign string
+	Difficulty          []string
+	Status              string // "Sortie 004: Tunnel Raid" in progress, "Next: 004 Tunnel Raid or 005 Wells of Plenty", or "Last: Sortie 004: Tunnel Raid"
+	InProgress          bool
+	Sorties, Units      int
+	Pilots              int
+	Warchest            string
+}
+
+// acesForceStatus is where a force stands, for its card: the sortie in progress, else (on a coded path) the sorties it can play next, else the last logged.
+func acesForceStatus(f storage.AcesForce) (string, bool) {
+	if op := f.Operation; op != nil {
+		return acesSortieLabel(op.Number, op.Name), true
+	}
+	if b, ok := aces.BookFor(f.Book); ok {
+		completed, held := bookProgress(b, f)
+		avail := b.Available(completed, held)
+		var next []*aces.Sortie
+		for i := range b.Sorties {
+			if s := &b.Sorties[i]; avail[s.ID] && !completed[s.ID] {
+				next = append(next, s)
+			}
+		}
+		switch {
+		case len(next) == 1:
+			return "Next: " + next[0].ID + " " + next[0].Title, false
+		case len(next) == 2:
+			return "Next: " + next[0].ID + " " + next[0].Title + " or " + next[1].ID + " " + next[1].Title, false
+		case len(next) > 2: // numbers only, or the line runs long
+			ids := make([]string, len(next))
+			for i, s := range next {
+				ids[i] = s.ID
+			}
+			return "Next: " + strings.Join(ids[:len(ids)-1], ", ") + " or " + ids[len(ids)-1], false
+		}
+		if len(completed) > 0 {
+			return "Campaign complete", false
+		}
+	}
+	if n := len(f.Sorties); n > 0 {
+		so := f.Sorties[n-1]
+		return "Last: " + acesSortieLabel(so.Number, so.Name), false
+	}
+	return "", false
 }
 
 // acesCampaignURL is an Aces campaign's page, the list of the account's forces of it: /aces/<campaign>/.
@@ -183,11 +225,15 @@ func (s *Server) acesCampaignPage(w http.ResponseWriter, r *http.Request) {
 			if f.Campaign != c.ID {
 				continue
 			}
-			pv, _ := aces.DifficultyByID(f.PVLevel)
-			sp, _ := aces.DifficultyByID(f.SPLevel)
-			diff := fmt.Sprintf("PV %d%%, SP %d%%", pv.Percent, sp.Percent)
-			p.AcesForces = append(p.AcesForces, acesForceCard{URL: acesForceURL(f.Campaign, f.ID), Name: f.Name, Campaign: c.Name, Difficulty: diff, Sorties: f.Sorties,
-				Units: f.Units, Pilots: f.Pilots, Warchest: format.Commas(f.Warchest)})
+			var diff []string // only what differs from Standard, the default
+			for _, m := range []struct{ label, id string }{{"PV", f.PVLevel}, {"SP", f.SPLevel}} {
+				if d, ok := aces.DifficultyByID(m.id); ok && d.Percent != 100 {
+					diff = append(diff, fmt.Sprintf("%s %s %d%%", m.label, d.Name, d.Percent))
+				}
+			}
+			status, live := acesForceStatus(f.Force)
+			p.AcesForces = append(p.AcesForces, acesForceCard{URL: acesForceURL(f.Campaign, f.ID), Name: f.Name, Campaign: c.Name, Difficulty: diff, Status: status,
+				InProgress: live, Sorties: f.Sorties, Units: f.Units, Pilots: f.Pilots, Warchest: format.Commas(f.Warchest)})
 		}
 	}
 	s.render(w, r, http.StatusOK, "aces", p)

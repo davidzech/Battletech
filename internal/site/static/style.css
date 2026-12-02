@@ -1845,7 +1845,23 @@ fieldset.battle-lock-scope:disabled button:not(.button) { opacity: 0.45; cursor:
 .outcome-who.has-card:hover .outcome-face, .outcome-who.has-card.tip-open .outcome-face, .outcome-who.has-card:focus-visible .outcome-face { border-color: var(--accent); }
 
 /* BattleTech: Aces (aces.js): the forces list, a force's page and its dialogs. */
-.aces-card .aces-card-stats { display: block; color: var(--muted); font-size: 0.9rem; margin-top: 0.15rem; }
+/* An Aces force's card (/aces/<campaign>/): its name, difficulty tags (only when not Standard) and where it stands on the left; its numbers as stat boxes on
+   the right, the warchest first and in yellow. The whole card is the link; Open lights up on hover. */
+.cards.plain .card.aces-card { grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 1.2rem; }
+.aces-card .name { display: grid; gap: 0.3rem; min-width: 0; }
+.aces-card-tags { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.aces-card-tag { padding: 0.1rem 0.45rem; font: 700 0.62rem var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--line); }
+.aces-card-status { font: 700 0.75rem var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.aces-card-live { color: var(--accent); }
+.aces-card.in-progress { border-color: var(--accent); }
+.aces-card-stats { display: flex; gap: 0.4rem; }
+.aces-card-stat { display: grid; justify-items: center; align-content: center; min-width: 4.2rem; padding: 0.3rem 0.6rem; background: var(--bg); border: 1px solid var(--line); line-height: 1.1; }
+.aces-card-stat b { font: 700 1.2rem var(--display); color: var(--text); }
+.aces-card-stat.warchest { min-width: 6.5rem; border-color: rgb(242 184 0 / 0.5); }
+.aces-card-stat.warchest b { color: var(--accent); }
+.aces-card-stat b small { font-size: 0.65rem; color: var(--muted); }
+.aces-card:hover .go, .aces-card:focus-visible .go { color: var(--accent); }
+@media (max-width: 640px) { .cards.plain .card.aces-card { grid-template-columns: minmax(0, 1fr) auto; } .aces-card-stats { grid-column: 1 / -1; grid-row: 2; } .aces-card .go { grid-column: 2; grid-row: 1; } .aces-card-stat { flex: 1; min-width: 0; } }
 .aces-head { margin-bottom: 1rem; }
 .aces-head .bt-title { margin-bottom: 0.2rem; }
 .aces-stats { display: flex; flex-wrap: wrap; gap: 0.6rem; margin: 0.8rem 0; }
