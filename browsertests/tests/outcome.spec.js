@@ -8,7 +8,7 @@ test('reports a mission with a benched and a killed pilot, then rolls it back', 
   await startCampaign(page, 'drill', ['Alrek', 'Katarina']);
   await recruit(page, 'drill', 'Jarek'); // 300 SP from the 5,000 SP warchest
 
-  await page.goto('/drill/scenario_000/');
+  await page.goto('/classic/drill/1/scenario_000/');
   await page.locator('#outcome-open').click();
   const out = page.locator('#outcome-dialog');
   await expect(out).toBeVisible();
@@ -51,12 +51,12 @@ test('reports a mission with a benched and a killed pilot, then rolls it back', 
 
   // Cancelling the confirmation keeps the dialog open; confirming commits.
   await out.locator('#outcome-commit').click();
-  const confirm = page.getByRole('dialog', { name: 'Commit this outcome?' });
+  const confirm = page.getByRole('dialog', { name: 'Complete this scenario?' });
   await confirm.getByRole('button', { name: 'Cancel' }).click();
   await expect(confirm).toBeHidden();
   await expect(out).toBeVisible();
   await out.locator('#outcome-commit').click();
-  await confirm.getByRole('button', { name: 'Commit' }).click();
+  await confirm.getByRole('button', { name: 'Complete' }).click();
 
   await expect(page.locator('#mission-log-state')).toHaveText('Completed');
   const summary = page.locator('#outcome-summary');
@@ -81,12 +81,13 @@ test('reports a mission with a benched and a killed pilot, then rolls it back', 
   await page.mouse.move(0, 0);
 
   // Alrek's pilot card counts the mission he was MVP of.
-  await page.goto('/drill/manage/');
+  await page.goto('/classic/drill/1/manage/');
   await expect(page.locator('.pilot', { hasText: 'Alrek' }).locator('.pilot-mvp')).toHaveText(/MVP\s*1/);
 
   // History: roll back to the start (the oldest line with a checkpoint), through two confirmations.
-  await page.goto('/drill/');
+  await page.goto('/classic/drill/1/');
   await expect(page.locator('.roster-pilot')).toHaveCount(2); // Katarina has fallen
+  await page.goto('/classic/drill/1/manage/'); // History and the Danger zone are the Manage page's
   const history = page.locator('#history-dialog');
   // The Danger zone's Rollback opens the same dialog with only the lines it can roll back to (the start and the completed mission), without the filters.
   await page.locator('#danger-zone summary').click();
@@ -110,8 +111,9 @@ test('reports a mission with a benched and a killed pilot, then rolls it back', 
   const second = page.getByRole('dialog', { name: 'Are you sure?' });
   await second.getByRole('button', { name: 'Yes, roll back' }).click();
 
-  // The page reloads as it was just after the start: two pilots, Katarina among them, and the mission open again.
-  await expect(page.locator('.roster-pilot')).toHaveText([/Alrek/, /Katarina/]);
+  // The page reloads as it was just after the start: two pilots, Katarina among them, and (on the overview) the mission open again.
+  await expect(page.locator('#pilots li.pilot .name-text')).toHaveText(['Alrek', 'Katarina']);
+  await page.goto('/classic/drill/1/');
   await expect(page.locator('#scenario-cards .card').first()).toContainText('Open');
 });
 
@@ -120,7 +122,7 @@ test('keeps what was entered in the URL, so a reload reopens the dialog with it'
   await startCampaign(page, 'drill', ['Alrek', 'Katarina']);
   await recruit(page, 'drill', 'Jarek');
 
-  await page.goto('/drill/scenario_000/');
+  await page.goto('/classic/drill/1/scenario_000/');
   await expect(page).not.toHaveURL(/#outcome=/); // nothing in the URL before the dialog opens
   await page.locator('#outcome-open').click();
   const out = page.locator('#outcome-dialog');
@@ -163,8 +165,8 @@ test('keeps what was entered in the URL, so a reload reopens the dialog with it'
   const pilotIds = await out.evaluate((d) => JSON.parse(d.dataset.pilots).map((p) => p.id));
   const bad = { v: 1, p: { [pilotIds[0]]: { a: 1, k: 0, v: { kills: 9, nope: 1 } }, ghost: { a: 0 } }, m: { depot: 1, nope: 2 }, mvp: 'ghost' };
   const frag = Buffer.from(JSON.stringify(bad)).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  await page.goto('/drill/'); // from another page: going to the same one with only a new fragment wouldn't load it again
-  await page.goto('/drill/scenario_000/#outcome=' + frag);
+  await page.goto('/classic/drill/1/'); // from another page: going to the same one with only a new fragment wouldn't load it again
+  await page.goto('/classic/drill/1/scenario_000/#outcome=' + frag);
   await expect(out).toBeVisible();
   await expect(out.getByLabel('Destroy the depot')).toBeChecked();
   await expect(out.locator('.outcome-pilot').first().getByLabel('Kills')).toHaveValue('');
@@ -180,7 +182,7 @@ test('keeps what was entered in the URL, so a reload reopens the dialog with it'
   await expect(card('Jarek').getByLabel('MVP', { exact: true })).not.toBeChecked();
   await expect(out.locator('.outcome-mvp-box:checked')).toHaveCount(1);
   await out.locator('#outcome-commit').click();
-  await page.getByRole('dialog', { name: 'Commit this outcome?' }).getByRole('button', { name: 'Commit' }).click();
+  await page.getByRole('dialog', { name: 'Complete this scenario?' }).getByRole('button', { name: 'Complete' }).click();
   await expect(page.locator('#mission-log-state')).toHaveText('Completed');
   await expect(page).not.toHaveURL(/#outcome=/);
   await page.reload();
@@ -188,8 +190,8 @@ test('keeps what was entered in the URL, so a reload reopens the dialog with it'
   await expect(page.locator('#outcome-dialog')).toHaveCount(0);
 
   // A fragment for a mission that can no longer be completed is dropped.
-  await page.goto('/drill/'); // from another page: going to the same one with only a new fragment wouldn't load it again
-  await page.goto('/drill/scenario_000/#outcome=' + frag);
+  await page.goto('/classic/drill/1/'); // from another page: going to the same one with only a new fragment wouldn't load it again
+  await page.goto('/classic/drill/1/scenario_000/#outcome=' + frag);
   await expect(page.locator('#mission-log-state')).toHaveText('Completed');
   await expect(page).not.toHaveURL(/#outcome=/);
 });

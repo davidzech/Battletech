@@ -37,7 +37,7 @@ func TestPagesEmbedTheHangar(t *testing.T) {
 		t.Fatalf("start: %d", r.StatusCode)
 	}
 	// The very first visit to the overview shows the units with no loading state.
-	over := body(t, srv, "/refusalwar/", cookie)
+	over := body(t, srv, "/classic/refusalwar/1/", cookie)
 	attr := cachedAttr(over)
 	if attr == "" || attr == "MISSING" || !strings.Contains(attr, "Mist Lynx") || !strings.Contains(attr, "&#34;bv&#34;:8299") {
 		t.Fatalf("the first overview should carry the hangar: %.300s", attr)
@@ -54,7 +54,7 @@ func TestPagesEmbedTheHangar(t *testing.T) {
 	}
 
 	// The Manage page's Mechs list embeds it too, and sits under the pilots (and their memorial) and above the records link.
-	man := body(t, srv, "/refusalwar/manage/", cookie)
+	man := body(t, srv, "/classic/refusalwar/1/manage/", cookie)
 	mattr := cachedAttr(man)
 	i, j, k := strings.Index(man, `id="pilots"`), strings.Index(man, `id="hangar-units"`), strings.Index(man, `id="records-open"`)
 	if !strings.Contains(mattr, "Mist Lynx") || !strings.Contains(man, `id="hangar-units-list"`) || !(i >= 0 && i < j && j < k) {
@@ -63,7 +63,7 @@ func TestPagesEmbedTheHangar(t *testing.T) {
 
 	// A change to the hangar shows on the next page, and the overview's endpoint answers it too.
 	setRunHangar(t, store, "wolfpack2026", "refusalwar", hangarOf("BMMadCat_H"))
-	if attr := cachedAttr(body(t, srv, "/refusalwar/", cookie)); !strings.Contains(attr, "Timber Wolf") || strings.Contains(attr, "Mist Lynx") {
+	if attr := cachedAttr(body(t, srv, "/classic/refusalwar/1/", cookie)); !strings.Contains(attr, "Timber Wolf") || strings.Contains(attr, "Mist Lynx") {
 		t.Errorf("the page shows the hangar as it is now: %.300s", attr)
 	}
 	var live struct{ Units []hangarUnitView }
@@ -79,7 +79,7 @@ func TestPagesEmbedTheHangar(t *testing.T) {
 	if r := get(t, srv, "/api/mekbay/hangar?campaign=refusalwar&scenario=scenario_001", cookie); r.StatusCode != http.StatusOK {
 		t.Fatalf("deploy popup read: %d", r.StatusCode)
 	}
-	sattr := cachedAttr(body(t, srv, "/refusalwar/scenario_001/", cookie))
+	sattr := cachedAttr(body(t, srv, "/classic/refusalwar/1/scenario_001/", cookie))
 	if !strings.Contains(sattr, "Mist Lynx") || !strings.Contains(sattr, "&#34;limit&#34;:7500") || !strings.Contains(sattr, "&#34;paidSwaps&#34;:true") {
 		t.Errorf("the scenario page should carry the hangar for the popup: %.300s", sattr)
 	}

@@ -3,7 +3,7 @@
 //
 //   UnitCard.build(card, extra) -> HTMLElement
 //     card:  the unit's catalog card (name, model, icon, role, class, ..., weapons), with gunnery/piloting/skillBV when skills were written beside it
-//     extra: optional { status: HTMLElement placed under the name (e.g. the condition pills), pilot: the pilot's name }
+//     extra: optional { status: HTMLElement placed under the name (e.g. the condition pills), pilot: the pilot's name, crew: { gunnery, piloting } }
 //
 //   UnitCard.unknown(name) -> the card of a unit the catalog doesn't know
 //   UnitCard.forUnit(view) -> the card of a hangar unit (a unit view from the server, with `card`), its condition pills under the name
@@ -18,7 +18,19 @@
     { key: 'missile', label: 'Missile', color: '#86C86E' },
   ];
 
-  function head(name, model, icon, bv) {
+  // The crew's skills, as the unit rows show them (mechrow.js): a yellow chip with a person, "4/5".
+  var CREW = '<svg viewBox="3 3 18 18" aria-hidden="true"><circle cx="12" cy="7.5" r="4.5"/><path d="M3 21a9 7 0 0 1 18 0z"/></svg>';
+  function crewChip(crew) {
+    var c = el('span', 'mr-chip crew tip-crew');
+    c.appendChild(el('span', null, crew.gunnery + '/' + crew.piloting));
+    var ico = el('span', 'mr-ico');
+    ico.innerHTML = CREW; // a constant, never data
+    c.appendChild(ico);
+    c.title = 'Crew: Gunnery ' + crew.gunnery + ', Piloting ' + crew.piloting;
+    return c;
+  }
+
+  function head(name, model, icon, bv, crew) {
     var h = el('div', 'tip-head');
     if (icon) {
       var img = document.createElement('img');
@@ -29,8 +41,12 @@
     names.appendChild(el('b', null, name));
     if (model) names.appendChild(el('span', 'tip-model', model));
     h.appendChild(names);
-    // The unit's BV, top right beside its name: "BV: 2,663", or at the pilot's skills when they aren't the standard 4/5, "BV (3/4): 3,515".
-    if (bv) h.appendChild(el('span', 'tip-bv', bv));
+    // Top right: the crew's Gunnery/Piloting as the row's chip, when known, then the unit's BV ("BV: 2,663", at the crew's skills when they aren't the
+    // standard 4/5, the chip beside it saying which).
+    var right = el('span', 'tip-right');
+    if (crew) right.appendChild(crewChip(crew));
+    if (bv) right.appendChild(el('span', 'tip-bv', bv));
+    if (right.firstChild) h.appendChild(right);
     return h;
   }
 
@@ -58,7 +74,8 @@
     extra = extra || {};
     var box = el('div', 'unit-card');
     var skilled = (u.gunnery || u.piloting) && !(u.gunnery === 4 && u.piloting === 5);
-    box.appendChild(head(u.name, u.model, u.icon, skilled ? 'BV (' + u.gunnery + '/' + u.piloting + '): ' + commas(u.skillBV) : 'BV: ' + commas(u.bv)));
+    var crew = extra.crew || ((u.gunnery || u.piloting) ? { gunnery: u.gunnery, piloting: u.piloting } : null);
+    box.appendChild(head(u.name, u.model, u.icon, skilled && u.skillBV ? 'BV: ' + commas(u.skillBV) : 'BV: ' + commas(u.bv), crew));
     if (extra.status) box.appendChild(extra.status);
     // Two columns: what the unit is on the left, how it is built on the right (a unit without construction figures, not a mech, has only the first).
     var cols = el('div', 'unit-card-cols');
@@ -183,7 +200,8 @@
   function forUnit(u) {
     if (u.asCard) return buildAS(u.asCard, { status: status(u) });
     if (u.unknown || !u.card) return unknown(u.name);
-    return build(u.card, { status: status(u), pilot: u.pilot });
+    var crew = (u.gunnery || u.piloting) ? { gunnery: u.gunnery, piloting: u.piloting } : null;
+    return build(u.card, { status: status(u), pilot: u.pilot, crew: crew });
   }
 
   window.UnitCard = { build: build, buildAS: buildAS, unknown: unknown, forUnit: forUnit };

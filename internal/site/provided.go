@@ -44,7 +44,7 @@ func (s *Server) scenarioHangar(ctx context.Context, playthroughID string, c *co
 	if sc.Provides() {
 		return providedForce(sc), nil
 	}
-	return s.loadHangar(ctx, playthroughID, c.Slug)
+	return s.loadHangar(ctx, playthroughID, c.Key)
 }
 
 // reconfigureProvided applies the variants a deploy plan chose for the provided omnimechs (the paired, repeated variant_unit and variant_to fields: a provided

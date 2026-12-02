@@ -113,3 +113,12 @@ func (s *Store) MekBayLink(ctx context.Context, id string, now time.Time) (accou
 	}
 	return account, true, nil
 }
+
+// MekBayLinkCampaign is the campaign (a run key, or an Aces force's AcesCampaign key) a link was made for; ok is false when there is no such link.
+func (s *Store) MekBayLinkCampaign(ctx context.Context, id string) (campaign string, ok bool, err error) {
+	err = s.db.QueryRowContext(ctx, s.q(`SELECT campaign FROM mekbay_links WHERE id = ?`), id).Scan(&campaign)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	return campaign, err == nil, err
+}

@@ -1,4 +1,4 @@
-// BattleTech: Aces force management (internal/site/aces.go): the /aces/ page's New force wizard, and a force's page (/aces/forces/<force>/), drawn here from the force
+// BattleTech: Aces force management (internal/site/aces.go): a campaign's page's New force wizard (/aces/<campaign>/), and a force's page (/aces/<campaign>/<force>/), drawn here from the force
 // the server embeds as JSON and redrawn from the force every change answers with. Built from the site's shared parts: mech rows (mechrow.js), unit cards
 // (unitcard.js), the unit search (unitsearch.js), the Reconfigure dialog (swapdialog.js), the SP allocator (allocator.js), the portrait picker and Confirm.
 // Every change is a JSON POST to /api/aces/...; names and user text go in as text, never HTML.
@@ -160,6 +160,7 @@
     v.externalUrl = u.mekbayUrl;
     v.actions = actions;
     var row = MechRow.build(v);
+    if (u.id) row.dataset.unitId = u.id; // an overview's unit icon links here (manage/#unit-<id>, managefocus.js)
     if (typeof UnitCard !== 'undefined') MechRow.attachCard(row, function () { return UnitCard.forUnit(u); });
     return row;
   }
@@ -179,7 +180,9 @@
     var campaigns = setup.campaigns || [], difficulties = setup.difficulties || [];
     // Both modifiers start at Standard (the sorties as written), with Rookie above it in the list.
     var start = setup.defaultDifficulty || (difficulties[0] && difficulties[0].id);
-    var state = { name: '', campaign: campaigns[0] && campaigns[0].id, pvLevel: start, spLevel: start,
+    // A campaign's page (/aces/<campaign>/) starts forces of that campaign only: the wizard doesn't ask.
+    var fixed = setupNode.dataset.campaign || '';
+    var state = { name: '', campaign: fixed || (campaigns[0] && campaigns[0].id), pvLevel: start, spLevel: start,
       pilotCount: 0, pilots: [], units: [] };
     var step = 0, busy = false;
     var unitSearch = null, picksBox = null, pickSummary = null;
@@ -243,7 +246,7 @@
       var pb = el('div'); pb.appendChild(pl); pb.appendChild(ps);
       var sb = el('div'); sb.appendChild(sl); sb.appendChild(ss);
       mods.appendChild(pb); mods.appendChild(sb);
-      body.appendChild(cl); body.appendChild(cs);
+      if (!fixed) { body.appendChild(cl); body.appendChild(cs); }
       body.appendChild(mods);
 
       body.appendChild(el('label', null, 'Named pilots'));
@@ -513,7 +516,7 @@
     // still missing something, as its Next button would have been.
     function restore(d) {
       state.name = str(d.f, 40);
-      if (campaignOf(d.c)) state.campaign = d.c;
+      if (campaignOf(d.c) && !fixed) state.campaign = d.c;
       if (difficultyOf(d.pv)) state.pvLevel = d.pv;
       if (difficultyOf(d.sp)) state.spLevel = d.sp;
       state.pilotCount = posInt(d.n);
@@ -608,7 +611,7 @@
     return;
   }
 
-  // ---------- /aces/forces/<force>/: the force page ----------
+  // ---------- /aces/<campaign>/<force>/: the force page ----------
 
   var root = document.getElementById('aces-force');
   var force = readJSON(root, 'force');
@@ -637,11 +640,32 @@
     return s;
   }
 
+  // A sortie in progress locks the force (the server refuses every change but a rename until it is completed or aborted): the page shows the banner the
+  // template rendered (Classic's battle lock), under the force's head, and its controls are disabled. The banner's View sortie opens the Launch dialog's
+  // Operation view, where the sortie is completed or aborted.
+  var lockBanner = document.getElementById('battle-lock');
+  document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('[data-open-deploy]')) openSortie(); });
+  function lockMessage() { return 'Sortie ' + pad3(force.operation.number) + ': ' + force.operation.name + ' is in progress. Complete or abort it first.'; }
+
   function draw() {
+    if (lockBanner) lockBanner.remove(); // kept aside while the page is redrawn
     root.textContent = '';
     var head = el('div', 'aces-head');
-    var h1 = el('h1', 'bt-title', force.name);
-    h1.id = 'aces-force-name';
+    // The force's name, renamed in place as on the Classic Manage page (overview.js): the pencil turns it into a field with a confirm check embedded in it.
+    var h1 = el('h1', 'bt-title force-name');
+    var nameText = el('span', 'force-name-value', force.name);
+    nameText.id = 'aces-force-name';
+    h1.appendChild(nameText);
+    var namePencil = el('button', 'force-name-edit');
+    namePencil.type = 'button';
+    namePencil.id = 'aces-force-rename';
+    namePencil.title = 'Rename force';
+    namePencil.setAttribute('aria-label', 'Rename force');
+    namePencil.innerHTML = PENCIL; // a constant, never data
+    h1.appendChild(namePencil);
+    inlineRename(h1, nameText, namePencil, force.name, 'Force name', 40, 'name-form force-name-form', function (name) {
+      return change('/api/aces/force/settings', { name: name, pvLevel: force.pvLevel.id, spLevel: force.spLevel.id });
+    });
     head.appendChild(h1);
     // The campaign and its two modifiers, as a tag and two readouts (the percentage large, its level under it) rather than one dense line.
     var terms = el('div', 'aces-terms');
@@ -665,19 +689,14 @@
     stats.appendChild(pv);
     stats.appendChild(statLine('Sorties', String(force.sorties.length)));
     head.appendChild(stats);
-    // A sortie launched in MekBay and not logged yet: what it is, and the way back to its link.
-    if (force.operation) {
-      var live = el('div', 'battle-lock aces-live');
-      live.id = 'aces-sortie-live';
-      live.appendChild(el('p', null, 'Sortie ' + pad3(force.operation.number) + ': ' + force.operation.name + ' is in progress.'));
-      live.appendChild(button('View sortie', 'button', openSortie));
-      head.appendChild(live);
-    }
     var tools = el('div', 'aces-tools');
-    // Launch a sortie: the Deploy wizard (mekbay.js, its Aces mode), opened by the template's hidden button.
-    if (!force.operation) {
-      var launch = button('Launch a sortie', 'button', openSortie);
+    // Launch a sortie: the Deploy wizard (mekbay.js, its Aces mode), opened by the template's hidden button. A force on a coded campaign path launches each
+    // sortie from that sortie's page instead.
+    // While a sortie is in progress it stays, disabled (the banner's View sortie opens the sortie), as Classic's Deploy force does.
+    if (!force.book) {
+      var launch = button('Start sortie', 'button', openSortie);
       launch.id = 'aces-launch';
+      if (force.operation) { launch.disabled = true; launch.title = lockMessage(); }
       tools.appendChild(launch);
     }
     tools.appendChild(button('Settings', 'button button-outline', settings));
@@ -728,58 +747,17 @@
       var mem = section('Memorial', 'aces-memorial');
       mem.appendChild(el('p', 'muted', 'Units lost and named pilots killed in action.'));
       lostUnits.forEach(function (u) {
-        mem.appendChild(unitRow(u, [{ label: 'Restore', title: 'Back to the roster', onClick: function () { setLost(u, false); } }]));
+        mem.appendChild(unitRow(u, [])); // truly destroyed: remembered, not restored
       });
       var flist = el('ul', 'pilot-list memorial');
       fallen.forEach(function (p) { flist.appendChild(pilotCard(p)); });
       mem.appendChild(flist);
       root.appendChild(mem);
     }
-
-    // The campaign log.
-    var logSec = section('Campaign log', 'aces-log');
-    var table = el('table', 'aces-log-table');
-    var thead = el('thead');
-    var hr = el('tr');
-    ['Date', 'No.', 'Sortie', 'Win', 'Earnings', 'Named pilots', 'Purchases', 'Warchest', 'Keywords gained', ''].forEach(function (t) { hr.appendChild(el('th', null, t)); });
-    thead.appendChild(hr);
-    table.appendChild(thead);
-    var tb = el('tbody');
-    var start = el('tr', 'aces-log-start');
-    start.appendChild(el('td', null, ''));
-    start.appendChild(el('td', null, ''));
-    start.appendChild(el('td', null, 'Starting warchest'));
-    start.appendChild(el('td', null, ''));
-    start.appendChild(el('td', 'num', commas(force.startingWarchest)));
-    start.appendChild(el('td', 'num', ''));
-    start.appendChild(el('td', 'num', force.openingPurchases ? '−' + commas(force.openingPurchases) : ''));
-    start.appendChild(el('td', 'num', commas(force.openingBalance)));
-    start.appendChild(el('td', null, ''));
-    start.appendChild(el('td', null, ''));
-    tb.appendChild(start);
-    force.sorties.forEach(function (s, i) {
-      var tr = el('tr');
-      tr.appendChild(el('td', null, s.playedOn));
-      tr.appendChild(el('td', 'num', pad3(s.number)));
-      tr.appendChild(el('td', null, s.name));
-      tr.appendChild(el('td', null, s.win ? 'Yes' : 'No'));
-      tr.appendChild(el('td', 'num', commas(s.earnings)));
-      tr.appendChild(el('td', 'num', '−' + commas(s.pilotsSP)));
-      tr.appendChild(el('td', 'num', s.purchases ? '−' + commas(s.purchases) : ''));
-      tr.appendChild(el('td', 'num', commas(s.balance)));
-      tr.appendChild(el('td', null, s.keywords));
-      var act = el('td', 'aces-log-actions');
-      act.appendChild(button('Sheet', 'mr-action', function () { sortieSheet(s); }));
-      act.appendChild(button('Edit', 'mr-action', function () { editSortie(s); }));
-      if (i === force.sorties.length - 1) act.appendChild(button('Undo', 'mr-action', undoSortie));
-      tr.appendChild(act);
-      tb.appendChild(tr);
-    });
-    table.appendChild(tb);
-    var wrap = el('div', 'aces-log-wrap');
-    wrap.appendChild(table);
-    logSec.appendChild(wrap);
-    root.appendChild(logSec);
+    if (lockBanner && force.operation) root.insertBefore(lockBanner, head.nextSibling);
+    if (force.operation) {
+      root.querySelectorAll('#aces-pilots button, #aces-roster button, #aces-memorial button').forEach(function (b) { b.disabled = true; b.title = lockMessage(); });
+    }
   }
 
   // A pilot card, built as the Classic Manage page's (manage.html): the portrait (Change) over the pilot's type and their MVP count; the callsign (with its
@@ -797,6 +775,7 @@
     face.appendChild(img);
     if (p.fallen) face.appendChild(el('span', 'kia-stamp', 'K.I.A.'));
     else {
+      if (p.wounded) Dom.portraitFate(face, 'wounded');
       face.type = 'button';
       face.title = 'Change portrait';
       face.setAttribute('aria-label', 'Change ' + p.name + '’s portrait');
@@ -820,7 +799,7 @@
       pencil.title = 'Edit callsign';
       pencil.setAttribute('aria-label', 'Edit ' + p.name + '’s callsign');
       pencil.innerHTML = PENCIL; // a constant above, never data
-      pencil.addEventListener('click', function () { renamePilot(p); });
+      inlineRename(h3, h3.querySelector('.name-text'), pencil, p.name, 'Callsign', 30, 'name-form', function (name) { return saveCard(p, { callsign: name }); });
       h3.appendChild(pencil);
     }
     head.appendChild(h3);
@@ -895,9 +874,7 @@
       more.appendChild(menu);
       acts.appendChild(more);
       main.appendChild(acts);
-    } else {
-      main.appendChild(el('div', 'pilot-actions')).appendChild(button('Edit card', 'mr-action', function () { editPilot(p); }));
-    }
+    } // killed in action: the Memorial's card, no actions
     card.appendChild(main);
     li.appendChild(card);
     return li;
@@ -911,16 +888,35 @@
     return change('/api/aces/pilots/save', body);
   }
 
-  function renamePilot(p) {
-    var m = modal('Edit callsign');
-    var cs = input('text', p.name, { maxlength: '30', spellcheck: 'false' });
-    m.body.appendChild(field('Callsign', cs));
-    var save = button('Save', 'button');
-    m.actions.appendChild(save);
-    m.actions.appendChild(button('Cancel', null, function () { m.close(); }));
-    save.addEventListener('click', function () { saving(save, 'Saving', saveCard(p, { callsign: cs.value }), m, function () { m.close(); }); });
-    m.open();
-    cs.select();
+  // A name renamed in place, as everywhere on the site (pilots.js, overview.js): the pencil hides the name and shows a field with a confirm check embedded in
+  // it. The check or Enter saves (save(name) returns a promise; the force redraws on success, which closes the field), Escape cancels.
+  var CHECK = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
+  function inlineRename(box, text, pencil, current, label, max, cls, save) {
+    var form = null;
+    function close() { if (!form) return; form.remove(); form = null; text.hidden = false; pencil.hidden = false; }
+    pencil.addEventListener('click', function () {
+      if (form) return;
+      form = el('form', cls);
+      var inp = document.createElement('input');
+      inp.type = 'text'; inp.maxLength = max; inp.autocomplete = 'off'; inp.spellcheck = false; inp.value = current;
+      inp.setAttribute('aria-label', label);
+      var ok = el('button', 'name-ok');
+      ok.type = 'submit'; ok.title = 'Save the name'; ok.setAttribute('aria-label', 'Save the name');
+      ok.innerHTML = CHECK; // a constant above, never data
+      form.appendChild(inp);
+      form.appendChild(ok);
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var name = inp.value.trim().replace(/\s+/g, ' ');
+        if (!name || name === current) { close(); return; }
+        ok.disabled = true;
+        save(name).catch(function (err) { ok.disabled = false; fail(err); });
+      });
+      inp.addEventListener('keydown', function (e) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } });
+      text.hidden = true; pencil.hidden = true;
+      box.appendChild(form);
+      inp.focus(); inp.select();
+    });
   }
 
   // Manage SP: the Classic dialog (pilots.js): the unallocated SP spent over the columns with the shared sliders, each column starting from what it holds.
@@ -978,16 +974,6 @@
   function openSortie() { var b = document.getElementById('deploy-open'); if (b) b.click(); }
 
   function fail(e) { Confirm.ask({ title: 'Not changed', message: e.message, confirmLabel: 'OK', cancelLabel: 'Close' }); }
-
-  function setLost(u, lost) {
-    var name = (u.name + ' ' + (u.model || '')).trim();
-    Confirm.ask({
-      title: lost ? 'Move ' + name + ' to the Memorial?' : 'Restore ' + name + '?',
-      message: lost ? 'A truly destroyed unit leaves the roster and is remembered on the Memorial.' : 'It goes back on the roster.',
-      confirmLabel: lost ? 'Move to Memorial' : 'Restore', danger: lost, busyLabel: 'Saving',
-      action: function () { return change('/api/aces/units/lost', { unit: u.id, lost: lost }).then(function () { return ''; }, function (e) { return e.message; }); }
-    });
-  }
 
   // Sell: one confirmation, as on the Classic Manage page. A unit sells for half its purchase price, its PV × 20 SP, whatever its condition (the server
   // works the price out again).
@@ -1112,6 +1098,7 @@
     var name = input('text', force.name, { maxlength: '40' });
     var levels = (setup.difficulties || []).map(function (d) { return { value: d.id, label: d.name + ' (' + d.percent + '%)' }; });
     var pvSel = select(levels, force.pvLevel.id), spSel = select(levels, force.spLevel.id);
+    if (force.operation) { pvSel.disabled = spSel.disabled = true; pvSel.title = spSel.title = lockMessage(); } // only a rename while a sortie is in progress
     m.body.appendChild(field('Force name', name));
     m.body.appendChild(field('Player Force PV %', pvSel, 'The share of each sortie\u2019s PV limit your force may field.'));
     m.body.appendChild(field('SP Earned %', spSel, 'Applies to the sorties you log from now on.'));
@@ -1209,172 +1196,6 @@
     page(1);
     m.open();
     cs.focus();
-  }
-
-  // Edit a pilot card: everything the paper card holds but the type.
-  function editPilot(p) {
-    var m = modal(p.name + '’s card', 'aces-edit-pilot');
-    var portrait = p.portrait;
-    var face = document.createElement('img');
-    face.alt = ''; face.width = 64; face.height = 64; face.src = p.portraitUrl;
-    var faceBtn = button('', 'aces-face-btn', function () {
-      var taken = living().filter(function (o) { return o.id !== p.id; }).map(function (o) { return o.portrait; });
-      PortraitPicker.open({ portraits: setup.portraits || [], selected: portrait, taken: taken, onPick: function (f) { portrait = f; face.src = portraitURL(f); } });
-    });
-    faceBtn.setAttribute('aria-label', 'Choose a portrait');
-    faceBtn.appendChild(face);
-    var cs = input('text', p.name, { maxlength: '30' });
-    var total = input('number', p.earned, { min: '0', step: '10' });
-    var mvps = input('number', p.mvps, { min: '0' });
-    var sorties = input('number', p.sorties, { min: '0' });
-    var wounded = input('checkbox');
-    wounded.checked = p.wounded;
-    var fallen = input('checkbox');
-    fallen.checked = p.fallen;
-    var top = el('div', 'aces-edit-top');
-    top.appendChild(faceBtn);
-    top.appendChild(field('Callsign', cs));
-    top.appendChild(el('span', 'mr-chip', p.typeName));
-    m.body.appendChild(top);
-    var nums = el('div', 'aces-edit-nums');
-    nums.appendChild(field('Total SP earned', total));
-    nums.appendChild(field('MVPs', mvps));
-    nums.appendChild(field('Sorties played', sorties));
-    m.body.appendChild(nums);
-
-    // The SP allocation: the shared allocator's rows and stat boxes, within the SP earned.
-    var ladders = setup.ladders || [];
-    var alloc = { sp: { skill: p.sp.skill, edge_tokens: p.sp.edge_tokens, edge_abilities: p.sp.edge_abilities } };
-    var allocBox = el('div', 'aces-alloc');
-    var left = el('p', 'muted');
-    var rows = [], boxes = [];
-    var abilityBox = el('div', 'wiz-abilities');
-    var chosen = p.learned.map(function (a) { return a.id; });
-    function abilitiesAllowed() {
-      var l = ladders.filter(function (x) { return x.key === 'edge_abilities'; })[0];
-      return l ? SPAllocator.reach(l, alloc.sp.edge_abilities).level : 0;
-    }
-    function refresh() {
-      rows.forEach(function (r) { r.show(); });
-      ladders.forEach(function (l, i) { boxes[i].show(alloc.sp[l.key]); });
-      left.textContent = commas(Math.max(0, num(total.value) - SPAllocator.spentOf(alloc, ladders))) + ' SP not allocated.';
-      drawAbilities();
-    }
-    function drawAllocator() {
-      allocBox.textContent = '';
-      rows = []; boxes = [];
-      var boxRow = el('div', 'aces-boxes');
-      ladders.forEach(function (l) {
-        var b = SPAllocator.statBox(l);
-        boxes.push(b);
-        boxRow.appendChild(b);
-      });
-      allocBox.appendChild(boxRow);
-      ladders.forEach(function (l) {
-        var r = SPAllocator.row(alloc, l, { ladders: ladders, budget: num(total.value), step: 10, refresh: refresh });
-        rows.push(r);
-        allocBox.appendChild(r);
-      });
-      allocBox.appendChild(left);
-      refresh();
-    }
-    function drawAbilities() {
-      abilitySlots(abilityBox, abilitiesAllowed(), chosen, null, function () { m.error(''); });
-    }
-    total.addEventListener('change', function () {
-      // Earned SP below what is allocated takes it back from the last columns first.
-      var over = SPAllocator.spentOf(alloc, ladders) - num(total.value);
-      ['edge_abilities', 'edge_tokens', 'skill'].forEach(function (k) { var d = Math.min(Math.max(over, 0), alloc.sp[k]); alloc.sp[k] -= d; over -= d; });
-      drawAllocator();
-    });
-    m.body.appendChild(el('h3', null, 'Allocate SP'));
-    m.body.appendChild(allocBox);
-    m.body.appendChild(abilityBox);
-    var flags = el('div', 'aces-edit-flags');
-    var wl = el('label', 'aces-check'); wl.appendChild(wounded); wl.appendChild(document.createTextNode(' Wounded (sits out the next sortie)'));
-    var fl = el('label', 'aces-check'); fl.appendChild(fallen); fl.appendChild(document.createTextNode(' Killed in action (to the Memorial)'));
-    flags.appendChild(wl);
-    flags.appendChild(fl);
-    m.body.appendChild(flags);
-    drawAllocator();
-
-    var save = button('Save card', 'button');
-    m.actions.appendChild(save);
-    m.actions.appendChild(button('Cancel', null, function () { m.close(); }));
-    m.actions.appendChild(button('Delete pilot', 'button button-outline danger', function () {
-      Confirm.ask({
-        title: 'Delete ' + p.name + '?', message: 'The pilot is struck off for good, as if never recruited (for a pilot killed in action, tick Killed in action instead).',
-        confirmLabel: 'Delete pilot', danger: true, busyLabel: 'Deleting',
-        action: function () { return change('/api/aces/pilots/delete', { pilot: p.id }).then(function () { m.close(); return ''; }, function (e) { return e.message; }); }
-      });
-    }));
-    save.addEventListener('click', function () {
-      saving(save, 'Saving', change('/api/aces/pilots/save', {
-        pilot: p.id, callsign: cs.value, portrait: portrait, total: num(total.value), sp: alloc.sp, mvps: num(mvps.value), sorties: num(sorties.value),
-        wounded: wounded.checked, fallen: fallen.checked, abilities: chosen.filter(Boolean)
-      }), m, function () { m.close(); });
-    });
-    m.open();
-  }
-
-  // A logged sortie's sheet, line by line.
-  function sortieSheet(s) {
-    var l = s.log, half = function (n) { return String(n / 2); };
-    Confirm.ask({
-      title: 'Sortie ' + pad3(s.number) + ': ' + s.name,
-      message: s.playedOn + (s.win ? ' · Win' : ' · Not won'),
-      items: [
-        { label: 'Primary objective', value: commas(l.primary) + ' SP' },
-        { label: 'Other objective(s)', value: commas(l.other) + ' SP' },
-        { label: 'Total income (× ' + l.spPercent + '%)', value: commas(s.income) + ' SP' },
-        { label: 'Reconnaissance', value: commas(l.recon) + ' SP' },
-        { label: 'Waypoints', value: commas(l.waypoints) + ' SP' },
-        { label: 'Rearming: ' + l.rearm + ' × ' + rules.rearm, value: commas(l.rearm * rules.rearm) + ' SP' },
-        { label: 'Wounded or killed crew: ' + l.wounded + ' × ' + rules.wounded, value: commas(l.wounded * rules.wounded) + ' SP' },
-        { label: 'New pilots: ' + l.newPilots + ' × ' + rules.newPilot, value: commas(l.newPilots * rules.newPilot) + ' SP' },
-        { label: 'Repairs: size ' + half(l.destroyed) + ' destroyed, ' + half(l.crippled) + ' crippled, ' + half(l.structure) + ' structure, ' + half(l.armor) + ' armor', value: commas(s.repairs) + ' SP' },
-        { label: 'Total expenses', value: commas(s.expenses) + ' SP' },
-        { label: 'Earnings', value: commas(s.earnings) + ' SP' },
-        { label: 'Named pilots’ SP', value: '−' + commas(s.pilotsSP) + ' SP' }
-      ],
-      confirmLabel: 'Close', cancelLabel: 'Back'
-    });
-  }
-
-  function editSortie(s) {
-    var m = modal('Edit sortie ' + pad3(s.number));
-    var date = input('date', s.playedOn);
-    var number = input('number', pad3(s.number), { min: '0', max: '999', step: '1' });
-    Dom.capDigits(number, 3);
-    number.addEventListener('change', function () { if (number.value.trim()) number.value = pad3(Math.min(999, num(number.value))); });
-    var name = input('text', s.name, { maxlength: '60' });
-    var win = input('checkbox'); win.checked = s.win;
-    var keywords = input('text', s.keywords, { maxlength: '200' });
-    m.body.appendChild(field('Date played', date));
-    m.body.appendChild(field('Sortie number', number));
-    m.body.appendChild(field('Sortie name', name));
-    var wl = el('label', 'aces-check'); wl.appendChild(win); wl.appendChild(document.createTextNode(' Win'));
-    m.body.appendChild(wl);
-    m.body.appendChild(field('Keywords gained', keywords));
-    m.body.appendChild(el('p', 'muted', 'To change its SP, undo the latest sortie and log it again.'));
-    var save = button('Save', 'button');
-    m.actions.appendChild(save);
-    m.actions.appendChild(button('Cancel', null, function () { m.close(); }));
-    save.addEventListener('click', function () {
-      saving(save, 'Saving', change('/api/aces/sorties/edit', { seq: s.seq, playedOn: date.value, number: num(number.value), name: name.value, win: win.checked, keywords: keywords.value }),
-        m, function () { m.close(); });
-    });
-    m.open();
-  }
-
-  function undoSortie() {
-    var s = force.sorties[force.sorties.length - 1];
-    Confirm.ask({
-      title: 'Undo sortie ' + pad3(s.number) + '?',
-      message: 'The line comes off the campaign log, and the pilots, the units lost and the warchest go back to how they were before it.',
-      confirmLabel: 'Undo sortie', danger: true, busyLabel: 'Undoing',
-      action: function () { return change('/api/aces/sorties/undo', {}).then(function () { return ''; }, function (e) { return e.message; }); }
-    });
   }
 
   // History: the Classic campaign page's History dialog (campaign.html, campaignhistory.js), drawn here from the force's JSON so it is current after every
@@ -1481,7 +1302,7 @@
         title: 'Are you sure?', message: force.name + ', its pilots and its campaign log will be lost for good.',
         confirmLabel: 'Yes, delete it', busyLabel: 'Deleting', danger: true,
         action: function () { return post('/api/aces/force/delete', { force: force.id }).then(function () { return ''; }, function (err) { return err.message; }); }
-      }).then(function (done) { if (done) window.location.href = '/aces/'; });
+      }).then(function (done) { if (done) window.location.href = '/aces/' + force.campaign.id + '/'; });
     });
   })();
 

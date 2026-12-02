@@ -392,6 +392,20 @@
     }, 150);
   }
 
+  // Units deleted from the battle in MekBay (the battle's status says which) count as destroyed when the mission is committed; units added there are ignored.
+  // The dialog says so at its top, and again before committing.
+  var missing = [];
+  function missingText() {
+    var term = dialog.dataset.term || 'scenario';
+    return 'Removed from the battle in MekBay: ' + missing.join(', ') + '. ' + (missing.length === 1 ? 'It counts' : 'They count') + ' as destroyed when the ' + term +
+      ' is completed. Units added in MekBay are ignored.';
+  }
+  function showMissing() {
+    var old = body.querySelector('.op-missing');
+    if (old) old.remove();
+    if (missing.length) body.insertBefore(el('p', 'deploy-note op-missing', missingText()), body.firstChild);
+  }
+
   open.addEventListener('click', function () {
     error.textContent = '';
     total.hidden = true;
@@ -422,13 +436,16 @@
       return res.json();
     }).then(function (status) {
       if (mine !== battleSeq || !dialog.open) return;
+      missing = status.missing || [];
       if (cached) {
         if (note) note.remove();
         if (JSON.stringify(crewOf(status)) !== JSON.stringify(crewOf(cached))) { applyBattle(crewOf(status), true); changed(); }
+        showMissing();
         return;
       }
       build();
       applyBattle(crewOf(status));
+      showMissing();
       ready();
     }, function (err) {
       if (mine !== battleSeq) return;
@@ -444,9 +461,9 @@
     e.preventDefault();
     if (!valid || commit.disabled) return;
     var ask = Confirm.ask({
-      title: 'Commit this outcome?',
-      message: 'The rewards and losses are applied now and the mission is marked completed. This cannot be undone here.',
-      confirmLabel: 'Commit', danger: true
+      title: 'Complete this ' + (dialog.dataset.term || 'scenario') + '?',
+      message: (missing.length ? missingText() + ' ' : '') + 'The rewards and losses are applied now and the ' + (dialog.dataset.term || 'scenario') + ' is marked completed. You can roll it back from the History.',
+      confirmLabel: 'Complete', danger: true
     });
     ask.then(function (yes) {
       if (!yes) return;

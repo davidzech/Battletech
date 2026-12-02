@@ -1,0 +1,43 @@
+{{define "content"}}{{with .AcesBook}}{{with .Sortie}}<div class="page-head">{{template "crest" $}}<p class="kicker">BattleTech: Aces &middot; Sortie {{.ID}}</p>
+<h1 class="bt-title">{{.Title}}</h1></div>
+{{template "battlelock" $}}
+<section class="panel aces-sortie-facts" id="sortie-facts">
+<dl class="aces-sortie-stats">
+<div><dt>Force PV</dt><dd>{{.ForcePV}} PV</dd></div>
+<div><dt>You may field</dt><dd>{{.MayField}} PV <span class="muted">({{$.AcesBook.PVPercent}}%)</span></dd></div>
+<div><dt>Status</dt><dd class="sortie-state {{if .InProgress}}in-progress{{else if .Held}}locked{{else}}{{.State}}{{end}}" id="sortie-state">{{if eq .State "completed"}}Completed{{else if .InProgress}}In progress{{else if .Held}}Locked{{else if eq .State "available"}}Available{{else}}Locked{{end}}</dd></div>
+</dl>
+</section>
+<h2>Objectives</h2>
+<ul class="aces-objectives" id="sortie-objectives">{{range .Objective}}<li><span class="aces-objective-label">{{.Label}}</span>{{if .Grants}}<ul class="keyword-list">{{range .Grants}}<li class="keyword-chip">{{.}}</li>{{end}}</ul>{{end}}<b class="aces-objective-sp">{{.SP}}</b></li>{{end}}</ul>
+{{with .OpFor}}<section class="aces-opfor-section" id="sortie-opfor">
+<h2>Opposing force</h2>
+<dl class="aces-sortie-stats aces-opfor-facts">{{if .Name}}<div><dt>Force</dt><dd>{{.Name}}</dd></div>{{end}}{{if .PV}}<div><dt>Book PV</dt><dd>{{.PV}} PV</dd></div>{{end}}{{if .CommandDeck}}<div><dt>Command deck</dt><dd>{{.CommandDeck}}{{if .StartingCard}} <span class="muted">(card {{.StartingCard}})</span>{{end}}</dd></div>{{end}}</dl>
+{{range .Groups}}<h3 class="aces-opfor-head">{{.Title}}</h3>
+<div class="aces-opfor" data-units="{{.Units}}"></div>
+{{end}}{{with .Keyword}}{{/* The units a keyword adds: a fold, open when they join this force, closed when they don't. */}}<details class="fold aces-opfor-cond{{if .Applies}} applies{{end}}"{{if .Applies}} open{{end}}>
+<summary><h3 class="aces-opfor-head aces-opfor-keyword">{{.When}} <span class="keyword-chip">{{.Keyword}}</span>{{if .TakesCommand}} (they take command){{end}}<span class="branch-tag {{if .Applies}}unlocked{{else}}always{{end}}">{{if .Applies}}Joining this force{{else}}Not joining{{end}}</span></h3></summary>
+<div class="fold-body"><div class="aces-opfor" data-units="{{.Units}}"></div></div>
+</details>
+{{end}}</section>
+{{end}}{{if eq .State "available"}}<p class="downloads"><button type="button" class="button{{if .InProgress}} live-pulse{{end}}" id="sortie-launch"{{if $.OtherBattle}} disabled title="{{$.Lock.Mission}} is in progress. Complete or abort it first."{{end}}>{{if .InProgress}}View sortie{{else}}Start sortie{{end}}</button></p>{{end}}
+{{if and .Next (eq .State "completed")}}<section class="next-missions" id="next-missions">
+<h2>{{if ne .State "completed"}}Leads to{{else if eq (len .Next) 1}}Next sortie{{else}}Next sorties{{end}}</h2>
+<ul class="cards scenarios" id="sortie-next" style="--graph-lanes: {{$.GraphLanes}}">{{range .Next}}<li class="{{.State}}"><span class="sgraph">{{.Graph}}</span><a class="card {{.State}}" href="{{.URL}}"><span class="num">{{.Num}}</span><span class="name">{{.Name}}<span class="sub">{{.Sub}}</span>{{if .Tag}}<span class="branch-tag {{.TagKind}}">{{.Tag}}</span>{{end}}</span><span class="go">{{if eq .State "completed"}}Completed{{else if eq .State "locked"}}Locked{{else}}Open &rsaquo;{{end}}</span></a></li>{{end}}</ul>
+</section>
+{{else if and .Finale (eq .State "completed")}}<p class="muted">The finale: the campaign ended here, and the epilogue follows.</p>{{end}}
+{{end}}{{end}}{{with .AcesDeploy}}{{if eq $.AcesBook.Sortie.State "available"}}{{template "acesdeploy" .}}
+<script src="/static/confirm.js" defer></script>
+{{end}}{{end}}{{/* The unit rows (the opposing force's on every sortie page, the Start dialog's on an open one) and their cards. */}}
+<script src="/static/mechrow.js" defer></script>
+<script src="/static/unitcard.js" defer></script>
+{{with .AcesDeploy}}{{if eq $.AcesBook.Sortie.State "available"}}<script src="/static/variantpicker.js" defer></script>
+<script src="/static/swapdialog.js" defer></script>
+<script src="/static/abilitycard.js" defer></script>
+<script src="/static/pilotcard.js" defer></script>
+<script src="/static/qrcode.js" defer></script>
+<script src="/static/mekbay.js" defer></script>
+<script src="/static/dice.js" defer></script>
+<script src="/static/acescomplete.js" defer></script>
+{{end}}{{end}}<script src="/static/acessortie.js" defer></script>
+{{end}}

@@ -64,10 +64,10 @@ func TestStartNeedsAForceNameAndItCanBeRenamed(t *testing.T) {
 		t.Fatalf("the force name is saved with the run: %+v", run)
 	}
 	// The account name is the seed's, and the force name the campaign's: the header shows the account, the campaign pages the force.
-	if page := body(t, srv, "/refusalwar/", cookie); !strings.Contains(page, "<h2>Kell Hounds</h2>") || !strings.Contains(page, `<span class="account">My account</span>`) {
+	if page := body(t, srv, "/classic/refusalwar/1/", cookie); !strings.Contains(page, "<h2>Kell Hounds</h2>") || !strings.Contains(page, `<span class="account">My account</span>`) {
 		t.Errorf("the campaign page should name the force, the header the account: %.1500s", page)
 	}
-	man := body(t, srv, "/refusalwar/manage/", cookie)
+	man := body(t, srv, "/classic/refusalwar/1/manage/", cookie)
 	if !strings.Contains(man, `id="force-name-value">Kell Hounds</span>`) || !strings.Contains(man, `id="force-name-edit"`) || !strings.Contains(man, "Kell Hounds&rsquo;s hangar holds") {
 		t.Errorf("the Manage page shows the force name and lets you rename it: %.800s", man)
 	}

@@ -212,8 +212,4 @@ func TestStartingEnforcesTheHangarConditions(t *testing.T) {
 		t.Fatal("campaign should be started")
 	}
 
-	// A started campaign can't be started again (its hangar is never replaced from here).
-	if r := post(t, srv, "/api/campaign/start", startForm("https://mekbay.com/?instance=01a12f98-8a21-7d12-b43d-52bb70872376"), cookie, srv.URL); r.StatusCode != http.StatusConflict {
-		t.Fatalf("starting again: %d", r.StatusCode)
-	}
 }

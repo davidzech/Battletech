@@ -160,7 +160,7 @@ func (s *Server) reconfigureForBattle(ctx context.Context, r *http.Request, bp *
 	var made []plannedSwap
 	cost := 0
 	// The start holds its claim for this scenario while it reconfigures (Store.ClaimBattle), which the guard allows; any other battle refuses it.
-	left, err := s.store.EditHangarGuarded(ctx, bp.pt.ID, bp.c.Slug, hangarGuard(bp.c, bp.sc.ID), func(force map[string]any) (int, error) {
+	left, err := s.store.EditHangarGuarded(ctx, bp.pt.ID, bp.c.Key, hangarGuard(bp.c, bp.sc.ID), func(force map[string]any) (int, error) {
 		if err := mekbay.UpgradeHangar(force); err != nil {
 			return 0, err
 		}
@@ -197,7 +197,7 @@ func (s *Server) reconfigureForBattle(ctx context.Context, r *http.Request, bp *
 		return "could not reconfigure your mechs", http.StatusInternalServerError
 	}
 	for _, sw := range made {
-		s.logHistory(r, bp.pt.ID, bp.c.Slug, storage.HistoryHangar, -sw.cost, fmt.Sprintf("Reconfigured %s to %s for %s SP before %s.", sw.name, sw.model, format.Commas(sw.cost), bp.sc.Title))
+		s.logHistory(r, bp.pt.ID, bp.c.Key, storage.HistoryHangar, -sw.cost, fmt.Sprintf("Reconfigured %s to %s for %s SP before %s.", sw.name, sw.model, format.Commas(sw.cost), bp.sc.Title))
 	}
 	return "", 0
 }

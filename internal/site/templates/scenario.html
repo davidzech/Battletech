@@ -13,18 +13,18 @@
 {{range $.Scenario.Readout}}<div><dt>{{.Label}}</dt><dd>{{.Value}}</dd></div>
 {{end}}</dl>
 </div>{{end}}</figure>
-{{end}}{{if .Run.Started}}<section class="mission-log {{.ScenarioState}}{{if and .InProgress (ne .ScenarioState "completed")}} in-progress{{end}}" id="mission-log" data-campaign="{{.Campaign.Slug}}" data-scenario="{{.Scenario.Slug}}" data-done="{{if eq .ScenarioState "completed"}}1{{end}}">
+{{end}}{{if .Run.Started}}<section class="mission-log {{.ScenarioState}}{{if and .InProgress (ne .ScenarioState "completed")}} in-progress{{end}}" id="mission-log" data-campaign="{{.Campaign.Key}}" data-scenario="{{.Scenario.Slug}}" data-done="{{if eq .ScenarioState "completed"}}1{{end}}">
 <span class="mission-log-label">Mission log</span>
-{{if and .InProgress (ne .ScenarioState "completed")}}<button type="button" class="mission-log-state mission-log-open" id="mission-log-open" title="View the operation"><span>In progress</span><i class="mission-led" aria-hidden="true"></i></button>{{else}}<span class="mission-log-state" id="mission-log-state"><span>{{if eq .ScenarioState "completed"}}Completed{{else if eq .ScenarioState "locked"}}Not available{{else}}Not completed{{end}}</span><i class="mission-led" aria-hidden="true"></i></span>{{end}}
+{{if and .InProgress (ne .ScenarioState "completed")}}<button type="button" class="mission-log-state mission-log-open" id="mission-log-open" title="View the operation"><span>In progress</span><i class="mission-led" aria-hidden="true"></i></button>{{else}}<span class="mission-log-state" id="mission-log-state"><span>{{if eq .ScenarioState "completed"}}Completed{{else if eq .ScenarioState "locked"}}Not available{{else if .OtherBattle}}Locked{{else}}Not completed{{end}}</span><i class="mission-led" aria-hidden="true"></i></span>{{end}}
 {{if .Outcome}}<ul class="outcome-summary" id="outcome-summary" data-pilots="{{.PilotsJSON}}">{{range .Outcome.Pilots}}<li data-name="{{.Name}}"><span class="outcome-who">{{with $.PortraitOf .PilotID}}<img class="outcome-face" src="{{.}}" alt="">{{end}}<b>{{.Name}}</b></span>{{if .MVP}} <span class="outcome-mvp-badge">MVP</span>{{end}}{{if eq .Status "benched"}} <span class="muted">benched</span>{{end}} <span class="muted">{{range $i, $e := .Entered}}{{if $i}} &middot; {{end}}{{$e}}{{end}}</span>{{range .Notes}} <span class="outcome-note">{{.}}</span>{{end}}</li>
 {{end}}{{range .Outcome.Notes}}<li class="outcome-note">{{.}}</li>
 {{end}}{{if .Outcome.Pool}}<li class="outcome-note outcome-sp">Awarded: {{.Outcome.Pool}} SP</li><li class="outcome-note outcome-sp">Assigned to pilots: {{.Outcome.Paid}} SP</li><li class="outcome-note outcome-sp">Warchest: +{{.Outcome.Warchest}} SP</li>{{end}}{{if and .Outcome.Warchest (not .Outcome.Pool)}}<li class="outcome-note">{{.Outcome.Warchest}} SP to the warchest</li>{{end}}{{if .Outcome.FreeRecruits}}<li class="outcome-note">{{.Outcome.FreeRecruits}} free recruit{{if ne .Outcome.FreeRecruits 1}}s{{end}}: {{if eq .Outcome.FreeRecruits 1}}a replacement pilot can{{else}}replacement pilots can{{end}} be recruited for free.</li>{{end}}{{if .Outcome.Keywords}}<li class="outcome-note outcome-keywords">Keywords granted: <ul class="keyword-list">{{range .Outcome.Keywords}}<li class="keyword-chip" data-text="{{$.Campaign.KeywordText .}}">{{$.Campaign.KeywordName .}}</li>{{end}}</ul></li>{{end}}</ul>{{end}}
 </section>
 <script src="/static/missionlog.js" defer></script>
 <script src="/static/confirm.js" defer></script>
-{{if and .Scenario.HasOutcome (ne .ScenarioState "locked") (ne .ScenarioState "completed")}}<dialog id="outcome-dialog" class="wizard outcome" aria-labelledby="outcome-title" data-in-battle="{{if .InProgress}}1{{end}}" data-cached-status="{{.BattleCache}}" data-mvp-sp="{{.Scenario.MVPSP}}" data-warchest="{{.Run.Warchest}}" data-campaign="{{.Campaign.Slug}}" data-scenario="{{.Scenario.Slug}}" data-inputs="{{.OutcomeInputsJSON}}" data-pilots="{{.OutcomePilotsJSON}}">
+{{if and .Scenario.HasOutcome (ne .ScenarioState "locked") (ne .ScenarioState "completed")}}<dialog id="outcome-dialog" class="wizard outcome" aria-labelledby="outcome-title" data-term="{{.Term}}" data-in-battle="{{if .InProgress}}1{{end}}" data-cached-status="{{.BattleCache}}" data-mvp-sp="{{.Scenario.MVPSP}}" data-warchest="{{.Run.Warchest}}" data-campaign="{{.Campaign.Key}}" data-scenario="{{.Scenario.Slug}}" data-inputs="{{.OutcomeInputsJSON}}" data-pilots="{{.OutcomePilotsJSON}}">
   <form id="outcome-form" autocomplete="off" novalidate>
-    <h2 id="outcome-title">Complete mission</h2>
+    <h2 id="outcome-title">Complete {{.Term}}</h2>
     <div id="outcome-body"></div>
     <p id="outcome-total" class="repair-cost" hidden></p>
     <p id="outcome-error" class="form-error" role="alert"></p>
@@ -52,14 +52,14 @@
 {{end}}</ul></div>
 </details>
 {{end}}{{if and .Run.Started .Scenario.Forces}}<section class="mekbay" id="mekbay-op">
-<h2>{{if .InProgress}}Operation in progress{{else}}Deploy your force{{end}}</h2>
+<h2>{{if .InProgress}}{{.Campaign.MissionTerm}} in progress{{else}}Start {{.Term}}{{end}}</h2>
 {{if .InProgress}}<p class="muted">A battle is in progress. View the operation to open it in MekBay, see how it stands, and complete or abort the mission.</p>{{else if .Scenario.ProvidedUnits}}<p class="muted">This mission provides its own mechs. They are only used for this mission, and will be lost upon completion.</p>{{else}}<p class="muted">Choose which mechs from your hangar fly this mission{{if .Scenario.BVLimit}}, up to {{.Scenario.BVLimit}} BV{{end}}. The site builds each player&rsquo;s force from them in MekBay and sets up the OpFor against them.</p>{{end}}
 {{if .Scenario.AlliedUnits}}<p class="deploy-note deploy-allies">Allies: this mission adds {{range $i, $u := .Scenario.AlliedUnits}}{{if $i}}, {{end}}<b>{{$u.Name}}</b> ({{$u.Gunnery}}/{{$u.Piloting}}){{end}} to the battle on your side, for free, as a force of their own after yours.</p>{{end}}
-<p class="downloads"><button type="button" class="button" id="deploy-open"{{if eq .ScenarioState "completed"}} disabled title="This mission is completed."{{else if and (eq .ScenarioState "locked") (not .InProgress)}} disabled title="This mission isn't available: it doesn't follow your last completed mission."{{else if .OtherBattle}} disabled title="{{.Lock.Mission}} is in progress. Complete or abort it first."{{end}}>{{if .InProgress}}View operation{{else}}Deploy force{{end}}</button>{{if and (not .Scenario.ProvidedUnits) (not .InProgress)}}<a class="button" id="manage-link" href="/{{.Campaign.Slug}}/manage/?back={{.Scenario.Slug}}">Manage force</a>{{end}}</p>
+<p class="downloads"><button type="button" class="button{{if .InProgress}} live-pulse{{end}}" id="deploy-open"{{if eq .ScenarioState "completed"}} disabled title="This {{.Term}} is completed."{{else if and (eq .ScenarioState "locked") (not .InProgress)}} disabled title="This {{.Term}} isn't available: it doesn't follow your last completed {{.Term}}."{{else if .OtherBattle}} disabled title="{{.Lock.Mission}} is in progress. Complete or abort it first."{{end}}>{{if .InProgress}}View {{.Term}}{{else}}Start {{.Term}}{{end}}</button>{{if and (not .Scenario.ProvidedUnits) (not .InProgress)}}<a class="button" id="manage-link" href="{{.Campaign.Base}}manage/">Manage force</a>{{end}}</p>
 </section>
-<dialog id="deploy-dialog" class="deploy" aria-labelledby="deploy-title" data-campaign="{{.Campaign.Slug}}" data-scenario="{{.Scenario.Slug}}" data-in-progress="{{if .InProgress}}1{{end}}" data-operation-url="{{.OperationURL}}"{{if .BattleCache}} data-cached-status="{{.BattleCache}}"{{end}} data-limit="{{.Scenario.BVLimit}}" data-unit-limit="{{.Scenario.UnitLimit}}" data-pilots-required="{{if .Scenario.PilotsRequired}}1{{end}}" data-commander="{{if .Scenario.ChoosesCommander}}1{{end}}" data-default-players="{{.Run.Players}}" data-min-players="{{.Campaign.MinPlayers}}" data-max-players="{{.Campaign.MaxPlayers}}"{{if and .Campaign.AvailabilityFaction .Campaign.AvailabilityEra}} data-swap-availability="Only variants {{.Campaign.AvailabilityFaction}} fields in the {{.Campaign.AvailabilityEra}} era"{{end}} data-pilots="{{.PilotsJSON}}" data-abilities="{{.Abilities}}" data-hangar="{{.DeployJSON}}">
+<dialog id="deploy-dialog" class="deploy" aria-labelledby="deploy-title" data-term="{{.Term}}" data-campaign="{{.Campaign.Key}}" data-scenario="{{.Scenario.Slug}}" data-in-progress="{{if .InProgress}}1{{end}}" data-operation-url="{{.OperationURL}}"{{if .BattleCache}} data-cached-status="{{.BattleCache}}"{{end}} data-limit="{{.Scenario.BVLimit}}" data-unit-limit="{{.Scenario.UnitLimit}}" data-pilots-required="{{if .Scenario.PilotsRequired}}1{{end}}" data-commander="{{if .Scenario.ChoosesCommander}}1{{end}}" data-default-players="{{.Run.Players}}" data-min-players="{{.Campaign.MinPlayers}}" data-max-players="{{.Campaign.MaxPlayers}}"{{if and .Campaign.AvailabilityFaction .Campaign.AvailabilityEra}} data-swap-availability="Only variants {{.Campaign.AvailabilityFaction}} fields in the {{.Campaign.AvailabilityEra}} era"{{end}} data-pilots="{{.PilotsJSON}}" data-abilities="{{.Abilities}}" data-hangar="{{.DeployJSON}}">
 <div class="deploy-head">
-<h2 id="deploy-title" tabindex="-1" autofocus>Deploy your force</h2>
+<h2 id="deploy-title" tabindex="-1" autofocus>Start {{.Term}}</h2>
 <div class="deploy-players" id="deploy-players" hidden>
 <span class="deploy-players-label" id="deploy-players-label">Players</span>
 <div class="deploy-players-pick" id="deploy-players-pick" role="group" aria-labelledby="deploy-players-label"></div>
@@ -73,35 +73,35 @@
 {{if .Scenario.AlliedUnits}}<p class="deploy-note deploy-allies" id="deploy-allies">Allies: this mission adds {{range $i, $u := .Scenario.AlliedUnits}}{{if $i}}, {{end}}<b>{{$u.Name}}</b> ({{$u.Gunnery}}/{{$u.Piloting}}){{end}} to the battle on your side, for free, as a force of their own after yours.</p>{{end}}
 <section class="deploy-pilots" id="deploy-pilots" hidden>
 <p class="deploy-pilots-head">Pilots</p>
-<p class="muted">Drag a pilot onto a mech to assign them, or click a pilot and then a mech. Only pilots no other player has taken are listed.</p>
+<p class="muted">Drag a pilot onto a mech to assign them, or click a pilot and then a mech. Only pilots no other player has taken are listed; wounded pilots sit this one out.</p>
 <div class="deploy-pilots-list" id="deploy-pilots-list"></div>
 </section>
 <div class="deploy-list-wrap" id="deploy-list-wrap"><ul class="deploy-list" id="deploy-list"></ul></div>
 <button type="button" class="deploy-more" id="deploy-more" hidden></button>
 <div class="deploy-review" id="deploy-review" hidden></div>
 <div class="op-actions" id="op-actions" hidden>
-{{if and .Scenario.HasOutcome (ne .ScenarioState "locked") (ne .ScenarioState "completed")}}<button type="button" class="button button-outline button-large" id="outcome-open">Complete mission</button>
+{{if and .Scenario.HasOutcome (ne .ScenarioState "locked") (ne .ScenarioState "completed")}}<button type="button" class="button button-outline button-large" id="outcome-open">Complete {{.Term}}</button>
 {{end}}<details class="op-abort" id="op-abort"><summary>More options</summary>
-<button type="button" class="button button-outline button-large danger" id="abort-open">Abort mission</button>
+<button type="button" class="button button-outline button-large danger" id="abort-open">Abort {{.Term}}</button>
 </details>
 </div>
 <p id="deploy-error" class="form-error" role="alert"></p>
 <div class="deploy-progress" id="deploy-progress" hidden><div class="wiz-progress" id="deploy-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><span id="deploy-bar"></span></div><span class="deploy-progress-count" id="deploy-count"></span></div>
-<div class="form-actions"><button type="button" id="deploy-back" data-wizard-back hidden>Back</button><button type="button" class="button" id="deploy-next" data-wizard-next hidden disabled>Next</button><button type="button" class="button alert" id="deploy-go" disabled>Start battle</button><button type="button" id="deploy-cancel">Cancel</button></div>
+<div class="form-actions"><button type="button" id="deploy-back" data-wizard-back hidden>Back</button><button type="button" class="button" id="deploy-next" data-wizard-next hidden disabled>Next</button><button type="button" class="button alert" id="deploy-go" disabled>Start {{.Term}}</button><button type="button" id="deploy-cancel">Cancel</button></div>
 </dialog>
 <script src="/static/qrcode.js" defer></script>
 <script src="/static/variantpicker.js" defer></script>
 <script src="/static/swapdialog.js" defer></script>
 <script src="/static/mekbay.js" defer></script>
 {{else if and .Play.Configured .Scenario.Forces}}<section class="mekbay">
-<h2>Deploy your force</h2>
-<p class="muted"><a href="/{{.Campaign.Slug}}/">Start this campaign</a> to deploy a force from your hangar.</p>
+<h2>Start {{.Term}}</h2>
+<p class="muted"><a href="{{.Campaign.Home}}">Start a force</a> to deploy a force from your hangar.</p>
 </section>
 {{end}}{{/* Hidden for now (the .mul downloads and their route still work):
 {{if .Scenario.Forces}}<details class="fold">
 <summary><h2>Force files</h2></summary>
 <div class="fold-body"><p class="muted">MegaMek unit lists (.mul) for the opposing forces. Load them in <a href="https://mekbay.com" target="_blank" rel="noopener noreferrer">MekBay</a> or MegaMek.</p>
-<p class="downloads">{{range .Scenario.Forces}}<a class="button" href="/{{$.Campaign.Slug}}/{{$.Scenario.Slug}}/forces/{{.File}}" download>Download {{.Label}} (.mul)</a>{{end}}</p></div>
+<p class="downloads">{{range .Scenario.Forces}}<a class="button" href="{{$.Campaign.Home}}{{$.Scenario.Slug}}/forces/{{.File}}" download>Download {{.Label}} (.mul)</a>{{end}}</p></div>
 </details>
 {{end}}
 */}}{{if not (and .Run.Started .Scenario.HasOutcome (ne .ScenarioState "locked") (ne .ScenarioState "completed"))}}<details class="fold">
@@ -116,7 +116,7 @@
 {{.NextSteps}}</div>
 {{end}}</section>
 {{end}}{{if and .Run.Started (ne .ScenarioState "locked") (or (not .Scenario.HasOutcome) (and (not .Scenario.Forces) (ne .ScenarioState "completed")))}}<section class="mission-actions" id="mission-actions">
-{{if .Scenario.HasOutcome}}<button type="button" class="button button-outline button-large" id="outcome-open"{{if .OtherBattle}} disabled title="{{.Lock.Mission}} is in progress."{{end}}>Complete mission</button>{{else}}<button type="button" class="button button-outline button-large" id="mission-log-toggle"{{if .OtherBattle}} disabled title="{{.Lock.Mission}} is in progress."{{end}}>{{if eq .ScenarioState "completed"}}Mark not completed{{else}}Mark completed{{end}}</button>{{end}}
+{{if .Scenario.HasOutcome}}<button type="button" class="button button-outline button-large" id="outcome-open"{{if .OtherBattle}} disabled title="{{.Lock.Mission}} is in progress."{{end}}>Complete {{.Term}}</button>{{else}}<button type="button" class="button button-outline button-large" id="mission-log-toggle"{{if .OtherBattle}} disabled title="{{.Lock.Mission}} is in progress."{{end}}>{{if eq .ScenarioState "completed"}}Mark not completed{{else}}Mark completed{{end}}</button>{{end}}
 <p class="form-error" id="mission-log-error" role="alert"></p>
 </section>
 {{end}}{{if and (or (and .Run.Started (eq .ScenarioState "completed")) (eq .ScenarioState "locked")) .NextScenarios}}<section class="next-missions{{if eq .ScenarioState "locked"}} preview{{end}}" id="next-missions">

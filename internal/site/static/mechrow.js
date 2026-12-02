@@ -14,13 +14,16 @@
   var shownIcons = {};
   // Small icons for the tonnage and pilot chips, drawn for this site.
   var WEIGHT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.2 9h9.6l2.4 11H4.8z"/><circle cx="12" cy="5.8" r="2.6"/></svg>';
-  var HELMET = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 13.5a8.5 8.5 0 0 1 17 0V20h-5v-3.5h-7V20h-5z"/></svg>';
+  // The crew's skills: a person (head and shoulders).
+  var CREW = '<svg viewBox="3 3 18 18" aria-hidden="true"><circle cx="12" cy="7.5" r="4.5"/><path d="M3 21a9 7 0 0 1 18 0z"/></svg>'; // cropped to the figure
 
   // The standard "opens in a new tab" icon: a box with an arrow leaving its top right corner.
   var EXTERNAL = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><path d="M15 3h6v6"/><path d="M10 14 21 3"/></svg>';
 
-  // The pill for each condition: its label and colour class (see .mr-chip.cond-* in style.css). "ok" has none.
+  // The pill for each condition: its label and colour class (see .mr-chip.cond-* in style.css). "ok" has none; "pristine" is "ok" said out loud, where a
+  // list sets it (Complete sortie's Damage step: no damage taken).
   var CONDITIONS = {
+    pristine: { label: 'Pristine', cls: 'cond-pristine' },
     armor: { label: 'Armor damage', cls: 'cond-armor' },
     structure: { label: 'Structure damage', cls: 'cond-structure' },
     crippled: { label: 'Crippled', cls: 'cond-crippled' },
@@ -205,22 +208,24 @@
     if (u.pvOnly && u.asCard) chips.appendChild(chip('mr-tmm', 'TMM: ' + u.asCard.tmm));
     else if (u.tons) chips.appendChild(chip('', String(u.tons), WEIGHT));
     if (u.gunnery !== undefined && u.piloting !== undefined) {
-      var pilot = chip('pilot', u.gunnery + '/' + u.piloting, HELMET);
-      if (u.pilot) pilot.title = u.pilot;
+      // An Alpha Strike crew has one Skill; a Classic one Gunnery/Piloting.
+      var pilot = chip('crew', u.pvOnly ? String(u.gunnery) : u.gunnery + '/' + u.piloting, CREW);
+      pilot.title = (u.pilot ? u.pilot + ': ' : 'Crew: ') + (u.pvOnly ? 'Skill ' + u.gunnery : 'Gunnery ' + u.gunnery + ', Piloting ' + u.piloting);
       chips.appendChild(pilot);
     }
     // A unit with a worked-out condition (the hangar's) shows its worst state, one of armor / structure / crippled / destroyed (none when it is ok),
     // and a separate pill when its ammo is spent, damaged or not; the note says why. Rows without one (the deploy popup) keep the plain Destroyed /
     // Damaged tags.
-    if (u.condition && !u.unknown && !u.notMech) {
+    // An Aces unit (pvOnly) of any type has the same four: Alpha Strike's damage is the sortie log's repair lines, whatever the unit.
+    if (u.condition && !u.unknown && (!u.notMech || u.pvOnly)) {
       var cond = CONDITIONS[u.condition];
       if (cond) {
-        var cp = chip(cond.cls, cond.label);
+        var cp = chip(cond.cls + ' has-tip', cond.label); // has-tip: the help cursor, for the note its card gives
         attachTip(cp, { title: cond.label, cls: cond.cls, text: conditionText(u.conditionNote) });
         chips.appendChild(cp);
       }
       if (u.ammoExpended) {
-        var ap = chip('ammo', 'Ammo expended');
+        var ap = chip('ammo has-tip', 'Ammo expended');
         var lines = (u.ammoBreakdown || []).map(function (a) {
           return { label: a.name, value: a.tons + (a.tons === 1 ? ' ton' : ' tons') + ' \u00b7 ' + a.used + (a.capacity ? ' of ' + a.capacity : '') + ' shots used' };
         });
@@ -248,9 +253,11 @@
       link.innerHTML = EXTERNAL; // a constant defined above, never data
       nameLine.appendChild(link);
     }
-    // actions: [{ label, title, disabled, onClick }] adds buttons at the right end of the row (the Hangar's Rearm and Repair).
-    if ((u.actions && u.actions.length) || u.badge) {
+    // actions: [{ label, title, disabled, onClick }] adds buttons at the right end of the row (the Hangar's Rearm and Repair); side, an element, goes there
+    // too (a removed unit's reason, in Complete sortie).
+    if ((u.actions && u.actions.length) || u.badge || u.side) {
       var box = el('span', 'mr-actions');
+      if (u.side) box.appendChild(u.side);
       if (u.badge) box.appendChild(el('span', 'mr-badge', u.badge));
       (u.actions || []).forEach(function (a) {
         var b = el('button', 'mr-action' + (a.icon ? ' mr-action-icon' : ''), a.icon || a.label);

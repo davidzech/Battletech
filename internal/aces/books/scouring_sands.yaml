@@ -1,0 +1,525 @@
+# BattleTech: Aces — Scouring Sands, its campaign path (book.go): where it is fought, how it opens, and every sortie with its force PV, the most SP a pilot can
+# earn on it, its objectives (each worth SP, some granting keywords), the keywords it grants, and the branches after it (each may require or forbid a keyword).
+# Sorties are played in increasing order; every route meets at 010 and ends at one of four finales, then the epilogue. Numbers are three digits, as the
+# site writes every sortie's.
+#
+# From the campaign's tracker. Two keywords the branches need were not granted anywhere in it, so they are granted by objectives here:
+#   recovered            004's "Recover Supplies"
+#   duel/escape/overpower 010's outcomes: how it was resolved, one of the three, recorded when it is completed
+#
+# The opposing forces are from FolkFirebrand's aces-companion (GPL-3.0, src/lib/campaign-books/scouring-sands.ts; see NOTICE.md): units, Skill, AI deck and
+# deployment only. Its book quirks are kept: 014 prints no unit 3 (six units), 003 says "5-9" for its four reserve units, and 004 numbers its emplacements
+# 5, 7, 9, 11. The emplacements aren't in the unit catalog yet, so they stand as comments.
+#
+# A sortie's opposing force (opfor:) is built in MekBay as the operation's enemy force when the sortie starts: its name, the PV the book prints, the Aces
+# Command deck and starting card, and its units: each a unit by its MekBay name (data/units.json's name; checked against the catalog) with skill (Alpha
+# Strike Skill, 4 when not given), deck (its AI deck), commander, deploy (shown, the default; enters; reserve; special: a MekBay group each), count (1 when
+# not given) and pilot (a named enemy). keyword: adds units if the force has (if: have) or lacks (if: lack) a keyword, taking the command with
+# takes_command.
+id: scouring_sands
+theater: Apolakkia
+opponent: the Eighteenth Falcon Regulars
+starting_warchest: 400
+
+keywords:
+  - {id: hidden_raid, name: Hidden Raid}
+  - {id: recovered, name: Recovered}
+  - {id: goodwill, name: Goodwill}
+  - {id: captured_commander, name: Captured Commander}
+  - {id: artillery, name: Artillery}
+  - {id: early_recon, name: Early Recon}
+  - {id: shattered_shield, name: Shattered Shield}
+  - {id: duel, name: Duel}
+  - {id: escape, name: Escape}
+  - {id: overpower, name: Overpower}
+  - {id: plant_saved, name: Plant Saved}
+  - {id: bait_used, name: Bait Used}
+  - {id: plant_sacrificed, name: Plant Sacrificed}
+  # Named by OpFor conditions (005: Early Warning adds units; 019: lacking Sendoff adds a commander); what grants them isn't entered yet.
+  - {id: early_warning, name: Early Warning}
+  - {id: sendoff, name: Sendoff}
+
+openings:
+  - {label: Make contact with the locals, to: "001"}
+  - {label: Establish a base first, to: "002"}
+  - {label: Strike the Falcon outpost, to: "003"}
+
+sorties:
+  - id: "001"
+    title: Meeting the Locals
+    force_pv: 180
+    pilot_sp_cap: 80
+    opfor:
+      name: Probe
+      pv: 213
+      command_deck: MechWarrior
+      starting_card: A
+      units:
+        - {unit: BMRifleman_C2, skill: 3, deck: "Skirmisher[JMPS]", commander: true}
+        - {unit: BMLocustIIC_4, skill: 3, deck: "Scout"}
+        - {unit: BMBaboon_6, skill: 3, deck: "Striker"}
+        - {unit: CVFulcrumHeavyHovertank, skill: 3, deck: "Striker[Hover]", count: 2}
+    objectives:
+      - {label: Identify Enemy Units, sp: 900}
+      - {label: Shut Them Down, sp: 450}
+    branches:
+      - {label: Strike the underground supply depot, to: "004"}
+      - {label: Set a defensive perimeter, to: "005"}
+
+  - id: "002"
+    title: Putting Down Roots
+    force_pv: 120
+    pilot_sp_cap: 80
+    opfor:
+      name: Probe
+      pv: 159
+      command_deck: MechWarrior
+      starting_card: C
+      units:
+        - {unit: BMLocustIIC_4, skill: 3, deck: "Striker", commander: true, deploy: enters}
+        - {unit: BMBaboon_6, skill: 3, deck: "Scout", deploy: enters}
+        - {unit: CVFulcrumHeavyHovertank, skill: 3, deck: "Striker[Hover]", deploy: enters, count: 2}
+    objectives:
+      - {label: Defend the Base, sp: 600}
+      - {label: Shut Them Down, sp: 300}
+    branches:
+      - {label: Raid the enemy compound, to: "006"}
+      - {label: Push for a peaceful resolution, to: "005"}
+
+  - id: "003"
+    title: Coming in Hot
+    force_pv: 240
+    pilot_sp_cap: 80
+    opfor:
+      name: Garrison
+      pv: 233
+      command_deck: MechWarrior
+      starting_card: A
+      units:
+        # 2x Heavy Emplacement (AC/20), Skill 4: not in the unit catalog yet (its MekBay name to come)
+        - {unit: BMBaboon_6, skill: 3, deck: "Scout"}
+        - {unit: BMKraken_5, skill: 3, deck: "Juggernaut"}
+        - {unit: BMLocustIIC_4, skill: 3, deck: "Striker", deploy: reserve}
+        - {unit: BMThor_H, skill: 3, deck: "Skirmisher", commander: true, deploy: reserve}
+        - {unit: CIClanFootPoint_LaserAdvanced, skill: 3, deck: "Ambusher[Infantry]", deploy: reserve, count: 2}
+    objectives:
+      - {label: "Knock, Knock", sp: 1500}
+      - {label: Clean Sweep, sp: 750}
+    branches:
+      - {label: Go after Star Commander Maya, to: "006"}
+      - {label: Defend the locals from retaliation, to: "005"}
+
+  - id: "004"
+    title: Tunnel Raid
+    force_pv: 240
+    pilot_sp_cap: 80
+    grants: [hidden_raid]
+    opfor:
+      name: Garrison
+      pv: 184
+      command_deck: MechWarrior
+      starting_card: A
+      units:
+        - {unit: BAElementalBattleArmor_APGaussSqd5, skill: 3, deck: "Ambusher[Infantry]", count: 2}
+        - {unit: BMRifleman_C3, skill: 3, deck: "Sniper"}
+        - {unit: BMThor_A, skill: 3, deck: "Sniper", commander: true}
+        # 4x Medium Emplacement (2x AC/5), Skill 4: not in the unit catalog yet (its MekBay name to come)
+    objectives:
+      - {label: Recover Supplies, sp: 0, grants: [recovered]}
+      - {label: Destroy the Supplies, sp: 900}
+      - {label: Destroy the Defenders, sp: 600}
+    branches:
+      - {label: Intercept the convoy, to: "007", requires: recovered}
+      - {label: Attack the reconnaissance post, to: "008"}
+
+  - id: "005"
+    title: Not One Step More
+    force_pv: 300
+    pilot_sp_cap: 80
+    grants: [goodwill]
+    opfor:
+      name: Assault Star
+      pv: 237
+      command_deck: MechWarrior
+      starting_card: A
+      units:
+        - {unit: BMThunderboltIIC_2, skill: 3, deck: "Brawler", commander: true, deploy: enters}
+        - {unit: BMRifleman_C3, skill: 3, deck: "Sniper", deploy: enters}
+        - {unit: BMThor_H, skill: 3, deck: "Skirmisher", deploy: enters}
+        - {unit: BMMarauderIIC_6, skill: 3, deck: "Skirmisher[JMPS]", deploy: enters}
+        - {unit: BMBaboon_6, skill: 3, deck: "Striker", deploy: enters}
+        - {unit: BAElementalBattleArmor_APGaussSqd5, skill: 3, deck: "Ambusher[Infantry]", deploy: special}
+      keyword:
+        keyword: early_warning
+        if: have
+        units:
+          - {unit: CVFulcrumHeavyHovertank, skill: 3, deck: "Striker[Hover]", deploy: enters, count: 2}
+    objectives:
+      - {label: Defend the City, sp: 1500}
+      - {label: Make Them Pay, sp: 750}
+    branches:
+      - {label: Break the mountain blockade, to: "009"}
+      - {label: Investigate the forward base, to: "008"}
+
+  - id: "006"
+    title: A Falcon in Flight
+    force_pv: 240
+    pilot_sp_cap: 80
+    grants: [captured_commander]
+    opfor:
+      name: Observation Force
+      pv: 225
+      command_deck: MechWarrior
+      starting_card: A
+      units:
+        - {unit: BMMarauderIIC_10, skill: 2, deck: "Skirmisher[JMPS]", commander: true}
+        - {unit: BMBaboon_6, skill: 3, deck: "Striker"}
+        - {unit: BAElementalBattleArmor_APGaussSqd5, skill: 3, deck: "Ambusher[Infantry]", count: 2}
+        - {unit: BAElementalBattleArmor_APGaussSqd5, skill: 3, deck: "Ambusher[Infantry]", deploy: reserve, count: 3}
+    objectives:
+      - {label: Capture Star Commander Maya, sp: 1200}
+      - {label: Shut Them Down, sp: 600}
+    branches:
+      - {label: Attack the munitions convoy, to: "007"}
+      - {label: Break the mountain blockade, to: "009"}
+
+  - id: "007"
+    title: Supply Lines
+    force_pv: 180
+    pilot_sp_cap: 100
+    grants: [artillery]
+    opfor:
+      name: Convoy Escort
+      pv: 230
+      command_deck: Star Captain
+      starting_card: A
+      units:
+        - {unit: CVHeavyHoverAPC_MG, skill: 3, deck: "Scout[Hover]", count: 2}
+        - {unit: CVFulcrumHeavyHovertank, skill: 3, deck: "Striker[Hover]", count: 2}
+        - {unit: BMMarauderIIC_6, skill: 3, deck: "Skirmisher"}
+        - {unit: BMThor_A, skill: 3, deck: "Brawler", commander: true}
+        - {unit: BMBaboon, skill: 3, deck: "Scout"}
+    objectives:
+      - {label: Capture the Supplies, sp: 900}
+      - {label: Cut the Chain, sp: 450}
+    branches:
+      - {label: Continue, to: "010"}
+
+  - id: "008"
+    title: Uncovering Plans
+    force_pv: 150
+    pilot_sp_cap: 100
+    grants: [early_recon]
+    opfor:
+      name: Garrison
+      pv: 213
+      command_deck: MechWarrior
+      starting_card: A
+      units:
+        # 2x Medium Emplacement (2x AC/5), Skill 4: not in the unit catalog yet (its MekBay name to come)
+        - {unit: BAElementalBattleArmor_APGaussSqd5, skill: 3, deck: "Ambusher[Infantry]", commander: true}
+        - {unit: BAElementalBattleArmor_APGaussSqd5, skill: 3, deck: "Ambusher[Infantry]", count: 2}
+        - {unit: BMThor_A, skill: 3, deck: "Sniper", deploy: reserve}
+        - {unit: BMRifleman_C3, skill: 3, deck: "Sniper", deploy: reserve}
+        - {unit: BMBaboon, skill: 3, deck: "Striker", deploy: reserve}
+    objectives:
+      - {label: Retrieve Data Core, sp: 800}
+      - {label: Search and Destroy, sp: 0}
+    branches:
+      - {label: Continue, to: "010"}
+
+  - id: "009"
+    title: Shatterstrike
+    force_pv: 360
+    pilot_sp_cap: 100
+    grants: [shattered_shield]
+    opfor:
+      name: Assault Star
+      pv: 321
+      command_deck: Star Captain
+      starting_card: B
+      units:
+        # 2x Heavy Emplacement (AC/20), Skill 4: not in the unit catalog yet (its MekBay name to come)
+        # 2x Medium Emplacement (2x AC/5), Skill 4: not in the unit catalog yet (its MekBay name to come)
+        - {unit: BMThunderboltIIC, skill: 3, deck: "Brawler"}
+        - {unit: BMKraken_3, skill: 3, deck: "Missile Boat", commander: true}
+        - {unit: BMMarauderIIC_6, skill: 3, deck: "Skirmisher"}
+        - {unit: BMRifleman_C3, skill: 3, deck: "Sniper"}
+        - {unit: BMBaboon, skill: 3, deck: "Scout"}
+    objectives:
+      - {label: Seize Thermo Pile, sp: 1800}
+      - {label: Disarm the Ridge, sp: 900}
+    branches:
+      - {label: Continue, to: "010"}
+
+  - id: "010"
+    title: Face of the Enemy
+    force_pv: 360
+    pilot_sp_cap: 120
+    opfor:
+      name: Command Star
+      pv: 315
+      command_deck: Star Captain
+      starting_card: B
+      units:
+        - {unit: BMThunderboltIIC, skill: 2, deck: "Brawler", commander: true}
+        - {unit: BMKraken_3, skill: 3, deck: "Missile Boat"}
+        - {unit: BMThor_H, skill: 3, deck: "Skirmisher"}
+        - {unit: BMBaboon_6, skill: 3, deck: "Scout", deploy: reserve}
+        - {unit: BMLocustIIC, skill: 3, deck: "Striker", deploy: reserve}
+    objectives:
+      - {label: Resolve the Situation, sp: 1800}
+      - {label: Bring the Pain, sp: 0}
+    outcomes: [duel, escape, overpower]
+    branches:
+      - {label: Duel completed, to: "011", requires: duel}
+      - {label: Escape completed, to: "012", requires: escape}
+      - {label: Overpower completed, to: "013", requires: overpower}
+
+  - id: "011"
+    title: "Operation: Hammer"
+    force_pv: 360
+    pilot_sp_cap: 100
+    opfor:
+      name: Main Garrison
+      pv: 323
+      command_deck: Star Captain
+      starting_card: A
+      units:
+        # 4x Medium Emplacement (2x AC/5), Skill 4: not in the unit catalog yet (its MekBay name to come)
+        - {unit: BMThor_A, skill: 3, deck: "Brawler", commander: true}
+        - {unit: BMMarauderIIC_6, skill: 3, deck: "Skirmisher[JMPS]"}
+        - {unit: BMRifleman_C3, skill: 3, deck: "Sniper"}
+        - {unit: BMLocustIIC, skill: 3, deck: "Striker"}
+      keyword:
+        keyword: hidden_raid
+        if: lack
+        units:
+          - {unit: BMKraken_3, skill: 3, deck: "Missile Boat"}
+    objectives:
+      - {label: Capture the Base, sp: 1800}
+      - {label: Destroy All Emplacements, sp: 500}
+      - {label: Find & Destroy Artillery, sp: 400}
+    branches:
+      - {label: Pursue Sender to the transmitter, to: "014"}
+      - {label: Defend the terraforming plant, to: "015"}
+
+  - id: "012"
+    title: No Time to Rest
+    force_pv: 300
+    pilot_sp_cap: 100
+    opfor:
+      name: Pursuit Star
+      pv: 286
+      command_deck: Star Captain
+      starting_card: A
+      units:
+        - {unit: BMThunderboltIIC, skill: 2, deck: "Brawler", commander: true, deploy: enters}
+        - {unit: BMRifleman_C2, skill: 3, deck: "Skirmisher[JMPS]", deploy: enters}
+        - {unit: BMThor_A, skill: 3, deck: "Sniper", deploy: enters}
+        - {unit: CVFulcrumHeavyHovertank_II, skill: 3, deck: "Striker[Hover]", deploy: reserve, count: 2}
+    objectives:
+      - {label: Escort the Apolakkians to Safety, sp: 1400}
+      - {label: Discourage Pursuit, sp: 0}
+    branches:
+      - {label: Defend the plant, to: "015"}
+      - {label: Sacrifice the plant and counterattack, to: "017"}
+      - {label: Use Maya as bait and split the force, to: "016", requires: captured_commander}
+
+  - id: "013"
+    title: Counterstrike Recovery
+    force_pv: 200
+    pilot_sp_cap: 100
+    opfor:
+      name: Harasser Star
+      pv: 229
+      command_deck: Star Captain
+      starting_card: A
+      units:
+        - {unit: BMRifleman_C2, skill: 3, deck: "Skirmisher[JMPS]", commander: true, deploy: enters}
+        - {unit: BMLocustIIC_4, skill: 3, deck: "Striker", deploy: enters}
+        - {unit: BMBaboon_6, skill: 3, deck: "Scout", deploy: enters}
+        - {unit: CVFulcrumHeavyHovertank_II, skill: 3, deck: "Striker[Hover]", deploy: enters, count: 2}
+    objectives:
+      - {label: Survive or Withdraw, sp: 600}
+      - {label: Claim Salvage, sp: 0}
+    branches:
+      - {label: Defend the plant, to: "015"}
+      - {label: Sacrifice the plant and counterattack, to: "017"}
+      - {label: Use Maya as bait and split the force, to: "016", requires: captured_commander}
+
+  - id: "014"
+    title: Kill the Signal
+    force_pv: 240
+    pilot_sp_cap: 100
+    opfor:
+      name: Assault Star
+      pv: 256
+      command_deck: Star Captain
+      starting_card: A
+      units:
+        - {unit: BMThunderboltIIC, skill: 2, deck: "Brawler", commander: true}
+        - {unit: BMMarauderIIC_6, skill: 3, deck: "Skirmisher[JMPS]"}
+        - {unit: BMRifleman_C2, skill: 3, deck: "Skirmisher[JMPS]"}
+        - {unit: BMBaboon_6, skill: 3, deck: "Striker"}
+        - {unit: BAElementalBattleArmor_APGaussSqd5, skill: 3, deck: "Ambusher[Infantry]", deploy: reserve, count: 2}
+    objectives:
+      - {label: Cut the Line, sp: 1400}
+      - {label: Destroy the Enemy Force, sp: 0}
+    branches:
+      - {label: Seek honorable resolution, to: "021"}
+
+  - id: "015"
+    title: Power Rush
+    force_pv: 300
+    pilot_sp_cap: 100
+    grants: [plant_saved]
+    opfor:
+      name: Sabotage Star
+      pv: 305
+      command_deck: MechWarrior
+      starting_card: A
+      units:
+        - {unit: BMRifleman_C2, skill: 3, deck: "Skirmisher[JMPS]"}
+        - {unit: BMMarauderIIC_6, skill: 3, deck: "Skirmisher[JMPS]"}
+        - {unit: BMThor_H, skill: 3, deck: "Skirmisher", commander: true}
+        - {unit: BMLocustIIC, skill: 3, deck: "Striker"}
+        - {unit: BMBaboon_6, skill: 3, deck: "Scout"}
+        - {unit: CIClanFootPoint_LaserAdvanced, skill: 3, deck: "Ambusher[Infantry]", deploy: reserve, count: 5}
+    objectives:
+      - {label: Save the Plant, sp: 1500}
+      - {label: Fend Off the Falcons, sp: 0}
+    branches:
+      - {label: Assault before the Falcons reach Rhodes, to: "018", requires: artillery}
+      - {label: Defend Rhodes, to: "019", forbids: artillery}
+
+  - id: "016"
+    title: Playing Chess
+    force_pv: 400
+    pilot_sp_cap: 100
+    grants: [bait_used]
+    opfor:
+      name: Rescue Force
+      pv: 243
+      command_deck: Star Captain
+      starting_card: A
+      units:
+        - {unit: BMThunderboltIIC, skill: 2, deck: "Brawler", commander: true}
+        - {unit: BMKraken_5, skill: 3, deck: "Juggernaut"}
+        - {unit: CVFulcrumHeavyHovertank_II, skill: 3, deck: "Striker[Hover]", count: 2}
+    objectives:
+      - {label: Spring the Trap and Stop Conrad Sender, sp: 1300}
+      - {label: Hands Off!, sp: 0}
+    branches:
+      - {label: Defend Rhodes, to: "019"}
+
+  - id: "017"
+    title: No Matter the Cost
+    force_pv: 300
+    pilot_sp_cap: 100
+    grants: [plant_sacrificed]
+    opfor:
+      name: Main Garrison
+      pv: 253
+      command_deck: Star Captain
+      starting_card: A
+      units:
+        # 4x Medium Emplacement (2x AC/5), Skill 4: not in the unit catalog yet (its MekBay name to come)
+        - {unit: BMThunderboltIIC, skill: 2, deck: "Brawler", commander: true, deploy: reserve}
+        - {unit: BMThor_H, skill: 3, deck: "Skirmisher", deploy: reserve}
+        - {unit: BAElementalBattleArmor_APGaussSqd5, skill: 3, deck: "Ambusher[Infantry]", deploy: reserve, count: 4}
+    objectives:
+      - {label: Crush the Jade Falcons, sp: 1500}
+      - {label: Preserve the Base, sp: 750}
+    branches:
+      - {label: Begin the final cleanup, to: "020"}
+
+  - id: "018"
+    title: The Final Charge
+    force_pv: 400
+    pilot_sp_cap: 120
+    finale: true
+    opfor:
+      name: Survivors
+      pv: 492
+      command_deck: Star Captain
+      starting_card: B
+      units:
+        - {unit: BMThunderboltIIC, skill: 2, deck: "Brawler", commander: true, deploy: enters}
+        - {unit: BMMarauderIIC_6, skill: 3, deck: "Skirmisher[JMPS]", deploy: enters}
+        - {unit: BMKraken_3, skill: 3, deck: "Juggernaut", deploy: enters}
+        - {unit: BMRifleman_C3, skill: 3, deck: "Sniper", deploy: enters}
+        - {unit: BMThor_H, skill: 3, deck: "Skirmisher", deploy: enters}
+        - {unit: BMLocustIIC, skill: 3, deck: "Striker", deploy: enters}
+        - {unit: BMBaboon_6, skill: 3, deck: "Scout", deploy: enters}
+        - {unit: CVFulcrumHeavyHovertank_II, skill: 3, deck: "Striker[Hover]", deploy: reserve, count: 2}
+    objectives:
+      - {label: Hold the Field, sp: 2400}
+      - {label: Hunt Them Down, sp: 0}
+
+  - id: "019"
+    title: Hold the Line
+    force_pv: 400
+    pilot_sp_cap: 120
+    finale: true
+    opfor:
+      name: Survivors
+      pv: 403
+      command_deck: Star Captain
+      starting_card: A
+      units:
+        - {unit: CVFulcrumHeavyHovertank, skill: 3, deck: "Striker[Hover]", deploy: enters, count: 2}
+        - {unit: BMThor_H, skill: 3, deck: "Brawler", deploy: enters}
+        - {unit: BMRifleman_C3, skill: 3, deck: "Sniper", deploy: enters}
+        - {unit: BAElementalBattleArmor_APGaussSqd5, skill: 3, deck: "Ambusher[Infantry]", deploy: reserve, count: 2}
+        - {unit: BMKraken_3, skill: 3, deck: "Juggernaut", commander: true, deploy: reserve}
+        - {unit: BMMarauderIIC_6, skill: 3, deck: "Skirmisher[JMPS]", deploy: reserve}
+      keyword:
+        keyword: sendoff
+        if: lack
+        takes_command: true
+        units:
+          - {unit: BMThunderboltIIC, skill: 2, deck: "Skirmisher", commander: true, deploy: reserve}
+    objectives:
+      - {label: Crush the Falcons, sp: 2400}
+      - {label: Protect the City, sp: 1200}
+
+  - id: "020"
+    title: "Operation: Clean Sweep"
+    force_pv: 360
+    pilot_sp_cap: 120
+    finale: true
+    opfor:
+      name: Survivors
+      pv: 340
+      command_deck: MechWarrior
+      starting_card: C
+      units:
+        - {unit: BMMarauderIIC_6, skill: 3, deck: "Skirmisher[JMPS]", commander: true}
+        - {unit: BMKraken_5, skill: 3, deck: "Sniper"}
+        - {unit: BMThor_H, skill: 3, deck: "Skirmisher"}
+        - {unit: BMLocustIIC, skill: 3, deck: "Striker"}
+        - {unit: CVFulcrumHeavyHovertank_II, skill: 3, deck: "Striker[Hover]", count: 2}
+    objectives:
+      - {label: End This, sp: 1800}
+      - {label: Survey the Damage, sp: 900}
+
+  - id: "021"
+    title: Honorable Combat
+    force_pv: 300
+    pilot_sp_cap: 120
+    finale: true
+    opfor:
+      name: Survivors
+      pv: 252
+      command_deck: MechWarrior
+      starting_card: A
+      units:
+        - {unit: BMKraken_5, skill: 3, deck: "Juggernaut", commander: true}
+        - {unit: BMMarauderIIC_6, skill: 3, deck: "Brawler"}
+        - {unit: BMRifleman_C2, skill: 3, deck: "Skirmisher[JMPS]"}
+        - {unit: BMThor_A, skill: 3, deck: "Skirmisher"}
+        - {unit: BMBaboon_6, skill: 3, deck: "Striker"}
+    objectives:
+      - {label: Win the Duel, sp: 1500}
+      - {label: Uphold Your Honor, sp: 0}

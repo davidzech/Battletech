@@ -63,7 +63,7 @@ func TestStartBattleEndpoint(t *testing.T) {
 	two := []string{"players", "2", "p1_units", "ua", "p1_assign_unit", "ua", "p1_assign_pilot", "Alrek", "p2_units", "ub"}
 
 	// Scenario 001 is locked until 000 is completed: its page disables Deploy force and the server refuses the battle.
-	if page := body(t, srv, "/refusalwar/scenario_001/", cookie); !strings.Contains(page, `id="deploy-open" disabled title="This mission isn`) {
+	if page := body(t, srv, "/classic/refusalwar/1/scenario_001/", cookie); !strings.Contains(page, `id="deploy-open" disabled title="This scenario isn`) {
 		t.Error("a locked mission's Deploy force button should be disabled")
 	}
 	if got := start(srv.URL, two...).StatusCode; got != http.StatusConflict || len(fake.battles) != 0 {
@@ -135,16 +135,16 @@ func TestStartBattleEndpoint(t *testing.T) {
 		t.Fatalf("the scenario is recorded as started: %+v %v %v", op, ok, err)
 	}
 	// While the battle is in progress the page offers View operation instead of Deploy force, and no separate Open in MekBay button.
-	if page := body(t, srv, "/refusalwar/scenario_001/", cookie); !strings.Contains(page, `id="deploy-open">View operation</button>`) || !strings.Contains(page, `data-in-progress="1"`) || strings.Contains(page, "Open in MekBay") || strings.Contains(page, `>Deploy force</button>`) {
+	if page := body(t, srv, "/classic/refusalwar/1/scenario_001/", cookie); !strings.Contains(page, `id="deploy-open">View scenario</button>`) || !strings.Contains(page, `data-in-progress="1"`) || strings.Contains(page, "Open in MekBay") || strings.Contains(page, `>Deploy force</button>`) {
 		t.Errorf("the scenario page shows the battle in progress")
 	} else if !strings.Contains(page, `data-operation-url="`+first.URL+`"`) {
 		t.Errorf("the page already carries the table's link, so the operation view can show it before anything is read from MekBay")
 	}
 	// The mission log says IN PROGRESS, with a button that opens the operation, instead of Not completed.
-	if page := body(t, srv, "/refusalwar/scenario_001/", cookie); !strings.Contains(page, ` in-progress" id="mission-log"`) || !strings.Contains(page, `id="mission-log-open"`) || !strings.Contains(page, "<span>In progress</span>") || strings.Contains(page, "Not completed") {
+	if page := body(t, srv, "/classic/refusalwar/1/scenario_001/", cookie); !strings.Contains(page, ` in-progress" id="mission-log"`) || !strings.Contains(page, `id="mission-log-open"`) || !strings.Contains(page, "<span>In progress</span>") || strings.Contains(page, "Not completed") {
 		t.Errorf("the mission log shows the mission in progress: %.600s", page)
 	}
-	if page := body(t, srv, "/refusalwar/scenario_001/", cookie); strings.Contains(page, `id="manage-link"`) {
+	if page := body(t, srv, "/classic/refusalwar/1/scenario_001/", cookie); strings.Contains(page, `id="manage-link"`) {
 		t.Error("Manage force is hidden while the operation is in progress")
 	}
 
@@ -196,16 +196,19 @@ func TestStartBattleEndpoint(t *testing.T) {
 	}
 
 	// The pages say so: a banner everywhere but the battle's own page, the Manage page's controls disabled, and the other missions' buttons too.
-	if page := body(t, srv, "/refusalwar/manage/", cookie); !strings.Contains(page, `id="battle-lock"`) || !strings.Contains(page, `<fieldset class="battle-lock-scope" disabled>`) || !strings.Contains(page, `href="/refusalwar/scenario_001/">Go to the mission</a>`) {
-		t.Error("the Manage page is locked during the battle")
+	// The Manage page is locked during the battle (its editing, and the Danger zone's corrections), except History and Delete campaign.
+	if page := body(t, srv, "/classic/refusalwar/1/manage/", cookie); !strings.Contains(page, `id="battle-lock"`) || !strings.Contains(page, `<fieldset class="battle-lock-scope" disabled>`) ||
+		!strings.Contains(page, `href="/classic/refusalwar/1/scenario_001/">Go to the scenario</a>`) || !strings.Contains(page, `id="keywords-open" disabled`) || !strings.Contains(page, `id="records-open" disabled`) ||
+		strings.Contains(page, `id="delete-open" disabled`) || strings.Contains(page, `id="history-open" disabled`) {
+		t.Error("the Manage page is locked during the battle, except History and Delete campaign")
 	}
-	if page := body(t, srv, "/refusalwar/", cookie); !strings.Contains(page, `id="battle-lock"`) || !strings.Contains(page, `id="keywords-open" disabled`) || strings.Contains(page, `id="delete-open" disabled`) {
-		t.Error("the campaign page is locked during the battle, except Delete campaign")
+	if page := body(t, srv, "/classic/refusalwar/1/", cookie); !strings.Contains(page, `id="battle-lock"`) {
+		t.Error("the campaign page shows the battle lock")
 	}
-	if page := body(t, srv, "/refusalwar/scenario_001/", cookie); strings.Contains(page, `id="battle-lock"`) {
+	if page := body(t, srv, "/classic/refusalwar/1/scenario_001/", cookie); strings.Contains(page, `id="battle-lock"`) {
 		t.Error("the battle's own page has its own controls, not the lock banner")
 	}
-	if page := body(t, srv, "/refusalwar/scenario_000/", cookie); !strings.Contains(page, `id="battle-lock"`) {
+	if page := body(t, srv, "/classic/refusalwar/1/scenario_000/", cookie); !strings.Contains(page, `id="battle-lock"`) {
 		t.Error("another mission's page shows the lock")
 	}
 
@@ -341,7 +344,7 @@ func TestBattleStatusAndAbort(t *testing.T) {
 	if got := abort(srv.URL).StatusCode; got != http.StatusNotFound {
 		t.Errorf("abort with no battle: %d", got)
 	}
-	if page := body(t, srv, "/refusalwar/scenario_001/", cookie); !strings.Contains(page, `id="deploy-open">Deploy force</button>`) || strings.Contains(page, "View operation") || !strings.Contains(page, `data-operation-url=""`) {
+	if page := body(t, srv, "/classic/refusalwar/1/scenario_001/", cookie); !strings.Contains(page, `id="deploy-open">Start scenario</button>`) || strings.Contains(page, "View scenario") || !strings.Contains(page, `data-operation-url=""`) {
 		t.Error("with no battle the page offers Deploy force")
 	}
 
@@ -379,15 +382,39 @@ func TestBattleStatusAndAbort(t *testing.T) {
 	if f := got.Forces[1]; f.Alignment != "friendly" || f.Name != "Wolf Pack - Player 2" || len(f.Units) != 1 || f.Units[0].Damaged {
 		t.Errorf("Player 2's force: %+v", f)
 	}
+	if len(got.Missing) != 0 {
+		t.Errorf("every deployed mech is in the battle: %v", got.Missing)
+	}
+	// The start answered the forces as deployed, which the view paints before anything is read back.
+	if len(start.Forces) != 2 || len(start.Forces[0].Units) != 1 || start.Forces[0].Units[0].ID != "ua" {
+		t.Errorf("the start's baseline: %+v", start.Forces)
+	}
+	// A mech the players delete from the battle in MekBay is reported missing (it counts as destroyed when the scenario is completed); one they add is shown.
+	only := hangarOf("BMKoshi_E")
+	only.Name = "Wolf Pack - Player 1"
+	added := hangarOf("BMGrizzly")
+	added.Units[0].ID = "added-in-mekbay"
+	fake.mu.Lock()
+	fake.status = mekbay.BattleStatus{Forces: []mekbay.BattleForce{{Alignment: "friendly", Force: only}, {Alignment: "friendly", Force: added}}}
+	fake.mu.Unlock()
+	var gone battleStatusResponse
+	_ = json.NewDecoder(status().Body).Decode(&gone)
+	if len(gone.Missing) != 1 || gone.Missing[0] == "" {
+		t.Errorf("the mech deleted in MekBay: %v", gone.Missing)
+	}
+	fake.mu.Lock()
+	fake.status = mekbay.BattleStatus{Forces: []mekbay.BattleForce{{Alignment: "friendly", Force: hurt}, {Alignment: "friendly", Force: second}}}
+	fake.mu.Unlock()
+	status()
 	// The status read is kept, so the next visit to the page carries it (and paints at once): never the link, which is built from the request.
-	page := body(t, srv, "/refusalwar/scenario_001/", cookie)
+	page := body(t, srv, "/classic/refusalwar/1/scenario_001/", cookie)
 	if !strings.Contains(page, `data-cached-status="`) || !strings.Contains(page, "Wolf Pack - Player 1") || !strings.Contains(page, "&#34;updatedAt&#34;:") {
 		t.Errorf("the page carries the last status read: %.200s", page)
 	}
 	if forces, at, err := store.BattleStatusCache(ctx, id, "refusalwar", "scenario_001"); err != nil || at == 0 || strings.Contains(forces, "mekbay-") {
 		t.Errorf("the cache holds the forces and no link: %q %d %v", forces, at, err)
 	}
-	if len(fake.statusOps) != 1 || fake.statusOps[0] != start.Operation {
+	if len(fake.statusOps) == 0 || slices.ContainsFunc(fake.statusOps, func(op string) bool { return op != start.Operation }) {
 		t.Errorf("MekBay was asked about the scenario's operation: %v", fake.statusOps)
 	}
 	// MekBay being unreachable is a 502 with the reason, and the battle stays recorded.
@@ -417,7 +444,7 @@ func TestBattleStatusAndAbort(t *testing.T) {
 	if got := status().StatusCode; got != http.StatusNotFound {
 		t.Errorf("status after an abort: %d", got)
 	}
-	if page := body(t, srv, "/refusalwar/scenario_001/", cookie); !strings.Contains(page, `id="deploy-open">Deploy force</button>`) {
+	if page := body(t, srv, "/classic/refusalwar/1/scenario_001/", cookie); !strings.Contains(page, `id="deploy-open">Start scenario</button>`) {
 		t.Error("after an abort the page offers Deploy force again")
 	}
 	// And the next start builds a new OpFor and operation, since nothing is kept.
@@ -544,7 +571,7 @@ func TestBattleLockIgnoresLeftoversAndHonoursClaims(t *testing.T) {
 	if got := rename("Ulric"); got != http.StatusNoContent {
 		t.Errorf("leftover battle rows lock the campaign: %d", got)
 	}
-	if page := body(t, srv, "/refusalwar/manage/", cookie); strings.Contains(page, `id="battle-lock"`) {
+	if page := body(t, srv, "/classic/refusalwar/1/manage/", cookie); strings.Contains(page, `id="battle-lock"`) {
 		t.Error("leftover battle rows show the lock banner")
 	}
 
@@ -558,7 +585,7 @@ func TestBattleLockIgnoresLeftoversAndHonoursClaims(t *testing.T) {
 	if got := rename("Alrek"); got != http.StatusConflict {
 		t.Errorf("a change during a claimed start: %d", got)
 	}
-	if page := body(t, srv, "/refusalwar/manage/", cookie); !strings.Contains(page, `id="battle-lock"`) || !strings.Contains(page, "Scenario 001") {
+	if page := body(t, srv, "/classic/refusalwar/1/manage/", cookie); !strings.Contains(page, `id="battle-lock"`) || !strings.Contains(page, "Scenario 001") {
 		t.Error("a claimed start shows the lock banner")
 	}
 	if err := store.ReleaseBattleClaim(ctx, id, "refusalwar"); err != nil {

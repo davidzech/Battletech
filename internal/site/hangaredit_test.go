@@ -67,7 +67,7 @@ func TestHangarChangesAreStored(t *testing.T) {
 	if len(u) != 5 || grizzlies != 2 {
 		t.Errorf("after the purchase the hangar holds the unit bought: %v", u)
 	}
-	if p := body(t, srv, "/refusalwar/manage/", cookie); strings.Count(p, "Grizzly") < 2 {
+	if p := body(t, srv, "/classic/refusalwar/1/manage/", cookie); strings.Count(p, "Grizzly") < 2 {
 		t.Error("the Manage page shows the hangar as it is now")
 	}
 	// A purchase the warchest can't cover changes nothing.
@@ -148,7 +148,7 @@ func TestCampaignWithoutAHangar(t *testing.T) {
 		t.Errorf("nothing is charged: %d", r.Warchest)
 	}
 	// The pages still render (they fetch the hangar, and show the message).
-	for _, path := range []string{"/refusalwar/", "/refusalwar/manage/", "/refusalwar/scenario_001/"} {
+	for _, path := range []string{"/classic/refusalwar/1/", "/classic/refusalwar/1/manage/", "/classic/refusalwar/1/scenario_001/"} {
 		if r := get(t, srv, path, cookie); r.StatusCode != http.StatusOK {
 			t.Errorf("%s: %d", path, r.StatusCode)
 		}
@@ -166,6 +166,7 @@ func TestHangarEditRefusedWhenABattleStartsAfterTheLockCheck(t *testing.T) {
 		t.Fatal(err)
 	}
 	c, _ := s.lib.Campaign("refusalwar")
+	c = c.ForRun("refusalwar", "1") // the started run's campaign
 	before := len(runHangar(t, store, "wolfpack2026", "refusalwar").Units)
 	// The request has passed runRequest's battle lock; now a start claims the campaign.
 	if ok, err := store.ClaimBattle(t.Context(), id, "refusalwar", "scenario_001"); err != nil || !ok {

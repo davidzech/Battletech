@@ -15,7 +15,7 @@ func TestRefusalWarNamesReachThePages(t *testing.T) {
 		t.Fatalf("Refusal War should have its own names: %+v", c.Names)
 	}
 	srv, _, cookie := startedCompany(t)
-	for _, path := range []string{"/refusalwar/manage/"} {
+	for _, path := range []string{"/classic/refusalwar/1/manage/"} {
 		page := html.UnescapeString(body(t, srv, path, cookie))
 		if !strings.Contains(page, `data-names="{"forces":["13th Wolf Guards"`) {
 			t.Errorf("%s should carry the campaign's names for pilotnames.js", path)

@@ -92,7 +92,7 @@ func TestSellUnitEndpoint(t *testing.T) {
 		t.Errorf("rearming a truly destroyed unit: %d", got)
 	}
 	// The hangar view carries the price for the page.
-	if p := body(t, srv, "/refusalwar/manage/", cookie); !strings.Contains(p, "sellValue") {
+	if p := body(t, srv, "/classic/refusalwar/1/manage/", cookie); !strings.Contains(p, "sellValue") {
 		t.Error("the Manage page's hangar should carry each unit's sell value")
 	}
 }

@@ -41,12 +41,12 @@ func TestStartImportsTheHangar(t *testing.T) {
 		}
 	}
 	// The player never sees the account that owns the site's MekBay forces.
-	for _, path := range []string{"/refusalwar/", "/refusalwar/manage/", "/refusalwar/scenario_001/"} {
+	for _, path := range []string{"/classic/refusalwar/1/", "/classic/refusalwar/1/manage/", "/classic/refusalwar/1/scenario_001/"} {
 		if p := body(t, srv, path, cookie); strings.Contains(p, mekbay.MekBayUID("wolfpack2026", mekbay.SlotHangar)) {
 			t.Errorf("%s leaks the site's MekBay account", path)
 		}
 	}
-	if p := body(t, srv, "/refusalwar/manage/", cookie); strings.Contains(p, `id="run-dialog"`) {
+	if p := body(t, srv, "/classic/refusalwar/1/manage/", cookie); strings.Contains(p, `id="run-dialog"`) {
 		t.Error("there is no Re-import hangar dialog any more")
 	}
 	// A link MekBay can't read starts nothing.
@@ -63,7 +63,7 @@ func TestStartImportsTheHangar(t *testing.T) {
 }
 
 // Two starts at once (a double submit) make one campaign: the other is told it has been started.
-func TestTwoStartsAtOnceStartOnce(t *testing.T) {
+func TestTwoStartsAtOnceMakeTwoForces(t *testing.T) {
 	fake := &fakeMekBay{hangar: startingHangar()}
 	srv, store := newMekBayTestServer(t, fake)
 	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026"}}, nil, "").Cookies()[0]
@@ -89,11 +89,18 @@ func TestTwoStartsAtOnceStartOnce(t *testing.T) {
 	}
 	wg.Wait()
 	slices.Sort(codes)
-	if !slices.Equal(codes, []int{http.StatusNoContent, http.StatusConflict}) {
-		t.Fatalf("one start goes through and the other is told the campaign is started: %v", codes)
+	if !slices.Equal(codes, []int{http.StatusNoContent, http.StatusNoContent}) {
+		t.Fatalf("both starts go through, as two forces: %v", codes)
 	}
-	if ps, _ := store.Pilots(context.Background(), playthroughID("wolfpack2026"), "refusalwar"); len(ps) != 2 {
-		t.Errorf("one start's pilots: %+v", ps)
+	// Two forces, each with its own number and its own two pilots: neither start took over the other's run.
+	runs, _ := store.Runs(context.Background(), playthroughID("wolfpack2026"), "refusalwar")
+	if len(runs) != 2 || runs[0].RunID == runs[1].RunID {
+		t.Fatalf("two forces: %+v", runs)
+	}
+	for _, run := range runs {
+		if ps, _ := store.Pilots(context.Background(), playthroughID("wolfpack2026"), run.Campaign); len(ps) != 2 {
+			t.Errorf("%s's pilots: %+v", run.Campaign, ps)
+		}
 	}
 }
 

@@ -100,17 +100,13 @@ func (s *Server) startCampaign(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	_, started, err := s.store.Run(r.Context(), id, c.Slug)
+	// A new force of the campaign: the player's first takes the campaign's slug as its key, another slug~<id> (Store.NewRunKey).
+	key, err := s.store.NewRunKey(r.Context(), id, c.Slug)
 	if err != nil {
 		http.Error(w, "could not load campaign", http.StatusInternalServerError)
 		return
 	}
-	if started {
-		// A started campaign's hangar is never replaced from here: what has happened to it since (repairs, battles, checkpoints) would be lost. To start over,
-		// delete the campaign (or roll it back to its start).
-		http.Error(w, "This campaign has already been started.", http.StatusConflict)
-		return
-	}
+	c = c.ForRun(key, "")
 	pilots, err := parseStartingPilots(r, c)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -134,14 +130,14 @@ func (s *Server) startCampaign(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if hangar, err = buildHangar(forceName, units); err != nil {
-			log.Printf("build the starting hangar for %s: %v", c.Slug, err)
+			log.Printf("build the starting hangar for %s: %v", c.Key, err)
 			http.Error(w, "could not build the starting hangar", http.StatusInternalServerError)
 			return
 		}
 	} else {
 		data, h, err := s.readLinkData(r.Context(), source)
 		if err != nil {
-			log.Printf("read hangar to start %s: %v", c.Slug, err)
+			log.Printf("read hangar to start %s: %v", c.Key, err)
 			http.Error(w, err.Error(), http.StatusBadGateway)
 			return
 		}
@@ -150,16 +146,19 @@ func (s *Server) startCampaign(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if hangar, err = importHangar(data); err != nil {
-			log.Printf("import the hangar to start %s: %v", c.Slug, err)
+			log.Printf("import the hangar to start %s: %v", c.Key, err)
 			http.Error(w, "could not read the hangar from that link", http.StatusBadGateway)
 			return
 		}
 	}
-	if err := s.store.StartRunWithPilots(r.Context(), id, c.Slug, hangar, pilots, c.StartingWarchest, players, forceName); err != nil {
-		if errors.Is(err, storage.ErrAlreadyStarted) {
-			http.Error(w, "This campaign has already been started.", http.StatusConflict)
-			return
+	err = s.store.StartRunWithPilots(r.Context(), id, c.Key, hangar, pilots, c.StartingWarchest, players, forceName)
+	if errors.Is(err, storage.ErrAlreadyStarted) { // another start took the same key meanwhile: this force takes the next
+		if key, err = s.store.NewRunKey(r.Context(), id, c.Slug); err == nil {
+			c = c.ForRun(key, "")
+			err = s.store.StartRunWithPilots(r.Context(), id, c.Key, hangar, pilots, c.StartingWarchest, players, forceName)
 		}
+	}
+	if err != nil {
 		http.Error(w, "could not start the campaign", http.StatusInternalServerError)
 		return
 	}
@@ -168,9 +167,13 @@ func (s *Server) startCampaign(w http.ResponseWriter, r *http.Request) {
 	for _, p := range pilots {
 		names = append(names, p.Name)
 	}
-	s.logHistory(r, id, c.Slug, storage.HistoryCampaign, c.StartingWarchest, fmt.Sprintf("Started the campaign as %s, with the named pilots %s and a warchest of %s SP.", forceName, strings.Join(names, " and "), format.Commas(c.StartingWarchest)))
+	s.logHistory(r, id, c.Key, storage.HistoryCampaign, c.StartingWarchest, fmt.Sprintf("Started the campaign as %s, with the named pilots %s and a warchest of %s SP.", forceName, strings.Join(names, " and "), format.Commas(c.StartingWarchest)))
 	// The first checkpoint: the campaign as it starts, which aborting the first mission rolls back to.
-	s.recordCheckpoint(r.Context(), id, c.Slug, startCheckpointLabel)
+	s.recordCheckpoint(r.Context(), id, c.Key, startCheckpointLabel)
+	// The new force's page, which the start wizard goes to.
+	if run, ok, err := s.store.Run(r.Context(), id, c.Key); err == nil && ok {
+		w.Header().Set("Location", c.Home()+run.RunID+"/")
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 

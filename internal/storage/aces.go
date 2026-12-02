@@ -93,6 +93,7 @@ type AcesForce struct {
 	ID               string
 	Name             string
 	Campaign         string // an aces.Campaigns ID
+	Book             string // the campaign path it follows (aces.BookFor): its campaign's, when it has one; "" for a free-form force
 	PVLevel          string // the Player Force PV % difficulty modifier: an aces.Difficulties ID
 	SPLevel          string // the SP Earned % difficulty modifier: an aces.Difficulties ID, chosen apart from PVLevel
 	StartingWarchest int
@@ -126,7 +127,7 @@ type AcesSortie struct {
 	Win       bool              `json:"win"`
 	Log       aces.SortieLog    `json:"log"`
 	Earnings  int               `json:"earnings"`
-	PilotsSP  int               `json:"pilotsSP"`  // SP the named pilots earned, paid from the warchest
+	PilotsSP  int               `json:"pilotsSP"`  // SP the named pilots earned from the sortie's earnings (the MVP's bonus, from nowhere, not counted)
 	Purchases int               `json:"purchases"` // SP spent on units after this sortie (until the next)
 	Keywords  string            `json:"keywords"`
 	Effects   AcesSortieEffects `json:"-"`
@@ -147,6 +148,9 @@ type AcesSortieEffects struct {
 	Awards     []AcesPilotAward `json:"awards"`
 	WasWounded map[string]bool  `json:"wasWounded"` // each awarded pilot's Wounded box before the sortie
 	Lost       []string         `json:"lost"`       // units truly destroyed (now on the Memorial)
+	// Grants are the keywords (a coded campaign's keyword IDs) completing the sortie along its book's path granted: its fixed ones, its objectives met and
+	// its outcome. Empty for a sortie logged by hand.
+	Grants []string `json:"grants,omitempty"`
 }
 
 // NewAcesSortie is a sortie to log: the campaign log's line and what it did to the pilots and units.
@@ -159,6 +163,7 @@ type NewAcesSortie struct {
 	Log      aces.SortieLog
 	Awards   []AcesPilotAward
 	Lost     []string // unit IDs
+	Grants   []string // keyword IDs, for a sortie completed along a book's path (see AcesSortieEffects)
 }
 
 // ErrAcesForceNotFound is returned for a force that doesn't exist or isn't the account's.
@@ -200,8 +205,12 @@ func (s *Store) CreateAcesForce(ctx context.Context, playthroughID string, f New
 	}
 	defer tx.Rollback()
 	id := mekbay.NewID()
-	if _, err := tx.ExecContext(ctx, s.q(`INSERT INTO aces_forces (id, playthrough_id, name, campaign, pv_level, sp_level, starting_warchest) VALUES (?, ?, ?, ?, ?, ?, ?)`),
-		id, playthroughID, f.Name, f.Campaign, f.PVLevel, f.SPLevel, f.StartingWarchest); err != nil {
+	book := ""
+	if _, ok := aces.BookFor(f.Campaign); ok {
+		book = f.Campaign
+	}
+	if _, err := tx.ExecContext(ctx, s.q(`INSERT INTO aces_forces (id, playthrough_id, name, campaign, book, pv_level, sp_level, starting_warchest) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`),
+		id, playthroughID, f.Name, f.Campaign, book, f.PVLevel, f.SPLevel, f.StartingWarchest); err != nil {
 		return "", err
 	}
 	for i, u := range f.Units {
@@ -284,8 +293,8 @@ type querier interface {
 }
 
 func (s *Store) loadAcesForce(ctx context.Context, q querier, playthroughID, forceID string) (f AcesForce, units []AcesUnit, pilots []pilot.AcesPilot, err error) {
-	err = q.QueryRowContext(ctx, s.q(`SELECT id, name, campaign, pv_level, sp_level, starting_warchest, opening_purchases FROM aces_forces WHERE id = ? AND playthrough_id = ?`),
-		forceID, playthroughID).Scan(&f.ID, &f.Name, &f.Campaign, &f.PVLevel, &f.SPLevel, &f.StartingWarchest, &f.OpeningPurchases)
+	err = q.QueryRowContext(ctx, s.q(`SELECT id, name, campaign, book, pv_level, sp_level, starting_warchest, opening_purchases FROM aces_forces WHERE id = ? AND playthrough_id = ?`),
+		forceID, playthroughID).Scan(&f.ID, &f.Name, &f.Campaign, &f.Book, &f.PVLevel, &f.SPLevel, &f.StartingWarchest, &f.OpeningPurchases)
 	if errors.Is(err, sql.ErrNoRows) {
 		return f, nil, nil, ErrAcesForceNotFound
 	}
@@ -294,8 +303,8 @@ func (s *Store) loadAcesForce(ctx context.Context, q querier, playthroughID, for
 	}
 	var op AcesOperation
 	var plan string
-	err = q.QueryRowContext(ctx, s.q(`SELECT operation_id, number, name, book_pv, pv_limit, plan, started_at FROM aces_operations WHERE force_id = ?`), forceID).
-		Scan(&op.OperationID, &op.Number, &op.Name, &op.BookPV, &op.PVLimit, &plan, &op.StartedAt)
+	err = q.QueryRowContext(ctx, s.q(`SELECT operation_id, number, name, book_pv, pv_limit, recon, plan, started_at FROM aces_operations WHERE force_id = ?`), forceID).
+		Scan(&op.OperationID, &op.Number, &op.Name, &op.BookPV, &op.PVLimit, &op.Recon, &plan, &op.StartedAt)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 	case err != nil:
@@ -518,6 +527,7 @@ type AcesOperation struct {
 	Name        string
 	BookPV      int
 	PVLimit     int
+	Recon       int // SP spent on reconnaissance before the sortie (the Sortie Log's Reconnaissance line), entered when it starts
 	Plan        AcesPlan
 	StartedAt   int64 // Unix seconds
 }
@@ -547,8 +557,8 @@ func (e *AcesEdit) StartOperation(op AcesOperation) error {
 	if err != nil {
 		return err
 	}
-	if err := e.exec(`INSERT INTO aces_operations (force_id, operation_id, number, name, book_pv, pv_limit, plan, started_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		e.Force.ID, op.OperationID, op.Number, op.Name, op.BookPV, op.PVLimit, string(plan), op.StartedAt); err != nil {
+	if err := e.exec(`INSERT INTO aces_operations (force_id, operation_id, number, name, book_pv, pv_limit, recon, plan, started_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		e.Force.ID, op.OperationID, op.Number, op.Name, op.BookPV, op.PVLimit, op.Recon, string(plan), op.StartedAt); err != nil {
 		return err
 	}
 	e.Force.Operation = &op
@@ -573,6 +583,24 @@ func (s *Store) migrateAces() error {
 	if err := s.dropColumn("aces_forces", "co"); err != nil {
 		return err
 	}
+	// The SP a sortie in progress spent on reconnaissance, entered when it starts (0 for one started before).
+	if err := s.ensureColumn("aces_operations", "recon", "INTEGER NOT NULL DEFAULT 0"); err != nil {
+		return err
+	}
+	// The coded campaign paths (aces.Book): a force records the book it follows. Forces from before books were free-form, so the first time the column is
+	// added, the Scouring Sands forces made then (logged by hand, not along its path) become Custom forces, which work as they always have.
+	hasBook, err := s.columnExists("aces_forces", "book")
+	if err != nil {
+		return err
+	}
+	if !hasBook {
+		if err := s.ensureColumn("aces_forces", "book", "TEXT NOT NULL DEFAULT ''"); err != nil {
+			return err
+		}
+		if _, err := s.db.Exec(`UPDATE aces_forces SET campaign = 'custom' WHERE campaign = 'scouring_sands'`); err != nil {
+			return fmt.Errorf("move the free-form Scouring Sands forces to Custom: %w", err)
+		}
+	}
 	old, err := s.columnExists("aces_forces", "difficulty")
 	if err != nil || !old {
 		return err
@@ -591,7 +619,7 @@ func (s *Store) migrateAces() error {
 // LogSortie adds a line to the campaign log and applies it: each awarded pilot earns their SP (paid from the warchest through the line's Named Pilots
 // column), a sortie played if they took part, the MVP's mark, and their Wounded box and death as they came out; lost units go to the Memorial.
 func (e *AcesEdit) LogSortie(n NewAcesSortie) (AcesSortie, error) {
-	eff := AcesSortieEffects{Awards: n.Awards, WasWounded: map[string]bool{}, Lost: n.Lost}
+	eff := AcesSortieEffects{Awards: n.Awards, WasWounded: map[string]bool{}, Lost: n.Lost, Grants: n.Grants}
 	pilotsSP := 0
 	for _, a := range n.Awards {
 		p, ok := e.Pilot(a.PilotID)
@@ -601,6 +629,9 @@ func (e *AcesEdit) LogSortie(n NewAcesSortie) (AcesSortie, error) {
 		eff.WasWounded[p.ID] = p.Wounded
 		p.TotalSP += a.SP
 		pilotsSP += a.SP
+		if a.MVP {
+			pilotsSP -= aces.MVPBonus // the MVP's bonus doesn't come out of the sortie's earnings (rulebook p.35)
+		}
 		if a.Played {
 			p.Sorties++
 		}

@@ -224,3 +224,24 @@ func TestBattleCrewHits(t *testing.T) {
 		t.Errorf("BattleCrewHits = %v", got)
 	}
 }
+
+// A unit deleted from its battle counts as destroyed: MarkDestroyed sets it in either version.
+func TestMarkDestroyed(t *testing.T) {
+	hangar := hangarWith(unitMap("a1", "BMOrion_Prime", nil), unitMap("b1", "BMGrizzly", map[string]any{}))
+	if n := MarkDestroyed(hangar, []string{"b1", "gone"}); n != 1 {
+		t.Fatalf("marked %d", n)
+	}
+	if st := stateOf(hangar, "b1"); st["destroyed"] != true {
+		t.Errorf("version 1: %+v", st)
+	}
+	if st := stateOf(hangar, "a1"); st != nil && st["destroyed"] == true {
+		t.Error("only the units named are marked")
+	}
+	v2, err := ConvertToV2(hangarWith(unitMap("a1", "BMMadCat_Prime", nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := MarkDestroyed(v2, []string{"a1"}); n != 1 || v2Units(v2)[0]["destroyed"] != true {
+		t.Errorf("version 2: %d %+v", n, v2Units(v2)[0])
+	}
+}

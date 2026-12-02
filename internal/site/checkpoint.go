@@ -75,7 +75,7 @@ func (s *Server) rollbackCampaign(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Choose a checkpoint.", http.StatusBadRequest)
 		return
 	}
-	label, err := s.rollbackTo(r.Context(), pt.ID, c.Slug, seq)
+	label, err := s.rollbackTo(r.Context(), pt.ID, c.Key, seq)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		http.Error(w, "That checkpoint no longer exists.", http.StatusNotFound)
@@ -86,7 +86,7 @@ func (s *Server) rollbackCampaign(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Could not roll the campaign back.", http.StatusInternalServerError)
 	default:
 		// The lines after the checkpoint are gone with the rollback; this one says it happened.
-		s.logHistory(r, pt.ID, c.Slug, storage.HistoryCorrections, 0, "Rolled back to “"+label+"”.")
+		s.logHistory(r, pt.ID, c.Key, storage.HistoryCorrections, 0, "Rolled back to “"+label+"”.")
 		w.WriteHeader(http.StatusNoContent)
 	}
 }

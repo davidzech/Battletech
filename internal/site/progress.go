@@ -29,8 +29,8 @@ func (s *Server) progress(r *http.Request, c *content.Campaign) (completed, avai
 	completed = map[string]bool{}
 	if seed := currentSeed(r); seed != "" {
 		id := playthroughID(seed)
-		if run, ok, err := s.store.Run(r.Context(), id, c.Slug); err == nil && ok && run.Started() {
-			if got, err := s.store.Completions(r.Context(), id, c.Slug); err == nil {
+		if run, ok, err := s.store.Run(r.Context(), id, c.Key); err == nil && ok && run.Started() {
+			if got, err := s.store.Completions(r.Context(), id, c.Key); err == nil {
 				completed = got
 			}
 		}
@@ -66,7 +66,7 @@ func (s *Server) setScenarioCompleted(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Report this mission's outcome to complete it.", http.StatusBadRequest)
 			return
 		}
-		if rec, was, err := s.store.CompletionOutcome(r.Context(), pt.ID, c.Slug, sc.Slug); err != nil {
+		if rec, was, err := s.store.CompletionOutcome(r.Context(), pt.ID, c.Key, sc.Slug); err != nil {
 			http.Error(w, "could not load the campaign log", http.StatusInternalServerError)
 			return
 		} else if was && rec != nil {
@@ -75,7 +75,7 @@ func (s *Server) setScenarioCompleted(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if done {
-		completed, err := s.store.Completions(r.Context(), pt.ID, c.Slug)
+		completed, err := s.store.Completions(r.Context(), pt.ID, c.Key)
 		if err != nil {
 			http.Error(w, "could not load the campaign log", http.StatusInternalServerError)
 			return
@@ -88,13 +88,13 @@ func (s *Server) setScenarioCompleted(w http.ResponseWriter, r *http.Request) {
 	// Completing ends the mission's battle, if one is in progress; once it is, nothing refers to it any more, so it is deleted in MekBay.
 	var battle string
 	if done {
-		if op, had, err := s.store.MekBayOperation(r.Context(), pt.ID, c.Slug, sc.ID); err != nil {
+		if op, had, err := s.store.MekBayOperation(r.Context(), pt.ID, c.Key, sc.ID); err != nil {
 			log.Printf("load the battle to delete after completing %s: %v", sc.Slug, err)
 		} else if had {
 			battle = op.OperationID
 		}
 	}
-	changed, err := s.store.SetScenarioCompleted(r.Context(), pt.ID, c.Slug, sc.Slug, done)
+	changed, err := s.store.SetScenarioCompleted(r.Context(), pt.ID, c.Key, sc.Slug, done)
 	if err != nil {
 		http.Error(w, "could not save the campaign log", http.StatusInternalServerError)
 		return
@@ -104,15 +104,15 @@ func (s *Server) setScenarioCompleted(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if done {
-		s.logHistory(r, pt.ID, c.Slug, storage.HistoryMission, 0, "Completed "+c.MissionName(*sc)+".")
+		s.logHistory(r, pt.ID, c.Key, storage.HistoryMission, 0, "Completed "+c.MissionName(*sc)+".")
 	} else {
-		s.logHistory(r, pt.ID, c.Slug, storage.HistoryMission, 0, "Marked "+c.MissionName(*sc)+" not completed.")
+		s.logHistory(r, pt.ID, c.Key, storage.HistoryMission, 0, "Marked "+c.MissionName(*sc)+" not completed.")
 	}
 	if battle != "" {
 		s.cleanUpInBackground(currentSeed(r), []string{battle})
 	}
 	if done { // a mission completed by hand is a rollback point too (recorded after the line above, so rolling back to it keeps the line)
-		s.recordCheckpoint(r.Context(), pt.ID, c.Slug, "Completed "+c.MissionName(*sc))
+		s.recordCheckpoint(r.Context(), pt.ID, c.Key, "Completed "+c.MissionName(*sc))
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -123,7 +123,7 @@ func (s *Server) recordedOutcome(r *http.Request, c *content.Campaign, sc *conte
 	if seed == "" || !sc.HasOutcome() || !completed[sc.Slug] {
 		return nil
 	}
-	res, _, err := s.store.CompletionOutcome(r.Context(), playthroughID(seed), c.Slug, sc.Slug)
+	res, _, err := s.store.CompletionOutcome(r.Context(), playthroughID(seed), c.Key, sc.Slug)
 	if err != nil {
 		return nil
 	}

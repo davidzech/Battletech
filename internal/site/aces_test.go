@@ -59,7 +59,7 @@ func TestAcesForce(t *testing.T) {
 	// Each starting pilot has 150 SP, all allocated: Steve's on Skill, Mario's buying 2 Edge tokens and an Edge ability.
 	steveCard := map[string]any{"callsign": "Steve", "type": "BM", "sp": map[string]int{"skill": 150}}
 	marioCard := map[string]any{"callsign": "Mario", "type": "BM", "sp": map[string]int{"edge_tokens": 90, "edge_abilities": 60}, "abilities": []string{"nimble"}}
-	newForce := map[string]any{"name": "Sand Foxes", "campaign": "scouring_sands", "pvLevel": "standard", "spLevel": "veteran",
+	newForce := map[string]any{"name": "Sand Foxes", "campaign": "custom", "pvLevel": "standard", "spLevel": "veteran",
 		"pilots": []map[string]any{steveCard, marioCard}, "units": []string{wolf.Name, lynx.Name, savior.Name, savior.Name, savior.Name, savior.Name, savior.Name, savior.Name}}
 
 	// Guards: another site's page, and an account without a name, can't make a force.
@@ -114,7 +114,7 @@ func TestAcesForce(t *testing.T) {
 	}
 	var created struct{ ID, URL string }
 	_ = json.Unmarshal([]byte(text), &created)
-	if !strings.HasPrefix(created.URL, "/aces/forces/") {
+	if created.URL != "/aces/custom/"+created.ID+"/" {
 		t.Fatalf("url: %q", created.URL)
 	}
 	// The force page is its account's alone; the list shows it.
@@ -124,8 +124,24 @@ func TestAcesForce(t *testing.T) {
 	if res := get(t, srv, created.URL, other); res.StatusCode != http.StatusNotFound {
 		t.Errorf("another account sees the force: %d", res.StatusCode)
 	}
-	if list := body(t, srv, "/aces/", cookie); !strings.Contains(list, created.URL) {
-		t.Error("the forces list")
+	if list := body(t, srv, "/aces/custom/", cookie); !strings.Contains(list, created.URL) || !strings.Contains(list, `data-campaign="custom"`) {
+		t.Error("the campaign's forces list, whose New force starts Scouring Sands forces")
+	}
+	// Another campaign's list doesn't show it; the force isn't found under it; the old URL moves to the new one; /aces/ is the home page's now.
+	if list := body(t, srv, "/aces/snowblind/", cookie); strings.Contains(list, created.URL) {
+		t.Error("Snowblind's list shows a Scouring Sands force")
+	}
+	if res := get(t, srv, "/aces/snowblind/"+created.ID+"/", cookie); res.StatusCode != http.StatusNotFound {
+		t.Errorf("the force under another campaign: %d", res.StatusCode)
+	}
+	noFollow := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	req, _ := http.NewRequest("GET", srv.URL+"/aces/forces/"+created.ID+"/", nil)
+	req.AddCookie(cookie)
+	if res, err := noFollow.Do(req); err != nil || res.StatusCode != http.StatusMovedPermanently || res.Header.Get("Location") != created.URL {
+		t.Errorf("the old force URL: %v %v", res, err)
+	}
+	if res, err := noFollow.Get(srv.URL + "/aces/"); err != nil || res.StatusCode != http.StatusMovedPermanently || res.Header.Get("Location") != "/" {
+		t.Errorf("/aces/: %v %v", res, err)
 	}
 
 	force := func(code int, text string) acesForceView {
@@ -190,7 +206,8 @@ func TestAcesForce(t *testing.T) {
 		t.Errorf("selling a unit not on the roster: %d", code)
 	}
 
-	// The sortie log: the repairs are worked out from the units' damage (the Mist Lynx's size in full, the Savior's at half), the MVP gets +20.
+	// The sortie log: the repairs are worked out from the units' damage (the Mist Lynx's size in full; the Savior, truly destroyed, is gone and not repaired),
+	// the MVP gets +20 from nowhere (not out of the warchest).
 	sortie := map[string]any{"force": created.ID, "playedOn": "2025-12-22", "number": 1, "name": "Meeting the Locals", "win": true, "keywords": "Early Warning",
 		"primary": 900, "other": 450, "rearm": 2,
 		"damage": map[string]string{unitID(lynx.Name): "armor", unitID(savior.Name): "destroyed"}, "lost": []string{unitID(savior.Name)},
@@ -206,11 +223,11 @@ func TestAcesForce(t *testing.T) {
 	before = f.Warchest
 	f = force(postJSON(t, srv, "/api/aces/sorties", sortie, cookie, srv.URL))
 	s := f.Sorties[0]
-	wantRepairs := lynx.ASSize*20 + savior.ASSize*100/2
-	if s.Repairs != wantRepairs || s.Income != 1350 || s.Expenses != 40+wantRepairs || s.PilotsSP != 170 {
+	wantRepairs := lynx.ASSize * 20
+	if s.Repairs != wantRepairs || s.Income != 1350 || s.Expenses != 40+wantRepairs || s.PilotsSP != 150 {
 		t.Fatalf("the sortie: %+v (repairs want %d)", s, wantRepairs)
 	}
-	if f.Warchest != before+s.Earnings-170 || s.Balance != f.Warchest {
+	if f.Warchest != before+s.Earnings-150 || s.Balance != f.Warchest {
 		t.Fatalf("warchest: %d, balance %d", f.Warchest, s.Balance)
 	}
 	if f.Pilots[0].Earned != 150+120 || f.Pilots[0].MVPs != 1 || !f.Pilots[1].Wounded {

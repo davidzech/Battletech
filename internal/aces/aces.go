@@ -24,12 +24,20 @@ type Campaign struct {
 	// A new force starts with MinPilots to MaxStartingPilots named pilots (the player chooses how many).
 	MinPilots         int `json:"minPilots"`
 	MaxStartingPilots int `json:"maxStartingPilots"`
+	// How many players it is for, and the era it is set in (the home page's campaign row).
+	MinPlayers int    `json:"minPlayers"`
+	MaxPlayers int    `json:"maxPlayers"`
+	Era        string `json:"era"`
+	Icon       string `json:"icon"` // its box art, a square file in the site's static/ (the home page's campaign row)
 }
 
 // Campaigns are the Aces campaigns, in the order they came out.
 var Campaigns = []Campaign{
-	{ID: "scouring_sands", Name: "Scouring Sands", StartingPV: 400, MinStartingUnits: 8, StartingWarchest: 400, StartingPilotSP: 150, MinPilots: 2, MaxStartingPilots: 6},
-	{ID: "snowblind", Name: "Snowblind", StartingPV: 400, MinStartingUnits: 8, StartingWarchest: 400, StartingPilotSP: 150, MinPilots: 2, MaxStartingPilots: 6}, // assumed like Scouring Sands
+	{ID: "scouring_sands", Name: "Scouring Sands", StartingPV: 400, MinStartingUnits: 8, StartingWarchest: 400, StartingPilotSP: 150, MinPilots: 2, MaxStartingPilots: 6, MinPlayers: 1, MaxPlayers: 6, Era: "ilClan", Icon: "aces-scouring-sands.jpg"},
+	{ID: "snowblind", Name: "Snowblind", StartingPV: 400, MinStartingUnits: 8, StartingWarchest: 400, StartingPilotSP: 150, MinPilots: 2, MaxStartingPilots: 6, MinPlayers: 1, MaxPlayers: 6, Era: "ilClan", Icon: "aces-snowblind.jpg"}, // assumed like Scouring Sands
+	// Custom: a force for a campaign the site doesn't code (the players' own, or one not added yet), free-form like Snowblind until it is coded: its sorties are
+	// whatever the players log, at the book's PV they enter.
+	{ID: "custom", Name: "Custom", StartingPV: 400, MinStartingUnits: 8, StartingWarchest: 400, StartingPilotSP: 150, MinPilots: 2, MaxStartingPilots: 6, MinPlayers: 1, MaxPlayers: 6},
 }
 
 // CampaignByID looks a campaign up.
@@ -176,6 +184,23 @@ const (
 	DamageDestroyed Damage = "destroyed"
 )
 
+// DamageFromBattle is the damage level a battle left a unit at: destroyed when MekBay says so or its structure is gone; crippled with no armor left and half
+// its structure or less (Alpha Strike's crippling damage); structure for any structure lost or critical hit; armor for armor alone.
+func DamageFromBattle(u catalog.Unit, armorLost, structureLost, crits int, destroyed bool) Damage {
+	left := u.ASStruct - structureLost
+	switch {
+	case destroyed || (u.ASStruct > 0 && left <= 0):
+		return DamageDestroyed
+	case u.ASStruct > 0 && armorLost >= u.ASArmor && 2*left <= u.ASStruct:
+		return DamageCrippled
+	case structureLost > 0 || crits > 0:
+		return DamageStructure
+	case armorLost > 0:
+		return DamageArmor
+	}
+	return DamageNone
+}
+
 // ParseDamage checks a damage level.
 func ParseDamage(s string) (Damage, error) {
 	switch d := Damage(s); d {
@@ -270,4 +295,84 @@ func ParseSortieName(raw string) (string, error) {
 		return "", errors.New("Give the sortie its name, 1 to 60 characters.")
 	}
 	return name, nil
+}
+
+// PilotShares is what each Named Pilot earns from a sortie (rulebook p.35, Improving Named Pilots): a pilot who took part earns the sortie's maximum (cap,
+// from its outcome), one who sat out half of it, one killed nothing. The shares come out of the sortie's earnings: when the earnings can't pay every pilot
+// their maximum, they are divided evenly (a pilot who sat out counting half), and when the earnings are nothing or less, or the warchest balance after them
+// is (balance), nobody earns SP. The MVP's bonus comes on top, from nowhere (MVPBonus).
+func PilotShares(earnings, balance, capSP, took, satOut int) (full, half int) {
+	if earnings <= 0 || balance <= 0 || capSP <= 0 || took+satOut == 0 {
+		return 0, 0
+	}
+	if capSP*took+capSP/2*satOut <= earnings {
+		return capSP, capSP / 2
+	}
+	s := 2 * earnings / (2*took + satOut)
+	return s, s / 2
+}
+
+// SalvageTarget is the 2D6 roll a destroyed unit needs to pass its Salvage Check (rulebook p.33, Check for Casualties): BattleMech 4+, combat vehicle 6+,
+// battle armor 8+, conventional infantry 10+. A unit that fails is truly destroyed. Other types are checked as the nearest of those (an IndustrialMech as a
+// 'Mech, a support vehicle as a vehicle).
+func SalvageTarget(asType string) int {
+	switch asType {
+	case "CV", "SV":
+		return 6
+	case "BA":
+		return 8
+	case "CI":
+		return 10
+	}
+	return 4
+}
+
+// CrewResult is what a destroyed unit's crew roll (2D6) gives: 2-3 killed, 4-6 wounded, 7+ unscathed (rulebook p.33).
+func CrewResult(roll int) string {
+	switch {
+	case roll <= 3:
+		return CrewKilled
+	case roll <= 6:
+		return CrewWounded
+	}
+	return CrewFine
+}
+
+// A destroyed unit's crew after the sortie.
+const (
+	CrewFine    = "fine"
+	CrewWounded = "wounded"
+	CrewKilled  = "killed"
+)
+
+// Why a unit was removed from its battle in MekBay. MekBay records no pip for the critical hits that destroy a unit outright (a 'Mech's Unit Destroyed, a
+// vehicle's Crew Killed on the Aces table, an Ammo hit without CASE): its card just says to remove the unit, so the players remove it from the force, and
+// completing the sortie asks which happened (rulebook p.33).
+const (
+	RemovedCrewCrit = "crew-crit" // Unit Destroyed ('Mech) or Crew Killed (vehicle): the crew is killed; the Salvage Check as usual
+	RemovedAmmo     = "ammo"      // an Ammo hit without CASE: truly destroyed (no Salvage Check); the crew rolls as usual
+	RemovedCrash    = "crash"     // a VTOL crashed: truly destroyed; the crew rolls as usual
+	RemovedOther    = "other"     // destroyed some other way: the Salvage Check and the crew roll as usual
+)
+
+// RemovalReason is one way a unit can have been removed, offered for it.
+type RemovalReason struct {
+	Value string `json:"value"`
+	Label string `json:"label"`
+}
+
+// RemovalReasons are the ways a unit of this Alpha Strike type (and movement) can have been removed: a 'Mech's Unit Destroyed or a vehicle's Crew Killed
+// critical hit, an Ammo hit without CASE, a VTOL's crash, or another destruction. Battle armor and infantry take no critical hits in Alpha Strike.
+func RemovalReasons(u catalog.Unit) []RemovalReason {
+	var out []RemovalReason
+	switch u.ASType {
+	case "BM", "IM", "PM":
+		out = append(out, RemovalReason{RemovedCrewCrit, "Unit Destroyed"}, RemovalReason{RemovedAmmo, "Ammo hit w/o CASE"})
+	case "CV", "SV":
+		out = append(out, RemovalReason{RemovedCrewCrit, "Crew Killed"}, RemovalReason{RemovedAmmo, "Ammo hit w/o CASE"})
+		if strings.Contains(u.ASMove, "v") {
+			out = append(out, RemovalReason{RemovedCrash, "Crashed"})
+		}
+	}
+	return append(out, RemovalReason{RemovedOther, "Other"})
 }

@@ -12,8 +12,9 @@
 //
 // `detail` is an optional second line in bold yellow, the same style as the repair dialog's cost line (e.g. "Cost 10 SP. Warchest 4,500 \u2192 4,490 SP.").
 //
-// It resolves true when the player confirms and false for Cancel, Escape or a click on the backdrop. `danger` makes the
-// confirm button red and puts the focus on Cancel, so a stray Enter never confirms something destructive. Text is inserted
+// It resolves true when the player confirms and false for Cancel, Escape or a click on the backdrop. It opens with the focus on the dialog itself (no
+// button lit up, see dom.js); Enter confirms, unless `danger`, which makes the confirm button red and Enter do nothing, so a stray Enter never confirms
+// something destructive. Text is inserted
 // as text, never HTML. It opens on top of any dialog that is already open (a modal dialog stacks above the others).
 (function () {
   var dialog = null, titleEl = null, messageEl = null, itemsEl = null, detailEl = null, errorEl = null, okBtn = null, cancelBtn = null;
@@ -81,6 +82,10 @@
     // dialog, and that stale event must not answer it. A close that leaves the dialog shut is the player's (Escape) and cancels.
     dialog.addEventListener('close', function () { if (!dialog.open) finish(false); });
     dialog.addEventListener('click', function (e) { if (e.target === dialog && !busy) finish(false); });
+    // Enter with the focus on the dialog itself confirms a question that isn't destructive (a focused button takes Enter as its own click).
+    dialog.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && e.target === dialog && !busy && !dialog.classList.contains('danger')) { e.preventDefault(); okBtn.click(); }
+    });
     document.body.appendChild(dialog);
   }
 
@@ -114,7 +119,6 @@
     return new Promise(function (resolve) {
       settle = resolve;
       dialog.showModal();
-      (o.danger ? cancelBtn : okBtn).focus();
     });
   }
 

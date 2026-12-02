@@ -19,7 +19,7 @@ func TestAcesHistoryAndRollback(t *testing.T) {
 	for i := 0; i < 7; i++ {
 		units = append(units, "SVSaviorRepairVehicle")
 	}
-	code, text := postJSON(t, srv, "/api/aces/force", map[string]any{"name": "Sand Foxes", "campaign": "scouring_sands", "pvLevel": "standard", "spLevel": "standard",
+	code, text := postJSON(t, srv, "/api/aces/force", map[string]any{"name": "Sand Foxes", "campaign": "custom", "pvLevel": "standard", "spLevel": "standard",
 		"pilots": []map[string]any{{"callsign": "Steve", "type": "BM", "sp": map[string]int{"skill": 150}}, {"callsign": "Mario", "type": "CV", "sp": map[string]int{"skill": 150}}},
 		"units":  units}, cookie, srv.URL)
 	if code != http.StatusOK {
@@ -42,7 +42,7 @@ func TestAcesHistoryAndRollback(t *testing.T) {
 		return do("/api/aces/force/settings", map[string]any{"name": "Sand Foxes", "pvLevel": "standard", "spLevel": "standard"})
 	}
 	f := read()
-	if len(f.History) != 1 || !strings.HasPrefix(f.History[0].Text, "Created Sand Foxes for Scouring Sands") || f.History[0].CheckpointLabel != "Force created" {
+	if len(f.History) != 1 || !strings.HasPrefix(f.History[0].Text, "Created Sand Foxes for Custom") || f.History[0].CheckpointLabel != "Force created" {
 		t.Fatalf("after creation: %+v", f.History)
 	}
 	// A purchase: a Units line with its cost.

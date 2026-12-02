@@ -65,7 +65,7 @@ func TestMissionOutcomeEndToEnd(t *testing.T) {
 	a0, k0, run0 := state()
 
 	// The mission page offers the completion dialog instead of a plain mark.
-	page := body(t, srv, "/refusalwar/scenario_000/", cookie)
+	page := body(t, srv, "/classic/refusalwar/1/scenario_000/", cookie)
 	if !strings.Contains(page, `id="outcome-open"`) || !strings.Contains(page, `id="outcome-dialog"`) || strings.Contains(page, "mission-log-toggle") || !strings.Contains(page, "/static/outcome.js") || !strings.Contains(page, "Alrek") {
 		t.Fatalf("Scenario 000 completes by reporting its outcome: %.500s", page)
 	}
@@ -148,7 +148,7 @@ func TestMissionOutcomeEndToEnd(t *testing.T) {
 		t.Errorf("the rewards were given once: %d", a.TotalSP)
 	}
 	// The page now reports what happened, 001 is open, and the Complete button is gone.
-	page = body(t, srv, "/refusalwar/scenario_000/", cookie)
+	page = body(t, srv, "/classic/refusalwar/1/scenario_000/", cookie)
 	for _, want := range []string{`id="outcome-summary"`, "<b>Alrek</b>", `<span class="outcome-mvp-badge">MVP</span>`, "Kills: 2", "&#43;400 SP", "&#43;20 SP (MVP)", "<b>Katarina</b>", "permanently removed", "<span>Completed</span>"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the report on the page is missing %q", want)
@@ -157,12 +157,12 @@ func TestMissionOutcomeEndToEnd(t *testing.T) {
 	if strings.Contains(page, `id="outcome-open"`) || strings.Contains(page, `id="outcome-dialog"`) {
 		t.Error("a completed mission has nothing left to report")
 	}
-	if !strings.Contains(body(t, srv, "/refusalwar/", cookie), `class="card available" href="/refusalwar/scenario_001/"`) {
+	if !strings.Contains(body(t, srv, "/classic/refusalwar/1/", cookie), `class="card available" href="/classic/refusalwar/1/scenario_001/"`) {
 		t.Error("Scenario 001 is available now")
 	}
 
 	// The replacement pilot is free: the note says so, and recruiting uses the credit instead of the warchest.
-	man := body(t, srv, "/refusalwar/manage/", cookie)
+	man := body(t, srv, "/classic/refusalwar/1/manage/", cookie)
 	if !strings.Contains(man, "A replacement pilot is free: recruiting costs no SP.") || !strings.Contains(man, `data-cost="0"`) || strings.Contains(man, `id="recruit-open" disabled`) {
 		t.Errorf("a free replacement: %.300s", man)
 	}
@@ -228,7 +228,7 @@ func TestScenario000MVP(t *testing.T) {
 	}
 
 	srv, _, cookie := startedCompany(t)
-	if page := body(t, srv, "/refusalwar/scenario_000/", cookie); !strings.Contains(page, `data-mvp-sp="20"`) {
+	if page := body(t, srv, "/classic/refusalwar/1/scenario_000/", cookie); !strings.Contains(page, `data-mvp-sp="20"`) {
 		t.Error("the completion dialog should be told the MVP bonus")
 	}
 }

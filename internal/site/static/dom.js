@@ -93,7 +93,8 @@
   // shows a soft shadow, as if the list slid under it, and while rows are hidden below it a "▾ N more" button under it says how many (a row cut off at the
   // edge counts) and, clicked, scrolls down by most of the list's height. Each goes once the list reaches that end. Returns { wrap, more, update }: put wrap
   // (which holds the list) and more where the list was, and call update() after changing the rows.
-  function scrollCue(list) {
+  // items (optional) is a selector for the rows to count, when they are not the list's own children (a list of sections, each with its rows).
+  function scrollCue(list, items) {
     var wrap = el('div', 'scroll-cue');
     var more = el('button', 'scroll-more');
     more.type = 'button';
@@ -103,7 +104,12 @@
       wrap.classList.toggle('shadow-below', list.scrollTop + list.clientHeight < list.scrollHeight - 1);
       wrap.classList.toggle('shadow-above', list.scrollTop > 1);
       var bottom = list.scrollTop + list.clientHeight, hidden = 0;
-      for (var i = 0; i < list.children.length; i++) if (list.children[i].offsetTop + list.children[i].offsetHeight > bottom + 1) hidden++;
+      if (items) {
+        var edge = list.getBoundingClientRect().bottom;
+        list.querySelectorAll(items).forEach(function (row) { if (row.getBoundingClientRect().bottom > edge + 1) hidden++; });
+      } else {
+        for (var i = 0; i < list.children.length; i++) if (list.children[i].offsetTop + list.children[i].offsetHeight > bottom + 1) hidden++;
+      }
       more.hidden = hidden === 0;
       more.textContent = '\u25BE ' + hidden + ' more';
     }
@@ -140,5 +146,38 @@
     }, true); // first, so the box's own listeners see the value that stays
   }
 
-  window.Dom = { el: el, commas: commas, capDigits: capDigits, ARROW: ARROW, REFRESH_ICON: REFRESH_ICON, statBox: statBox, players: players, costLine: costLine, scrollCue: scrollCue };
+  // Opening a dialog puts the focus on the dialog itself rather than on its first button, which the browser would otherwise light up with a focus ring
+  // as if the player had tabbed to it. A dialog that names its own first focus (an element with autofocus, such as the Start wizard's title) keeps it, and
+  // a script that focuses a field after opening still does. Tab moves into the dialog from there; Escape and the wizards' keys work as before.
+  if (typeof HTMLDialogElement !== 'undefined' && HTMLDialogElement.prototype.showModal) {
+    var showModal = HTMLDialogElement.prototype.showModal;
+    HTMLDialogElement.prototype.showModal = function () {
+      var own = this.hasAttribute('autofocus') || !!this.querySelector('[autofocus]');
+      if (!own && !this.hasAttribute('tabindex')) this.setAttribute('tabindex', '-1');
+      var r = showModal.apply(this, arguments);
+      // Not every browser takes autofocus on a dialog itself: one that put the focus on a button is overruled.
+      var a = document.activeElement;
+      if (!own && a !== this && this.contains(a) && a.tagName === 'BUTTON') this.focus();
+      return r;
+    };
+  }
+
+  // A pilot's (or crew's) fate over their portrait: killed puts the site's K.I.A. stamp across it and greys it out; wounded puts a medical cross in its corner
+  // and dims it; anything else clears both. wrap holds the portrait image (it is made the stamp's frame).
+  var CROSS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/></svg>';
+  function portraitFate(wrap, fate) {
+    wrap.classList.add('portrait-fate');
+    wrap.classList.toggle('fate-kia', fate === 'killed');
+    wrap.classList.toggle('fate-wounded', fate === 'wounded');
+    wrap.querySelectorAll('.kia-stamp, .wounded-mark').forEach(function (n) { n.remove(); });
+    if (fate === 'killed') wrap.appendChild(el('span', 'kia-stamp', 'K.I.A.'));
+    if (fate === 'wounded') {
+      var mark = el('span', 'wounded-mark');
+      mark.innerHTML = CROSS; // a constant above, never data
+      mark.title = 'Wounded';
+      wrap.appendChild(mark);
+    }
+  }
+
+  window.Dom = { el: el, commas: commas, capDigits: capDigits, ARROW: ARROW, REFRESH_ICON: REFRESH_ICON, statBox: statBox, portraitFate: portraitFate, players: players, costLine: costLine, scrollCue: scrollCue };
 })();

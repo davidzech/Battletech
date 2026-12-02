@@ -23,7 +23,7 @@ func TestEdgeAbilitiesThroughThePages(t *testing.T) {
 		}
 		return post(t, srv, "/api/pilots/abilities", v, cookie, srv.URL).StatusCode
 	}
-	page := func() string { return body(t, srv, "/refusalwar/manage/", cookie) }
+	page := func() string { return body(t, srv, "/classic/refusalwar/1/manage/", cookie) }
 
 	// A pilot with no Edge abilities level has nothing to choose, but the picker is on the page, with the catalog.
 	p := page()

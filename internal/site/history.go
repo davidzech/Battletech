@@ -129,7 +129,7 @@ func shownInHistory(e storage.HistoryEntry) bool {
 
 // historyViews reads a campaign's history for the History dialog, newest first (without the lines shownInHistory hides), and its filters (one per kind, disabled for a kind it doesn't hold).
 func (s *Server) historyViews(r *http.Request, playthroughID string, c *content.Campaign) ([]historyView, []historyFilter) {
-	return s.historyViewsOf(r, playthroughID, c.Slug, historyLabels, startCheckpointLabel)
+	return s.historyViewsOf(r, playthroughID, c.Key, historyLabels, startCheckpointLabel)
 }
 
 // historyViewsOf is historyViews for any history: a Classic campaign's or an Aces force's (its key storage.AcesCampaign), with its own names for the kinds

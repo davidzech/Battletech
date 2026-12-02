@@ -17,13 +17,16 @@ import (
 // the earlier ones left, and ends with a review of the whole plan. This endpoint checks that plan on the server and describes it back. It does not touch MekBay:
 // POST /api/battle/start (battlestart.go) checks the same plan the same way and then builds the players' forces and the OpFor there.
 
+// classicMaxPlayers is the most players a Classic campaign can be played with, whatever its Intro.md says (an Aces campaign's range is its own).
+const classicMaxPlayers = 4
+
 // playerRange is how many players a campaign can be deployed with (Intro.md min_players and max_players); a campaign that doesn't say is a one-player campaign.
 func playerRange(c *content.Campaign) (lo, hi int) {
 	lo, hi = c.MinPlayers, c.MaxPlayers
 	if hi <= 0 {
 		return 1, 1
 	}
-	hi = min(hi, mekbay.MaxPlayers)
+	hi = min(hi, classicMaxPlayers)
 	if lo <= 0 || lo > hi {
 		lo = 1
 	}
@@ -145,7 +148,7 @@ func (s *Server) checkPlan(w http.ResponseWriter, r *http.Request) (*builtPlan, 
 		http.Error(w, msg, http.StatusBadRequest)
 		return nil, false
 	}
-	pilots, err := s.store.Pilots(r.Context(), pt.ID, c.Slug)
+	pilots, err := s.store.Pilots(r.Context(), pt.ID, c.Key)
 	if err != nil {
 		http.Error(w, "could not load your pilots", http.StatusInternalServerError)
 		return nil, false

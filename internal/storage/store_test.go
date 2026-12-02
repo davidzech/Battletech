@@ -363,3 +363,72 @@ func TestOldPlayerIDsAreForgotten(t *testing.T) {
 		t.Errorf("the table of players' own IDs is gone: %d %v", n, err)
 	}
 }
+
+// A campaign can have several runs (forces) per player: the first keeps the campaign's slug as its key (as every run did before), the others slug~<n>; each
+// has a number, its URL's, within the campaign. A run from before numbers gets number 1 when the database is opened.
+func TestRunsOfACampaign(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "runs.db")
+	s, err := OpenSQLite(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.EnsurePlaythrough(ctx, "pt"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.StartRun(ctx, "pt", "refusalwar", []byte(`{"name":"h","groups":[]}`)); err != nil {
+		t.Fatal(err)
+	}
+	// A database from before run numbers.
+	if _, err := s.db.Exec(`ALTER TABLE campaign_runs DROP COLUMN run_id`); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	if s, err = OpenSQLite(path); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if r, ok, err := s.Run(ctx, "pt", "refusalwar"); err != nil || !ok || r.RunID != "1" {
+		t.Fatalf("the old run: %+v %v %v", r, ok, err)
+	}
+	// The next force takes slug~2 and number 2; another campaign's numbers are its own.
+	key, err := s.NewRunKey(ctx, "pt", "refusalwar")
+	if err != nil || key != "refusalwar~2" {
+		t.Fatalf("the next key: %q %v", key, err)
+	}
+	if err := s.StartRun(ctx, "pt", key, []byte(`{"name":"h","groups":[]}`)); err != nil {
+		t.Fatal(err)
+	}
+	if k, _ := s.NewRunKey(ctx, "pt", "othercamp"); k != "othercamp" {
+		t.Errorf("another campaign's first key: %q", k)
+	}
+	if err := s.StartRun(ctx, "pt", "othercamp", []byte(`{"name":"h","groups":[]}`)); err != nil {
+		t.Fatal(err)
+	}
+	runs, err := s.Runs(ctx, "pt", "refusalwar")
+	if err != nil || len(runs) != 2 || runs[0].Campaign != "refusalwar" || runs[1].Campaign != "refusalwar~2" || runs[1].RunID != "2" {
+		t.Fatalf("Refusal War's runs: %+v %v", runs, err)
+	}
+	if r, ok, _ := s.RunByID(ctx, "pt", "othercamp", "1"); !ok || r.Campaign != "othercamp" {
+		t.Errorf("othercamp's force 1: %+v %v", r, ok)
+	}
+	if r, ok, _ := s.RunByID(ctx, "pt", "refusalwar", "2"); !ok || r.Campaign != "refusalwar~2" {
+		t.Errorf("Refusal War's force 2: %+v %v", r, ok)
+	}
+	if _, ok, _ := s.RunByID(ctx, "pt", "refusalwar", "3"); ok {
+		t.Error("a force that doesn't exist")
+	}
+	// Deleting the first frees the slug for the next force, which still takes a new number.
+	if _, err := s.DeleteRun(ctx, "pt", "refusalwar"); err != nil {
+		t.Fatal(err)
+	}
+	if k, _ := s.NewRunKey(ctx, "pt", "refusalwar"); k != "refusalwar" {
+		t.Errorf("after deleting the first: %q", k)
+	}
+	if err := s.StartRun(ctx, "pt", "refusalwar", []byte(`{"name":"h","groups":[]}`)); err != nil {
+		t.Fatal(err)
+	}
+	if r, _, _ := s.Run(ctx, "pt", "refusalwar"); r.RunID != "3" {
+		t.Errorf("the new force's number: %q", r.RunID)
+	}
+}

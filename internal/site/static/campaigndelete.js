@@ -1,5 +1,5 @@
 // Campaign page: the Danger zone's Delete button opens a confirmation popup; confirming asks once more ("Are you sure?"), and confirming that deletes the
-// campaign's progress (POST /api/campaign/delete) and reloads, which shows the campaign as not started.
+// campaign's progress (POST /api/campaign/delete) and goes to the campaign's forces list (the zone's data-home), the force's own page being gone.
 (function () {
   var zone = document.getElementById('danger-zone');
   var dialog = document.getElementById('delete-dialog');
@@ -34,6 +34,6 @@
       title: 'Are you sure?',
       message: 'All of this campaign\'s progress will be lost for good.',
       confirmLabel: 'Yes, delete it', busyLabel: 'Deleting', danger: true, action: post
-    }).then(function (done) { if (done) location.reload(); });
+    }).then(function (done) { if (done) location.href = zone.dataset.home || '/'; });
   });
 })();

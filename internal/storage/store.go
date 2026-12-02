@@ -36,7 +36,11 @@ func (p Playthrough) Configured() bool { return p.AccountName != "" }
 // CampaignRun is a playthrough's run through one campaign. It exists once the campaign has been started, and has
 // its own hangar (see hangar.go; loaded on its own, by Store.Hangar).
 type CampaignRun struct {
-	Campaign     string // the campaign's slug, e.g. "refusalwar"
+	// Campaign is the run's key, which every table of a run is keyed by (with the playthrough): the campaign's slug for the player's first force of it (e.g.
+	// "refusalwar"), slug~<id> for another (content.SlugOfKey reads the slug back).
+	Campaign string
+	// RunID is the force's number among the player's forces of the campaign, in its URL (/classic/<slug>/<run id>/): 1 for the first, given when it starts.
+	RunID        string
 	Warchest     int    // the force's finances in SP; starts at the campaign's starting_warchest
 	ForceName    string // the campaign's force name, e.g. "Wolf's Dragoons", chosen when the campaign is started and editable on the Manage page ("" on a run from before it was asked)
 	FreeRecruits int    // recruits that cost no SP (a mission outcome can grant them, e.g. a replacement for a pilot who died)
@@ -248,11 +252,22 @@ func (s *Store) init() error {
 	if err := s.ensureColumn("mekbay_operations", "status_at", "INTEGER NOT NULL DEFAULT 0"); err != nil {
 		return err
 	}
+	// The hangar units a battle deployed (JSON), so a unit deleted from it in MekBay is noticed ('' for a battle started before it was kept).
+	if err := s.ensureColumn("mekbay_operations", "deployed", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		return err
+	}
 	// The last history entry when a checkpoint was taken: rolling back to it deletes every later entry (0 for a checkpoint older than the history).
 	if err := s.ensureColumn("campaign_checkpoints", "history_seq", "INTEGER NOT NULL DEFAULT 0"); err != nil {
 		return err
 	}
 	if err := s.ensureColumn("campaign_runs", "warchest", "INTEGER NOT NULL DEFAULT 0"); err != nil {
+		return err
+	}
+	// A run's own ID, in its force's URL; runs from before get one each, then IDs are unique within a playthrough.
+	if err := s.ensureColumn("campaign_runs", "run_id", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		return err
+	}
+	if err := s.fillRunIDs(); err != nil {
 		return err
 	}
 	// A named pilot wounded in their last mission (1 to 5 crew hits): they sit out the next one and are healed when it is completed.
@@ -513,13 +528,89 @@ func (s *Store) RefundWarchest(ctx context.Context, playthroughID, campaign stri
 // Run loads a playthrough's run through a campaign; ok is false if the campaign hasn't been started.
 func (s *Store) Run(ctx context.Context, playthroughID, campaign string) (r CampaignRun, ok bool, err error) {
 	err = s.db.QueryRowContext(ctx,
-		s.q(`SELECT campaign, warchest, players, force_name, free_recruits FROM campaign_runs WHERE playthrough_id = ? AND campaign = ?`),
+		s.q(`SELECT `+runColumns+` FROM campaign_runs WHERE playthrough_id = ? AND campaign = ?`),
 		playthroughID, campaign,
-	).Scan(&r.Campaign, &r.Warchest, &r.Players, &r.ForceName, &r.FreeRecruits)
+	).Scan(&r.Campaign, &r.RunID, &r.Warchest, &r.Players, &r.ForceName, &r.FreeRecruits)
 	if errors.Is(err, sql.ErrNoRows) {
 		return CampaignRun{}, false, nil
 	}
 	return r, err == nil, err
+}
+
+// slugOfKey is the campaign slug of a run's key (content.SlugOfKey).
+func slugOfKey(key string) string {
+	slug, _, _ := strings.Cut(key, "~")
+	return slug
+}
+
+const runColumns = `campaign, run_id, warchest, players, force_name, free_recruits`
+
+// RunByID finds one of the playthrough's runs of a campaign (by its slug) by its ID (its URL's number).
+func (s *Store) RunByID(ctx context.Context, playthroughID, slug, runID string) (r CampaignRun, ok bool, err error) {
+	if runID == "" {
+		return CampaignRun{}, false, nil
+	}
+	err = s.db.QueryRowContext(ctx, s.q(`SELECT `+runColumns+` FROM campaign_runs WHERE playthrough_id = ? AND (campaign = ? OR campaign LIKE ?) AND run_id = ?`),
+		playthroughID, slug, slug+"~%", runID).
+		Scan(&r.Campaign, &r.RunID, &r.Warchest, &r.Players, &r.ForceName, &r.FreeRecruits)
+	if errors.Is(err, sql.ErrNoRows) {
+		return CampaignRun{}, false, nil
+	}
+	return r, err == nil, err
+}
+
+// Runs lists the playthrough's runs (forces) of one campaign, by its slug, oldest first.
+func (s *Store) Runs(ctx context.Context, playthroughID, slug string) ([]CampaignRun, error) {
+	rows, err := s.db.QueryContext(ctx, s.q(`SELECT `+runColumns+` FROM campaign_runs WHERE playthrough_id = ? AND (campaign = ? OR campaign LIKE ?) ORDER BY started_at, campaign`),
+		playthroughID, slug, slug+"~%")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []CampaignRun
+	for rows.Next() {
+		var r CampaignRun
+		if err := rows.Scan(&r.Campaign, &r.RunID, &r.Warchest, &r.Players, &r.ForceName, &r.FreeRecruits); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// NewRunKey is the key a new force of the campaign (by its slug) takes: the slug itself while the player has no run under it (their first force, as every run
+// was before a campaign could have several), else slug~<the number it will take>.
+func (s *Store) NewRunKey(ctx context.Context, playthroughID, slug string) (string, error) {
+	var n int
+	if err := s.db.QueryRowContext(ctx, s.q(`SELECT COUNT(*) FROM campaign_runs WHERE playthrough_id = ? AND campaign = ?`), playthroughID, slug).Scan(&n); err != nil {
+		return "", err
+	}
+	if n == 0 {
+		return slug, nil
+	}
+	next, err := s.nextRunID(ctx, s.db, playthroughID, slug)
+	if err != nil {
+		return "", err
+	}
+	return slug + "~" + next, nil
+}
+
+type queryRower interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+// nextRunID is the number the playthrough's next force of a campaign takes: one more than the highest so far (1 for the first).
+func (s *Store) nextRunID(ctx context.Context, q queryRower, playthroughID, slug string) (string, error) {
+	var max int
+	err := q.QueryRowContext(ctx, s.q(`SELECT COALESCE(MAX(CAST(run_id AS INTEGER)), 0) FROM campaign_runs WHERE playthrough_id = ? AND (campaign = ? OR campaign LIKE ?) AND run_id <> ''`),
+		playthroughID, slug, slug+"~%").Scan(&max)
+	return strconv.Itoa(max + 1), err
+}
+
+// fillRunIDs numbers every run without an ID (from before runs had them): a player had one run per campaign then, so each becomes force 1 of its campaign.
+func (s *Store) fillRunIDs() error {
+	_, err := s.db.Exec(`UPDATE campaign_runs SET run_id = '1' WHERE run_id = ''`)
+	return err
 }
 
 // SetForceName renames a started campaign's force. sql.ErrNoRows if the campaign hasn't been started.
@@ -562,10 +653,14 @@ func (s *Store) StartRunWithPilots(ctx context.Context, playthroughID, campaign 
 	}
 	defer tx.Rollback()
 	// The run is inserted unless it is there: of two starts at once the second waits for the first, then finds its row and inserts nothing.
+	runID, err := s.nextRunID(ctx, tx, playthroughID, slugOfKey(campaign))
+	if err != nil {
+		return err
+	}
 	res, err := tx.ExecContext(ctx,
-		s.q(`INSERT INTO campaign_runs (playthrough_id, campaign, hangar, warchest, players, force_name) VALUES (?, ?, ?, ?, ?, ?)
+		s.q(`INSERT INTO campaign_runs (playthrough_id, campaign, run_id, hangar, warchest, players, force_name) VALUES (?, ?, ?, ?, ?, ?, ?)
 		     ON CONFLICT (playthrough_id, campaign) DO NOTHING`),
-		playthroughID, campaign, string(hangar), warchest, players, forceName)
+		playthroughID, campaign, runID, string(hangar), warchest, players, forceName)
 	if err != nil {
 		return err
 	}

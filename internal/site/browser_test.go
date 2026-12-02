@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/davidzech/Battletech/internal/aces"
 	"github.com/davidzech/Battletech/internal/mekbay"
 	"github.com/davidzech/Battletech/internal/storage"
 )
@@ -34,6 +35,8 @@ func TestBrowser(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { store.Close() })
+	// Scouring Sands' book lists no opposing forces yet: 002 gets one here, for the suite to see a sortie page with one.
+	withBookOpFor(t, "002", &aces.OpFor{Name: "Probe", PV: 213, CommandDeck: "MechWarrior", StartingCard: "A", Units: []aces.OpForUnit{{Unit: "BMMadCat_Prime", Skill: ptr(3), Pilot: "Star Commander Maya", Count: 1, Commander: true, Deck: "Skirmisher[JMPS]"}, {Unit: "SVSaviorRepairVehicle", Count: 2, Deploy: aces.DeployReserve}}})
 	fake := &fakeMekBay{hangar: startingHangar()}
 
 	mux := http.NewServeMux()
@@ -61,6 +64,18 @@ func TestBrowser(t *testing.T) {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	// POST /__test/battle-units (the battle's units by ID, as MekBay holds them) sets what reading the battle back answers: an Aces sortie's damage.
+	mux.HandleFunc("POST /__test/battle-units", func(w http.ResponseWriter, r *http.Request) {
+		var units map[string]map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&units); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		fake.mu.Lock()
+		fake.battleUnits = units
+		fake.mu.Unlock()
 		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("POST /__test/battle", func(w http.ResponseWriter, r *http.Request) {

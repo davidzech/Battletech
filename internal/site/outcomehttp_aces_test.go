@@ -102,7 +102,7 @@ Rest, then raid again.
 	}
 	run0, _, _ := store.Run(ctx, id, "refusalwar")
 
-	page := body(t, srv, "/refusalwar/scenario_000/", cookie)
+	page := body(t, srv, "/classic/refusalwar/1/scenario_000/", cookie)
 	if !strings.Contains(page, `id="outcome-open"`) || !strings.Contains(page, "Destroy the depot") || !strings.Contains(page, "400 SP") || !strings.Contains(page, "Escape with the data") {
 		t.Fatalf("an Aces-style mission completes by reporting; its objectives reach the dialog: %.500s", page)
 	}
@@ -131,7 +131,9 @@ Rest, then raid again.
 		t.Fatalf("a commit without the MVP: %d", got)
 	}
 	// With a battle in progress, the battle's units are written back into the hangar before the mission is completed: if that fails, nothing is completed.
-	if err := store.SaveMekBayOperation(ctx, id, "refusalwar", "scenario_000", storage.MekBayOperation{OpForInstance: "opfor", OperationID: "op-1"}); err != nil {
+	// It deployed the Mist Lynx (ua) and the Kit Fox (ub); the players then deleted the Kit Fox from the battle in MekBay, so it counts as destroyed.
+	if err := store.SaveMekBayOperation(ctx, id, "refusalwar", "scenario_000", storage.MekBayOperation{OpForInstance: "opfor", OperationID: "op-1",
+		Deployed: []storage.DeployedUnit{{ID: "ua", Name: "Mist Lynx"}, {ID: "ub", Name: "Kit Fox"}}}); err != nil {
 		t.Fatal(err)
 	}
 	fake.mu.Lock()
@@ -156,8 +158,11 @@ Rest, then raid again.
 	if u, _ := runUnit(t, store, "wolfpack2026", "refusalwar", "ua"); !u.Damaged || u.Locations["CT"].Armor != 7 || u.Pilot != "" || u.Gunnery != 4 {
 		t.Errorf("the battle's damage is in the hangar, and the crew is reset: %+v", u)
 	}
-	if u, _ := runUnit(t, store, "wolfpack2026", "refusalwar", "ub"); u.Damaged {
-		t.Errorf("a mech that didn't fight is untouched: %+v", u)
+	if u, _ := runUnit(t, store, "wolfpack2026", "refusalwar", "ub"); !u.Destroyed {
+		t.Errorf("a mech deleted from the battle in MekBay is destroyed: %+v", u)
+	}
+	if hist, _ := store.History(ctx, id, "refusalwar"); len(hist) == 0 || !strings.Contains(hist[len(hist)-1].Text+hist[0].Text, "Removed from the battle in MekBay, so destroyed: Kit Fox.") {
+		t.Errorf("the History says the Kit Fox was removed: %+v", hist)
 	}
 	// Once the mission is completed nothing refers to its battle any more, so it is deleted in MekBay, in the background.
 	eventually(t, "the completed mission's battle is deleted in MekBay", func() (bool, any) {
@@ -187,7 +192,7 @@ Rest, then raid again.
 	if len(ledger) != 2 || ledger[0].Keyword != "data_saved" && ledger[0].Keyword != "depot_gone" {
 		t.Errorf("the keywords are in the ledger: %+v", ledger)
 	}
-	page = body(t, srv, "/refusalwar/scenario_000/", cookie)
+	page = body(t, srv, "/classic/refusalwar/1/scenario_000/", cookie)
 	for _, want := range []string{`id="outcome-summary"`, "<b>Jarek</b>", "<b>Sybille</b>", "benched", "&#43;40 SP (benched: half)", "Awarded: 600 SP", "Assigned to pilots: 200 SP", "Warchest: +400 SP", "Keywords granted:", `<li class="keyword-chip" data-text="The depot was destroyed.">Depot Gone</li>`, "Killed in Action."} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the report on the page is missing %q", want)
@@ -203,7 +208,7 @@ Rest, then raid again.
 		t.Error("an aftermath whose condition didn't hold is not shown")
 	}
 	// The next scenario is open; a second report is refused.
-	if !strings.Contains(body(t, srv, "/refusalwar/", cookie), `class="card available" href="/refusalwar/scenario_001/"`) {
+	if !strings.Contains(body(t, srv, "/classic/refusalwar/1/", cookie), `class="card available" href="/classic/refusalwar/1/scenario_001/"`) {
 		t.Error("Scenario 001 is open")
 	}
 	if got := post(t, srv, "/api/campaign/scenario-outcome/commit", report(true, true, entries...), cookie, srv.URL).StatusCode; got == http.StatusNoContent {

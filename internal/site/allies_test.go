@@ -29,7 +29,7 @@ func TestScenarioAlliesJoinTheBattle(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	page := body(t, srv, "/refusalwar/scenario_004/", cookie)
+	page := body(t, srv, "/classic/refusalwar/1/scenario_004/", cookie)
 	if !strings.Contains(page, `id="deploy-allies"`) || !strings.Contains(page, "<b>Mist Lynx C</b> (3/2)") || !strings.Contains(page, "<b>Savior Repair Vehicle</b>") {
 		t.Errorf("the Deploy section names the allies: %.300s", page)
 	}

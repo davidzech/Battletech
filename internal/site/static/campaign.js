@@ -214,6 +214,12 @@
     nameInput.addEventListener('input', function () { p.name = nameInput.value; error.textContent = ''; updateNext(); });
     nameBlock.appendChild(nameLabel);
     nameBlock.appendChild(nameInput);
+    // Under the name, the rank the pilot starts at (the campaign's first rank: Refusal War's starting pilots are Cadets), as the pilot card's plate shows it.
+    if (wiz.dataset.firstRank) {
+      var rank = el('span', 'rank-label wiz-rank', wiz.dataset.firstRank);
+      rank.title = 'Starting pilots join at this rank';
+      nameBlock.appendChild(rank);
+    }
     var boxes = el('div', 'stat-boxes');
     var stats = ladders.map(statBox);
     stats.forEach(function (b) { boxes.appendChild(b); });
@@ -623,7 +629,8 @@
     busy = true;
     updateNext();
     post(parts.join('&')).then(function (res) {
-      if (res.ok) { started = true; clearState(); location.reload(); return; } // cleared first: the close event comes after the reload starts
+      // The new force's page (the response's Location); cleared first: the close event comes after the navigation starts.
+      if (res.ok) { started = true; clearState(); location.href = res.headers.get('Location') || location.href; return; }
       busy = false;
       updateNext();
       return res.text().then(function (t) { error.textContent = t.trim() || 'Could not start the campaign.'; });

@@ -20,7 +20,7 @@ async function pilotStep(page, name) {
 }
 
 async function nameAndPilots(page) {
-  await page.goto('/refusalwar/');
+  await page.goto('/classic/refusalwar/');
   await page.locator('#wizard-open').click();
   const wiz = page.locator('#start-wizard');
   await expect(wiz).toBeVisible();
@@ -77,16 +77,16 @@ test('builds a starting force from the unit search', async ({ page }) => {
   await expect(wiz.locator('.purchase-staged .mech-row')).toHaveCount(5);
 
   await wiz.locator('#wiz-next').click();
-  // The page reloads with the started campaign: the force, its pilots and the mechs picked.
+  // The page goes to the new force: its name, its pilots and the mechs picked.
   await expect(page.locator('#force-overview h2')).toHaveText('Wolf Spiders');
   await expect(page.locator('.roster-pilot')).toHaveCount(2);
   await expect(page.locator('#force-units .force-summary')).toContainText('5 units');
   await expect(page.locator('#force-units img[alt^="Grizzly"]')).toHaveCount(1);
   await expect(page.locator('#force-units img[alt^="Mist Lynx"]')).toHaveCount(2);
-  // A started campaign leaves nothing in the URL to come back to, and drops a wizard fragment left over (a bookmark).
-  await expect(page).not.toHaveURL(/#start=/);
+  // The new force's page: nothing left in the URL to come back to, and a wizard fragment left over (a bookmark) is dropped there.
+  await expect(page).toHaveURL(/\/classic\/refusalwar\/1\/$/);
   await expect(page.locator('#start-wizard')).toHaveCount(0);
-  await page.goto('/refusalwar/#start=' + Buffer.from(JSON.stringify({ v: 1, s: 1, f: 'Old' })).toString('base64url'));
+  await page.goto('/classic/refusalwar/1/#start=' + Buffer.from(JSON.stringify({ v: 1, s: 1, f: 'Old' })).toString('base64url'));
   await page.reload(); // a fragment-only change doesn't load the page again
   await expect(page.locator('#force-overview h2')).toHaveText('Wolf Spiders');
   await expect(page).not.toHaveURL(/#start=/);
@@ -120,7 +120,7 @@ test('copies a starting force from a MekBay link', async ({ page }) => {
 // portrait, SP, Edge abilities), the mechs picked and the unit search. Closing the wizard clears it.
 test('a reload brings the start wizard back where it was', async ({ page }) => {
   await newAccount(page);
-  await page.goto('/refusalwar/');
+  await page.goto('/classic/refusalwar/');
   await page.locator('#wizard-open').click();
   const wiz = page.locator('#start-wizard');
   const next = wiz.locator('#wiz-next');
@@ -198,7 +198,7 @@ test('a restored start wizard keeps only what still holds', async ({ page }) => 
     ],
     m: 'b', u: [['BMGrizzly', 1], ['BMNoSuchMech', 2]], q: 'Grizzly'
   };
-  await page.goto('/refusalwar/#start=' + Buffer.from(JSON.stringify(state)).toString('base64url'));
+  await page.goto('/classic/refusalwar/#start=' + Buffer.from(JSON.stringify(state)).toString('base64url'));
   const wiz = page.locator('#start-wizard');
   await expect(wiz).toBeVisible();
   // Katarina's 300 SP were more than her budget: she keeps the first 150 (in Gunnery), and her step is whole again, so the wizard opens on the hangar.
@@ -220,13 +220,13 @@ test('a restored start wizard keeps only what still holds', async ({ page }) => 
 
   // A step that isn't finished stops the wizard there: Alrek's SP no longer all allocated.
   state.p[0].a = [90, 0, 0, 0];
-  await page.goto('/refusalwar/#start=' + Buffer.from(JSON.stringify(state)).toString('base64url'));
+  await page.goto('/classic/refusalwar/#start=' + Buffer.from(JSON.stringify(state)).toString('base64url'));
   await page.reload(); // a fragment-only change doesn't load the page again
   await expect(wiz.locator('#wiz-count')).toHaveText('Step 3 of 5');
   await expect(wiz.locator('.alloc-remaining')).toHaveText('60 of 150 SP left to allocate');
 
   // Something that isn't a wizard state is dropped.
-  await page.goto('/refusalwar/#start=garbage');
+  await page.goto('/classic/refusalwar/#start=garbage');
   await page.reload();
   await expect(wiz).toBeHidden();
   await expect(page).not.toHaveURL(/#start=/);
@@ -235,7 +235,7 @@ test('a restored start wizard keeps only what still holds', async ({ page }) => 
 // Tab in an empty box with a suggested name (its placeholder) takes the suggestion; in a box with text, or with Shift, Tab moves on as usual (dom.js).
 test('Tab takes the suggested name in an empty box', async ({ page }) => {
   await newAccount(page);
-  await page.goto('/refusalwar/');
+  await page.goto('/classic/refusalwar/');
   await page.locator('#wizard-open').click();
   const wiz = page.locator('#start-wizard');
   const force = wiz.locator('#wiz-force');
@@ -264,4 +264,41 @@ test('Tab takes the suggested name in an empty box', async ({ page }) => {
   await name.focus();
   await page.keyboard.press('Tab');
   await expect(name).toHaveValue(pilot);
+});
+
+// The home page has a Classic BattleTech section (each campaign's forces list) and a BattleTech: Aces one (a row per Aces campaign); a campaign's page lists
+// the player's forces of it, starts new ones, and previews the campaign.
+test('lists a campaign\'s forces, starts another, and previews the campaign', async ({ page }) => {
+  await newAccount(page);
+  await page.goto('/');
+  await expect(page.locator('h2.section-title')).toHaveText(['Classic BattleTech', 'BattleTech: Aces']);
+  await expect(page.locator('#aces-campaigns .card')).toHaveCount(3); // Scouring Sands, Snowblind, Custom
+  await expect(page.locator('#aces-campaigns .card').first()).toContainText('Scouring Sands');
+  await expect(page.locator('#aces-campaigns .card').first()).toContainText('1-6 players');
+  await expect(page.locator('#aces-campaigns .card').first()).toContainText('ilClan Era');
+  await page.locator('#classic-campaigns .card', { hasText: 'Refusal War' }).click();
+  await expect(page).toHaveURL(/\/classic\/refusalwar\/$/);
+  await expect(page.locator('#classic-empty')).toBeVisible();
+  // Two forces, started through the endpoint the wizard posts to: both listed, each with its own page.
+  await setHangar(page, STARTING);
+  for (const name of ['Wolf Spiders', 'Ghost Bears']) {
+    const form = { campaign: 'refusalwar', hangar: HANGAR_LINK, players: '1', force_name: name, pilot0_name: 'Alrek', pilot0_gunnery: '90', pilot0_edge_tokens: '60',
+      pilot1_name: 'Katarina', pilot1_gunnery: '90', pilot1_edge_tokens: '60' };
+    const res = await page.request.post('/api/campaign/start', { form: form });
+    expect(res.status()).toBe(204);
+  }
+  await page.reload();
+  const forces = page.locator('#classic-forces .card');
+  await expect(forces).toHaveCount(2);
+  await expect(forces.nth(0)).toContainText('Wolf Spiders');
+  await expect(forces.nth(1)).toContainText('Ghost Bears');
+  await expect(forces.nth(1)).toHaveAttribute('href', '/classic/refusalwar/2/');
+  await forces.nth(1).click();
+  await expect(page.locator('#force-overview h2')).toHaveText('Ghost Bears');
+  // The preview: the campaign's briefing and missions, with no force of the player's.
+  await page.goto('/classic/refusalwar/');
+  await page.locator('#preview-open').click();
+  await expect(page).toHaveURL(/\/classic\/refusalwar\/preview\/$/);
+  await expect(page.locator('#campaign-preview')).toBeVisible();
+  await expect(page.locator('#force-overview')).toHaveCount(0);
 });

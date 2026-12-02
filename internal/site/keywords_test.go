@@ -20,7 +20,7 @@ func TestEditKeywords(t *testing.T) {
 	if err := store.CompleteWithOutcome(ctx, id, "refusalwar", "scenario_000", content.OutcomeResult{Pilots: []content.PilotOutcome{}, Keywords: []string{"scorched_earth", "sigint"}}, nil); err != nil {
 		t.Fatal(err)
 	}
-	p := body(t, srv, "/refusalwar/", cookie)
+	p := body(t, srv, "/classic/refusalwar/1/manage/", cookie)
 	for _, want := range []string{`id="keywords-open"`, `id="keywords-dialog"`, `value="scorched_earth" checked`, `value="avenger">`, "<b>Counter Intelligence</b>", "The chemical plant was completely destroyed."} {
 		if !strings.Contains(p, want) {
 			t.Errorf("the campaign page's keyword editor is missing %q", want)
@@ -40,7 +40,7 @@ func TestEditKeywords(t *testing.T) {
 	if len(got) != 2 || got["scorched_earth"] != "scenario_000" || got["avenger"] != "" {
 		t.Errorf("ledger after the edit: %+v", ledger)
 	}
-	for _, path := range []string{"/refusalwar/", "/refusalwar/manage/"} {
+	for _, path := range []string{"/classic/refusalwar/1/", "/classic/refusalwar/1/manage/"} {
 		p := body(t, srv, path, cookie)
 		// Scorched Earth was recorded against Scenario 000 above, but its source is 001; Avenger was added by hand, and its source is 002.
 		for _, want := range []string{`data-from="Scenario 001: Pyre Light">Scorched Earth</li>`, `data-from="Scenario 002: Flame Tongue">Avenger</li>`, `<script src="/static/keywordchips.js"`} {

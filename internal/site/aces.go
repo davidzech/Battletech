@@ -19,7 +19,7 @@ import (
 	"github.com/davidzech/Battletech/internal/storage"
 )
 
-// BattleTech: Aces force management (internal/aces): /aces/ lists the account's Aces forces and makes new ones, and /aces/forces/<force>/ is a force's roster,
+// BattleTech: Aces force management (internal/aces): /aces/<campaign>/ lists the account's forces of an Aces campaign and makes new ones, and /aces/<campaign>/<force>/ is a force's roster,
 // named pilots, memorial and campaign log, with the sortie log worked out for the player. Every change is a same-origin JSON POST under /api/aces/ from an
 // account with a name, and answers with the whole force as the page draws it (acesForceView), so the page simply redraws.
 
@@ -64,9 +64,11 @@ type acesSortieView struct {
 // acesForceView is everything the force page draws.
 type acesForceView struct {
 	// History is the force's history, newest first, with its rollback points, and HistoryFilters its kinds (the History dialog, drawn by aces.js).
-	History          []historyView         `json:"history"`
-	HistoryFilters   []historyFilter       `json:"historyFilters"`
-	ID               string                `json:"id"`
+	History        []historyView   `json:"history"`
+	HistoryFilters []historyFilter `json:"historyFilters"`
+	ID             string          `json:"id"`
+	// Book is the campaign path the force follows ("" for a free-form force): its sorties are launched from their own pages, not from the force's.
+	Book             string                `json:"book"`
 	Name             string                `json:"name"`
 	Campaign         aces.Campaign         `json:"campaign"`
 	PVLevel          aces.Difficulty       `json:"pvLevel"` // the Player Force PV % difficulty modifier
@@ -94,7 +96,7 @@ func acesView(f storage.AcesForce, units []storage.AcesUnit, pilots []pilot.Aces
 	camp, _ := aces.CampaignByID(f.Campaign)
 	pv, _ := aces.DifficultyByID(f.PVLevel)
 	sp, _ := aces.DifficultyByID(f.SPLevel)
-	v := acesForceView{ID: f.ID, Name: f.Name, Campaign: camp, PVLevel: pv, SPLevel: sp, StartingWarchest: f.StartingWarchest, OpeningPurchases: f.OpeningPurchases,
+	v := acesForceView{ID: f.ID, Book: f.Book, Name: f.Name, Campaign: camp, PVLevel: pv, SPLevel: sp, StartingWarchest: f.StartingWarchest, OpeningPurchases: f.OpeningPurchases,
 		OpeningBalance: f.StartingWarchest - f.OpeningPurchases, Warchest: f.Warchest(),
 		Units: []acesRosterUnit{}, Pilots: []pilot.AcesPilotView{}, Sorties: []acesSortieView{}}
 	for _, u := range units {
@@ -158,27 +160,55 @@ type acesForceCard struct {
 	Warchest                        string
 }
 
-// acesHome is GET /aces/: the account's forces and the New force wizard.
-func (s *Server) acesHome(w http.ResponseWriter, r *http.Request) {
-	p := Page{Title: "Aces | Campaigns", Crumbs: []Crumb{{Label: "Aces", URL: "/aces/"}}, AcesSetup: acesSetupJSON()}
+// acesCampaignURL is an Aces campaign's page, the list of the account's forces of it: /aces/<campaign>/.
+func acesCampaignURL(id string) string { return "/aces/" + id + "/" }
+
+// acesForceURL is a force's page: /aces/<campaign>/<force>/.
+func acesForceURL(campaign, id string) string { return acesCampaignURL(campaign) + id + "/" }
+
+// acesCampaignPage is GET /aces/<campaign>/: the account's forces of an Aces campaign, and the New force wizard for it (the campaign is not asked).
+func (s *Server) acesCampaignPage(w http.ResponseWriter, r *http.Request) {
+	c, ok := aces.CampaignByID(r.PathValue("campaign"))
+	if !ok {
+		s.notFound(w, r)
+		return
+	}
+	p := Page{Title: c.Name + " | Aces", Crumbs: []Crumb{{Label: c.Name, URL: acesCampaignURL(c.ID)}}, AcesSetup: acesSetupJSON(), AcesCampaign: c}
 	if seed := currentSeed(r); seed != "" {
 		list, err := s.store.AcesForces(r.Context(), playthroughID(seed))
 		if err != nil {
 			log.Printf("load Aces forces: %v", err)
 		}
 		for _, f := range list {
-			c, _ := aces.CampaignByID(f.Campaign)
+			if f.Campaign != c.ID {
+				continue
+			}
 			pv, _ := aces.DifficultyByID(f.PVLevel)
 			sp, _ := aces.DifficultyByID(f.SPLevel)
 			diff := fmt.Sprintf("PV %d%%, SP %d%%", pv.Percent, sp.Percent)
-			p.AcesForces = append(p.AcesForces, acesForceCard{URL: "/aces/forces/" + f.ID + "/", Name: f.Name, Campaign: c.Name, Difficulty: diff, Sorties: f.Sorties,
+			p.AcesForces = append(p.AcesForces, acesForceCard{URL: acesForceURL(f.Campaign, f.ID), Name: f.Name, Campaign: c.Name, Difficulty: diff, Sorties: f.Sorties,
 				Units: f.Units, Pilots: f.Pilots, Warchest: format.Commas(f.Warchest)})
 		}
 	}
 	s.render(w, r, http.StatusOK, "aces", p)
 }
 
-// acesForcePage is GET /aces/forces/<force>/.
+// acesForceRedirect is GET /aces/forces/<force>/, where a force's page was before forces were listed by campaign: it moves to /aces/<campaign>/<force>/.
+func (s *Server) acesForceRedirect(w http.ResponseWriter, r *http.Request) {
+	seed := currentSeed(r)
+	if seed == "" {
+		s.notFound(w, r)
+		return
+	}
+	f, _, _, err := s.store.AcesForce(r.Context(), playthroughID(seed), r.PathValue("force"))
+	if err != nil {
+		s.notFound(w, r)
+		return
+	}
+	http.Redirect(w, r, acesForceURL(f.Campaign, f.ID), http.StatusMovedPermanently)
+}
+
+// acesForcePage is GET /aces/<campaign>/<force>/: a coded campaign's force's overview (acesbook.go), or a free-form force's page.
 func (s *Server) acesForcePage(w http.ResponseWriter, r *http.Request) {
 	seed := currentSeed(r)
 	if seed == "" {
@@ -186,7 +216,7 @@ func (s *Server) acesForcePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f, units, pilots, err := s.store.AcesForce(r.Context(), playthroughID(seed), r.PathValue("force"))
-	if errors.Is(err, storage.ErrAcesForceNotFound) {
+	if errors.Is(err, storage.ErrAcesForceNotFound) || (err == nil && f.Campaign != r.PathValue("campaign")) {
 		s.notFound(w, r)
 		return
 	}
@@ -195,13 +225,11 @@ func (s *Server) acesForcePage(w http.ResponseWriter, r *http.Request) {
 		log.Printf("load Aces force: %v", err)
 		return
 	}
-	b, err := json.Marshal(s.acesViewWithHistory(r, playthroughID(seed), f, units, pilots))
-	if err != nil {
-		http.Error(w, "could not show the force", http.StatusInternalServerError)
+	if f.Book != "" {
+		s.acesOverview(w, r)
 		return
 	}
-	s.render(w, r, http.StatusOK, "acesforce", Page{Title: f.Name + " | Aces", Crumbs: []Crumb{{Label: "Aces", URL: "/aces/"}, {Label: f.Name, URL: "/aces/forces/" + f.ID + "/"}},
-		AcesSetup: acesSetupJSON(), AcesForce: string(b), AcesDeploy: s.acesDeploy(r, playthroughID(seed), f, pilots)})
+	s.renderAcesForce(w, r, seed, f, units, pilots, false)
 }
 
 // acesRequest checks what every Aces change needs (a same-origin POST from a seed whose account is named) and decodes its JSON body into v. It answers the
@@ -243,12 +271,39 @@ func (s *Server) acesEdit(w http.ResponseWriter, r *http.Request, pt storage.Pla
 }
 
 // acesEditThen is acesEdit with after, run once the edit is saved and before the answer (a checkpoint taken after a sortie is logged).
+//
+// While a sortie is in progress the force is locked, as a Classic campaign is by its battle (battleLock): every change is refused with 409 until the sortie
+// is completed or aborted. The few edits that may run during one use acesEditThenDuringSortie and check what they allow themselves.
 func (s *Server) acesEditThen(w http.ResponseWriter, r *http.Request, pt storage.Playthrough, forceID string, edit func(e *storage.AcesEdit) error, after func()) {
+	s.acesEditThenDuringSortie(w, r, pt, forceID, func(e *storage.AcesEdit) error {
+		if op := e.Force.Operation; op != nil {
+			return acesLocked(acesSortieLockMessage(op))
+		}
+		return edit(e)
+	}, after)
+}
+
+// acesLocked is a refusal because a sortie is in progress: a 409 with this message, nothing changed.
+type acesLocked string
+
+func (l acesLocked) Error() string { return string(l) }
+
+// acesSortieLockMessage says why the force is locked: which sortie is in progress, and how to unlock it.
+func acesSortieLockMessage(op *storage.AcesOperation) string {
+	return acesSortieLabel(op.Number, op.Name) + " is in progress. Complete or abort it before changing the force."
+}
+
+// acesEditThenDuringSortie is acesEditThen without the sortie lock.
+func (s *Server) acesEditThenDuringSortie(w http.ResponseWriter, r *http.Request, pt storage.Playthrough, forceID string, edit func(e *storage.AcesEdit) error, after func()) {
 	err := s.store.EditAcesForce(r.Context(), pt.ID, forceID, edit)
 	var problem acesProblem
+	var locked acesLocked
 	switch {
 	case errors.As(err, &problem):
 		http.Error(w, string(problem), http.StatusBadRequest)
+		return
+	case errors.As(err, &locked):
+		http.Error(w, string(locked), http.StatusConflict)
 		return
 	case errors.Is(err, storage.ErrAcesForceNotFound):
 		http.Error(w, "That force is not yours, or no longer exists.", http.StatusNotFound)
@@ -381,7 +436,7 @@ func (s *Server) createAcesForce(w http.ResponseWriter, r *http.Request) {
 	}
 	s.recordCheckpoint(r.Context(), pt.ID, key, acesCreatedLabel)
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]string{"id": id, "url": "/aces/forces/" + id + "/"})
+	_ = json.NewEncoder(w).Encode(map[string]string{"id": id, "url": acesForceURL(nf.Campaign, id)})
 }
 
 func parseNewAcesForce(name, campaign, pvLevel, spLevel string, pilots []acesNewPilot, units []string) (storage.NewAcesForce, error) {
@@ -454,7 +509,11 @@ func (s *Server) acesSettings(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.acesEdit(w, r, pt, req.Force, func(e *storage.AcesEdit) error {
+	// During a sortie the force can still be renamed (as a Classic force can during a battle), but its difficulty can't change under the sortie.
+	s.acesEditThenDuringSortie(w, r, pt, req.Force, func(e *storage.AcesEdit) error {
+		if op := e.Force.Operation; op != nil && (req.PVLevel != e.Force.PVLevel || req.SPLevel != e.Force.SPLevel) {
+			return acesLocked(acesSortieLockMessage(op))
+		}
 		name, err := aces.ParseForceName(req.Name)
 		if err != nil {
 			return acesProblem(err.Error())
@@ -482,7 +541,7 @@ func (s *Server) acesSettings(w http.ResponseWriter, r *http.Request) {
 			return nil
 		}
 		return e.Log(storage.HistoryCampaign, "Force "+strings.Join(changes, ", ")+".", 0)
-	})
+	}, nil)
 }
 
 // acesDeleteForce is POST /api/aces/force/delete.
@@ -492,12 +551,20 @@ func (s *Server) acesDeleteForce(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	// A sortie in progress goes with the force: its battle is deleted in MekBay once the force is.
+	var operation string
+	if f, _, _, err := s.store.AcesForce(r.Context(), pt.ID, req.Force); err == nil && f.Operation != nil {
+		operation = f.Operation.OperationID
+	}
 	if err := s.store.DeleteAcesForce(r.Context(), pt.ID, req.Force); errors.Is(err, storage.ErrAcesForceNotFound) {
 		http.Error(w, "That force is not yours, or no longer exists.", http.StatusNotFound)
 		return
 	} else if err != nil {
 		http.Error(w, "could not delete the force", http.StatusInternalServerError)
 		return
+	}
+	if operation != "" {
+		s.cleanUpInBackground(currentSeed(r), []string{operation})
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -789,9 +856,8 @@ func (d acesSortieDetails) parse() (acesSortieDetails, error) {
 	return d, nil
 }
 
-// acesLogSortie is POST /api/aces/sorties: a sortie log filled in, applied. The repairs are worked out here from each unit's damage (its size counted in full for
-// a 'Mech, half for anything else); the rest of the sheet is as the player entered it. Each pilot's SP is paid from the warchest, the MVP getting
-// aces.MVPBonus more.
+// acesLogSortie is POST /api/aces/sorties: a sortie log filled in by hand, applied (see applyAcesSortie). A sortie launched in MekBay is completed instead
+// (acesSortieComplete).
 func (s *Server) acesLogSortie(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		forceReq
@@ -805,14 +871,7 @@ func (s *Server) acesLogSortie(w http.ResponseWriter, r *http.Request) {
 		NewPilots int               `json:"newPilots"`
 		Damage    map[string]string `json:"damage"` // unit ID → damage level
 		Lost      []string          `json:"lost"`   // destroyed units that were truly destroyed
-		Awards    []struct {
-			Pilot   string `json:"pilot"`
-			SP      int    `json:"sp"`
-			Played  bool   `json:"played"`
-			MVP     bool   `json:"mvp"`
-			Wounded bool   `json:"wounded"`
-			Killed  bool   `json:"killed"`
-		} `json:"awards"`
+		Awards    []acesAward       `json:"awards"`
 	}
 	pt, ok := s.acesRequest(w, r, &req)
 	if !ok {
@@ -824,72 +883,9 @@ func (s *Server) acesLogSortie(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		d, _ := aces.DifficultyByID(e.Force.SPLevel)
-		l := aces.SortieLog{Primary: req.Primary, Other: req.Other, SPPercent: d.Percent, Recon: req.Recon, Waypoints: req.Waypoints, Rearm: req.Rearm,
-			Wounded: req.Wounded, NewPilots: req.NewPilots}
-		destroyed := map[string]bool{}
-		for id, raw := range req.Damage {
-			dmg, err := aces.ParseDamage(raw)
-			if err != nil {
-				return acesProblem("Choose each unit's damage from the list.")
-			}
-			u, ok := e.Unit(id)
-			if !ok || u.Lost {
-				return acesProblem("A damaged unit is not in your roster.")
-			}
-			cu, _ := catalog.ByName(u.Unit)
-			size := aces.HalfSize(cu)
-			switch dmg {
-			case aces.DamageArmor:
-				l.Armor += size
-			case aces.DamageStructure:
-				l.Structure += size
-			case aces.DamageCrippled:
-				l.Crippled += size
-			case aces.DamageDestroyed:
-				l.Destroyed += size
-				destroyed[id] = true
-			}
-		}
-		if err := l.Valid(); err != nil {
-			return acesProblem(err.Error())
-		}
-		for _, id := range req.Lost {
-			if !destroyed[id] {
-				return acesProblem("Only a destroyed unit can be truly destroyed.")
-			}
-		}
-		var awards []storage.AcesPilotAward
-		seen, mvps := map[string]bool{}, 0
-		for _, a := range req.Awards {
-			p, ok := e.Pilot(a.Pilot)
-			if !ok || p.Fallen || seen[a.Pilot] {
-				return acesProblem("Award SP to each of your living pilots once.")
-			}
-			if a.Played && p.Wounded {
-				return acesProblem(p.Callsign + " is wounded and may not take part in a sortie.")
-			}
-			seen[a.Pilot] = true
-			if a.SP < 0 || a.SP > 100_000 {
-				return acesProblem("A pilot's SP is a whole number from 0 up.")
-			}
-			sp := a.SP
-			if a.MVP {
-				mvps++
-				sp += aces.MVPBonus
-			}
-			awards = append(awards, storage.AcesPilotAward{PilotID: a.Pilot, SP: sp, Played: a.Played, MVP: a.MVP, Wounded: a.Wounded && !a.Killed, Killed: a.Killed})
-		}
-		if mvps > 1 {
-			return acesProblem("Choose one MVP.")
-		}
-		so, err := e.LogSortie(storage.NewAcesSortie{PlayedOn: details.PlayedOn, Number: details.Number, Name: details.Name, Win: details.Win,
-			Keywords: details.Keywords, Log: l, Awards: awards, Lost: req.Lost})
-		if err != nil {
-			return err
-		}
-		label = acesSortieLabel(details.Number, details.Name)
-		return e.Log(storage.HistoryMission, acesSortieHistory(e, label, so, awards, req.Lost), so.Earnings-so.PilotsSP)
+		label, err = applyAcesSortie(e, acesSortieInput{details: details, log: aces.SortieLog{Primary: req.Primary, Other: req.Other, Recon: req.Recon,
+			Waypoints: req.Waypoints, Rearm: req.Rearm, Wounded: req.Wounded, NewPilots: req.NewPilots}, damage: req.Damage, lost: req.Lost, awards: req.Awards})
+		return err
 	}, func() {
 		// The force's rollback point: just after this sortie (its line logged first, so the checkpoint keeps it).
 		s.recordCheckpoint(r.Context(), pt.ID, storage.AcesCampaign(req.Force), label)

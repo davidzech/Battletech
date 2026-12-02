@@ -3,6 +3,7 @@ package site
 import (
 	"encoding/json"
 	"github.com/davidzech/Battletech/internal/aces"
+	"github.com/davidzech/Battletech/internal/content"
 	"net/http"
 	"strings"
 
@@ -38,7 +39,7 @@ func catalogUnitView(u catalog.Unit) hangarUnitView {
 func (s *Server) searchUnitsHandler(w http.ResponseWriter, r *http.Request) {
 	res := searchResult{Units: []hangarUnitView{}}
 	var available map[string]bool
-	if c, ok := s.lib.Campaign(r.URL.Query().Get("campaign")); ok && c.AvailabilityFaction != "" && c.AvailabilityEra != "" {
+	if c, ok := s.lib.Campaign(content.SlugOfKey(r.URL.Query().Get("campaign"))); ok && c.AvailabilityFaction != "" && c.AvailabilityEra != "" {
 		res.Filter = searchFilter{Faction: c.AvailabilityFaction, Era: c.AvailabilityEra}
 		if available = catalog.Available(c.AvailabilityFaction, c.AvailabilityEra); available != nil && r.URL.Query().Get("all") != "1" {
 			res.Filter.Active = true
