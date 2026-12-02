@@ -165,6 +165,33 @@ type acesForceCard struct {
 	Warchest            string
 }
 
+// acesCampaignComplete says a force has played its campaign's path to its end: a coded campaign, sorties completed, and nothing left to play.
+func acesCampaignComplete(f storage.AcesForce) bool {
+	status, _ := acesForceStatus(f)
+	return status == acesCompleteStatus
+}
+
+const acesCompleteStatus = "Campaign complete"
+
+// acesImportable says a force can start a force of this campaign by a digital import: into Custom any force at all; into any other campaign, a force of
+// another campaign whose path is complete.
+func acesImportable(from storage.AcesForce, campaign string) bool {
+	if campaign == "custom" { // Custom: the free-form campaign
+		return true
+	}
+	return from.Campaign != campaign && acesCampaignComplete(from)
+}
+
+// acesImportCard is a force the New force wizard's Digital import can start from: one of the account's whose campaign is complete.
+type acesImportCard struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Campaign string `json:"campaign"`
+	Pilots   int    `json:"pilots"`
+	Units    int    `json:"units"`
+	Warchest int    `json:"warchest"`
+}
+
 // acesForceStatus is where a force stands, for its card: the sortie in progress, else (on a coded path) the sorties it can play next, else the last logged.
 func acesForceStatus(f storage.AcesForce) (string, bool) {
 	if op := f.Operation; op != nil {
@@ -192,7 +219,7 @@ func acesForceStatus(f storage.AcesForce) (string, bool) {
 			return "Next: " + strings.Join(ids[:len(ids)-1], ", ") + " or " + ids[len(ids)-1], false
 		}
 		if len(completed) > 0 {
-			return "Campaign complete", false
+			return acesCompleteStatus, false
 		}
 	}
 	if n := len(f.Sorties); n > 0 {
@@ -221,7 +248,12 @@ func (s *Server) acesCampaignPage(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			log.Printf("load Aces forces: %v", err)
 		}
+		var imports []acesImportCard
 		for _, f := range list {
+			if acesImportable(f.Force, c.ID) {
+				from, _ := aces.CampaignByID(f.Campaign)
+				imports = append(imports, acesImportCard{ID: f.ID, Name: f.Name, Campaign: from.Name, Pilots: f.Pilots, Units: f.Units, Warchest: f.Warchest})
+			}
 			if f.Campaign != c.ID {
 				continue
 			}
@@ -235,6 +267,8 @@ func (s *Server) acesCampaignPage(w http.ResponseWriter, r *http.Request) {
 			p.AcesForces = append(p.AcesForces, acesForceCard{URL: acesForceURL(f.Campaign, f.ID), Name: f.Name, Campaign: c.Name, Difficulty: diff, Status: status,
 				InProgress: live, Sorties: f.Sorties, Units: f.Units, Pilots: f.Pilots, Warchest: format.Commas(f.Warchest)})
 		}
+		b, _ := json.Marshal(append([]acesImportCard{}, imports...))
+		p.AcesImports = string(b)
 	}
 	s.render(w, r, http.StatusOK, "aces", p)
 }
@@ -386,6 +420,7 @@ type acesNewPilot struct {
 	Portrait  string       `json:"portrait"`
 	SP        pilot.AcesSP `json:"sp"`        // a starting pilot's allocation
 	Abilities []string     `json:"abilities"` // a starting pilot's Edge abilities (IDs)
+	MVPs      int          `json:"mvps"`      // an external import's: times the pilot was MVP
 }
 
 // parse checks a new pilot against the force's living pilots (callsigns and portraits are unique among them).
@@ -424,6 +459,10 @@ func (n acesNewPilot) withImportedSP(np storage.NewAcesPilot) (storage.NewAcesPi
 	if !n.SP.Valid() || !n.SP.WithinLadders() {
 		return np, acesProblem(fmt.Sprintf("%s's SP: each column from 0 up to its ladder's top.", np.Callsign))
 	}
+	if n.MVPs < 0 || n.MVPs > 999 {
+		return np, acesProblem(fmt.Sprintf("%s's MVP count: a whole number from 0.", np.Callsign))
+	}
+	np.MVPs = n.MVPs
 	return n.withAbilities(np, n.SP.Total())
 }
 
@@ -466,9 +505,12 @@ func livingAces(pilots []pilot.AcesPilot, except string) []pilot.AcesPilot {
 // createAcesForce is POST /api/aces/force: a new force with its campaign, its two difficulty modifiers, its named pilots (each with the campaign's starting SP
 // allocated) and its starting units (free, up to the campaign's starting PV at the Player Force PV %).
 //
-// An imported force (import: true) is one played before, kept on paper log sheets: its pilots bring whatever SP they had (every point allocated, each column
-// up to its ladder's top), its units are any at all (still at least the campaign's starting count, with no PV limit), and its warchest is what it held, no
-// less than the campaign's starting warchest.
+// An imported force is one played before, its warchest what it held but no less than the campaign's starting warchest:
+//   - import "external": kept on paper log sheets. Its pilots bring whatever SP they had (every point allocated, each column up to its ladder's top), and its
+//     units are any at all, any number of them, with no PV limit;
+//   - import "digital": another of the account's forces (from), its name too: into Custom any of them; into any other campaign, one of another campaign whose path is
+//     complete. Its living pilots (their SP, abilities, type and portrait) and the
+//     units it still has carry over.
 func (s *Server) createAcesForce(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Name     string         `json:"name"`
@@ -477,16 +519,30 @@ func (s *Server) createAcesForce(w http.ResponseWriter, r *http.Request) {
 		SPLevel  string         `json:"spLevel"`
 		Pilots   []acesNewPilot `json:"pilots"`
 		Units    []string       `json:"units"`
-		Import   bool           `json:"import"`
-		Warchest int            `json:"warchest"` // an imported force's warchest
+		Import   string         `json:"import"`   // "" (a new force), "external" or "digital"
+		Warchest int            `json:"warchest"` // an external import's warchest
+		From     string         `json:"from"`     // a digital import's force
 	}
 	pt, ok := s.acesRequest(w, r, &req)
 	if !ok {
 		return
 	}
 	var imported *acesImport
-	if req.Import {
+	switch req.Import {
+	case "":
+	case "external":
 		imported = &acesImport{Warchest: req.Warchest}
+	case "digital":
+		from, err := s.acesDigitalImport(r, pt.ID, req.From, req.Campaign)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		imported = from
+		req.Name, req.Pilots, req.Units = from.name, nil, from.units // its name too
+	default:
+		http.Error(w, "Import a force from paper log sheets (external) or from another force (digital).", http.StatusBadRequest)
+		return
 	}
 	nf, err := parseNewAcesForce(req.Name, req.Campaign, req.PVLevel, req.SPLevel, req.Pilots, req.Units, imported)
 	if err != nil {
@@ -509,9 +565,41 @@ func (s *Server) createAcesForce(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(map[string]string{"id": id, "url": acesForceURL(nf.Campaign, id)})
 }
 
-// acesImport is how a force imported from paper log sheets starts: its warchest (at least the campaign's starting one).
+// acesImport is how an imported force starts: its warchest (raised to the campaign's starting one if lower) and, from another force (digital), its pilots
+// as they are and its units.
 type acesImport struct {
 	Warchest int
+	name     string
+	pilots   []storage.NewAcesPilot
+	units    []string
+}
+
+// acesDigitalImport reads the force a digital import starts from: one of the account's, of another campaign, its campaign complete. Its living pilots carry over as they are
+// (their SP, unallocated too, abilities, type and portrait), and the units it still has.
+func (s *Server) acesDigitalImport(r *http.Request, playthroughID, from, campaign string) (*acesImport, error) {
+	f, units, pilots, err := s.store.AcesForce(r.Context(), playthroughID, from)
+	if err != nil {
+		return nil, errors.New("Choose one of your forces to import.")
+	}
+	if !acesImportable(f, campaign) {
+		if f.Campaign == campaign {
+			return nil, errors.New("A force can only be imported into another campaign.")
+		}
+		return nil, errors.New("Only a force whose campaign is complete can be imported.")
+	}
+	in := &acesImport{Warchest: f.Warchest(), name: f.Name}
+	for _, p := range pilots {
+		if !p.Fallen {
+			in.pilots = append(in.pilots, storage.NewAcesPilot{Callsign: p.Callsign, Type: p.Type, Portrait: p.View().Portrait, TotalSP: p.TotalSP, SP: p.SP,
+				Abilities: append([]string(nil), p.Abilities...), MVPs: p.MVPs, Sorties: p.Sorties})
+		}
+	}
+	for _, u := range units {
+		if !u.Lost {
+			in.units = append(in.units, u.Unit)
+		}
+	}
+	return in, nil
 }
 
 func parseNewAcesForce(name, campaign, pvLevel, spLevel string, pilots []acesNewPilot, units []string, imported *acesImport) (storage.NewAcesForce, error) {
@@ -531,30 +619,12 @@ func parseNewAcesForce(name, campaign, pvLevel, spLevel string, pilots []acesNew
 	}
 	nf.Campaign, nf.PVLevel, nf.SPLevel, nf.StartingWarchest = c.ID, d.ID, sp.ID, c.StartingWarchest
 	if imported != nil {
-		if imported.Warchest < c.StartingWarchest {
-			return nf, fmt.Errorf("An imported %s force's warchest is at least %d SP.", c.Name, c.StartingWarchest)
-		}
-		nf.StartingWarchest = imported.Warchest
+		nf.StartingWarchest = max(c.StartingWarchest, imported.Warchest) // never less than a new force's
 	}
-	if len(pilots) < c.MinPilots || len(pilots) > min(c.MaxStartingPilots, aces.MaxPilots) {
-		return nf, fmt.Errorf("A %s force starts with %d to %d named pilots.", c.Name, c.MinPilots, c.MaxStartingPilots)
-	}
-	var made []pilot.AcesPilot
-	for _, p := range pilots {
-		np, err := p.parse(made)
-		if err != nil {
-			return nf, err
-		}
-		if imported != nil {
-			np, err = p.withImportedSP(np)
-		} else {
-			np, err = p.withStartingSP(np, c)
-		}
-		if err != nil {
-			return nf, err
-		}
-		nf.Pilots = append(nf.Pilots, np)
-		made = append(made, pilot.AcesPilot{Callsign: np.Callsign, Portrait: np.Portrait})
+	if imported != nil && imported.pilots != nil { // a digital import: its pilots as they are
+		nf.Pilots = imported.pilots
+	} else if err := parsePilots(&nf, c, pilots, imported != nil); err != nil {
+		return nf, err
 	}
 	if len(units) > aces.MaxUnits {
 		return nf, fmt.Errorf("A force holds at most %d units.", aces.MaxUnits)
@@ -568,13 +638,38 @@ func parseNewAcesForce(name, campaign, pvLevel, spLevel string, pilots []acesNew
 		pv += u.PV
 		nf.Units = append(nf.Units, u.Name)
 	}
-	if len(nf.Units) < c.MinStartingUnits {
+	if imported == nil && len(nf.Units) < c.MinStartingUnits { // an import has any number
 		return nf, fmt.Errorf("A %s force starts with at least %d units (you have %d).", c.Name, c.MinStartingUnits, len(nf.Units))
 	}
 	if limit := aces.StartingPVLimit(c, d); imported == nil && pv > limit {
 		return nf, fmt.Errorf("The starting units come to %d PV; a %s force at %s starts with at most %d PV.", pv, c.Name, d.Name, limit)
 	}
 	return nf, nil
+}
+
+// parsePilots checks a new force's named pilots (the campaign's count of them) and adds them: each with the campaign's starting SP, or an external import's.
+func parsePilots(nf *storage.NewAcesForce, c aces.Campaign, pilots []acesNewPilot, imported bool) error {
+	if len(pilots) < c.MinPilots || len(pilots) > min(c.MaxStartingPilots, aces.MaxPilots) {
+		return fmt.Errorf("A %s force starts with %d to %d named pilots.", c.Name, c.MinPilots, c.MaxStartingPilots)
+	}
+	var made []pilot.AcesPilot
+	for _, p := range pilots {
+		np, err := p.parse(made)
+		if err != nil {
+			return err
+		}
+		if imported {
+			np, err = p.withImportedSP(np)
+		} else {
+			np, err = p.withStartingSP(np, c)
+		}
+		if err != nil {
+			return err
+		}
+		nf.Pilots = append(nf.Pilots, np)
+		made = append(made, pilot.AcesPilot{Callsign: np.Callsign, Portrait: np.Portrait})
+	}
+	return nil
 }
 
 // forceReq is the part every request on an existing force has.

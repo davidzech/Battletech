@@ -195,6 +195,7 @@ type NewAcesPilot struct {
 	TotalSP                  int          // SP the pilot starts with (a starting pilot's 150); what SP doesn't allocate is unallocated
 	SP                       pilot.AcesSP // allocated at the start
 	Abilities                []string     // Edge abilities chosen at the start (IDs)
+	MVPs, Sorties            int          // an imported pilot's record: times MVP, sorties played
 }
 
 // CreateAcesForce makes a force with its starting units and pilots, and returns its ID.
@@ -228,9 +229,9 @@ func (s *Store) CreateAcesForce(ctx context.Context, playthroughID string, f New
 
 func (s *Store) insertAcesPilot(ctx context.Context, tx *sql.Tx, forceID string, seq int, p NewAcesPilot) (string, error) {
 	id := mekbay.NewID()
-	_, err := tx.ExecContext(ctx, s.q(`INSERT INTO aces_pilots (id, force_id, seq, callsign, type, portrait, sp_total, sp_skill, sp_edge_tokens, sp_edge_abilities, abilities)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
-		id, forceID, seq, p.Callsign, p.Type, p.Portrait, max(p.TotalSP, p.SP.Total()), p.SP.Skill, p.SP.EdgeTokens, p.SP.EdgeAbilities, strings.Join(p.Abilities, ","))
+	_, err := tx.ExecContext(ctx, s.q(`INSERT INTO aces_pilots (id, force_id, seq, callsign, type, portrait, sp_total, sp_skill, sp_edge_tokens, sp_edge_abilities, abilities, mvps, sorties)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+		id, forceID, seq, p.Callsign, p.Type, p.Portrait, max(p.TotalSP, p.SP.Total()), p.SP.Skill, p.SP.EdgeTokens, p.SP.EdgeAbilities, strings.Join(p.Abilities, ","), p.MVPs, p.Sorties)
 	return id, err
 }
 

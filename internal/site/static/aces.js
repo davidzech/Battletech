@@ -182,10 +182,13 @@
     var start = setup.defaultDifficulty || (difficulties[0] && difficulties[0].id);
     // A campaign's page (/aces/<campaign>/) starts forces of that campaign only: the wizard doesn't ask.
     var fixed = setupNode.dataset.campaign || '';
-    // imported: a force played before, kept on paper log sheets: its pilots bring any SP (all allocated), its units are any (at least the campaign's starting
-    // count, no PV limit), and its warchest is what it held (at least the campaign's starting one; null until entered).
+    // imported: a force played before, from (source) External paper log sheets (its pilots bring any SP, all allocated; any units, any number of them; and
+    // its warchest, null until entered: the campaign's starting one if lower or left empty) or Digital, another of the account's forces (from: its ID; its
+    // pilots, units and warchest carry over).
     var state = { name: '', campaign: fixed || (campaigns[0] && campaigns[0].id), pvLevel: start, spLevel: start,
-      pilotCount: 0, pilots: [], units: [], imported: false, warchest: null };
+      pilotCount: 0, pilots: [], units: [], imported: false, source: 'external', warchest: null, from: '' };
+    var importable = readJSON(setupNode, 'imports') || []; // the forces a Digital import can start from (the server's choice: acesImportable)
+    function digital() { return state.imported && state.source === 'digital'; }
     var step = 0, busy = false;
     var unitSearch = null, picksBox = null, pickSummary = null;
     var search = { query: '' };   // the unit search's query, kept across its redraws (Back and forward, a reload)
@@ -195,15 +198,15 @@
     // How many named pilots the force starts with: the player's pick, within the campaign's range (Scouring Sands: 2 to 6).
     function pilotRange() { var c = campaignOf(state.campaign) || {}; return [c.minPilots || 1, Math.max(c.minPilots || 1, c.maxStartingPilots || 1)]; }
     function pilotCount() { var r = pilotRange(); return Math.min(r[1], Math.max(r[0], state.pilotCount || r[0])); }
-    function total() { return 1 + pilotCount() + 1; }
+    function total() { return digital() ? 2 : 1 + pilotCount() + 1; }
     function budget() { var c = campaignOf(state.campaign); return (c && c.startingPilotSP) || 0; }
     function limit() {
       var c = campaignOf(state.campaign), d = difficultyOf(state.pvLevel);
       return c && d ? Math.round(c.startingPV * d.percent / 100) : 0;
     }
-    function minUnits() { var c = campaignOf(state.campaign); return (c && c.minStartingUnits) || 0; }
+    function minUnits() { var c = campaignOf(state.campaign); return state.imported ? 0 : (c && c.minStartingUnits) || 0; } // an import has any number
     function minWarchest() { var c = campaignOf(state.campaign); return (c && c.startingWarchest) || 0; }
-    function warchest() { return state.imported ? (state.warchest == null ? minWarchest() : state.warchest) : minWarchest(); }
+    function warchest() { return state.imported ? Math.max(minWarchest(), state.warchest || 0) : minWarchest(); } // never less than a new force's
     function overLimit() { return !state.imported && picksPV() > limit(); }
     function picksPV() { return state.units.reduce(function (n, u) { return n + (u.pv || 0); }, 0); }
     function pickCount(id) { return state.units.filter(function (u) { return u.unit === id; }).length; }
@@ -254,7 +257,8 @@
       if (!fixed) { body.appendChild(cl); body.appendChild(cs); }
       body.appendChild(mods);
 
-      body.appendChild(el('label', null, 'Named pilots'));
+      var pcl = el('label', null, 'Named pilots');
+      body.appendChild(pcl);
       var pick = el('div', 'deploy-players-pick');
       pick.id = 'wiz-pilot-count';
       var showPick;
@@ -268,7 +272,15 @@
       function show() {
         var c = campaignOf(state.campaign);
         note.textContent = '';
-        [state.imported ? ['Any', ' units (at least ' + minUnits() + ')'] : [limit(), ' PV of units'], [warchest(), ' SP warchest'], [pilotCount(), pilotCount() === 1 ? ' named pilot' : ' named pilots']].forEach(function (x) {
+        if (digital()) { // a sentence, not numbers: they come from the force chosen next
+          note.appendChild(el('span', 'aces-start-import', 'The imported force\u2019s name, named pilots, units and warchest (at least ' + commas(minWarchest()) + ' SP).'));
+          count.textContent = 'Step 1 of ' + total();
+          bar.style.width = (1 / total() * 100) + '%';
+          progress.setAttribute('aria-valuemax', total());
+          return;
+        }
+        var lines = [state.imported ? ['Any', ' units'] : [limit(), ' PV of units'], [warchest(), ' SP warchest'], [pilotCount(), pilotCount() === 1 ? ' named pilot' : ' named pilots']];
+        lines.forEach(function (x) {
           var sp = el('span');
           sp.appendChild(el('b', null, typeof x[0] === 'number' ? commas(x[0]) : x[0]));
           sp.appendChild(document.createTextNode(x[1]));
@@ -288,8 +300,20 @@
       imp.appendChild(impBox);
       imp.appendChild(el('span', null, 'Import an existing force'));
       body.appendChild(imp);
-      var impNote = el('p', 'muted aces-import-note', 'For a force played before and kept on paper log sheets: its pilots bring all the SP they have earned, already allocated; pick any units it has (at least ' + minUnits() + '); and enter its warchest.');
-      body.appendChild(impNote);
+      // Where it comes from: External (paper log sheets, entered in the next steps) or Digital (another of your forces, chosen on the next page).
+      var srcPick = el('div', 'deploy-players-pick aces-import-source');
+      srcPick.id = 'wiz-import-source';
+      srcPick.setAttribute('role', 'group');
+      srcPick.setAttribute('aria-label', 'Import from');
+      var srcButtons = [['external', 'External'], ['digital', 'Digital']].map(function (o) {
+        var b = el('button', 'deploy-count', o[1]);
+        b.type = 'button';
+        b.title = o[0] === 'external' ? 'From paper log sheets: enter its pilots, units and warchest' : 'From another of your forces';
+        b.addEventListener('click', function () { state.source = o[0]; showImport(); show(); updateNext(); });
+        srcPick.appendChild(b);
+        return [o[0], b];
+      });
+      body.appendChild(srcPick);
       var wl = el('label', null, 'Warchest (SP)');
       wl.setAttribute('for', 'wiz-warchest');
       var wi = input('text', state.warchest == null ? '' : String(state.warchest), { inputmode: 'numeric', maxlength: '7' });
@@ -298,9 +322,15 @@
       wbox.appendChild(wl); wbox.appendChild(wi);
       body.appendChild(wbox);
       function showImport() {
-        impNote.hidden = !state.imported; wbox.hidden = !state.imported;
-        wi.placeholder = 'at least ' + commas(minWarchest());
-        wi.classList.toggle('needs-input', state.imported && (state.warchest == null || state.warchest < minWarchest()));
+        srcPick.hidden = !state.imported;
+        srcButtons.forEach(function (x) { x[1].setAttribute('aria-pressed', state.source === x[0] ? 'true' : 'false'); });
+        wbox.hidden = !state.imported || digital();
+        wi.placeholder = String(minWarchest()); // left empty (or lower), the campaign's starting warchest
+        pick.hidden = digital(); pcl.hidden = digital(); // a Digital import brings its own pilots
+        inp.disabled = digital(); // and its name
+        inp.title = digital() ? 'The imported force keeps its name' : '';
+        if (!inp.dataset.suggested) inp.dataset.suggested = inp.placeholder;
+        inp.placeholder = digital() ? 'The imported force\u2019s name' : inp.dataset.suggested;
       }
       impBox.addEventListener('change', function () {
         state.imported = impBox.checked;
@@ -369,6 +399,17 @@
       nameBlock.appendChild(nameInput);
       nameBlock.appendChild(typeLabel);
       nameBlock.appendChild(typeSel);
+      // An imported pilot's record: how many times they were the MVP (their card's count).
+      if (state.imported) {
+        var mvpLabel = el('label', null, 'MVP count');
+        mvpLabel.setAttribute('for', 'wiz-mvps');
+        var mvpInput = input('text', p.mvps ? String(p.mvps) : '', { inputmode: 'numeric', maxlength: '3', placeholder: '0' });
+        mvpInput.id = 'wiz-mvps';
+        mvpInput.addEventListener('input', function () { var d = mvpInput.value.replace(/\D/g, ''); p.mvps = d ? parseInt(d, 10) : 0; saveState(); });
+        mvpInput.addEventListener('change', function () { mvpInput.value = p.mvps ? String(p.mvps) : ''; });
+        nameBlock.appendChild(mvpLabel);
+        nameBlock.appendChild(mvpInput);
+      }
       var boxes = el('div', 'stat-boxes');
       var stats = ladders.map(function (l) { var b = SPAllocator.statBox(l); boxes.appendChild(b); return b; });
       idBlock.appendChild(portraitBtn);
@@ -458,12 +499,49 @@
       unitSearch.focus();
     }
 
+    // A Digital import's second page: the forces it can start from, one to choose (a card each: its name, campaign and numbers).
+    function renderSource() {
+      title.textContent = 'Import a force';
+      var c = campaignOf(state.campaign) || {};
+      body.appendChild(el('p', 'muted', state.campaign === 'custom' ?
+        'Choose one of your forces: its living named pilots (with all their SP and abilities), the units it still has and its warchest carry over.' :
+        'Choose one of your forces from another campaign it has played to the end: its living named pilots (with all their SP and abilities), the units it still has and its warchest carry over.'));
+      if (!importable.length) {
+        body.appendChild(el('p', 'muted', state.campaign === 'custom' ? 'You have no forces to import yet.' : 'None of your forces can be imported into ' + c.name + ' yet: only one whose campaign is complete, from another campaign.'));
+        return;
+      }
+      var list = el('div', 'aces-import-list');
+      list.setAttribute('role', 'radiogroup');
+      list.setAttribute('aria-label', 'Force to import');
+      importable.forEach(function (f) {
+        var b = el('button', 'aces-import-pick' + (state.from === f.id ? ' on' : ''));
+        b.type = 'button';
+        b.setAttribute('role', 'radio');
+        b.setAttribute('aria-checked', state.from === f.id ? 'true' : 'false');
+        var who = el('span', 'aces-import-who');
+        who.appendChild(el('b', null, f.name));
+        who.appendChild(el('span', null, f.campaign));
+        b.appendChild(who);
+        var stats = el('span', 'aces-card-stats');
+        [['Warchest', commas(Math.max(minWarchest(), f.warchest)) + ' SP', 'warchest'], ['Units', String(f.units)], ['Pilots', String(f.pilots)]].forEach(function (x) {
+          var st = el('span', 'aces-card-stat' + (x[2] ? ' ' + x[2] : ''));
+          st.appendChild(el('span', 'aces-stat-label', x[0]));
+          st.appendChild(el('b', null, x[1]));
+          stats.appendChild(st);
+        });
+        b.appendChild(stats);
+        b.addEventListener('click', function () { state.from = f.id; render(); });
+        list.appendChild(b);
+      });
+      body.appendChild(list);
+    }
+
     function problemAt(i) {
       if (i === 0) {
-        if (!state.name.trim()) return 'Name your force.';
-        if (state.imported && (state.warchest == null || state.warchest < minWarchest())) return 'Enter the force\u2019s warchest: at least ' + commas(minWarchest()) + ' SP.';
+        if (!digital() && !state.name.trim()) return 'Name your force.'; // a Digital import keeps its own
         return '';
       }
+      if (digital()) return state.from ? '' : 'Choose the force to import.';
       if (i < 1 + pilotCount()) {
         var p = state.pilots[i - 1], name = p.name.trim();
         if (!name) return 'Give your pilot a callsign.';
@@ -492,7 +570,7 @@
       error.textContent = '';
       body.textContent = '';
       ensurePilots();
-      if (step === 0) renderForceStep(); else if (step < 1 + pilotCount()) renderPilot(step - 1); else renderBuild();
+      if (step === 0) renderForceStep(); else if (digital()) renderSource(); else if (step < 1 + pilotCount()) renderPilot(step - 1); else renderBuild();
       count.textContent = 'Step ' + (step + 1) + ' of ' + total();
       bar.style.width = ((step + 1) / total() * 100) + '%';
       progress.setAttribute('aria-valuemax', total());
@@ -507,9 +585,9 @@
       updateNext();
       post('/api/aces/force', {
         name: state.name, campaign: state.campaign, pvLevel: state.pvLevel, spLevel: state.spLevel,
-        pilots: state.pilots.map(function (p) { return { callsign: p.name, type: p.type, portrait: p.portrait, sp: p.sp, abilities: p.abilities.filter(Boolean) }; }),
+        pilots: state.pilots.map(function (p) { return { callsign: p.name, type: p.type, portrait: p.portrait, sp: p.sp, abilities: p.abilities.filter(Boolean), mvps: state.imported ? p.mvps || 0 : 0 }; }),
         units: state.units.map(function (u) { return u.unit; }),
-        import: state.imported, warchest: state.imported ? warchest() : 0
+        import: state.imported ? state.source : '', warchest: state.imported ? warchest() : 0, from: digital() ? state.from : ''
       }).then(function (reply) { created = true; clearState(); window.location.href = reply.url; }, function (e) { busy = false; updateNext(); error.textContent = e.message; });
     }
 
@@ -544,9 +622,9 @@
     }
     function snapshot() {
       var o = { v: 1, s: step, f: state.name, c: state.campaign, pv: state.pvLevel, sp: state.spLevel, n: pilotCount() };
-      if (state.imported) { o.im = 1; if (state.warchest != null) o.w = state.warchest; }
+      if (state.imported) { o.im = state.source === 'digital' ? 'd' : 'e'; if (state.warchest != null) o.w = state.warchest; if (state.from) o.fr = state.from; }
       o.p = state.pilots.map(function (p) {
-        return { n: p.name, t: p.type, i: p.portrait, a: ladders.map(function (l) { return p.sp[l.key]; }), e: p.abilities };
+        return { n: p.name, t: p.type, i: p.portrait, a: ladders.map(function (l) { return p.sp[l.key]; }), e: p.abilities, m: p.mvps || 0 };
       });
       if (state.units.length) {
         o.u = [];
@@ -575,7 +653,9 @@
       if (difficultyOf(d.pv)) state.pvLevel = d.pv;
       if (difficultyOf(d.sp)) state.spLevel = d.sp;
       state.pilotCount = posInt(d.n);
-      state.imported = d.im === 1;
+      state.imported = d.im === 'e' || d.im === 'd';
+      state.source = d.im === 'd' ? 'digital' : 'external';
+      state.from = importable.some(function (f) { return f.id === d.fr; }) ? d.fr : '';
       state.warchest = state.imported && typeof d.w === 'number' && d.w >= 0 ? Math.floor(d.w) : null;
       state.pilots = [];
       var saved = Array.isArray(d.p) ? d.p : [];
@@ -585,7 +665,7 @@
       (setup.abilities || []).forEach(function (a) { abilities[a.id] = true; });
       for (var i = 0; i < pilotCount(); i++) {
         var sv = saved[i] && typeof saved[i] === 'object' ? saved[i] : {};
-        var p = { name: str(sv.n, 30), type: types[sv.t] ? sv.t : 'BM', portrait: '', sp: { skill: 0, edge_tokens: 0, edge_abilities: 0 }, abilities: [] };
+        var p = { name: str(sv.n, 30), type: types[sv.t] ? sv.t : 'BM', portrait: '', sp: { skill: 0, edge_tokens: 0, edge_abilities: 0 }, abilities: [], mvps: Math.min(posInt(sv.m), 999) };
         var file = str(sv.i, 200);
         if (exists[file] && !claimed[file]) { p.portrait = file; claimed[file] = true; }
         var a = Array.isArray(sv.a) ? sv.a : [];

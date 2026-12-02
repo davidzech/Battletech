@@ -93,10 +93,11 @@ type Page struct {
 	DevReload      bool            // the server runs with -dev-reload, so the layout loads static/devreload.js
 	Lock           *BattleLock     // the battle in progress that locks the campaign (nil when none)
 	// The Aces pages (aces.go): AcesSetup is the choices and rules as JSON, AcesForce the force a force page draws as JSON, AcesForces the /aces/ list.
-	AcesSetup  string
-	AcesForce  string
-	AcesForces []acesForceCard
-	AcesCards  []Card // the home page's Aces campaigns, each a row of its own
+	AcesSetup   string
+	AcesForce   string
+	AcesForces  []acesForceCard
+	AcesImports string // the account's forces whose campaign is complete, as JSON: what the New force wizard's Digital import can start from
+	AcesCards   []Card // the home page's Aces campaigns, each a row of its own
 	// AcesCampaign is the Aces campaign whose forces page this is (/aces/<campaign>/): the New force wizard starts forces of it.
 	AcesCampaign aces.Campaign
 	// MissionsDone is how many missions the run has completed (the Manage page's readout).

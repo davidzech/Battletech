@@ -1,7 +1,7 @@
 {{define "content"}}<div class="page-head">{{template "crest" .}}<p class="kicker">BattleTech: Aces</p>
 <h1 class="bt-title">{{.AcesCampaign.Name}}</h1></div>
-<p class="lede">Your {{.AcesCampaign.Name}} forces: roster, named pilots and campaign log, with every sortie log worked out for you.</p>
-<section class="aces-home" id="aces-home" data-setup="{{.AcesSetup}}" data-campaign="{{.AcesCampaign.ID}}" data-ready="{{if .Play.Configured}}1{{end}}">
+<p class="lede">Your {{.AcesCampaign.Name}} forces.</p>
+<section class="aces-home" id="aces-home" data-setup="{{.AcesSetup}}" data-campaign="{{.AcesCampaign.ID}}" data-imports="{{.AcesImports}}" data-ready="{{if .Play.Configured}}1{{end}}">
 {{if .AcesForces}}<ul class="cards plain aces-forces" id="aces-forces">
 {{range .AcesForces}}<li><a class="card aces-card{{if .InProgress}} in-progress{{end}}" href="{{.URL}}"><span class="name">{{.Name}}{{if .Difficulty}}<span class="aces-card-tags">{{range .Difficulty}}<span class="aces-card-tag">{{.}}</span>{{end}}</span>{{end}}{{if .Status}}<span class="aces-card-status">{{if .InProgress}}<span class="aces-card-live">In progress</span> {{end}}{{.Status}}</span>{{end}}</span><span class="aces-card-stats"><span class="aces-card-stat warchest"><span class="aces-stat-label">Warchest</span><b>{{.Warchest}} <small>SP</small></b></span><span class="aces-card-stat"><span class="aces-stat-label">Sorties</span><b>{{.Sorties}}</b></span><span class="aces-card-stat"><span class="aces-stat-label">Units</span><b>{{.Units}}</b></span><span class="aces-card-stat"><span class="aces-stat-label">Pilots</span><b>{{.Pilots}}</b></span></span><span class="go">Open &rsaquo;</span></a></li>
 {{end}}</ul>{{else if .Play.Configured}}<p class="muted" id="aces-empty">No forces yet.</p>{{end}}

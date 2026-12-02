@@ -2263,5 +2263,15 @@ dialog .aces-log-field input.aces-log-input, dialog .aces-log-field input.aces-l
 .deploy-portrait-wrap .wounded-mark svg { width: 0.5rem; height: 0.5rem; }
 /* The New force wizard's Import an existing force: the box, what it means, and the warchest it brings. */
 .aces-import { margin-top: 1rem; }
-.aces-import-note { margin: 0.3rem 0 0; }
+.aces-import-source { margin-top: 0.5rem; }
+.aces-import-source .deploy-count { min-width: 6rem; padding-inline: 0.8rem; }
+.aces-import-list { display: grid; gap: 0.5rem; margin-top: 0.8rem; }
+.aces-import-pick { display: flex; align-items: center; gap: 1rem; width: 100%; padding: 0.6rem 0.8rem; text-align: left; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--line); cursor: pointer; }
+.aces-import-pick:hover, .aces-import-pick:focus-visible { border-color: var(--accent); }
+.aces-import-pick.on { border-color: var(--accent); border-left-color: var(--accent); background: rgb(242 184 0 / 0.08); }
+.aces-import-who { display: grid; gap: 0.15rem; flex: 1; min-width: 0; }
+.aces-import-who b { font: 700 1.05rem var(--display); letter-spacing: 0.05em; text-transform: uppercase; }
+.aces-import-who span { font: 700 0.72rem var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
 .aces-import-warchest input { width: 10rem; }
+.aces-start-summary .aces-start-import { font-size: 0.85rem; letter-spacing: 0.04em; text-transform: none; color: var(--text); }
+#wiz-force:disabled { opacity: 0.45; cursor: not-allowed; }

@@ -3,6 +3,7 @@ package site
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -317,23 +318,40 @@ func TestAcesForceStatus(t *testing.T) {
 	}
 }
 
-// An imported force (from paper log sheets): its pilots bring any SP, all allocated (each column up to its ladder's top), its units are any (at least the
-// campaign's starting count, no PV limit), and its warchest is what it held, at least the campaign's starting one.
+// An imported force. External (from paper log sheets): its pilots bring any SP, all allocated (each column up to its ladder's top), its units are any, any
+// number of them, and its warchest is what it held, raised to the campaign's starting one if lower. Digital: another of the account's forces, from another
+// campaign whose path is complete, its living pilots and units carried over.
 func TestAcesImportForce(t *testing.T) {
 	srv, _ := newTestServer(t)
 	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"acesimport2026"}}, nil, "").Cookies()[0]
 	post(t, srv, "/api/account", url.Values{"account": {"Sand Foxes"}}, cookie, srv.URL)
-	units := []string{}
+	var units []string
 	for i := 0; i < 8; i++ {
-		units = append(units, "BMMadCat_Prime") // 8 Timber Wolves: far over a new force's 400 PV
+		units = append(units, "BMMadCat_Prime") // 8 Timber Wolves, 432 PV: over a new force's 400
 	}
 	req := func(warchest int, sp map[string]int, abilities []string) map[string]any {
-		return map[string]any{"name": "Wolf's Dragoons", "campaign": "scouring_sands", "pvLevel": "standard", "spLevel": "standard", "import": true, "warchest": warchest,
-			"pilots": []map[string]any{{"callsign": "Natasha", "type": "BM", "sp": sp, "abilities": abilities}, {"callsign": "Jaime", "type": "CV", "sp": map[string]int{"skill": 400}}},
+		return map[string]any{"name": "Wolf's Dragoons", "campaign": "scouring_sands", "pvLevel": "standard", "spLevel": "standard", "import": "external", "warchest": warchest,
+			"pilots": []map[string]any{{"callsign": "Natasha", "type": "BM", "sp": sp, "abilities": abilities, "mvps": 3}, {"callsign": "Jaime", "type": "CV", "sp": map[string]int{"skill": 400}}},
 			"units":  units}
 	}
-	if code, text := postJSON(t, srv, "/api/aces/force", req(300, map[string]int{"skill": 900}, nil), cookie, srv.URL); code != http.StatusBadRequest || !strings.Contains(text, "at least 400") {
-		t.Errorf("a warchest under the campaign's: %d %s", code, text)
+	force := func(id string) acesForceView {
+		t.Helper()
+		_, text := postJSON(t, srv, "/api/aces/force/settings", map[string]any{"force": id, "name": "Renamed", "pvLevel": "standard", "spLevel": "standard"}, cookie, srv.URL)
+		var f acesForceView
+		if err := json.Unmarshal([]byte(text), &f); err != nil {
+			t.Fatalf("the force: %v %s", err, text)
+		}
+		return f
+	}
+	create := func(body map[string]any) (string, acesForceView) {
+		t.Helper()
+		code, text := postJSON(t, srv, "/api/aces/force", body, cookie, srv.URL)
+		if code != http.StatusOK {
+			t.Fatalf("create: %d %s", code, text)
+		}
+		var created struct{ ID, URL string }
+		_ = json.Unmarshal([]byte(text), &created)
+		return created.ID, force(created.ID)
 	}
 	if code, text := postJSON(t, srv, "/api/aces/force", req(1200, map[string]int{"skill": 4000}, nil), cookie, srv.URL); code != http.StatusBadRequest {
 		t.Errorf("Skill SP past its ladder's top: %d %s", code, text)
@@ -341,28 +359,109 @@ func TestAcesImportForce(t *testing.T) {
 	if code, text := postJSON(t, srv, "/api/aces/force", req(1200, map[string]int{"skill": 900, "edge_abilities": 180}, []string{"assassin"}), cookie, srv.URL); code != http.StatusBadRequest || !strings.Contains(text, "Edge abilities") {
 		t.Errorf("one ability where 180 SP buys two: %d %s", code, text)
 	}
-	code, text := postJSON(t, srv, "/api/aces/force", req(1200, map[string]int{"skill": 900, "edge_tokens": 60}, nil), cookie, srv.URL)
-	if code != http.StatusOK {
-		t.Fatalf("import: %d %s", code, text)
+	// A warchest under the campaign's is raised to it.
+	if _, f := create(req(300, map[string]int{"skill": 900}, nil)); f.Warchest != 400 {
+		t.Errorf("a 300 SP warchest imported: %d, want 400", f.Warchest)
 	}
-	var created struct{ ID, URL string }
-	_ = json.Unmarshal([]byte(text), &created)
-	_, text = postJSON(t, srv, "/api/aces/force/settings", map[string]any{"force": created.ID, "name": "Wolf's Dragoons", "pvLevel": "standard", "spLevel": "standard"}, cookie, srv.URL)
-	var f acesForceView
-	if err := json.Unmarshal([]byte(text), &f); err != nil {
-		t.Fatalf("the force: %v %s", err, text)
-	}
-	if len(f.History) == 0 || !strings.Contains(f.History[len(f.History)-1].Text, "Imported Wolf's Dragoons") || !strings.Contains(f.History[len(f.History)-1].Text, "warchest 1,200 SP") {
-		t.Errorf("the history says the force was imported: %+v", f.History)
-	}
-	if f.Warchest != 1200 || len(f.Units) != 8 || f.Pilots[0].Earned != 960 || f.Pilots[0].Unallocated != 0 || f.Pilots[1].Earned != 400 {
+	id, f := create(req(1200, map[string]int{"skill": 900, "edge_tokens": 60}, nil))
+	if f.Warchest != 1200 || len(f.Units) != 8 || f.Pilots[0].Earned != 960 || f.Pilots[0].Unallocated != 0 || f.Pilots[0].MVPs != 3 || f.Pilots[1].Earned != 400 {
 		t.Errorf("the imported force: warchest %d, %d units, pilots %+v", f.Warchest, len(f.Units), f.Pilots)
 	}
-	// Not imported, the same units are over the starting PV.
-	plain := req(0, map[string]int{"skill": 150}, nil)
-	plain["import"] = false
+	if h := f.History[len(f.History)-1].Text; !strings.Contains(h, "Imported Wolf's Dragoons") || !strings.Contains(h, "warchest 1,200 SP") {
+		t.Errorf("the history says the force was imported: %s", h)
+	}
+	// Any number of units: one will do.
+	few := req(500, map[string]int{"skill": 900}, nil)
+	few["units"] = []string{"BMMadCat_Prime"}
+	if _, f := create(few); len(f.Units) != 1 {
+		t.Errorf("an import with one unit: %d units", len(f.Units))
+	}
+	// Not imported, the eight Timber Wolves are over the starting PV.
+	plain := req(0, nil, nil)
+	plain["import"] = ""
 	plain["pilots"] = []map[string]any{{"callsign": "Natasha", "type": "BM", "sp": map[string]int{"skill": 150}}, {"callsign": "Jaime", "type": "CV", "sp": map[string]int{"skill": 150}}}
 	if code, text := postJSON(t, srv, "/api/aces/force", plain, cookie, srv.URL); code != http.StatusBadRequest || !strings.Contains(text, "PV") {
 		t.Errorf("a new force over the starting PV: %d %s", code, text)
+	}
+
+	// Digital: into another campaign, the external force can't be imported while its own path isn't complete (Snowblind's is free-form: never complete);
+	// into Custom, any force can.
+	digital := map[string]any{"name": "Snow Wolves", "campaign": "snowblind", "pvLevel": "standard", "spLevel": "standard", "import": "digital", "from": id}
+	if code, text := postJSON(t, srv, "/api/aces/force", digital, cookie, srv.URL); code != http.StatusBadRequest || !strings.Contains(text, "complete") {
+		t.Errorf("a force whose campaign isn't complete: %d %s", code, text)
+	}
+	if page := body(t, srv, "/aces/snowblind/", cookie); strings.Contains(page, `data-imports="[{`) {
+		t.Error("an incomplete force isn't offered on Snowblind's page")
+	}
+	anyForce := map[string]any{}
+	for k, v := range digital {
+		anyForce[k] = v
+	}
+	anyForce["campaign"] = "custom"
+	customID, custom := create(anyForce)
+	if len(custom.Pilots) != 2 {
+		t.Errorf("into Custom, a force mid-campaign: %+v", custom.Pilots)
+	}
+	anyForce["from"] = customID // and from Custom into Custom
+	anyForce["name"] = "Snow Wolves II"
+	if _, again := create(anyForce); len(again.Units) != len(custom.Units) {
+		t.Errorf("Custom into Custom: %d units, want %d", len(again.Units), len(custom.Units))
+	}
+	// Played to the end of Scouring Sands' path, logged by hand (each sortie the first the path offers), it is offered on another campaign's page, and imports.
+	b, _ := aces.BookFor("scouring_sands")
+	for n := 0; ; n++ {
+		f := force(id)
+		completed, held := map[string]bool{}, map[string]bool{}
+		for _, so := range f.Sorties {
+			completed[fmt.Sprintf("%03d", so.Number)] = true
+		}
+		for k := range completed {
+			if s, ok := b.Sortie(k); ok {
+				for _, g := range s.Grants {
+					held[g] = true
+				}
+			}
+		}
+		next := ""
+		for _, s := range b.Sorties {
+			if b.Available(completed, held)[s.ID] && !completed[s.ID] {
+				next = s.ID
+				break
+			}
+		}
+		if next == "" {
+			break
+		}
+		if n > 30 {
+			t.Fatal("the path never ends")
+		}
+		var num int
+		fmt.Sscanf(next, "%d", &num)
+		if code, text := postJSON(t, srv, "/api/aces/sorties", map[string]any{"force": id, "playedOn": "2026-12-01", "number": num, "name": "Sortie", "win": true, "primary": 100}, cookie, srv.URL); code != http.StatusOK {
+			t.Fatalf("log %s: %d %s", next, code, text)
+		}
+	}
+	if page := body(t, srv, "/aces/snowblind/", cookie); !strings.Contains(page, "Renamed") {
+		t.Error("the complete force is offered on another campaign's page")
+	}
+	if page := body(t, srv, "/aces/scouring_sands/", cookie); strings.Contains(page, `data-imports="[{`) {
+		t.Error("a campaign's own forces aren't offered for import into it")
+	}
+	same := map[string]any{}
+	for k, v := range digital {
+		same[k] = v
+	}
+	same["campaign"] = "scouring_sands"
+	if code, text := postJSON(t, srv, "/api/aces/force", same, cookie, srv.URL); code != http.StatusBadRequest || !strings.Contains(text, "another campaign") {
+		t.Errorf("an import into its own campaign: %d %s", code, text)
+	}
+	src := force(id)
+	_, got := create(digital)
+	if h := got.History[len(got.History)-1].Text; !strings.Contains(h, "Imported "+src.Name+" for Snowblind") {
+		t.Errorf("a digital import keeps its force's name: %s", h)
+	}
+	if got.Warchest != max(400, src.Warchest) || len(got.Units) != len(src.Units) || len(got.Pilots) != 2 || got.Pilots[0].Name != "Natasha" || got.Pilots[0].Earned != src.Pilots[0].Earned ||
+		got.Pilots[0].MVPs != src.Pilots[0].MVPs || got.Pilots[0].Sorties != src.Pilots[0].Sorties {
+		t.Errorf("the digital import: warchest %d (from %d), %d units, pilots %+v", got.Warchest, src.Warchest, len(got.Units), got.Pilots)
 	}
 }

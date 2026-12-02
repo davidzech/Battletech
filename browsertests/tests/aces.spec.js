@@ -837,8 +837,8 @@ test('shows a wounded pilot greyed out in the Start sortie tray', async ({ page 
   await expect(dlg.locator('#deploy-pilots-list button.deploy-pilot')).toHaveText([/Steve/]); // only Steve can be placed
 });
 
-// Import an existing force (kept on paper log sheets): its warchest is entered (at least the campaign's), its pilots bring any SP (all allocated), and its
-// units are any at all, at least the campaign's starting count, with no PV limit.
+// Import an existing force, External (kept on paper log sheets): its warchest is entered (the campaign's if lower or empty), its pilots bring any SP (all
+// allocated), and its units are any at all, any number of them, with no PV limit.
 test('imports an existing force from paper log sheets', async ({ page }) => {
   await newAccount(page, 'Sand Foxes');
   await page.goto('/aces/scouring_sands/');
@@ -847,15 +847,18 @@ test('imports an existing force from paper log sheets', async ({ page }) => {
   await dlg.locator('#wiz-force').fill("Wolf's Dragoons");
   await expect(dlg.locator('#wiz-warchest')).toBeHidden();
   await dlg.getByText('Import an existing force').click();
-  await expect(dlg.locator('.aces-start-summary')).toContainText('Any units (at least 8)');
-  await expect(dlg.locator('#wiz-next')).toBeDisabled(); // its warchest to come
+  await expect(dlg.getByRole('button', { name: 'External' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(dlg.locator('.aces-start-summary')).toContainText('Any units');
+  await expect(dlg.locator('#wiz-warchest')).toHaveAttribute('placeholder', '400');
+  await expect(dlg.locator('#wiz-next')).toBeEnabled(); // an empty warchest is the campaign's 400
   await dlg.locator('#wiz-warchest').fill('300');
-  await expect(dlg.locator('#wiz-next')).toHaveAttribute('title', /at least 400 SP/);
+  await expect(dlg.locator('.aces-start-summary')).toContainText('400 SP warchest'); // raised to the campaign's
   await dlg.locator('#wiz-warchest').fill('2500');
   await expect(dlg.locator('.aces-start-summary')).toContainText('2,500 SP warchest');
   await dlg.locator('#wiz-next').click();
   // Natasha brings 1,900 Skill SP (Skill 1) and 60 on Edge abilities (one to choose); Jaime nothing more than her card says: no budget to use up.
   await dlg.locator('#wiz-name').fill('Natasha');
+  await dlg.locator('#wiz-mvps').fill('3'); // her card's MVP count
   await dlg.getByRole('spinbutton', { name: 'Skill' }).fill('1900');
   await dlg.getByRole('spinbutton', { name: 'Edge abilities' }).fill('60');
   await expect(dlg.locator('.alloc-remaining')).toHaveText('1,960 SP in all');
@@ -872,4 +875,36 @@ test('imports an existing force from paper log sheets', async ({ page }) => {
   await dlg.locator('#wiz-next').click();
   await expect(page).toHaveURL(/\/aces\/scouring_sands\/[^/]+\/$/);
   await expect(page.locator('.overview-warchest')).toContainText('2,500 SP');
+  await page.goto(page.url() + 'manage/');
+  await expect(page.locator('.pilot-card', { hasText: 'Natasha' }).locator('.pilot-mvp-value')).toHaveText('3');
+});
+
+// Import an existing force, Digital: another of the account's forces (into Custom, any of them), chosen on the next page; its pilots, units and warchest carry
+// over.
+test('imports another of the account\u2019s forces', async ({ page }) => {
+  await newAccount(page, 'Sand Foxes');
+  await page.request.post('/api/aces/force', { data: { name: "Wolf's Dragoons", campaign: 'scouring_sands', pvLevel: 'standard', spLevel: 'standard',
+    pilots: [{ callsign: 'Natasha', type: 'BM', sp: { skill: 150 } }, { callsign: 'Jaime', type: 'CV', sp: { skill: 150 } }],
+    units: ['BMMadCat_Prime'].concat(Array(7).fill('SVSaviorRepairVehicle')) } });
+  await page.goto('/aces/custom/');
+  await expect(page.locator('.lede')).toHaveText('Your Custom forces.');
+  await page.locator('#aces-new').click();
+  const dlg = page.locator('#start-wizard');
+  await dlg.getByText('Import an existing force').click();
+  await dlg.getByRole('button', { name: 'Digital' }).click();
+  await expect(dlg.locator('#wiz-force')).toBeDisabled(); // it keeps its own name
+  await expect(dlg.locator('.aces-start-summary')).toContainText('The imported force\u2019s name, named pilots, units and warchest');
+  await expect(dlg.locator('#wiz-warchest')).toBeHidden();
+  await expect(dlg.locator('#wiz-pilot-count')).toBeHidden(); // it brings its own pilots
+  await expect(dlg.locator('#wiz-count')).toHaveText('Step 1 of 2');
+  await dlg.locator('#wiz-next').click();
+  await expect(dlg.locator('#wiz-title')).toHaveText('Import a force');
+  await expect(dlg.locator('#wiz-next')).toHaveText('Create force');
+  await expect(dlg.locator('#wiz-next')).toBeDisabled();
+  await dlg.getByRole('radio', { name: /Wolf's Dragoons/ }).click();
+  await expect(dlg.getByRole('radio', { name: /Wolf's Dragoons/ })).toHaveAttribute('aria-checked', 'true');
+  await dlg.locator('#wiz-next').click();
+  await expect(page).toHaveURL(/\/aces\/custom\/[^/]+\/$/);
+  await expect(page.locator('#aces-force-name')).toHaveText("Wolf's Dragoons");
+  await expect(page.locator('#aces-pilots')).toContainText('Natasha');
 });
