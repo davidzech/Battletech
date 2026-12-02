@@ -182,8 +182,10 @@
     var start = setup.defaultDifficulty || (difficulties[0] && difficulties[0].id);
     // A campaign's page (/aces/<campaign>/) starts forces of that campaign only: the wizard doesn't ask.
     var fixed = setupNode.dataset.campaign || '';
+    // imported: a force played before, kept on paper log sheets: its pilots bring any SP (all allocated), its units are any (at least the campaign's starting
+    // count, no PV limit), and its warchest is what it held (at least the campaign's starting one; null until entered).
     var state = { name: '', campaign: fixed || (campaigns[0] && campaigns[0].id), pvLevel: start, spLevel: start,
-      pilotCount: 0, pilots: [], units: [] };
+      pilotCount: 0, pilots: [], units: [], imported: false, warchest: null };
     var step = 0, busy = false;
     var unitSearch = null, picksBox = null, pickSummary = null;
     var search = { query: '' };   // the unit search's query, kept across its redraws (Back and forward, a reload)
@@ -200,6 +202,9 @@
       return c && d ? Math.round(c.startingPV * d.percent / 100) : 0;
     }
     function minUnits() { var c = campaignOf(state.campaign); return (c && c.minStartingUnits) || 0; }
+    function minWarchest() { var c = campaignOf(state.campaign); return (c && c.startingWarchest) || 0; }
+    function warchest() { return state.imported ? (state.warchest == null ? minWarchest() : state.warchest) : minWarchest(); }
+    function overLimit() { return !state.imported && picksPV() > limit(); }
     function picksPV() { return state.units.reduce(function (n, u) { return n + (u.pv || 0); }, 0); }
     function pickCount(id) { return state.units.filter(function (u) { return u.unit === id; }).length; }
     // The campaign's starting pilots, each with a random portrait nobody else has.
@@ -263,9 +268,9 @@
       function show() {
         var c = campaignOf(state.campaign);
         note.textContent = '';
-        [[limit(), ' PV of units'], [c ? c.startingWarchest : 0, ' SP warchest'], [pilotCount(), pilotCount() === 1 ? ' named pilot' : ' named pilots']].forEach(function (x) {
+        [state.imported ? ['Any', ' units (at least ' + minUnits() + ')'] : [limit(), ' PV of units'], [warchest(), ' SP warchest'], [pilotCount(), pilotCount() === 1 ? ' named pilot' : ' named pilots']].forEach(function (x) {
           var sp = el('span');
-          sp.appendChild(el('b', null, commas(x[0])));
+          sp.appendChild(el('b', null, typeof x[0] === 'number' ? commas(x[0]) : x[0]));
           sp.appendChild(document.createTextNode(x[1]));
           note.appendChild(sp);
         });
@@ -276,6 +281,43 @@
       cs.addEventListener('change', function () { state.campaign = cs.value; drawPick(); show(); });
       ps.addEventListener('change', function () { state.pvLevel = ps.value; show(); });
       ss.addEventListener('change', function () { state.spLevel = ss.value; show(); });
+      // Import an existing force: one played before, from its paper log sheets.
+      var imp = el('label', 'outcome-field check themed-check aces-import');
+      var impBox = document.createElement('input');
+      impBox.type = 'checkbox'; impBox.className = 'themed-box'; impBox.id = 'wiz-import'; impBox.checked = state.imported;
+      imp.appendChild(impBox);
+      imp.appendChild(el('span', null, 'Import an existing force'));
+      body.appendChild(imp);
+      var impNote = el('p', 'muted aces-import-note', 'For a force played before and kept on paper log sheets: its pilots bring all the SP they have earned, already allocated; pick any units it has (at least ' + minUnits() + '); and enter its warchest.');
+      body.appendChild(impNote);
+      var wl = el('label', null, 'Warchest (SP)');
+      wl.setAttribute('for', 'wiz-warchest');
+      var wi = input('text', state.warchest == null ? '' : String(state.warchest), { inputmode: 'numeric', maxlength: '7' });
+      wi.id = 'wiz-warchest';
+      var wbox = el('div', 'aces-import-warchest');
+      wbox.appendChild(wl); wbox.appendChild(wi);
+      body.appendChild(wbox);
+      function showImport() {
+        impNote.hidden = !state.imported; wbox.hidden = !state.imported;
+        wi.placeholder = 'at least ' + commas(minWarchest());
+        wi.classList.toggle('needs-input', state.imported && (state.warchest == null || state.warchest < minWarchest()));
+      }
+      impBox.addEventListener('change', function () {
+        state.imported = impBox.checked;
+        // Back to a new force: each pilot keeps no more than the starting SP (their columns filled in order, as the allocator would).
+        if (!state.imported) state.pilots.forEach(function (p) {
+          var left = budget();
+          ladders.forEach(function (l) { p.sp[l.key] = Math.min(p.sp[l.key], left); left -= p.sp[l.key]; });
+        });
+        showImport(); show(); updateNext();
+      });
+      wi.addEventListener('input', function () {
+        var d = wi.value.replace(/\D/g, '');
+        state.warchest = d === '' ? null : parseInt(d, 10);
+        showImport(); show(); updateNext();
+      });
+      wi.addEventListener('change', function () { wi.value = state.warchest == null ? '' : String(state.warchest); });
+      showImport();
       body.appendChild(el('p', 'purchase-staged-head', 'You start with'));
       body.appendChild(note);
       drawPick();
@@ -286,7 +328,9 @@
     function renderPilot(idx) {
       var p = state.pilots[idx];
       title.textContent = 'Named pilot ' + (idx + 1) + ' of ' + pilotCount();
-      body.appendChild(el('p', 'muted', 'Only named pilots improve their skills, use Edge and earn abilities. Name this pilot, choose their type (they pilot only units of that type, and it never changes), then allocate their ' + budget() + ' starting SP across the three columns. Every point has to go somewhere.'));
+      body.appendChild(el('p', 'muted', state.imported ?
+        'Only named pilots improve their skills, use Edge and earn abilities. Name this pilot, choose their type (they pilot only units of that type, and it never changes), then enter the SP their card holds in each column: all of it allocated.' :
+        'Only named pilots improve their skills, use Edge and earn abilities. Name this pilot, choose their type (they pilot only units of that type, and it never changes), then allocate their ' + budget() + ' starting SP across the three columns. Every point has to go somewhere.'));
       var top = el('div', 'pilot-top');
       var idBlock = el('div', 'pilot-id');
       var nameBlock = el('div', 'pilot-name');
@@ -337,7 +381,7 @@
       // effects are still to be written up).
       var remaining = el('p', 'alloc-remaining');
       var rows = ladders.map(function (l) {
-        return SPAllocator.row(p, l, { ladders: ladders, budget: budget(), step: 10, refresh: refresh, onEdit: function () { error.textContent = ''; } });
+        return SPAllocator.row(p, l, { ladders: ladders, budget: budget(), free: state.imported, step: 10, refresh: refresh, onEdit: function () { error.textContent = ''; } });
       });
       var abilityBox = el('div', 'wiz-abilities');
       function slots() { var l = ladders.filter(function (x) { return x.key === 'edge_abilities'; })[0]; return l ? SPAllocator.reach(l, p.sp.edge_abilities).level : 0; }
@@ -349,9 +393,14 @@
       function refresh() {
         rows.forEach(function (r) { r.show(); });
         ladders.forEach(function (l, i) { stats[i].show(p.sp[l.key]); });
-        var left = budget() - SPAllocator.spentOf(p, ladders);
-        remaining.textContent = left + ' SP left to allocate';
-        remaining.classList.toggle('done', left === 0);
+        if (state.imported) {
+          remaining.textContent = commas(SPAllocator.spentOf(p, ladders)) + ' SP in all';
+          remaining.classList.add('done');
+        } else {
+          var left = budget() - SPAllocator.spentOf(p, ladders);
+          remaining.textContent = left + ' SP left to allocate';
+          remaining.classList.toggle('done', left === 0);
+        }
         renderAbilities();
         updateNext();
       }
@@ -370,9 +419,9 @@
       units.appendChild(el('b', null, String(state.units.length)));
       units.appendChild(document.createTextNode((state.units.length === 1 ? ' unit' : ' units') + (minUnits() ? ' (at least ' + minUnits() + ')' : '')));
       pickSummary.appendChild(units);
-      var pv = el('span', picksPV() > limit() ? 'bad' : null);
+      var pv = el('span', overLimit() ? 'bad' : null);
       pv.appendChild(el('b', null, commas(picksPV())));
-      pv.appendChild(document.createTextNode(' of ' + commas(limit()) + ' PV'));
+      pv.appendChild(document.createTextNode(state.imported ? ' PV' : ' of ' + commas(limit()) + ' PV'));
       pickSummary.appendChild(pv);
       if (!state.units.length) picksBox.appendChild(el('p', 'muted purchase-empty', 'No units yet. Search above and click a unit to add it to your force.'));
       state.units.forEach(function (u, i) {
@@ -387,7 +436,7 @@
 
     function renderBuild() {
       title.textContent = 'Build your force';
-      body.appendChild(el('p', 'muted', 'Pick the units of your starting force: ' + (minUnits() ? 'at least ' + minUnits() + ' units, ' : '') + 'up to ' + commas(limit()) + ' PV in all at Skill 4. Any era: ’Mechs, vehicles (VTOLs too), battle armor, infantry and ProtoMeks. Click a unit to add it, and again to add another of it; right-click it to take one off.'));
+      body.appendChild(el('p', 'muted', (state.imported ? 'Pick the units your force has: ' + (minUnits() ? 'at least ' + minUnits() + ', ' : '') + 'any PV.' : 'Pick the units of your starting force: ' + (minUnits() ? 'at least ' + minUnits() + ' units, ' : '') + 'up to ' + commas(limit()) + ' PV in all at Skill 4.') + ' Any era: ’Mechs, vehicles (VTOLs too), battle armor, infantry and ProtoMeks. Click a unit to add it, and again to add another of it; right-click it to take one off.'));
       unitSearch = UnitSearch.create({
         ground: true, idPrefix: 'wiz-units', placeholder: 'Search units, e.g. Timber Wolf, Savior, Elemental',
         onChange: function () { search = unitSearch.state(); saveState(); },
@@ -410,12 +459,16 @@
     }
 
     function problemAt(i) {
-      if (i === 0) return state.name.trim() ? '' : 'Name your force.';
+      if (i === 0) {
+        if (!state.name.trim()) return 'Name your force.';
+        if (state.imported && (state.warchest == null || state.warchest < minWarchest())) return 'Enter the force\u2019s warchest: at least ' + commas(minWarchest()) + ' SP.';
+        return '';
+      }
       if (i < 1 + pilotCount()) {
         var p = state.pilots[i - 1], name = p.name.trim();
         if (!name) return 'Give your pilot a callsign.';
         var left = budget() - SPAllocator.spentOf(p, ladders);
-        if (left !== 0) return 'Allocate all ' + budget() + ' SP before moving on (' + left + ' left).';
+        if (!state.imported && left !== 0) return 'Allocate all ' + budget() + ' SP before moving on (' + left + ' left).';
         var open = openSlots(p.abilities);
         if (open > 0) return 'Choose ' + (open === 1 ? 'your pilot\u2019s Edge ability' : 'all of your pilot\u2019s Edge abilities') + ' before moving on.';
         if (state.pilots.some(function (o, j) { return j !== i - 1 && o.name.trim().toLowerCase() === name.toLowerCase(); })) return 'Two of your pilots can’t share a callsign.';
@@ -423,7 +476,7 @@
       }
       if (!state.units.length) return 'Pick the units of your starting force.';
       if (state.units.length < minUnits()) return 'You need at least ' + minUnits() + ' units (you have ' + state.units.length + ').';
-      if (picksPV() > limit()) return 'Your force totals ' + commas(picksPV()) + ' PV, over the ' + commas(limit()) + ' PV starting limit.';
+      if (overLimit()) return 'Your force totals ' + commas(picksPV()) + ' PV, over the ' + commas(limit()) + ' PV starting limit.';
       return '';
     }
 
@@ -455,7 +508,8 @@
       post('/api/aces/force', {
         name: state.name, campaign: state.campaign, pvLevel: state.pvLevel, spLevel: state.spLevel,
         pilots: state.pilots.map(function (p) { return { callsign: p.name, type: p.type, portrait: p.portrait, sp: p.sp, abilities: p.abilities.filter(Boolean) }; }),
-        units: state.units.map(function (u) { return u.unit; })
+        units: state.units.map(function (u) { return u.unit; }),
+        import: state.imported, warchest: state.imported ? warchest() : 0
       }).then(function (reply) { created = true; clearState(); window.location.href = reply.url; }, function (e) { busy = false; updateNext(); error.textContent = e.message; });
     }
 
@@ -490,6 +544,7 @@
     }
     function snapshot() {
       var o = { v: 1, s: step, f: state.name, c: state.campaign, pv: state.pvLevel, sp: state.spLevel, n: pilotCount() };
+      if (state.imported) { o.im = 1; if (state.warchest != null) o.w = state.warchest; }
       o.p = state.pilots.map(function (p) {
         return { n: p.name, t: p.type, i: p.portrait, a: ladders.map(function (l) { return p.sp[l.key]; }), e: p.abilities };
       });
@@ -520,6 +575,8 @@
       if (difficultyOf(d.pv)) state.pvLevel = d.pv;
       if (difficultyOf(d.sp)) state.spLevel = d.sp;
       state.pilotCount = posInt(d.n);
+      state.imported = d.im === 1;
+      state.warchest = state.imported && typeof d.w === 'number' && d.w >= 0 ? Math.floor(d.w) : null;
       state.pilots = [];
       var saved = Array.isArray(d.p) ? d.p : [];
       var exists = {}, claimed = {}, types = {}, abilities = {};
@@ -532,7 +589,10 @@
         var file = str(sv.i, 200);
         if (exists[file] && !claimed[file]) { p.portrait = file; claimed[file] = true; }
         var a = Array.isArray(sv.a) ? sv.a : [];
-        ladders.forEach(function (l, j) { p.sp[l.key] = Math.min(posInt(a[j]), budget() - SPAllocator.spentOf(p, ladders)); });
+        ladders.forEach(function (l, j) {
+          var top = l.rows.length ? l.rows[l.rows.length - 1].sp : 0;
+          p.sp[l.key] = Math.min(posInt(a[j]), state.imported ? top : budget() - SPAllocator.spentOf(p, ladders)); // imported: up to the ladder's top
+        });
         var el2 = ladders.filter(function (x) { return x.key === 'edge_abilities'; })[0];
         var slots = el2 ? SPAllocator.reach(el2, p.sp.edge_abilities).level : 0, seen = {};
         p.abilities = (Array.isArray(sv.e) ? sv.e : []).filter(function (id) {

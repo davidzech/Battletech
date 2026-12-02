@@ -82,6 +82,11 @@ func (a AcesSP) Total() int { return a.Skill + a.EdgeTokens + a.EdgeAbilities }
 // Valid reports whether no column is negative.
 func (a AcesSP) Valid() bool { return a.Skill >= 0 && a.EdgeTokens >= 0 && a.EdgeAbilities >= 0 }
 
+// WithinLadders says no column holds more SP than its ladder's top takes (an imported pilot's, which has no starting budget).
+func (a AcesSP) WithinLadders() bool {
+	return a.Skill <= AcesSkillLadder.top() && a.EdgeTokens <= edgeTokensLadder.top() && a.EdgeAbilities <= EdgeAbilitiesLadder.top()
+}
+
 // AcesPilot is a named pilot of an Aces force: a pilot card.
 type AcesPilot struct {
 	ID       string

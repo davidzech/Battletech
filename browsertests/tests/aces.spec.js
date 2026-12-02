@@ -836,3 +836,40 @@ test('shows a wounded pilot greyed out in the Start sortie tray', async ({ page 
   await expect(wounded).not.toHaveAttribute('draggable', 'true');
   await expect(dlg.locator('#deploy-pilots-list button.deploy-pilot')).toHaveText([/Steve/]); // only Steve can be placed
 });
+
+// Import an existing force (kept on paper log sheets): its warchest is entered (at least the campaign's), its pilots bring any SP (all allocated), and its
+// units are any at all, at least the campaign's starting count, with no PV limit.
+test('imports an existing force from paper log sheets', async ({ page }) => {
+  await newAccount(page, 'Sand Foxes');
+  await page.goto('/aces/scouring_sands/');
+  await page.locator('#aces-new').click();
+  const dlg = page.locator('#start-wizard');
+  await dlg.locator('#wiz-force').fill("Wolf's Dragoons");
+  await expect(dlg.locator('#wiz-warchest')).toBeHidden();
+  await dlg.getByText('Import an existing force').click();
+  await expect(dlg.locator('.aces-start-summary')).toContainText('Any units (at least 8)');
+  await expect(dlg.locator('#wiz-next')).toBeDisabled(); // its warchest to come
+  await dlg.locator('#wiz-warchest').fill('300');
+  await expect(dlg.locator('#wiz-next')).toHaveAttribute('title', /at least 400 SP/);
+  await dlg.locator('#wiz-warchest').fill('2500');
+  await expect(dlg.locator('.aces-start-summary')).toContainText('2,500 SP warchest');
+  await dlg.locator('#wiz-next').click();
+  // Natasha brings 1,900 Skill SP (Skill 1) and 60 on Edge abilities (one to choose); Jaime nothing more than her card says: no budget to use up.
+  await dlg.locator('#wiz-name').fill('Natasha');
+  await dlg.getByRole('spinbutton', { name: 'Skill' }).fill('1900');
+  await dlg.getByRole('spinbutton', { name: 'Edge abilities' }).fill('60');
+  await expect(dlg.locator('.alloc-remaining')).toHaveText('1,960 SP in all');
+  await dlg.getByRole('combobox', { name: 'Edge ability' }).selectOption('nimble');
+  await dlg.locator('#wiz-next').click();
+  await dlg.locator('#wiz-name').fill('Jaime');
+  await dlg.locator('#wiz-next').click();
+  // Eight Timber Wolves: far past a new force's 400 PV, and fine for an imported one.
+  const search = dlg.locator('#wiz-units-search');
+  await search.fill('timber wolf prime');
+  for (let i = 0; i < 8; i++) await dlg.locator('#wiz-units-results .mech-row', { hasText: 'Timber Wolf' }).first().locator('.mr-pick').click();
+  await expect(dlg.locator('.hc-summary')).toContainText('432 PV');
+  await expect(dlg.locator('.hc-summary')).not.toContainText(' of ');
+  await dlg.locator('#wiz-next').click();
+  await expect(page).toHaveURL(/\/aces\/scouring_sands\/[^/]+\/$/);
+  await expect(page.locator('.overview-warchest')).toContainText('2,500 SP');
+});

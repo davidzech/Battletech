@@ -2261,3 +2261,7 @@ dialog .aces-log-field input.aces-log-input, dialog .aces-log-field input.aces-l
 .deploy-portrait-wrap { position: relative; flex: none; display: inline-block; line-height: 0; }
 .deploy-portrait-wrap .wounded-mark { right: 1px; bottom: 1px; width: 0.75rem; height: 0.75rem; border-radius: 1px; }
 .deploy-portrait-wrap .wounded-mark svg { width: 0.5rem; height: 0.5rem; }
+/* The New force wizard's Import an existing force: the box, what it means, and the warchest it brings. */
+.aces-import { margin-top: 1rem; }
+.aces-import-note { margin: 0.3rem 0 0; }
+.aces-import-warchest input { width: 10rem; }
