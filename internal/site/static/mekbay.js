@@ -62,6 +62,10 @@
   var choosesCommander = dialog.dataset.commander === '1';          // the scenario has one of the deployed named pilots command the force
   var commander = '';     // the named pilot chosen on the Commander step (a name), '' until one is chosen
   var aces = dialog.dataset.mode === 'aces';
+  // What the campaign calls the thing started here: "scenario" (a Classic campaign's mission_term) or "sortie" (Aces). Classic and Aces word their start,
+  // view, complete and abort steps the same way, with it.
+  var term = dialog.dataset.term || (aces ? 'sortie' : 'scenario');
+  var Term = term.charAt(0).toUpperCase() + term.slice(1);
   var query = aces ? 'force=' + encodeURIComponent(dialog.dataset.force) : 'campaign=' + encodeURIComponent(dialog.dataset.campaign) + '&scenario=' + encodeURIComponent(dialog.dataset.scenario);
   var POINTS = aces ? 'PV' : 'BV';                                   // what the force is counted in
   var UNIT = aces ? ['unit', 'units'] : ['mech', 'mechs'];           // what it is made of, singular and plural
@@ -69,11 +73,13 @@
   var loadUrl = aces ? dialog.dataset.loadUrl : '/api/mekbay/hangar?' + query;
   var startUrl = aces ? dialog.dataset.startUrl : '/api/battle/start';
   var abortUrl = aces ? dialog.dataset.abortUrl : '/api/battle/abort';
-  var statusUrl = aces ? '' : '/api/battle/status?' + query;         // an Aces sortie's live status is not read (yet)
+  var statusUrl = aces ? '/api/aces/sortie/status?force=' + encodeURIComponent(dialog.dataset.force) : '/api/battle/status?' + query; // how it stands, read live
   // An Aces sortie's own fields, on the first page: its number and name in the book, and the PV the book lets the force field, which the force's Player Force
   // PV % scales into the limit.
   var pvPercent = parseInt(dialog.dataset.pvPercent, 10) || 100;
-  var sortie = { number: '', name: '', bookPV: '' };
+  // A coded campaign's sortie page launches that sortie: its number, name and book PV come with the dialog (data-sortie-*) and can't be changed.
+  var sortieFixed = aces && !!dialog.dataset.sortieName;
+  var sortie = sortieFixed ? { number: dialog.dataset.sortieNumber || '', name: dialog.dataset.sortieName, bookPV: dialog.dataset.sortiePv || '', recon: '' } : { number: '', name: '', bookPV: '', recon: '' };
   function sortieLimit() { var n = parseInt(sortie.bookPV, 10); return n > 0 ? Math.round(n * pvPercent / 100) : 0; }
   function sortieProblem() {
     if (!aces) return '';
@@ -82,11 +88,11 @@
     return '';
   }
   // Which units a named pilot can take (Aces): a pilot's type against the unit's Alpha Strike type. VTOLs are combat vehicles; a support vehicle counts as one.
-  var FLIES = { BM: ['BM', 'IM'], CV: ['CV', 'SV'], BA: ['BA'], CI: ['CI'], PM: ['PM'] };
+  var FLIES = { BM: ['BM', 'IM'], CV: ['CV', 'SV'], BA: ['BA'] };
   function canFly(p, u) { return !aces || !p || !u || (FLIES[p.type] || []).indexOf(u.asType) >= 0; }
   function pts(u) { return aces ? (u.pv || 0) : u.bv; }
   var dragging = ''; // the pilot being dragged, so a row can tell (dragover can't read the drag's data) whether it takes them
-  var MAX = 4; // the most players a campaign can be played with (maxPlayers on the server)
+  var MAX = 6; // the most players a battle can have (mekbay.MaxPlayers on the server; a Classic campaign allows at most 4, an Aces campaign 6)
   var maxPlayers = Math.min(MAX, Math.max(1, parseInt(dialog.dataset.maxPlayers, 10) || 1));
   var minPlayers = Math.min(maxPlayers, Math.max(1, parseInt(dialog.dataset.minPlayers, 10) || 1));
 
@@ -114,6 +120,9 @@
   var statusData = null;  // the battle's live status as the server last read it from MekBay: { url, operation, forces: [{ name, alignment, units }], updatedAt }
   var statusBusy = false;
   var statusTimer = null;
+  // The copy-to-clipboard icon (two overlapping sheets), and the check it turns into once the link is copied.
+  var COPY_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="1.5"/><path d="M5 15H4.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5"/></svg>';
+  var COPIED_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
   var QR_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/></svg>';
   var POLL_MS = 10000;    // how often an open Operation in progress view asks again
   var touched = false;    // the player has changed something, so a fresh read of the hangar must not undo it
@@ -126,6 +135,9 @@
   // The campaign's living named pilots, as Page.PilotsJSON sends them.
   var pilots = [];
   try { pilots = JSON.parse(dialog.dataset.pilots || '[]') || []; } catch (e) { pilots = []; }
+  // A wounded pilot sits this mission out (the server refuses them too): shown in the tray, greyed and not to be assigned, but out of the pilots to place.
+  var woundedPilots = pilots.filter(function (p) { return p.wounded; });
+  pilots = pilots.filter(function (p) { return !p.wounded; });
   // (An Aces force's page sets the catalog itself, aces.js, and gives no data-abilities.)
   if (typeof AbilityCard !== 'undefined' && dialog.dataset.abilities) { try { AbilityCard.setCatalog(JSON.parse(dialog.dataset.abilities || '[]')); } catch (e) { /* no catalog: the chips just won't explain themselves */ } }
 
@@ -332,7 +344,7 @@
   // The tray: the named pilots no other player has taken. One already in this player's mech says which, and can be picked up to move or remove them.
   function renderTray() {
     var mine = pilots.filter(function (p) { return !pilotElsewhere(p.name); });
-    tray.hidden = !pilots.length || !isPlayerStep() || !!finished;
+    tray.hidden = !(pilots.length || woundedPilots.length) || !isPlayerStep() || !!finished;
     trayList.textContent = '';
     mine.forEach(function (p) {
       var inUnit = unitById(unitOf(p.name));
@@ -345,6 +357,25 @@
       if (typeof PilotCard !== 'undefined') PilotCard.attach(chip, p);
       chip.addEventListener('click', function () { held = held === p.name ? '' : p.name; render(); });
       makeDraggable(chip, p.name);
+      trayList.appendChild(chip);
+    });
+    // The wounded, after them: the same chip, greyed, with the wounded cross on the portrait; not to be picked up or dragged.
+    woundedPilots.forEach(function (p) {
+      var chip = el('div', 'deploy-pilot wounded');
+      chip.setAttribute('aria-disabled', 'true');
+      chip.setAttribute('aria-label', p.name + ', wounded: sits this one out');
+      chip.title = p.name + ' is wounded and sits this one out.';
+      var top = pilotTop(p, 'Wounded');
+      var img = top.querySelector('.deploy-portrait');
+      if (img) {
+        var face = el('span', 'deploy-portrait-wrap');
+        img.parentNode.insertBefore(face, img);
+        face.appendChild(img);
+        Dom.portraitFate(face, 'wounded');
+      }
+      chip.appendChild(top);
+      chip.appendChild(statStrip(p));
+      if (typeof PilotCard !== 'undefined') PilotCard.attach(chip, p);
       trayList.appendChild(chip);
     });
     dialog.classList.toggle('holding-pilot', !!held);
@@ -642,7 +673,7 @@
     if (unitLimit) parts.push('Take up to ' + unitLimit + ' mechs in all' + (playerCount > 1 ? ', at least one for each player' : ''));
     if (needPilots) parts.push('every mech needs a named pilot');
     // Over the BV limit, the force can still go on to the review, where omnimechs can be reconfigured to bring it under.
-    var overText = overBV() ? (aces ? 'The force is over the sortie\u2019s PV limit: take fewer units, or reconfigure OMNI units. Launch sortie waits until it fits.' : 'The force is over the BV limit: take fewer mechs, or reconfigure omnimechs on the review. Start battle waits until it fits.') : '';
+    var overText = overBV() ? (aces ? 'The force is over the sortie\u2019s PV limit: take fewer units, or reconfigure OMNI units. Start ' + term + ' waits until it fits.' : 'The force is over the BV limit: take fewer mechs, or reconfigure omnimechs on the review. Start ' + term + ' waits until it fits.') : '';
     // Every later player needs a mech to take (this holds Next back).
     var leaveText = countOf(ps()) > roomFor(ps()) || leavesTooFew(ps()) ? 'Leave a ' + UNIT[0] + ' for each other player.' : '';
     rules.hidden = !parts.length && !overText && !leaveText;
@@ -685,6 +716,7 @@
       l.appendChild(el('span', null, label));
       var i = document.createElement('input');
       i.type = type; i.id = id; i.autocomplete = 'off'; i.value = sortie[key];
+      if (sortieFixed && key !== 'recon') i.disabled = true; // the book's sortie: shown, not to be changed (what was spent on reconnaissance is the players')
       Object.keys(attrs).forEach(function (k) { i.setAttribute(k, attrs[k]); });
       i.addEventListener('input', function () { sortie[key] = i.value; touched = true; error.textContent = ''; setMeter(); showSortieLimit(); renderFooter(); saveState(); });
       l.appendChild(i);
@@ -710,6 +742,8 @@
     });
     field('deploy-sortie-pv', 'Force PV', 'number', 'bookPV', { min: '1', max: '9999', placeholder: 'e.g. 300' });
     sortieBox.appendChild(el('div', 'sortie-calc deploy-sortie-limit', ''));
+    // What the players spent on Reconnaissance before the sortie (Sortie Setup step 3): the Sortie Log's Reconnaissance line when it is completed.
+    field('deploy-sortie-recon', 'Reconnaissance SP', 'number', 'recon', { min: '0', step: '1', placeholder: '0' }).parentNode.classList.add('wide');
     showSortieLimit();
   }
   function showSortieLimit() {
@@ -743,11 +777,29 @@
     return box;
   }
 
+  // The unit rows of the review and the Operation view scroll in an area of their own, under what stays in place above them (the totals, the link, how the
+  // battle stands): the shared scroll cue (dom.js: edge shadows and "▾ N more" unit rows, as the Deploy list and Purchase New Units have), kept up to date
+  // as its rows change and their icons load. Appended to parent; returns the area to put the rows in.
+  function scrollArea(parent) {
+    var area = el('div', 'deploy-scroll');
+    var cue = Dom.scrollCue(area, '.deploy-unit');
+    cue.wrap.classList.add('review-cue');
+    parent.appendChild(cue.wrap);
+    parent.appendChild(cue.more);
+    var queued = false;
+    function later() { if (queued) return; queued = true; requestAnimationFrame(function () { queued = false; cue.update(); }); }
+    new MutationObserver(later).observe(area, { childList: true, subtree: true });
+    area.addEventListener('load', later, true);
+    later();
+    return area;
+  }
+
   // The plan as the review and the result show it. data = [{ player, units: [{ id, ... }], crew: { unitId: pilot name }, bv, hasAccount }].
   function renderSummary(data, notes) {
     review.textContent = '';
     notes.forEach(function (n) { review.appendChild(n); });
     reviewTotals(data);
+    var area = scrollArea(review);
     data.forEach(function (pl) {
       var sec = el('section', 'deploy-review-player');
       var h = el('h3', null, playerCount > 1 ? 'Player ' + pl.player : 'Your force');
@@ -764,7 +816,7 @@
         ul.appendChild(li);
       });
       sec.appendChild(ul);
-      review.appendChild(sec);
+      area.appendChild(sec);
     });
   }
 
@@ -873,10 +925,17 @@
 
   // Puts text on the clipboard, falling back to selecting it for Ctrl+C where the clipboard is not available.
   function copyLink(text, button, urlEl) {
-    function done() {
-      button.textContent = 'Copied';
-      setTimeout(function () { button.textContent = 'Copy'; }, 1600);
+    // The icon button says what happened in its label (and its icon: a check once copied), and goes back to Copy the link after a moment.
+    function show(label, icon, cls) {
+      button.innerHTML = icon; // constants, never data
+      button.title = label; button.setAttribute('aria-label', label);
+      button.classList.toggle(cls || 'copied', true);
+      setTimeout(function () {
+        button.innerHTML = COPY_ICON; button.title = 'Copy the link'; button.setAttribute('aria-label', 'Copy the link');
+        button.classList.remove('copied', 'copy-failed');
+      }, 1600);
     }
+    function done() { show('Copied', COPIED_ICON); }
     function select() {
       var range = document.createRange();
       range.selectNodeContents(urlEl);
@@ -885,7 +944,7 @@
       sel.addRange(range);
       var ok = false;
       try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
-      if (ok) done(); else button.textContent = 'Press Ctrl+C';
+      if (ok) done(); else show('Press Ctrl+C to copy the selected link', COPY_ICON, 'copy-failed');
     }
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, select);
     else select();
@@ -956,8 +1015,11 @@
     q.innerHTML = QR_ICON;
     q.addEventListener('click', function () { showQr(url); });
     li.appendChild(q);
-    var b = el('button', 'mr-action battle-copy', 'Copy');
+    var b = el('button', 'op-icon battle-copy');
     b.type = 'button';
+    b.title = 'Copy the link';
+    b.setAttribute('aria-label', 'Copy the link');
+    b.innerHTML = COPY_ICON;
     b.addEventListener('click', function () { copyLink(url, b, a); });
     li.appendChild(b);
     ul.appendChild(li);
@@ -966,20 +1028,24 @@
     return box;
   }
 
+  // The warning for units deleted from the battle in MekBay.
+  // An Aces sortie reads a removal as a Unit Destroyed or Crew Killed critical hit (MekBay tells the players to remove the card for those): the crew dies too.
+  function missingText(names) {
+    if (aces) return 'Removed from the battle in MekBay: ' + names.join(', ') + '. Each is destroyed; completing the sortie asks why. Units added in MekBay are ignored.';
+    return 'Removed from the battle in MekBay: ' + names.join(', ') + '. ' + (names.length === 1 ? 'It counts' : 'They count') + ' as destroyed when the ' + term +
+      ' is completed. Units added in MekBay are ignored.';
+  }
+
   // The Operation in progress view: the link, and how the battle stands, with each mech's live condition as MekBay has it (armor and structure lost, critical hits,
   // ammunition used), refreshed every few seconds and on demand.
   function renderOperation() {
     if (typeof MechRow.hideTip === 'function') MechRow.hideTip(); // the rows are about to be replaced, so a card open on one would point at nothing
     review.textContent = '';
     var box = el('div', 'op-view');
+    if (aces && dialog.dataset.sortieTitle) box.appendChild(el('p', 'deploy-step', dialog.dataset.sortieTitle));
     if (statusData && statusData.url) box.appendChild(linkPanel(statusData.url));
-    if (!statusUrl) { // an Aces sortie: the link is all there is to show for now
-      if (aces && dialog.dataset.sortieTitle) box.insertBefore(el('p', 'deploy-step', dialog.dataset.sortieTitle), box.firstChild);
-      review.appendChild(box);
-      return;
-    }
     var bar = el('div', 'op-status-bar');
-    var stamp = statusBusy ? 'Updating' : statusData && statusData.updatedAt ? 'Updated ' + new Date(statusData.updatedAt * 1000).toLocaleTimeString() : 'Reading the battle from MekBay';
+    var stamp = statusBusy ? 'Updating' : statusData && statusData.updatedAt ? 'Updated ' + new Date(statusData.updatedAt * 1000).toLocaleTimeString() : 'As deployed \u00b7 checking MekBay';
     bar.appendChild(el('span', 'op-updated', stamp));
     var refresh = el('button', 'op-icon op-refresh' + (statusBusy ? ' spinning' : ''));
     refresh.type = 'button';
@@ -991,12 +1057,21 @@
     bar.appendChild(refresh);
     box.appendChild(bar);
     // Until the first read has come back there are no forces to show yet: say so rather than leave the pane bare.
-    if (!(statusData && statusData.updatedAt)) box.appendChild(el('p', 'muted op-reading', 'Reading the battle from MekBay'));
-    ((statusData && statusData.forces) || []).forEach(function (f) {
+    // The forces as deployed (the baseline the page embeds) paint at once; MekBay's reads are applied over them as they come. With nothing to show yet, say so.
+    var forces = (statusData && statusData.forces) || [];
+    if (!forces.length) box.appendChild(el('p', 'muted op-reading', 'Reading the battle from MekBay'));
+    // Units deleted from the battle in MekBay count as destroyed when it is completed (units added there are ignored): say so before it comes to that.
+    var missing = (statusData && statusData.missing) || [];
+    if (missing.length) box.appendChild(el('p', 'deploy-note op-missing', missingText(missing)));
+    // An Aces sortie: the critical hits that destroy a unit outright are recorded by removing the unit, since MekBay's card records nothing for them.
+    if (aces) box.appendChild(el('p', 'deploy-note', 'When a unit is destroyed by a critical hit MekBay doesn\u2019t record (a \u2019Mech\u2019s Unit Destroyed, a vehicle\u2019s Crew Killed, an Ammo hit without CASE) or a VTOL crashes, remove it from its force in MekBay. Completing the sortie asks which happened.'));
+    review.appendChild(box);
+    var area = forces.length ? scrollArea(review) : null;
+    forces.forEach(function (f) {
       // The scenario's allies (its automata) are on the players' side but nobody's force: they are labelled as such, and may include vehicles.
       var sec = el('section', 'deploy-review-player op-force' + (f.allies ? ' op-allies' : ''));
       var h = el('h3', null, f.allies ? 'Allies' : (f.name || 'Force'));
-      h.appendChild(el('span', null, f.allies ? f.units.length + (f.units.length === 1 ? ' unit' : ' units') : f.units.length + (f.units.length === 1 ? ' mech' : ' mechs')));
+      h.appendChild(el('span', null, f.allies ? f.units.length + (f.units.length === 1 ? ' unit' : ' units') : f.units.length + ' ' + units_(f.units.length)));
       sec.appendChild(h);
       var ul = el('ul', 'deploy-review-list');
       f.units.forEach(function (u) {
@@ -1015,9 +1090,8 @@
         ul.appendChild(li);
       });
       sec.appendChild(ul);
-      box.appendChild(sec);
+      area.appendChild(sec);
     });
-    review.appendChild(box);
   }
 
   function refreshStatus() {
@@ -1059,12 +1133,12 @@
     // died from the battle instead of starting everyone as active and alive.
     var outcomeDialog = document.getElementById('outcome-dialog');
     if (outcomeDialog) outcomeDialog.dataset.inBattle = '1';
-    if (initial) statusData = { url: initial.url, operation: initial.operation, forces: [], updatedAt: 0 };
+    if (initial) statusData = { url: initial.url, operation: initial.operation, forces: initial.forces || [], updatedAt: 0 };
     else if (!statusData) statusData = { url: operationUrl, forces: cachedStatus && cachedStatus.forces || [], updatedAt: cachedStatus && cachedStatus.updatedAt || 0 };
     render();
-    if (!statusUrl) return; // an Aces sortie: nothing to poll
     refreshStatus();
     startPolling();
+    if (window.history && history.replaceState && location.hash !== '#operation') history.replaceState(history.state, '', location.pathname + location.search + '#operation');
   }
 
   function renderFooter() {
@@ -1074,7 +1148,7 @@
     next.hidden = last || !!finished;
     go.hidden = !last || !!finished;
     cancel.textContent = finished ? 'Close' : 'Cancel';
-    go.textContent = busy ? (aces ? 'Launching' : 'Starting') : (aces ? 'Launch sortie' : 'Start battle');
+    go.textContent = busy ? 'Starting' : 'Start ' + term;
     go.setAttribute('aria-busy', busy ? 'true' : 'false'); // the wait cursor while it starts; a plain disabled Start battle is just not ready
     progress.hidden = !multi || !!finished;
     if (!multi) count.textContent = '';
@@ -1150,7 +1224,7 @@
       p.push({ u: ids, c: crew });
     }
     var o = { v: 1, n: playerCount, s: step, p: p, r: variants, k: commander };
-    if (aces) o.o = [sortie.number, sortie.name, sortie.bookPV]; // the Aces sortie's number, name and book PV
+    if (aces) o.o = [sortie.number, sortie.name, sortie.bookPV, sortie.recon]; // the Aces sortie's number, name, book PV and reconnaissance SP
     var json = JSON.stringify(o);
     return btoa(unescape(encodeURIComponent(json))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   }
@@ -1190,7 +1264,9 @@
     if (d.r && typeof d.r === 'object') Object.keys(d.r).forEach(function (id) { if (taken[id] && typeof d.r[id] === 'string') variants[id] = d.r[id]; });
     commander = typeof d.k === 'string' ? d.k : '';
     if (aces && Array.isArray(d.o)) {
-      sortie = { number: String(d.o[0] || '').slice(0, 3), name: String(d.o[1] || '').slice(0, 60), bookPV: String(d.o[2] || '').slice(0, 4) };
+      var recon = String(d.o[3] || '').slice(0, 6);
+      sortie = sortieFixed ? { number: sortie.number, name: sortie.name, bookPV: sortie.bookPV, recon: recon }
+        : { number: String(d.o[0] || '').slice(0, 3), name: String(d.o[1] || '').slice(0, 60), bookPV: String(d.o[2] || '').slice(0, 4), recon: recon };
       sortieBuilt = false;
       if (sortieBox) sortieBox.textContent = '';
     }
@@ -1214,7 +1290,7 @@
       list.hidden = true;
       status.hidden = true;
       review.hidden = false;
-      title.textContent = 'Operation in progress';
+      title.textContent = Term + ' in progress';
       renderOperation();
       renderTray();
       renderFooter();
@@ -1320,7 +1396,7 @@
     touched = false;
     finished = null;
     stopPolling();
-    title.textContent = aces ? 'Launch a sortie' : 'Deploy your force';
+    title.textContent = 'Start ' + term;
     busy = false;
     held = '';
     step = 0;
@@ -1355,7 +1431,17 @@
   });
   // A battle started from this dialog changes the whole page (View operation, the mission log, no Manage force, the campaign lock), so closing it reloads.
   var startedHere = false;
-  dialog.addEventListener('close', function () { stopPolling(); restoring = null; saveState(); if (startedHere) location.reload(); });
+  dialog.addEventListener('close', function () {
+    stopPolling(); restoring = null;
+    if (location.hash === '#operation' && window.history && history.replaceState) history.replaceState(history.state, '', location.pathname + location.search);
+    saveState();
+    if (startedHere) location.reload();
+  });
+  // A reload (or a bookmark) with the Operation view in the URL (#operation, while it was open) opens it again, while the battle or sortie is still in progress.
+  if (location.hash === '#operation') {
+    if (inProgress && !openBtn.disabled) openBtn.click();
+    else if (window.history && history.replaceState) history.replaceState(history.state, '', location.pathname + location.search);
+  }
   // A reload (or a bookmark) with the plan in the URL opens the wizard where the player was. Not over a battle in progress (that opens on its Operation view) or
   // a mission that can't be deployed yet.
   (function () {
@@ -1381,14 +1467,14 @@
         abortDialog = el('dialog', 'abort-dialog');
         abortDialog.setAttribute('aria-labelledby', 'abort-title');
         var inner = el('div', 'abort-inner');
-        var h = el('h2', null, 'Abort mission');
+        var h = el('h2', null, 'Abort the ' + term + '?');
         h.id = 'abort-title';
         h.tabIndex = -1;
         h.autofocus = true; // the dialog opens on its title: not on Roll back, which Enter would press
         inner.appendChild(h);
-        inner.appendChild(el('p', 'muted', 'The battle is given up and the mission goes back to not started, with no rewards. Choose what happens to the campaign.'));
-        [['rollback', 'Roll back', 'Return the campaign to the end of the previous mission. Repairs, sales, purchases and SP spent since then are undone.', 'button button-outline danger'],
-         ['keep', 'Just close', 'Close the battle and clean up its operation in MekBay. Every change since the previous mission stays.', 'button button-outline']].forEach(function (o) {
+        inner.appendChild(el('p', 'muted', 'The ' + term + ' is given up and goes back to not started, with no rewards. Choose what happens to the campaign.'));
+        [['rollback', 'Roll back', 'Return the campaign to the end of the previous ' + term + '. Repairs, sales, purchases and SP spent since then are undone.', 'button button-outline danger'],
+         ['keep', 'Just close', 'Close the ' + term + ' and clean up its operation in MekBay. Every change since the previous ' + term + ' stays.', 'button button-outline']].forEach(function (o) {
           var row = el('div', 'abort-choice');
           var btn = el('button', o[3], o[1]);
           btn.type = 'button';
@@ -1416,13 +1502,8 @@
     });
   }
 
-  // An Aces sortie has no checkpoint to roll back to: Abort sortie asks once, then deletes its operation and forces in MekBay.
-  function chooseAbortSortie() {
-    return Confirm.ask({ title: 'Abort the sortie?', message: 'The sortie is given up: its forces and its operation are deleted from MekBay. Nothing is logged, and your force stays as it is.',
-      confirmLabel: 'Abort sortie', cancelLabel: 'Keep playing', danger: true }).then(function (yes) { return yes ? 'keep' : null; });
-  }
   if (abortOpen) abortOpen.addEventListener('click', function () {
-    (aces ? chooseAbortSortie() : chooseAbort()).then(function (mode) {
+    chooseAbort().then(function (mode) { // the same two ways for a Classic scenario and an Aces sortie
       if (!mode || abortOpen.disabled) return;
       abortOpen.disabled = true; // a rollback can be slow: a second click must not send a second abort
       error.textContent = '';
@@ -1459,7 +1540,7 @@
     }
     var cmd = effectiveCommander();
     if (cmd) body += '&commander=' + encodeURIComponent(cmd);
-    if (aces) body += '&sortie_number=' + encodeURIComponent(sortie.number) + '&sortie_name=' + encodeURIComponent(sortie.name) + '&book_pv=' + encodeURIComponent(sortie.bookPV);
+    if (aces) body += '&sortie_number=' + encodeURIComponent(sortie.number) + '&sortie_name=' + encodeURIComponent(sortie.name) + '&book_pv=' + encodeURIComponent(sortie.bookPV) + '&recon=' + encodeURIComponent(sortie.recon || '0');
     fetch(startUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },

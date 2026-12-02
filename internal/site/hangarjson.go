@@ -2,6 +2,7 @@ package site
 
 import (
 	"encoding/json"
+	"github.com/davidzech/Battletech/internal/format"
 
 	"github.com/davidzech/Battletech/internal/content"
 	"github.com/davidzech/Battletech/internal/mekbay"
@@ -83,13 +84,16 @@ func (p Page) PilotsJSON() string {
 		Earned      int       `json:"earned"`
 		Columns     []column  `json:"columns"`
 		Learned     []learned `json:"learned"` // the Edge abilities they have chosen
+		MVPs        int       `json:"mvps"`
+		Wounded     bool      `json:"wounded"` // sits the next mission out: the Deploy wizard leaves them out (mekbay.js), the hover card shows it
 	}
 	out := []tray{}
 	for _, v := range p.Pilots {
-		if v.Fallen || v.Wounded { // a wounded pilot sits this mission out
+		if v.Fallen {
 			continue
 		}
-		t := tray{Name: v.Name, Rank: v.Rank, PortraitURL: v.PortraitURL, Gunnery: v.Gunnery, Piloting: v.Piloting, EdgeTokens: v.EdgeTokens, Abilities: v.Abilities, Earned: v.Earned, Columns: []column{}, Learned: []learned{}}
+		t := tray{Name: v.Name, Rank: v.Rank, PortraitURL: v.PortraitURL, Gunnery: v.Gunnery, Piloting: v.Piloting, EdgeTokens: v.EdgeTokens, Abilities: v.Abilities, Earned: v.Earned, Columns: []column{}, Learned: []learned{},
+			MVPs: v.MVPs, Wounded: v.Wounded}
 		for _, c := range v.Columns {
 			t.Columns = append(t.Columns, column{c.Label, c.Level, c.SP, c.HasNext, c.NextAt, c.NextLvl, c.Percent})
 		}
@@ -114,6 +118,15 @@ func (p Page) DeployJSON() string {
 		return ""
 	}
 	return pageJSON(deployData(*p.Hangar, p.Campaign, p.Scenario, p.Run))
+}
+
+// HangarBVText is the hangar's base BV with a thousands separator (the Manage page's readout): forceData's total; "0" without a hangar.
+func (p Page) HangarBVText() string {
+	if p.Hangar == nil || p.Campaign == nil {
+		return "0"
+	}
+	bv, _ := forceData(*p.Hangar, p.Campaign)["bv"].(int)
+	return format.Commas(bv)
 }
 
 // LivingPilots is how many named pilots the run has who are not Killed in action (the Manage page's Pilots box).

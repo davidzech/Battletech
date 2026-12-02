@@ -40,7 +40,7 @@ func (s *Server) addPilot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if portrait == "" {
-		existing, err := s.store.Pilots(r.Context(), pt.ID, c.Slug)
+		existing, err := s.store.Pilots(r.Context(), pt.ID, c.Key)
 		if err != nil {
 			http.Error(w, "could not load named pilots", http.StatusInternalServerError)
 			return
@@ -65,7 +65,7 @@ func (s *Server) addPilot(w http.ResponseWriter, r *http.Request) {
 	// A free recruit (a mission outcome can grant one, e.g. a replacement for a pilot who died) is used up instead of paying.
 	usedFree := false
 	if cost > 0 {
-		if ok, err := s.store.ConsumeFreeRecruit(r.Context(), pt.ID, c.Slug); err != nil {
+		if ok, err := s.store.ConsumeFreeRecruit(r.Context(), pt.ID, c.Key); err != nil {
 			http.Error(w, "could not use the free recruit", http.StatusInternalServerError)
 			return
 		} else if ok {
@@ -73,7 +73,7 @@ func (s *Server) addPilot(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if cost > 0 {
-		if _, err := s.store.SpendWarchest(r.Context(), pt.ID, c.Slug, cost); errors.Is(err, storage.ErrInsufficientFunds) {
+		if _, err := s.store.SpendWarchest(r.Context(), pt.ID, c.Key, cost); errors.Is(err, storage.ErrInsufficientFunds) {
 			http.Error(w, fmt.Sprintf("Not enough in the warchest: recruiting a pilot costs %d SP.", cost), http.StatusConflict)
 			return
 		} else if err != nil {
@@ -83,17 +83,17 @@ func (s *Server) addPilot(w http.ResponseWriter, r *http.Request) {
 	}
 	refund := func() {
 		if usedFree {
-			if err := s.store.RestoreFreeRecruit(paidCtx, pt.ID, c.Slug); err != nil {
+			if err := s.store.RestoreFreeRecruit(paidCtx, pt.ID, c.Key); err != nil {
 				log.Printf("could not restore a free recruit: %v", err)
 			}
 		}
 		if cost > 0 {
-			if _, err := s.store.RefundWarchest(paidCtx, pt.ID, c.Slug, cost); err != nil {
+			if _, err := s.store.RefundWarchest(paidCtx, pt.ID, c.Key, cost); err != nil {
 				log.Printf("could not refund %d SP: %v", cost, err)
 			}
 		}
 	}
-	if _, err := s.store.AddPilotWithRank(paidCtx, pt.ID, c.Slug, name, portrait, rank, start, c.StartingPilotSP, c.PilotLimit()); errors.Is(err, pilot.ErrPilotLimit) {
+	if _, err := s.store.AddPilotWithRank(paidCtx, pt.ID, c.Key, name, portrait, rank, start, c.StartingPilotSP, c.PilotLimit()); errors.Is(err, pilot.ErrPilotLimit) {
 		refund()
 		http.Error(w, fmt.Sprintf("You can have at most %d named pilots at a time.", c.PilotLimit()), http.StatusBadRequest)
 		return
@@ -120,7 +120,7 @@ func (s *Server) addPilot(w http.ResponseWriter, r *http.Request) {
 	if a := allocationText(start); a != "" {
 		text += " (" + a + ")"
 	}
-	s.logHistory(r, pt.ID, c.Slug, storage.HistoryPilot, -cost, strings.TrimSpace(text)+".")
+	s.logHistory(r, pt.ID, c.Key, storage.HistoryPilot, -cost, strings.TrimSpace(text)+".")
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -159,15 +159,15 @@ func (s *Server) pilotFallen(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	p, found := s.pilotByID(r, pt.ID, c.Slug, r.PostFormValue("pilot"))
-	if err := s.store.MarkFallen(r.Context(), pt.ID, c.Slug, r.PostFormValue("pilot")); errors.Is(err, sql.ErrNoRows) {
+	p, found := s.pilotByID(r, pt.ID, c.Key, r.PostFormValue("pilot"))
+	if err := s.store.MarkFallen(r.Context(), pt.ID, c.Key, r.PostFormValue("pilot")); errors.Is(err, sql.ErrNoRows) {
 		http.Error(w, "No such living pilot.", http.StatusNotFound)
 		return
 	} else if err != nil {
 		http.Error(w, "could not save", http.StatusInternalServerError)
 		return
 	}
-	s.logHistory(r, pt.ID, c.Slug, storage.HistoryCorrections, 0, pilotLabel(p, found)+" was marked killed in action (Advanced Management).")
+	s.logHistory(r, pt.ID, c.Key, storage.HistoryCorrections, 0, pilotLabel(p, found)+" was marked killed in action (Advanced Management).")
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -254,8 +254,8 @@ func (s *Server) setPortrait(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Pick a portrait from the list.", http.StatusBadRequest)
 		return
 	}
-	p, found := s.pilotByID(r, pt.ID, c.Slug, r.PostFormValue("pilot"))
-	if err := s.store.SetPilotPortrait(r.Context(), pt.ID, c.Slug, r.PostFormValue("pilot"), portrait); errors.Is(err, sql.ErrNoRows) {
+	p, found := s.pilotByID(r, pt.ID, c.Key, r.PostFormValue("pilot"))
+	if err := s.store.SetPilotPortrait(r.Context(), pt.ID, c.Key, r.PostFormValue("pilot"), portrait); errors.Is(err, sql.ErrNoRows) {
 		http.Error(w, "No such living pilot.", http.StatusNotFound)
 		return
 	} else if errors.Is(err, pilot.ErrPortraitTaken) {
@@ -265,7 +265,7 @@ func (s *Server) setPortrait(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "could not save the portrait", http.StatusInternalServerError)
 		return
 	}
-	s.logHistory(r, pt.ID, c.Slug, storage.HistoryPilot, 0, pilotLabel(p, found)+portraitHistorySuffix)
+	s.logHistory(r, pt.ID, c.Key, storage.HistoryPilot, 0, pilotLabel(p, found)+portraitHistorySuffix)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -277,11 +277,11 @@ func (s *Server) deleteCampaign(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Listed before the rows that name them are deleted. A list that can't be read only leaves those behind in MekBay.
-	operations, err := s.store.MekBayOperationIDs(r.Context(), pt.ID, c.Slug)
+	operations, err := s.store.MekBayOperationIDs(r.Context(), pt.ID, c.Key)
 	if err != nil {
 		log.Printf("list the battles to delete: %v", err)
 	}
-	if _, err := s.store.DeleteRun(r.Context(), pt.ID, c.Slug); err != nil {
+	if _, err := s.store.DeleteRun(r.Context(), pt.ID, c.Key); err != nil {
 		http.Error(w, "could not delete the campaign", http.StatusInternalServerError)
 		return
 	}
@@ -312,8 +312,8 @@ func (s *Server) allocateSP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Allocate some SP first.", http.StatusBadRequest)
 		return
 	}
-	p, found := s.pilotByID(r, pt.ID, c.Slug, r.PostFormValue("pilot"))
-	if err := s.store.ApplySP(r.Context(), pt.ID, c.Slug, r.PostFormValue("pilot"), earned, a); errors.Is(err, sql.ErrNoRows) {
+	p, found := s.pilotByID(r, pt.ID, c.Key, r.PostFormValue("pilot"))
+	if err := s.store.ApplySP(r.Context(), pt.ID, c.Key, r.PostFormValue("pilot"), earned, a); errors.Is(err, sql.ErrNoRows) {
 		http.Error(w, "No such living pilot.", http.StatusNotFound)
 		return
 	} else if errors.Is(err, storage.ErrNotEnoughSP) {
@@ -330,7 +330,7 @@ func (s *Server) allocateSP(w http.ResponseWriter, r *http.Request) {
 	if a.Total() > 0 {
 		parts = append(parts, fmt.Sprintf("allocated %d SP (%s)", a.Total(), allocationText(a)))
 	}
-	s.logHistory(r, pt.ID, c.Slug, storage.HistoryPilot, 0, pilotLabel(p, found)+" "+strings.Join(parts, " and ")+".")
+	s.logHistory(r, pt.ID, c.Key, storage.HistoryPilot, 0, pilotLabel(p, found)+" "+strings.Join(parts, " and ")+".")
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -340,14 +340,14 @@ func (s *Server) revivePilot(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	existing, err := s.store.Pilots(r.Context(), pt.ID, c.Slug)
+	existing, err := s.store.Pilots(r.Context(), pt.ID, c.Key)
 	if err != nil {
 		http.Error(w, "could not load named pilots", http.StatusInternalServerError)
 		return
 	}
 	alt := pilot.RandomPortrait(livingPortraits(existing))
-	p, found := s.pilotByID(r, pt.ID, c.Slug, r.PostFormValue("pilot"))
-	if err := s.store.RevivePilot(r.Context(), pt.ID, c.Slug, r.PostFormValue("pilot"), alt, c.PilotLimit()); errors.Is(err, sql.ErrNoRows) {
+	p, found := s.pilotByID(r, pt.ID, c.Key, r.PostFormValue("pilot"))
+	if err := s.store.RevivePilot(r.Context(), pt.ID, c.Key, r.PostFormValue("pilot"), alt, c.PilotLimit()); errors.Is(err, sql.ErrNoRows) {
 		http.Error(w, "No such pilot killed in action.", http.StatusNotFound)
 		return
 	} else if errors.Is(err, pilot.ErrPilotLimit) {
@@ -357,7 +357,7 @@ func (s *Server) revivePilot(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "could not revive the pilot", http.StatusInternalServerError)
 		return
 	}
-	s.logHistory(r, pt.ID, c.Slug, storage.HistoryCorrections, 0, pilotLabel(p, found)+" was revived (Advanced Management).")
+	s.logHistory(r, pt.ID, c.Key, storage.HistoryCorrections, 0, pilotLabel(p, found)+" was revived (Advanced Management).")
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -367,15 +367,15 @@ func (s *Server) deletePilot(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	p, found := s.pilotByID(r, pt.ID, c.Slug, r.PostFormValue("pilot"))
-	if err := s.store.DeletePilot(r.Context(), pt.ID, c.Slug, r.PostFormValue("pilot")); errors.Is(err, sql.ErrNoRows) {
+	p, found := s.pilotByID(r, pt.ID, c.Key, r.PostFormValue("pilot"))
+	if err := s.store.DeletePilot(r.Context(), pt.ID, c.Key, r.PostFormValue("pilot")); errors.Is(err, sql.ErrNoRows) {
 		http.Error(w, "No such pilot.", http.StatusNotFound)
 		return
 	} else if err != nil {
 		http.Error(w, "could not delete the pilot", http.StatusInternalServerError)
 		return
 	}
-	s.logHistory(r, pt.ID, c.Slug, storage.HistoryCorrections, 0, pilotLabel(p, found)+" was deleted (Advanced Management).")
+	s.logHistory(r, pt.ID, c.Key, storage.HistoryCorrections, 0, pilotLabel(p, found)+" was deleted (Advanced Management).")
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -386,7 +386,7 @@ func (s *Server) dismissPilot(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	p, found := s.pilotByID(r, pt.ID, c.Slug, r.PostFormValue("pilot"))
+	p, found := s.pilotByID(r, pt.ID, c.Key, r.PostFormValue("pilot"))
 	if !found {
 		http.Error(w, "No such pilot.", http.StatusNotFound)
 		return
@@ -395,14 +395,14 @@ func (s *Server) dismissPilot(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, p.Name+" was Killed in Action: they stay in the memorial.", http.StatusConflict)
 		return
 	}
-	if err := s.store.DeletePilot(r.Context(), pt.ID, c.Slug, p.ID); errors.Is(err, sql.ErrNoRows) {
+	if err := s.store.DeletePilot(r.Context(), pt.ID, c.Key, p.ID); errors.Is(err, sql.ErrNoRows) {
 		http.Error(w, "No such pilot.", http.StatusNotFound)
 		return
 	} else if err != nil {
 		http.Error(w, "could not dismiss the pilot", http.StatusInternalServerError)
 		return
 	}
-	s.logHistory(r, pt.ID, c.Slug, storage.HistoryPilot, 0, p.Name+" was dismissed from the force.")
+	s.logHistory(r, pt.ID, c.Key, storage.HistoryPilot, 0, p.Name+" was dismissed from the force.")
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -415,15 +415,15 @@ func (s *Server) resetPilotSP(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	p, found := s.pilotByID(r, pt.ID, c.Slug, r.PostFormValue("pilot"))
-	if err := s.store.ResetPilotSP(r.Context(), pt.ID, c.Slug, r.PostFormValue("pilot")); errors.Is(err, sql.ErrNoRows) {
+	p, found := s.pilotByID(r, pt.ID, c.Key, r.PostFormValue("pilot"))
+	if err := s.store.ResetPilotSP(r.Context(), pt.ID, c.Key, r.PostFormValue("pilot")); errors.Is(err, sql.ErrNoRows) {
 		http.Error(w, "No such pilot.", http.StatusNotFound)
 		return
 	} else if err != nil {
 		http.Error(w, "could not reset the pilot", http.StatusInternalServerError)
 		return
 	}
-	s.logHistory(r, pt.ID, c.Slug, storage.HistoryCorrections, 0, pilotLabel(p, found)+"'s SP allocation was reset (Advanced Management).")
+	s.logHistory(r, pt.ID, c.Key, storage.HistoryCorrections, 0, pilotLabel(p, found)+"'s SP allocation was reset (Advanced Management).")
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -440,8 +440,8 @@ func (s *Server) setPilotTotal(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, fmt.Sprintf("The total must be a whole number from 0 to %d.", maxTotalSP), http.StatusBadRequest)
 		return
 	}
-	p, found := s.pilotByID(r, pt.ID, c.Slug, r.PostFormValue("pilot"))
-	err = s.store.SetPilotTotal(r.Context(), pt.ID, c.Slug, r.PostFormValue("pilot"), total, r.PostFormValue("reset") == "1")
+	p, found := s.pilotByID(r, pt.ID, c.Key, r.PostFormValue("pilot"))
+	err = s.store.SetPilotTotal(r.Context(), pt.ID, c.Key, r.PostFormValue("pilot"), total, r.PostFormValue("reset") == "1")
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		http.Error(w, "No such pilot.", http.StatusNotFound)
@@ -450,7 +450,7 @@ func (s *Server) setPilotTotal(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		http.Error(w, "could not save the total", http.StatusInternalServerError)
 	default:
-		s.logHistory(r, pt.ID, c.Slug, storage.HistoryCorrections, 0, fmt.Sprintf("%s's total SP was set to %s (Advanced Management).", pilotLabel(p, found), format.Commas(total)))
+		s.logHistory(r, pt.ID, c.Key, storage.HistoryCorrections, 0, fmt.Sprintf("%s's total SP was set to %s (Advanced Management).", pilotLabel(p, found), format.Commas(total)))
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
@@ -469,14 +469,14 @@ func (s *Server) setPilotMVPs(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, fmt.Sprintf("The MVP count must be a whole number from 0 to %d.", maxMVPs), http.StatusBadRequest)
 		return
 	}
-	p, found := s.pilotByID(r, pt.ID, c.Slug, r.PostFormValue("pilot"))
-	switch err := s.store.SetPilotMVPs(r.Context(), pt.ID, c.Slug, r.PostFormValue("pilot"), mvps); {
+	p, found := s.pilotByID(r, pt.ID, c.Key, r.PostFormValue("pilot"))
+	switch err := s.store.SetPilotMVPs(r.Context(), pt.ID, c.Key, r.PostFormValue("pilot"), mvps); {
 	case errors.Is(err, sql.ErrNoRows):
 		http.Error(w, "No such pilot.", http.StatusNotFound)
 	case err != nil:
 		http.Error(w, "could not save the MVP count", http.StatusInternalServerError)
 	default:
-		s.logHistory(r, pt.ID, c.Slug, storage.HistoryCorrections, 0, fmt.Sprintf("%s's MVP count was set to %d (Advanced Management).", pilotLabel(p, found), mvps))
+		s.logHistory(r, pt.ID, c.Key, storage.HistoryCorrections, 0, fmt.Sprintf("%s's MVP count was set to %d (Advanced Management).", pilotLabel(p, found), mvps))
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
@@ -495,17 +495,17 @@ func (s *Server) setWarchest(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, fmt.Sprintf("The funds must be a whole number from 0 to %d.", maxWarchest), http.StatusBadRequest)
 		return
 	}
-	before, _, err := s.store.Run(r.Context(), pt.ID, c.Slug)
+	before, _, err := s.store.Run(r.Context(), pt.ID, c.Key)
 	if err != nil {
 		http.Error(w, "could not load the campaign", http.StatusInternalServerError)
 		return
 	}
-	if err := s.store.SetWarchest(r.Context(), pt.ID, c.Slug, funds); err != nil {
+	if err := s.store.SetWarchest(r.Context(), pt.ID, c.Key, funds); err != nil {
 		http.Error(w, "could not save the funds", http.StatusInternalServerError)
 		return
 	}
 	if funds != before.Warchest {
-		s.logHistory(r, pt.ID, c.Slug, storage.HistoryCorrections, funds-before.Warchest, fmt.Sprintf("The warchest was set to %s SP (Advanced Management).", format.Commas(funds)))
+		s.logHistory(r, pt.ID, c.Key, storage.HistoryCorrections, funds-before.Warchest, fmt.Sprintf("The warchest was set to %s SP (Advanced Management).", format.Commas(funds)))
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -521,8 +521,8 @@ func (s *Server) renamePilot(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	p, found := s.pilotByID(r, pt.ID, c.Slug, r.PostFormValue("pilot"))
-	switch err := s.store.RenamePilot(r.Context(), pt.ID, c.Slug, r.PostFormValue("pilot"), name); {
+	p, found := s.pilotByID(r, pt.ID, c.Key, r.PostFormValue("pilot"))
+	switch err := s.store.RenamePilot(r.Context(), pt.ID, c.Key, r.PostFormValue("pilot"), name); {
 	case errors.Is(err, sql.ErrNoRows):
 		http.Error(w, "No such pilot.", http.StatusNotFound)
 	case errors.Is(err, storage.ErrNameTaken):
@@ -531,7 +531,7 @@ func (s *Server) renamePilot(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "could not rename the pilot", http.StatusInternalServerError)
 	default:
 		if !found || p.Name != name {
-			s.logHistory(r, pt.ID, c.Slug, storage.HistoryPilot, 0, fmt.Sprintf("%s was renamed %s.", pilotLabel(p, found), name))
+			s.logHistory(r, pt.ID, c.Key, storage.HistoryPilot, 0, fmt.Sprintf("%s was renamed %s.", pilotLabel(p, found), name))
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}
@@ -548,15 +548,15 @@ func (s *Server) setRank(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Pick a rank from the list.", http.StatusBadRequest)
 		return
 	}
-	p, found := s.pilotByID(r, pt.ID, c.Slug, r.PostFormValue("pilot"))
-	if err := s.store.SetPilotRank(r.Context(), pt.ID, c.Slug, r.PostFormValue("pilot"), rank); errors.Is(err, sql.ErrNoRows) {
+	p, found := s.pilotByID(r, pt.ID, c.Key, r.PostFormValue("pilot"))
+	if err := s.store.SetPilotRank(r.Context(), pt.ID, c.Key, r.PostFormValue("pilot"), rank); errors.Is(err, sql.ErrNoRows) {
 		http.Error(w, "No such pilot.", http.StatusNotFound)
 		return
 	} else if err != nil {
 		http.Error(w, "could not save the rank", http.StatusInternalServerError)
 		return
 	}
-	s.logHistory(r, pt.ID, c.Slug, storage.HistoryCorrections, 0, fmt.Sprintf("%s's rank was set to %s (Advanced Management).", pilotLabel(p, found), rank))
+	s.logHistory(r, pt.ID, c.Key, storage.HistoryCorrections, 0, fmt.Sprintf("%s's rank was set to %s (Advanced Management).", pilotLabel(p, found), rank))
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -566,8 +566,8 @@ func (s *Server) learnAbilities(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	p, found := s.pilotByID(r, pt.ID, c.Slug, r.PostFormValue("pilot"))
-	err := s.store.LearnAbilities(r.Context(), pt.ID, c.Slug, r.PostFormValue("pilot"), r.PostForm["ability"])
+	p, found := s.pilotByID(r, pt.ID, c.Key, r.PostFormValue("pilot"))
+	err := s.store.LearnAbilities(r.Context(), pt.ID, c.Key, r.PostFormValue("pilot"), r.PostForm["ability"])
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		http.Error(w, "No such living pilot.", http.StatusNotFound)
@@ -582,7 +582,7 @@ func (s *Server) learnAbilities(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		http.Error(w, "could not save the Edge abilities", http.StatusInternalServerError)
 	default:
-		s.logHistory(r, pt.ID, c.Slug, storage.HistoryPilot, 0, fmt.Sprintf("%s learned %s.", pilotLabel(p, found), abilityNames(r.PostForm["ability"])))
+		s.logHistory(r, pt.ID, c.Key, storage.HistoryPilot, 0, fmt.Sprintf("%s learned %s.", pilotLabel(p, found), abilityNames(r.PostForm["ability"])))
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
@@ -593,15 +593,15 @@ func (s *Server) resetEdgeAbilities(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	p, found := s.pilotByID(r, pt.ID, c.Slug, r.PostFormValue("pilot"))
-	if err := s.store.ResetEdgeAbilities(r.Context(), pt.ID, c.Slug, r.PostFormValue("pilot")); errors.Is(err, sql.ErrNoRows) {
+	p, found := s.pilotByID(r, pt.ID, c.Key, r.PostFormValue("pilot"))
+	if err := s.store.ResetEdgeAbilities(r.Context(), pt.ID, c.Key, r.PostFormValue("pilot")); errors.Is(err, sql.ErrNoRows) {
 		http.Error(w, "No such pilot.", http.StatusNotFound)
 		return
 	} else if err != nil {
 		http.Error(w, "could not reset the Edge abilities", http.StatusInternalServerError)
 		return
 	}
-	s.logHistory(r, pt.ID, c.Slug, storage.HistoryCorrections, 0, pilotLabel(p, found)+"'s Edge abilities were reset (Advanced Management).")
+	s.logHistory(r, pt.ID, c.Key, storage.HistoryCorrections, 0, pilotLabel(p, found)+"'s Edge abilities were reset (Advanced Management).")
 	w.WriteHeader(http.StatusNoContent)
 }
 

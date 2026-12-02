@@ -158,7 +158,7 @@ func TestSeedAndCampaignFlow(t *testing.T) {
 	}
 	// Neither choosing a seed nor viewing pages with one records anything: the playthrough's row is made when its account is named, so made-up
 	// seed cookies can't fill the table.
-	for _, path := range []string{"/refusalwar/", "/refusalwar/scenario_001/", "/nowhere/"} {
+	for _, path := range []string{"/classic/refusalwar/1/", "/classic/refusalwar/1/scenario_001/", "/nowhere/"} {
 		body(t, srv, path, cookie)
 		body(t, srv, path, &http.Cookie{Name: "seed", Value: "madeupseed" + strconv.Itoa(len(path))})
 	}
@@ -225,7 +225,7 @@ func TestSeedAndCampaignFlow(t *testing.T) {
 	}
 
 	// The campaign page offers to start it.
-	if c := body(t, srv, "/refusalwar/", cookie); !strings.Contains(c, `id="wizard-open"`) || !strings.Contains(c, "Start this campaign") || strings.Contains(c, "Campaign started") {
+	if c := body(t, srv, "/classic/refusalwar/", cookie); !strings.Contains(c, `id="wizard-open"`) || !strings.Contains(c, "Start a new force") || strings.Contains(c, "Campaign started") {
 		t.Fatalf("unstarted campaign page: %.1500s", c)
 	}
 
@@ -265,7 +265,7 @@ func TestSeedAndCampaignFlow(t *testing.T) {
 	}
 
 	// The site owns the hangar, so no page links to it.
-	for _, path := range []string{"/refusalwar/", "/refusalwar/scenario_000/"} {
+	for _, path := range []string{"/classic/refusalwar/1/", "/classic/refusalwar/1/scenario_000/"} {
 		if strings.Contains(body(t, srv, path, cookie), `id="hangar-link"`) {
 			t.Errorf("%s should not link to a hangar", path)
 		}
@@ -273,15 +273,15 @@ func TestSeedAndCampaignFlow(t *testing.T) {
 	if strings.Contains(body(t, srv, "/", cookie), `id="hangar-link"`) {
 		t.Error("the home page isn't in a campaign, so it has no hangar link")
 	}
-	if c := body(t, srv, "/refusalwar/manage/", cookie); strings.Contains(c, "Re-import hangar") || strings.Contains(c, `id="run-dialog"`) {
+	if c := body(t, srv, "/classic/refusalwar/1/manage/", cookie); strings.Contains(c, "Re-import hangar") || strings.Contains(c, `id="run-dialog"`) {
 		t.Errorf("started campaign page has no Re-import hangar: %.1500s", c)
 	}
 
-	// Starting again is refused: a started campaign's hangar is never replaced from the start endpoint.
+	// Starting again never replaces a started force's hangar: a start makes a new force (this one is refused, with no pilots), and the first keeps its own.
 	other := "https://mekbay.com/?instance=01a12f98-8a21-7d12-b43d-52bb70872376"
 	before, _ := store.Hangar(ctx, id, "refusalwar")
-	if r := post(t, srv, "/api/campaign/start", url.Values{"campaign": {"refusalwar"}, "hangar": {other}}, cookie, srv.URL); r.StatusCode != http.StatusConflict {
-		t.Fatalf("starting again: got %d", r.StatusCode)
+	if r := post(t, srv, "/api/campaign/start", url.Values{"campaign": {"refusalwar"}, "hangar": {other}}, cookie, srv.URL); r.StatusCode != http.StatusBadRequest {
+		t.Fatalf("starting again without pilots: got %d", r.StatusCode)
 	}
 	var runs int
 	_ = store.DB().QueryRow(`SELECT COUNT(*) FROM campaign_runs`).Scan(&runs)

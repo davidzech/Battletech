@@ -26,7 +26,7 @@ func TestRecruitingCostsSP(t *testing.T) {
 		t.Fatalf("the starting pilots cost nothing: warchest %d", start)
 	}
 	// The page says what it costs, and the dialog carries the figures.
-	page := body(t, srv, "/refusalwar/manage/", cookie)
+	page := body(t, srv, "/classic/refusalwar/1/manage/", cookie)
 	if !strings.Contains(page, `<p class="muted recruit-note" id="recruit-note">Recruiting costs 300 SP.</p>`) || !strings.Contains(page, `data-cost="300" data-warchest="5000"`) || strings.Contains(page, `id="recruit-open" disabled`) {
 		t.Errorf("an affordable recruit shows its cost: %.200s", page)
 	}
@@ -43,7 +43,7 @@ func TestRecruitingCostsSP(t *testing.T) {
 	}
 	// Four living pilots: the button is grayed out with a short note below it, and a fifth recruit is refused without charging.
 	before = funds()
-	page = body(t, srv, "/refusalwar/manage/", cookie)
+	page = body(t, srv, "/classic/refusalwar/1/manage/", cookie)
 	if !strings.Contains(page, `id="recruit-open" disabled`) || !strings.Contains(page, `<p class="muted recruit-note" id="recruit-note">Your command is full: 4 of 4 pilots.</p>`) {
 		t.Errorf("a full command: %.200s", page)
 	}
@@ -61,7 +61,7 @@ func TestRecruitingCostsSP(t *testing.T) {
 	if got := recruit("Newcomer"); got != http.StatusConflict || funds() != 299 {
 		t.Errorf("not enough SP: %d, warchest %d", got, funds())
 	}
-	page = body(t, srv, "/refusalwar/manage/", cookie)
+	page = body(t, srv, "/classic/refusalwar/1/manage/", cookie)
 	if !strings.Contains(page, `id="recruit-open" disabled`) || !strings.Contains(page, "Recruiting costs 300 SP (warchest: 299).") {
 		t.Errorf("too poor to recruit: %.200s", page)
 	}

@@ -96,11 +96,11 @@ func TestProvidedScenarioDeploy(t *testing.T) {
 		t.Error("a provided force must not touch the hangar")
 	}
 	// The page carries it at once, with the explanation.
-	page := body(t, srv, "/refusalwar/scenario_000/", cookie)
+	page := body(t, srv, "/classic/refusalwar/1/scenario_000/", cookie)
 	if !strings.Contains(page, "This mission provides its own mechs") || !strings.Contains(page, "&#34;provided&#34;:true") || !strings.Contains(page, "Pouncer") {
 		t.Errorf("the scenario page should show the provided mechs and say so: %.600s", page)
 	}
-	if strings.Contains(body(t, srv, "/refusalwar/scenario_001/", cookie), "&#34;provided&#34;:true") {
+	if strings.Contains(body(t, srv, "/classic/refusalwar/1/scenario_001/", cookie), "&#34;provided&#34;:true") {
 		t.Error("Scenario 001 provides nothing")
 	}
 	// The plan is checked against the provided mechs: they can be picked (with named pilots), the hangar's units can't.
@@ -152,14 +152,14 @@ func TestScenario000EnforcesItsRules(t *testing.T) {
 	if got := plan("p1_units", id(0)); got != http.StatusBadRequest {
 		t.Errorf("no pilot at all: %d", got)
 	}
-	page := body(t, srv, "/refusalwar/scenario_000/", cookie)
+	page := body(t, srv, "/classic/refusalwar/1/scenario_000/", cookie)
 	if !strings.Contains(page, `data-unit-limit="2"`) || !strings.Contains(page, `data-pilots-required="1"`) || !strings.Contains(page, `data-limit="0"`) {
 		t.Errorf("the popup is told the rules: %.400s", page)
 	}
 	if !strings.Contains(page, "This mission provides its own mechs. They are only used for this mission, and will be lost upon completion.") {
 		t.Error("the short provided-mechs text")
 	}
-	if p := body(t, srv, "/refusalwar/scenario_001/", cookie); !strings.Contains(p, `data-unit-limit="0"`) || strings.Contains(p, `data-pilots-required="1"`) {
+	if p := body(t, srv, "/classic/refusalwar/1/scenario_001/", cookie); !strings.Contains(p, `data-unit-limit="0"`) || strings.Contains(p, `data-pilots-required="1"`) {
 		t.Error("Scenario 001 has no unit limit or pilot rule")
 	}
 }

@@ -1,5 +1,5 @@
-// The pilot hover card, shared by the campaign overview (hovering a pilot in "Your force") and the Deploy popup (hovering a pilot in the tray or a slot): the
-// portrait, name, rank and SP earned, the four stat boxes laid out like the Manage page's pilot card, and the Edge abilities they have chosen. It is an
+// The pilot hover card, shared by the overviews (hovering a pilot in the force) and the Deploy popup (hovering a pilot in the tray or a slot): the Manage page's
+// pilot card in full, without its buttons (Classic's four stat boxes, an Aces pilot's three), with the Edge abilities they have chosen, MVPs and status. It is an
 // interactive card, so the pointer can move onto it, and an ability chip inside it shows that ability's card (abilitycard.js). mechrow.js (which owns the
 // floating card) and abilitycard.js must load first. Text is inserted as text, never HTML.
 //
@@ -21,28 +21,34 @@
     return box;
   }
 
+  // The card is the Manage page's pilot card (manage.html, aces.js), drawn with its classes so it looks the same, without its buttons: the portrait over the
+  // rank (or an Aces pilot's type), the name and SP earned, a stat box per column, the Abilities row, then MVP and Status.
   function build(p) {
-    var card = el('div', 'deploy-pilot-card');
-    var head = el('div', 'dpc-head');
+    var card = el('div', 'pilot-card aligned pilot-tip-card');
+    var side = el('div', 'pilot-side');
+    var face = el('span', 'portrait-btn');
     var img = document.createElement('img');
-    img.src = p.portraitUrl; img.alt = ''; img.width = 56; img.height = 56;
-    head.appendChild(img);
-    var who = el('span');
-    who.appendChild(el('b', 'dpc-name', p.name));
-    var sub = el('span', 'dpc-sub');
-    if (p.rank) sub.appendChild(el('span', 'dpc-rank', p.rank));
-    var sp = el('span', 'dpc-sp');
-    sp.appendChild(document.createTextNode('SP earned '));
-    sp.appendChild(el('b', null, String(p.earned || 0)));
-    sub.appendChild(sp);
-    who.appendChild(sub);
-    head.appendChild(who);
-    card.appendChild(head);
+    img.src = p.portraitUrl; img.alt = ''; img.width = 96; img.height = 96;
+    face.appendChild(img);
+    if (p.wounded) Dom.portraitFate(face, 'wounded');
+    side.appendChild(face);
+    var rank = p.rank || p.typeName;
+    if (rank) side.appendChild(el('span', 'rank-label', rank));
+    card.appendChild(side);
+    var main = el('div', 'pilot-main');
+    var head = el('div', 'pilot-head');
+    head.appendChild(el('h3', null, p.name));
+    var sp = el('span', 'pilot-stat', 'SP earned ');
+    sp.appendChild(el('b', null, Dom.commas(p.earned || 0)));
+    head.appendChild(sp);
+    main.appendChild(head);
+    var cols = p.columns || [];
     var boxes = el('div', 'stat-boxes');
-    (p.columns || []).forEach(function (c) { boxes.appendChild(statBox(c)); });
-    card.appendChild(boxes);
-    var skills = el('div', 'edge-skills');
-    skills.appendChild(el('span', 'edge-skills-label', 'Edge abilities'));
+    boxes.style.gridTemplateColumns = 'repeat(' + cols.length + ', 5.6rem)';
+    cols.forEach(function (c) { boxes.appendChild(statBox(c)); });
+    main.appendChild(boxes);
+    var skills = el('div', 'edge-skills edge-row');
+    skills.appendChild(el('span', 'edge-skills-label', 'Abilities'));
     if ((p.learned || []).length) {
       p.learned.forEach(function (a) {
         var chip = el('span', 'skill-chip', a.name);
@@ -51,9 +57,20 @@
         skills.appendChild(chip);
       });
     } else {
-      skills.appendChild(el('span', 'dpc-none', 'None learned yet'));
+      skills.appendChild(el('span', 'edge-none', 'None'));
     }
-    card.appendChild(skills);
+    main.appendChild(skills);
+    var badges = el('div', 'pilot-badges');
+    var mvp = el('div', 'pilot-mvp pilot-badge');
+    mvp.appendChild(el('span', 'pilot-mvp-label', 'MVP'));
+    mvp.appendChild(el('span', 'pilot-mvp-value', String(p.mvps || 0)));
+    badges.appendChild(mvp);
+    var status = el('div', 'pilot-badge pilot-status' + (p.wounded ? ' wounded' : ''));
+    status.appendChild(el('span', 'pilot-mvp-label', 'Status'));
+    status.appendChild(el('span', 'pilot-status-value', p.wounded ? 'Wounded' : 'Healthy'));
+    badges.appendChild(status);
+    main.appendChild(badges);
+    card.appendChild(main);
     return card;
   }
 

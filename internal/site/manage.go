@@ -15,18 +15,17 @@ import (
 // deleting the campaign. A campaign that isn't started (or a visitor whose account isn't named) is sent back to the campaign page,
 // where it is started.
 func (s *Server) manage(w http.ResponseWriter, r *http.Request) {
-	c, ok := s.lib.Campaign(r.PathValue("campaign"))
+	c, ok := s.pageCampaign(w, r)
 	if !ok {
-		s.notFound(w, r)
 		return
 	}
-	back := "/" + c.Slug + "/"
+	back := c.Base
 	seed := currentSeed(r)
 	if seed == "" {
 		http.Redirect(w, r, back, http.StatusSeeOther)
 		return
 	}
-	run, _, err := s.store.Run(r.Context(), playthroughID(seed), c.Slug)
+	run, _, err := s.store.Run(r.Context(), playthroughID(seed), c.Key)
 	if err != nil {
 		http.Error(w, "could not load campaign", http.StatusInternalServerError)
 		return
@@ -35,16 +34,10 @@ func (s *Server) manage(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, back, http.StatusSeeOther)
 		return
 	}
-	// The scenario page's link here carries ?back=<scenario>, so Back returns to that scenario. Only a scenario of this campaign is honoured: the value is looked up,
-	// never echoed into the page as a URL.
 	p := Page{
 		Title:    "Manage force | " + c.Label,
 		Crumbs:   []Crumb{{Label: c.Label, URL: back}, {Label: "Manage", URL: back + "manage/"}},
 		Campaign: c,
-	}
-	if sc, ok := c.Scenario(r.URL.Query().Get("back")); ok {
-		p.BackURL = back + sc.Slug + "/"
-		p.BackLabel = "Back to " + c.MissionName(*sc)
 	}
 	p.OnManagePage = true
 	s.render(w, r, http.StatusOK, "manage", p)
@@ -57,12 +50,12 @@ func (s *Server) forceJSON(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Choose a seed first.", http.StatusBadRequest)
 		return
 	}
-	c, ok := s.lib.Campaign(r.FormValue("campaign"))
+	c, ok := s.keyCampaign(r, seed, r.FormValue("campaign"))
 	if !ok {
 		http.Error(w, "unknown campaign", http.StatusNotFound)
 		return
 	}
-	h, err := s.loadHangar(r.Context(), playthroughID(seed), c.Slug)
+	h, err := s.loadHangar(r.Context(), playthroughID(seed), c.Key)
 	if err != nil {
 		hangarLoadFailed(w, err, "for the overview")
 		return
@@ -84,14 +77,14 @@ func (s *Server) setPlayers(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	if err := s.store.SetRunPlayers(r.Context(), pt.ID, c.Slug, n); errors.Is(err, sql.ErrNoRows) {
+	if err := s.store.SetRunPlayers(r.Context(), pt.ID, c.Key, n); errors.Is(err, sql.ErrNoRows) {
 		http.Error(w, "Start this campaign first.", http.StatusBadRequest)
 		return
 	} else if err != nil {
 		http.Error(w, "could not save the player count", http.StatusInternalServerError)
 		return
 	}
-	s.logHistory(r, pt.ID, c.Slug, storage.HistoryCampaign, 0, fmt.Sprintf("The default number of players was set to %d.", n))
+	s.logHistory(r, pt.ID, c.Key, storage.HistoryCampaign, 0, fmt.Sprintf("The default number of players was set to %d.", n))
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -106,13 +99,13 @@ func (s *Server) setForceName(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	if err := s.store.SetForceName(r.Context(), pt.ID, c.Slug, name); errors.Is(err, sql.ErrNoRows) {
+	if err := s.store.SetForceName(r.Context(), pt.ID, c.Key, name); errors.Is(err, sql.ErrNoRows) {
 		http.Error(w, "Start this campaign first.", http.StatusBadRequest)
 		return
 	} else if err != nil {
 		http.Error(w, "could not save the force name", http.StatusInternalServerError)
 		return
 	}
-	s.logHistory(r, pt.ID, c.Slug, storage.HistoryCampaign, 0, "The force was renamed "+name+".")
+	s.logHistory(r, pt.ID, c.Key, storage.HistoryCampaign, 0, "The force was renamed "+name+".")
 	w.WriteHeader(http.StatusNoContent)
 }

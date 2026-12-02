@@ -1,5 +1,13 @@
-// The Manage page's Overview: the default number of players, the same [1][2][3][4] picker as the Deploy wizard's, up to the campaign's maximum. It is where every Deploy
-// starts (a single deploy can still change it).
+// The Manage page's Overview: the default number of players, the same [1][2][3][4] picker as the Deploy wizard's, up to the campaign's maximum, in the Settings
+// dialog (as an Aces force's Settings). It is where every Deploy starts (a single deploy can still change it).
+(function () {
+  var settings = document.getElementById('settings-dialog'), settingsOpen = document.getElementById('settings-open');
+  if (settings && settingsOpen && typeof settings.showModal === 'function') {
+    settingsOpen.addEventListener('click', function () { settings.showModal(); });
+    document.getElementById('settings-close').addEventListener('click', function () { settings.close(); });
+    settings.addEventListener('click', function (e) { if (e.target === settings) settings.close(); });
+  }
+})();
 (function () {
   var box = document.getElementById('overview');
   var pick = document.getElementById('overview-players-pick');
@@ -30,42 +38,47 @@
     }, function () { busy = false; render(); error.textContent = 'Could not reach the server.'; });
   }
 
-  // The force's name, renamed in place: Rename turns it into a text box (Enter saves, Escape cancels).
+  // The force's name, renamed in place as a pilot's is on their card (pilots.js): the pencil turns it into a text field with a confirm check embedded in it
+  // (the check or Enter saves, Escape cancels), the field yellow-bordered while it has the focus.
+  var CHECK = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
   var nameBox = document.getElementById('force-name');
   var nameValue = document.getElementById('force-name-value');
   var nameEdit = document.getElementById('force-name-edit');
   if (nameBox && nameValue && nameEdit) {
+    var form = null;
     nameEdit.addEventListener('click', function () {
+      if (form) return;
       var current = nameEdit.dataset.name || '';
+      form = el('form', 'name-form force-name-form');
       var input = el('input');
       input.type = 'text'; input.maxLength = 40; input.value = current; input.autocomplete = 'off'; input.spellcheck = false;
       input.setAttribute('aria-label', 'Force name');
-      var save = el('button', 'mr-action', 'Save'), cancel = el('button', 'mr-action', 'Cancel');
-      save.type = 'button'; cancel.type = 'button';
+      var ok = el('button', 'name-ok');
+      ok.type = 'submit'; ok.title = 'Save the name'; ok.setAttribute('aria-label', 'Save the name');
+      ok.innerHTML = CHECK; // a constant above, never data
+      form.appendChild(input);
+      form.appendChild(ok);
       nameValue.hidden = true; nameEdit.hidden = true;
-      nameBox.appendChild(input); nameBox.appendChild(save); nameBox.appendChild(cancel);
+      nameBox.appendChild(form);
       input.focus(); input.select();
-      function close() { input.remove(); save.remove(); cancel.remove(); nameValue.hidden = false; nameEdit.hidden = false; }
-      function commit() {
+      function close() { form.remove(); form = null; nameValue.hidden = false; nameEdit.hidden = false; }
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
         var name = input.value.trim();
         if (!name) { error.textContent = 'Name your force.'; return; }
-        if (name === current) { close(); return; }
+        if (name === current) { error.textContent = ''; close(); return; }
         error.textContent = '';
-        save.disabled = true;
+        ok.disabled = true;
         fetch('/api/campaign/force-name', {
           method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, credentials: 'same-origin',
           body: 'campaign=' + encodeURIComponent(box.dataset.campaign) + '&name=' + encodeURIComponent(name)
         }).then(function (res) {
           if (res.ok) { nameValue.textContent = name.replace(/\s+/g, ' '); nameEdit.dataset.name = name.replace(/\s+/g, ' '); close(); return; }
-          save.disabled = false;
+          ok.disabled = false;
           return res.text().then(function (t) { error.textContent = t.trim() || 'Could not rename the force.'; });
-        }, function () { save.disabled = false; error.textContent = 'Could not reach the server.'; });
-      }
-      save.addEventListener('click', commit);
-      cancel.addEventListener('click', function () { error.textContent = ''; close(); });
-      input.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter') { e.preventDefault(); commit(); } else if (e.key === 'Escape') { e.preventDefault(); error.textContent = ''; close(); }
+        }, function () { ok.disabled = false; error.textContent = 'Could not reach the server.'; });
       });
+      input.addEventListener('keydown', function (e) { if (e.key === 'Escape') { e.preventDefault(); error.textContent = ''; close(); } });
     });
   }
 

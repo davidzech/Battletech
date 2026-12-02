@@ -63,11 +63,11 @@ func TestCheckpointsAndRollback(t *testing.T) {
 	units := func() int { return len(runHangar(t, store, seed, "refusalwar").Units) }
 
 	// Rolling back is offered from the campaign page's History, on the line the checkpoint follows; the Manage page no longer has a Rollback of its own.
-	if p := body(t, srv, "/refusalwar/", cookie); !strings.Contains(p, `data-checkpoint="`+strconv.Itoa(cps[0].Seq)+`" data-label="Campaign started"`) {
+	if p := body(t, srv, "/classic/refusalwar/1/manage/", cookie); !strings.Contains(p, `data-checkpoint="`+strconv.Itoa(cps[0].Seq)+`" data-label="Campaign started"`) {
 		t.Error("the History offers the starting checkpoint")
 	}
-	if p := body(t, srv, "/refusalwar/manage/", cookie); strings.Contains(p, "rollback-open") || strings.Contains(p, "rollback-dialog") {
-		t.Error("the Manage page has no Rollback of its own")
+	if p := body(t, srv, "/classic/refusalwar/1/", cookie); strings.Contains(p, "rollback-open") || strings.Contains(p, "history-dialog") {
+		t.Error("the overview has no Rollback or History of its own: they are the Manage page's")
 	}
 
 	// Change things: the hangar (a mech sold), the warchest, a pilot's SP, a pilot killed in action. None of it makes a checkpoint.
@@ -430,7 +430,7 @@ func TestRollbackRefusedWithoutAHangar(t *testing.T) {
 	if len(cps) != 2 || cps[0].HasHangar || !cps[1].HasHangar {
 		t.Fatalf("checkpoints: %+v", cps)
 	}
-	if p := body(t, srv, "/refusalwar/", cookie); strings.Contains(p, `data-checkpoint="`+strconv.Itoa(cps[0].Seq)+`"`) || !strings.Contains(p, `data-checkpoint="`+strconv.Itoa(cps[1].Seq)+`"`) {
+	if p := body(t, srv, "/classic/refusalwar/1/manage/", cookie); strings.Contains(p, `data-checkpoint="`+strconv.Itoa(cps[0].Seq)+`"`) || !strings.Contains(p, `data-checkpoint="`+strconv.Itoa(cps[1].Seq)+`"`) {
 		t.Error("the History offers only the checkpoint with a hangar")
 	}
 	text := func(res *http.Response) string { b, _ := io.ReadAll(res.Body); return strings.TrimSpace(string(b)) }

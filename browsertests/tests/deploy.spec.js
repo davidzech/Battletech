@@ -3,7 +3,7 @@
 // the Complete mission dialog reading the battle (outcome.js) and Abort mission.
 const { test, expect, newAccount, startCampaign, setBattle, setHangar, setWarchest, recruit, unit } = require('./helpers');
 
-const SCENARIO = '/refusalwar/scenario_000/';
+const SCENARIO = '/classic/refusalwar/1/scenario_000/';
 
 // The battle the fake MekBay reports: Alrek and Katarina each crew a mech, and Katarina's record sheet shows her dead.
 async function battleWithLosses(page) {
@@ -134,7 +134,12 @@ test('deploys two pilots, reconfigures a mech, starts the battle and completes t
   await dlg.locator('#deploy-go').click();
 
   // The Operation in progress view: the table's link and the battle as MekBay has it, with Katarina dead on her record sheet.
-  await expect(dlg.locator('#deploy-title')).toHaveText('Operation in progress');
+  await expect(dlg.locator('#deploy-title')).toHaveText('Scenario in progress');
+  // The link's QR code and Copy buttons are two icon buttons of one size.
+  const qrBox = await dlg.locator('.op-qr').first().boundingBox();
+  const copyBox = await dlg.getByRole('button', { name: 'Copy the link' }).first().boundingBox();
+  expect(Math.round(copyBox.height)).toBe(Math.round(qrBox.height));
+  expect(Math.round(copyBox.width)).toBe(Math.round(qrBox.width));
   await expect(dlg.locator('.battle-link-url')).toContainText('mekbay-');
   await expect(dlg.locator('.op-force')).toHaveCount(1);
   await expect(dlg.locator('.op-force .deploy-unit')).toHaveCount(2);
@@ -184,9 +189,9 @@ test('deploys two pilots, reconfigures a mech, starts the battle and completes t
   await out.locator('#outcome-commit').click();
 
   // Committing asks first (confirm.js), then the page reloads with the mission completed.
-  const confirm = page.getByRole('dialog', { name: 'Commit this outcome?' });
+  const confirm = page.getByRole('dialog', { name: 'Complete this scenario?' });
   await expect(confirm).toBeVisible();
-  await confirm.getByRole('button', { name: 'Commit' }).click();
+  await confirm.getByRole('button', { name: 'Complete' }).click();
   await expect(page.locator('#mission-log-state')).toHaveText('Completed');
   await expect(page.locator('#outcome-summary')).toContainText('Alrek');
   await expect(page.locator('#outcome-summary')).toContainText('Killed in Action');
@@ -210,25 +215,25 @@ test('aborts a battle and rolls the campaign back', async ({ page }) => {
   await expect(dlg.locator('#deploy-step')).toHaveText('Review your plan');
   await expect(dlg.locator('.deploy-review-player h3')).toContainText('Your force');
   await dlg.locator('#deploy-go').click();
-  await expect(dlg.locator('#deploy-title')).toHaveText('Operation in progress');
+  await expect(dlg.locator('#deploy-title')).toHaveText('Scenario in progress');
 
   // Abort mission is under More options; the choice is its own dialog.
   await dlg.locator('#op-abort summary').click();
   await dlg.locator('#abort-open').click();
-  const abort = page.getByRole('dialog', { name: 'Abort mission' });
+  const abort = page.getByRole('dialog', { name: 'Abort the scenario?' });
   await expect(abort).toBeVisible();
   await abort.getByRole('button', { name: 'Keep playing' }).click();
   await expect(abort).toBeHidden();
-  await expect(dlg.locator('#deploy-title')).toHaveText('Operation in progress');
+  await expect(dlg.locator('#deploy-title')).toHaveText('Scenario in progress');
   await dlg.locator('#abort-open').click();
   const reloaded = page.waitForEvent('load');
   await abort.getByRole('button', { name: 'Roll back' }).click();
 
   // The page reloads with the mission not started again.
   await reloaded;
-  await expect(page.locator('#deploy-open')).toHaveText('Deploy force');
+  await expect(page.locator('#deploy-open')).toHaveText('Start scenario');
   await expect(page.locator('#mission-log-state')).toHaveText('Not completed');
-  await page.goto('/refusalwar/');
+  await page.goto('/classic/refusalwar/1/');
   await expect(page.locator('.roster-pilot')).toHaveText([/Alrek/, /Katarina/]);
 });
 
@@ -270,7 +275,7 @@ test('divides the force between two players and reviews the plan', async ({ page
   await expect(dlg.locator('#pill-tip .tip-head')).toBeVisible();
 
   await dlg.locator('#deploy-go').click();
-  await expect(dlg.locator('#deploy-title')).toHaveText('Operation in progress');
+  await expect(dlg.locator('#deploy-title')).toHaveText('Scenario in progress');
   await dlg.locator('.op-force .mech-row').first().locator('.mr-name').hover();
   await expect(dlg.locator('#pill-tip .tip-head')).toBeVisible();
 });
@@ -285,7 +290,7 @@ test('reconfigures an omnimech on the review to fit the BV limit', async ({ page
   await setHangar(page, [unit('ua', 'BMMadCat_Prime'), unit('ub', 'BMMadCat_Prime'), unit('uc', 'BMDasher_Prime'), unit('ud', 'BMDasher_Prime'),
     unit('ue', 'BMMadCat_Prime', { Damaged: true, AmmoBins: 1, AmmoUsed: 3 })], 'muster');
   await setWarchest(page, 'muster', 1000);
-  await page.goto('/muster/scenario_000/');
+  await page.goto('/classic/muster/1/scenario_000/');
   await page.locator('#deploy-open').click();
   const dlg = page.locator('#deploy-dialog');
   const rows = dlg.locator('#deploy-list .deploy-unit');
@@ -342,10 +347,10 @@ test('reconfigures an omnimech on the review to fit the BV limit', async ({ page
 
   // Start battle pays for the swap, then builds the battle; the warchest shows it once the page reloads.
   await dlg.locator('#deploy-go').click();
-  await expect(dlg.locator('#deploy-title')).toHaveText('Operation in progress');
+  await expect(dlg.locator('#deploy-title')).toHaveText('Scenario in progress');
   await expect(page).not.toHaveURL(/#deploy=/); // a battle started: nothing left to come back to
-  await page.goto('/muster/manage/');
-  await expect(page.locator('#overview')).toContainText('962 SP');
+  await page.goto('/classic/muster/1/manage/');
+  await expect(page.locator('#overview-warchest')).toContainText('962 SP');
 });
 
 // A hangar omnimech that isn't fully repaired and rearmed can't be reconfigured on the review, as on the Manage page.
@@ -353,7 +358,7 @@ test('a damaged omnimech cannot be reconfigured on the review', async ({ page })
   await newAccount(page);
   await startCampaign(page, 'muster', ['Alrek', 'Katarina']);
   await setHangar(page, [unit('ua', 'BMMadCat_Prime', { Damaged: true, AmmoBins: 1, AmmoUsed: 3 }), unit('ub', 'BMGrizzly')], 'muster');
-  await page.goto('/muster/scenario_000/');
+  await page.goto('/classic/muster/1/scenario_000/');
   await page.locator('#deploy-open').click();
   const dlg = page.locator('#deploy-dialog');
   await dlg.locator('#deploy-list .deploy-unit').nth(0).locator('input[type=checkbox]').check();
@@ -372,7 +377,7 @@ test('reconfigures an omnimech on the mech step', async ({ page }) => {
   await startCampaign(page, 'muster', ['Alrek', 'Katarina']);
   await setHangar(page, [unit('ua', 'BMMadCat_Prime'), unit('ub', 'BMMadCat_Prime'), unit('uc', 'BMDasher_Prime'), unit('ud', 'BMDasher_Prime')], 'muster');
   await setWarchest(page, 'muster', 1000);
-  await page.goto('/muster/scenario_000/');
+  await page.goto('/classic/muster/1/scenario_000/');
   await page.locator('#deploy-open').click();
   const dlg = page.locator('#deploy-dialog');
   const rows = dlg.locator('#deploy-list .deploy-unit');
@@ -411,7 +416,7 @@ test('a player must leave a mech for each player after them', async ({ page }) =
   await newAccount(page);
   await startCampaign(page, 'muster', ['Alrek', 'Katarina']);
   await setHangar(page, [unit('ua', 'BMMadCat_Prime'), unit('ub', 'BMDasher_Prime'), unit('uc', 'BMGrizzly', { Destroyed: true })], 'muster');
-  await page.goto('/muster/scenario_000/');
+  await page.goto('/classic/muster/1/scenario_000/');
   await page.locator('#deploy-open').click();
   const dlg = page.locator('#deploy-dialog');
   await dlg.locator('#deploy-players-pick').getByRole('button', { name: '2 players' }).click();
@@ -437,10 +442,10 @@ test('the Reconfigure button looks the same in the wizard as on the Manage page'
     const c = getComputedStyle(e);
     return ['font-size', 'font-weight', 'letter-spacing', 'color', 'background-color', 'border', 'padding'].map((p) => c.getPropertyValue(p)).join(' | ');
   });
-  await page.goto('/muster/manage/');
+  await page.goto('/classic/muster/1/manage/');
   await page.waitForLoadState('networkidle');
   const manage = await look(page.locator('#hangar-units-list').getByRole('button', { name: 'Reconfigure' }).first());
-  await page.goto('/muster/scenario_000/');
+  await page.goto('/classic/muster/1/scenario_000/');
   await page.locator('#deploy-open').click();
   await page.waitForLoadState('networkidle');
   await expect(page.locator('#deploy-list').getByRole('button', { name: 'Reconfigure' }).first()).toBeVisible();
@@ -452,7 +457,7 @@ test('the meter stays red over the limit after dragging a pilot', async ({ page 
   await newAccount(page);
   await startCampaign(page, 'muster', ['Alrek', 'Katarina']);
   await setHangar(page, [unit('ua', 'BMMadCat_Prime'), unit('ub', 'BMMadCat_Prime'), unit('uc', 'BMMadCat_Prime')], 'muster');
-  await page.goto('/muster/scenario_000/');
+  await page.goto('/classic/muster/1/scenario_000/');
   await page.locator('#deploy-open').click();
   const dlg = page.locator('#deploy-dialog');
   const rows = dlg.locator('#deploy-list .deploy-unit');
@@ -478,7 +483,7 @@ test('a reload brings the wizard back where it was', async ({ page }) => {
   await startCampaign(page, 'muster', ['Alrek', 'Katarina']);
   const hangar = [unit('ua', 'BMMadCat_Prime'), unit('ub', 'BMDasher_Prime'), unit('uc', 'BMGrizzly')];
   await setHangar(page, hangar, 'muster');
-  await page.goto('/muster/scenario_000/');
+  await page.goto('/classic/muster/1/scenario_000/');
   await page.locator('#deploy-open').click();
   const dlg = page.locator('#deploy-dialog');
   const rows = dlg.locator('#deploy-list .deploy-unit');
@@ -552,7 +557,7 @@ test('the mech list says how many more mechs are below it', async ({ page }) => 
   await startCampaign(page, 'muster', ['Alrek', 'Katarina']);
   await setHangar(page, ['BMMadCat_Prime', 'BMMadCat_Prime', 'BMDasher_Prime', 'BMVulture_Prime', 'BMGrizzly', 'BMKoshi_E', 'BMUller_J'].map((u, i) => unit('u' + i, u)), 'muster');
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/muster/scenario_000/');
+  await page.goto('/classic/muster/1/scenario_000/');
   await page.locator('#deploy-open').click();
   const more = page.locator('#deploy-more');
   await expect(more).toHaveText(/^▾ \d+ more$/);

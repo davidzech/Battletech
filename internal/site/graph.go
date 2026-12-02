@@ -28,12 +28,13 @@ type graphCell struct {
 	top, bottom string // the line's kind in the row's top and bottom half ("" for none)
 	stub        string // the kind of a stub from the line out to a node in the second lane ("" for none)
 	node        string
-	lane        int // 0: on the line; 1: beside it
+	lane        int  // 0: on the line; 1: beside it
+	active      bool // the mission in progress: its node filled
 }
 
 // scenarioGraph lays out the path for a campaign's scenarios (in number order) and returns each row's drawing, each row's node kind and the number of lanes
-// (1, or 2 when something sits beside the line).
-func scenarioGraph(scs []content.Scenario, completed, available map[string]bool) ([]template.HTML, []string, int) {
+// (1, or 2 when something sits beside the line). active is the mission in progress ("" for none): offered now like the others, its node is filled.
+func scenarioGraph(scs []content.Scenario, completed, available map[string]bool, active string) ([]template.HTML, []string, int) {
 	n := len(scs)
 	row := map[string]int{}
 	first, last := -1, -1
@@ -58,6 +59,20 @@ func scenarioGraph(scs []content.Scenario, completed, available map[string]bool)
 		}
 	}
 	fork := last >= 0 && len(isChoice) > 1
+	// A campaign that opens with a choice (an Aces book's openings): before anything is completed, the options are a bracket of their own, the dotted line
+	// running from the first to the last. start is where the dotted line begins: the last completed mission, or the first opening.
+	start := last
+	if last < 0 && len(isChoice) > 1 {
+		fork, start = true, -1
+		for i := 0; i < n; i++ {
+			if isChoice[i] {
+				if start < 0 {
+					start = i
+				}
+				end = i
+			}
+		}
+	}
 	// A completed mission that was one option of a fork: the completed mission before it offered more than one.
 	chosen := map[int]bool{}
 	prev := -1
@@ -96,13 +111,13 @@ func scenarioGraph(scs []content.Scenario, completed, available map[string]bool)
 		switch {
 		case first >= 0 && r > first && r <= last:
 			c.top = graphDone
-		case last >= 0 && r > last && r <= end:
+		case start >= 0 && r > start && r <= end:
 			c.top = graphNext
 		}
 		switch {
 		case first >= 0 && r >= first && r < last:
 			c.bottom = graphDone
-		case last >= 0 && r >= last && r < end:
+		case start >= 0 && r >= start && r < end:
 			c.bottom = graphNext
 		}
 		switch {
@@ -125,6 +140,7 @@ func scenarioGraph(scs []content.Scenario, completed, available map[string]bool)
 				c.lane = 1 // beside the line, not on it
 			}
 		}
+		c.active = active != "" && sc.Slug == active && !completed[sc.Slug]
 		if c.lane > 0 {
 			lanes = 2
 		}
@@ -195,7 +211,11 @@ func renderGraph(cells []graphCell, lanes int) []template.HTML {
 			line(c.stub, fmt.Sprintf("M%d 50H%d", x(0), x(1)))
 		}
 		b.WriteString(`</svg>`)
-		fmt.Fprintf(&b, `<i class="sg-node sg-%s" style="--lane-n: %d"></i>`, c.node, c.lane)
+		active := ""
+		if c.active {
+			active = " sg-active"
+		}
+		fmt.Fprintf(&b, `<i class="sg-node sg-%s%s" style="--lane-n: %d"></i>`, c.node, active, c.lane)
 		out[r] = template.HTML(b.String())
 	}
 	return out

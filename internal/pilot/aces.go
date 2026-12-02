@@ -38,7 +38,7 @@ type AcesType struct {
 
 // AcesTypes are the pilot types, the Alpha Strike unit types an Aces force fields (VTOLs are combat vehicles).
 var AcesTypes = []AcesType{
-	{"BM", "BattleMech"}, {"CV", "Combat Vehicle"}, {"BA", "Battle Armor"}, {"CI", "Conventional Infantry"}, {"PM", "ProtoMek"},
+	{"BM", "BattleMech"}, {"CV", "Combat Vehicle"}, {"BA", "Battle Armor"}, // the only named pilot types (Aces rulebook): infantry and ProtoMeks have unnamed crews
 }
 
 // AcesTypesJSON is AcesTypes as JSON, for the pages' type pickers.
@@ -57,7 +57,7 @@ func ParseAcesType(raw string) (string, error) {
 			return t.Code, nil
 		}
 	}
-	return "", errors.New("Choose the pilot's type: BattleMech, Combat Vehicle, Battle Armor, Conventional Infantry or ProtoMek.")
+	return "", errors.New("Choose the pilot's type: BattleMech, Combat Vehicle or Battle Armor.")
 }
 
 // ParseCallsign validates an Aces pilot's callsign: 1 to 30 characters, like a Classic pilot's name.
@@ -81,6 +81,11 @@ func (a AcesSP) Total() int { return a.Skill + a.EdgeTokens + a.EdgeAbilities }
 
 // Valid reports whether no column is negative.
 func (a AcesSP) Valid() bool { return a.Skill >= 0 && a.EdgeTokens >= 0 && a.EdgeAbilities >= 0 }
+
+// WithinLadders says no column holds more SP than its ladder's top takes (an imported pilot's, which has no starting budget).
+func (a AcesSP) WithinLadders() bool {
+	return a.Skill <= AcesSkillLadder.top() && a.EdgeTokens <= edgeTokensLadder.top() && a.EdgeAbilities <= EdgeAbilitiesLadder.top()
+}
 
 // AcesPilot is a named pilot of an Aces force: a pilot card.
 type AcesPilot struct {

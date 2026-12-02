@@ -48,12 +48,12 @@ func (s *Server) battleLock(w http.ResponseWriter, r *http.Request, pt storage.P
 // completed (a leftover row for one that is, or for a scenario the campaign no longer has, would lock it with no way out), or, with claims, the scenario a
 // start in progress has claimed (see Store.ClaimBattle).
 func (s *Server) battleInProgress(ctx context.Context, playthroughID string, c *content.Campaign, claims bool) (*content.Scenario, error) {
-	ids, err := s.store.BattleScenarios(ctx, playthroughID, c.Slug)
+	ids, err := s.store.BattleScenarios(ctx, playthroughID, c.Key)
 	if err != nil {
 		return nil, err
 	}
 	if claims {
-		if id, ok, err := s.store.BattleClaim(ctx, playthroughID, c.Slug); err != nil {
+		if id, ok, err := s.store.BattleClaim(ctx, playthroughID, c.Key); err != nil {
 			return nil, err
 		} else if ok {
 			ids = append(ids, id)
@@ -62,7 +62,7 @@ func (s *Server) battleInProgress(ctx context.Context, playthroughID string, c *
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	completed, err := s.store.Completions(ctx, playthroughID, c.Slug)
+	completed, err := s.store.Completions(ctx, playthroughID, c.Key)
 	if err != nil {
 		return nil, err
 	}
@@ -105,13 +105,28 @@ func (s *Server) openRunRequest(w http.ResponseWriter, r *http.Request) (pt stor
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	c, found := s.lib.Campaign(r.PostFormValue("campaign"))
+	c, found := s.keyCampaign(r, seed, r.PostFormValue("campaign"))
 	if !found {
 		http.Error(w, "unknown campaign", http.StatusNotFound)
 		return
 	}
 	pt, run, ok = s.startedRun(w, r, seed, c)
 	return pt, c, run, ok
+}
+
+// keyCampaign is the campaign of a run, from its storage key (what a page sends as `campaign`: the slug for the player's first force of a campaign, slug~<id>
+// for another), scoped to the seed's run of it (ForRun, its URL from the run's ID). ok is false for a key of no campaign; a key of no run gives the campaign
+// scoped to that key all the same (the endpoint then finds the run isn't started, as it always has).
+func (s *Server) keyCampaign(r *http.Request, seed, key string) (*content.Campaign, bool) {
+	c, ok := s.lib.Campaign(content.SlugOfKey(key))
+	if !ok || key == "" {
+		return nil, false
+	}
+	run, _, err := s.store.Run(r.Context(), playthroughID(seed), key)
+	if err != nil {
+		log.Printf("load the run %s: %v", key, err)
+	}
+	return c.ForRun(key, run.RunID), true
 }
 
 // startedRun loads the seed's account, which must be named, and its run of the campaign, which must be started: what every campaign endpoint needs. It
@@ -126,7 +141,7 @@ func (s *Server) startedRun(w http.ResponseWriter, r *http.Request, seed string,
 		http.Error(w, "Name your account first.", http.StatusBadRequest)
 		return
 	}
-	run, started, err := s.store.Run(r.Context(), pt.ID, c.Slug)
+	run, started, err := s.store.Run(r.Context(), pt.ID, c.Key)
 	if err != nil {
 		http.Error(w, "could not load campaign", http.StatusInternalServerError)
 		return
@@ -216,7 +231,7 @@ type hangarChange func(force map[string]any, h mekbay.HangarForce) (sp int, hist
 // returns the warchest the change left (not the run loaded at the start of the request, which another request may have changed since) and the SP it moved.
 func (s *Server) changeHangar(w http.ResponseWriter, r *http.Request, pt storage.Playthrough, c *content.Campaign, change hangarChange) (warchest, sp int, ok bool) {
 	var history string
-	warchest, err := s.store.EditHangarGuarded(r.Context(), pt.ID, c.Slug, hangarGuard(c, ""), func(force map[string]any) (int, error) {
+	warchest, err := s.store.EditHangarGuarded(r.Context(), pt.ID, c.Key, hangarGuard(c, ""), func(force map[string]any) (int, error) {
 		if err := mekbay.UpgradeHangar(force); err != nil {
 			return 0, err
 		}
@@ -244,7 +259,7 @@ func (s *Server) changeHangar(w http.ResponseWriter, r *http.Request, pt storage
 		log.Printf("change the hangar: %v", err)
 		http.Error(w, "could not save the change to your hangar", http.StatusInternalServerError)
 	default:
-		s.logHistory(r, pt.ID, c.Slug, storage.HistoryHangar, sp, history)
+		s.logHistory(r, pt.ID, c.Key, storage.HistoryHangar, sp, history)
 		return warchest, sp, true
 	}
 	return warchest, sp, false

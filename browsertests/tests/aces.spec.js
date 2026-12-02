@@ -6,13 +6,12 @@ const { test, expect, newAccount } = require('./helpers');
 // here), a step per pilot, then Build your force with a Timber Wolf Prime and a Savior Repair Vehicle.
 async function makeForce(page) {
   await newAccount(page, 'Sand Foxes');
-  await page.goto('/aces/');
+  await page.goto('/aces/custom/');
   await page.locator('#aces-new').click();
   const dlg = page.locator('#start-wizard');
   await expect(dlg).toBeVisible();
   await expect(dlg.locator('#wiz-title')).toHaveText('Name your force');
   await dlg.locator('#wiz-force').fill('Desert Rats');
-  await dlg.locator('#wiz-campaign').selectOption('scouring_sands');
   // Scouring Sands starts with 2 to 6 named pilots.
   await expect(dlg.locator('#wiz-pilot-count .deploy-count')).toHaveText(['2', '3', '4', '5', '6']);
   await dlg.getByRole('button', { name: '3 named pilots' }).click();
@@ -74,7 +73,7 @@ async function makeForce(page) {
   await expect(dlg.locator('.purchase-staged .mr-chip', { hasText: 'PV: 54' })).toHaveCount(1);
   await expect(dlg.locator('.hc-summary')).toContainText('89 of 400 PV');
   await dlg.locator('#wiz-next').click();
-  await expect(page).toHaveURL(/\/aces\/forces\/[^/]+\/$/);
+  await expect(page).toHaveURL(/\/aces\/custom\/[^/]+\/$/);
   await expect(page.locator('#aces-force-name')).toHaveText('Desert Rats');
 }
 
@@ -88,9 +87,13 @@ test('creates a force through the wizard', async ({ page }) => {
   await expect(cards.first()).toContainText('Steve');
   await expect(page.locator('.aces-co')).toHaveCount(0); // a commander is chosen for each sortie, not kept on the force
   await expect(cards.nth(1)).toContainText('Combat Vehicle');
-  // The forces list shows it.
-  await page.goto('/aces/');
-  await expect(page.locator('.aces-card', { hasText: 'Desert Rats' })).toContainText('Scouring Sands');
+  // The forces list shows it: its numbers as stat boxes, the warchest first; no difficulty tags at Standard.
+  await page.goto('/aces/custom/');
+  const card = page.locator('.aces-card', { hasText: 'Desert Rats' });
+  await expect(card.locator('.aces-card-stat .aces-stat-label')).toHaveText(['Warchest', 'Sorties', 'Units', 'Pilots']);
+  await expect(card.locator('.aces-card-stat.warchest b')).toHaveText('400 SP');
+  await expect(card.locator('.aces-card-tag')).toHaveCount(0);
+  await expect(page.locator('h1')).toHaveText('Custom'); // the campaign's own list
 });
 
 // Purchase New Units, under the roster: the Classic Manage page's dialog (warchest in its head, Your cart, Total cost, Buy for N SP), each unit at PV x 40.
@@ -166,9 +169,9 @@ test('buys a unit for its PV times 40', async ({ page }) => {
 });
 
 // A logged sortie (the endpoint the sortie's completion posts to) is a line of the campaign log: its sheet, line by line, and Undo puts everything back.
-test('shows a logged sortie in the campaign log, its sheet, and undoes it', async ({ page }) => {
+test('applies a logged sortie, shows it in the History, and undoes it', async ({ page }) => {
   await makeForce(page);
-  const force = page.url().match(/\/aces\/forces\/([^/]+)\//)[1];
+  const force = page.url().match(/\/aces\/custom\/([^/]+)\//)[1];
   const cards = await (await page.request.post('/api/aces/force/settings', { data: { force: force, name: 'Desert Rats', pvLevel: 'standard', spLevel: 'standard' } })).json();
   const steve = cards.pilots.find((p) => p.name === 'Steve').id;
   const wolf = cards.units.find((u) => u.unit === 'BMMadCat_Prime').id;
@@ -177,20 +180,14 @@ test('shows a logged sortie in the campaign log, its sheet, and undoes it', asyn
     primary: 900, other: 450, rearm: 1, damage: { [wolf]: 'armor' }, awards: [{ pilot: steve, sp: 100, played: true, mvp: true }] } });
   expect(res.ok()).toBeTruthy();
   await page.reload();
-  await expect(page.locator('#aces-log-sortie')).toHaveCount(0); // a sortie is launched, not logged by hand
-  await expect(page.locator('#aces-warchest')).toContainText('1,550 SP'); // 400 + (1,350 - 80) - 120
-  const row = page.locator('.aces-log-table tbody tr').nth(1);
-  await expect(row).toContainText('Meeting the Locals');
-  await expect(row).toContainText('1,270');
-  await row.getByRole('button', { name: 'Sheet' }).click();
-  const sheet = page.getByRole('dialog', { name: /Sortie 001: Meeting the Locals/ });
-  await expect(sheet).toContainText('Total expenses');
-  await expect(sheet).toContainText('80 SP');
-  await sheet.getByRole('button', { name: 'Close' }).click();
+  await expect(page.locator('#aces-log')).toHaveCount(0); // no campaign log on the page: the History holds the sorties
+  await expect(page.locator('#aces-warchest')).toContainText('1,570 SP'); // 400 + (1,350 - 80) - 100 (the MVP's +20 comes from nowhere)
+  await page.locator('#history-open').click();
+  await expect(page.locator('#history-dialog .history-entry').first()).toContainText('Logged Sortie 001: Meeting the Locals');
+  await page.locator('#history-dialog').getByRole('button', { name: 'Close' }).click();
   // Steve's card (the Classic pilot card): 270 SP earned, 120 of it to allocate with Manage SP.
   const steveCard = page.locator('#aces-pilots .pilot').first();
   await expect(steveCard.locator('.pilot-stat').first()).toHaveText('SP earned 270');
-  await expect(steveCard.locator('.pilot-stat.unalloc')).toHaveCount(0); // on the button, not a line of its own
   await steveCard.getByRole('button', { name: 'Manage SP (120)' }).click();
   const sp = page.locator('dialog.aces-manage-sp');
   await sp.getByRole('spinbutton', { name: 'Edge tokens' }).fill('120');
@@ -199,10 +196,9 @@ test('shows a logged sortie in the campaign log, its sheet, and undoes it', asyn
   await expect(sp).toBeHidden();
   await expect(steveCard.getByRole('button', { name: 'Manage SP', exact: true })).toBeVisible();
   await expect(steveCard.locator('.stat-box').nth(1)).toContainText('3');
-  // Undo puts everything back.
-  await row.getByRole('button', { name: 'Undo' }).click();
-  await page.getByRole('dialog', { name: /Undo sortie 001/ }).getByRole('button', { name: 'Undo sortie' }).click();
-  await expect(page.locator('.aces-log-table tbody tr')).toHaveCount(1);
+  // Undoing the sortie puts the warchest back.
+  expect((await page.request.post('/api/aces/sorties/undo', { data: { force: force } })).ok()).toBeTruthy();
+  await page.reload();
   await expect(page.locator('#aces-warchest')).toContainText('400 SP');
 });
 
@@ -213,14 +209,14 @@ test('deletes a force from its Danger zone, after two confirmations', async ({ p
   await expect(page.locator('#delete-title')).toHaveText('Delete Desert Rats?');
   await page.locator('#delete-confirm').click();
   await page.getByRole('dialog', { name: 'Are you sure?' }).getByRole('button', { name: 'Yes, delete it' }).click();
-  await expect(page).toHaveURL(/\/aces\/$/);
+  await expect(page).toHaveURL(/\/aces\/custom\/$/); // back to the campaign's forces
   await expect(page.locator('#aces-empty')).toBeVisible();
 });
 
 // A reload brings the New force wizard back where it was (#new=... in the URL): the step, the force, its pilots and the units picked.
 test('the New force wizard survives a reload', async ({ page }) => {
   await newAccount(page, 'Sand Foxes');
-  await page.goto('/aces/');
+  await page.goto('/aces/custom/');
   await page.locator('#aces-new').click();
   const dlg = page.locator('#start-wizard');
   await dlg.locator('#wiz-force').fill('Desert Rats');
@@ -271,15 +267,15 @@ test('the New force wizard survives a reload', async ({ page }) => {
 test('launches a sortie with pilots of the right type and a commander', async ({ page }) => {
   await newAccount(page, 'Sand Foxes');
   const units = ['BMMadCat_Prime'].concat(Array(7).fill('SVSaviorRepairVehicle'));
-  const r = await page.request.post('/api/aces/force', { data: { name: 'Desert Rats', campaign: 'scouring_sands', pvLevel: 'veteran', spLevel: 'standard',
+  const r = await page.request.post('/api/aces/force', { data: { name: 'Desert Rats', campaign: 'custom', pvLevel: 'veteran', spLevel: 'standard',
     pilots: [{ callsign: 'Steve', type: 'BM', sp: { skill: 150 } }, { callsign: 'Mario', type: 'CV', sp: { skill: 150 } }], units: units } });
   const { url } = await r.json();
   await page.goto(url);
   await page.locator('#aces-launch').click();
   const dlg = page.locator('#deploy-dialog');
-  await expect(dlg.locator('#deploy-title')).toHaveText('Launch a sortie');
+  await expect(dlg.locator('#deploy-title')).toHaveText('Start sortie');
   // The first page is the sortie's: the players, its number and name, and the PV the book allows, which the force's 90% makes the limit. No units yet.
-  await expect(dlg.locator('#deploy-players-pick .deploy-count')).toHaveText(['1', '2', '3', '4']);
+  await expect(dlg.locator('#deploy-players-pick .deploy-count')).toHaveText(['1', '2', '3', '4', '5', '6']); // an Aces campaign: 1 to 6 players
   await expect(dlg.locator('#deploy-list')).toBeHidden();
   await expect(dlg.locator('#deploy-pilots')).toBeHidden();
   await expect(dlg.locator('#deploy-count')).toHaveText('Step 1 of 3');
@@ -363,25 +359,34 @@ test('launches a sortie with pilots of the right type and a commander', async ({
   await expect(swap).toBeHidden();
   await expect(dlg.locator('.deploy-review-player .mech-row', { hasText: 'Timber Wolf' })).toContainText('Prime \u2192');
   await expect(dlg.locator('.deploy-drop-cost')).toContainText('Reconfiguration: Cost 15 SP.');
-  await expect(dlg.locator('#deploy-go')).toHaveText('Launch sortie');
+  await expect(dlg.locator('#deploy-go')).toHaveText('Start sortie');
   await dlg.locator('#deploy-go').click();
-  await expect(dlg.locator('#deploy-title')).toHaveText('Operation in progress');
+  await expect(dlg.locator('#deploy-title')).toHaveText('Sortie in progress');
   await expect(dlg.locator('.battle-link-url')).toContainText('mekbay-');
-  // Closing it, the force page says the sortie is in progress; Launch is gone until it is logged or aborted.
+  // Closing it, the force page shows Classic's lock banner for the sortie; Launch is gone and the force's controls are disabled until it is completed or
+  // aborted.
   await dlg.locator('#deploy-cancel').click();
-  await expect(page.locator('#aces-sortie-live')).toContainText('Sortie 004: Tunnel Raid is in progress');
-  await expect(page.locator('#aces-launch')).toHaveCount(0);
+  await expect(page.locator('#battle-lock')).toHaveText(/Sortie 004: Tunnel Raid is in progress\./);
+  await expect(page.locator('#battle-lock svg')).toBeVisible(); // the padlock
+  await expect(page.locator('#aces-launch')).toBeDisabled(); // shown, greyed out, as Classic's Deploy force
+  await expect(page.locator('#aces-buy')).toBeDisabled();
   // The reconfiguration was paid for and made on the roster at launch.
   await expect(page.locator('.aces-stat', { hasText: 'Warchest' })).toContainText('385 SP');
   await expect(page.locator('#aces-roster .mech-row', { hasText: 'Timber Wolf' })).not.toContainText('Prime');
-  // View sortie opens its link again; Abort sortie (under More options) gives it up.
-  await page.locator('#aces-sortie-live').getByRole('button', { name: 'View sortie' }).click();
+  // View sortie opens its link again; Abort sortie (under More options) gives it up, with Classic's two ways: Roll back (here) or Just close.
+  await page.locator('#battle-lock').getByRole('button', { name: 'View sortie' }).click();
+  await expect(dlg.locator('#aces-complete-open')).toBeVisible(); // Complete sortie, as Classic's Complete scenario
   await expect(dlg.locator('.battle-link-url')).toContainText('mekbay-');
   await dlg.locator('#op-abort summary').click();
   await dlg.locator('#abort-open').click();
-  await page.getByRole('dialog', { name: 'Abort the sortie?' }).getByRole('button', { name: 'Abort sortie' }).click();
-  await expect(page.locator('#aces-launch')).toBeVisible();
-  await expect(page.locator('#aces-sortie-live')).toHaveCount(0);
+  const abort = page.getByRole('dialog', { name: 'Abort the sortie?' });
+  await expect(abort).toContainText('Return the campaign to the end of the previous sortie.');
+  await abort.getByRole('button', { name: 'Roll back' }).click();
+  await expect(page.locator('#aces-launch')).toBeEnabled();
+  await expect(page.locator('#battle-lock')).toHaveCount(0);
+  // Rolled back to the force's creation: the reconfiguration paid at launch is undone.
+  await expect(page.locator('.aces-stat', { hasText: 'Warchest' })).toContainText('400 SP');
+  await expect(page.locator('#aces-roster .mech-row', { hasText: 'Timber Wolf' })).toContainText('Prime');
 });
 
 test('removes a named pilot from their More menu, its only item, and shows their status', async ({ page }) => {
@@ -461,4 +466,445 @@ test('recruits a named pilot, allocating all 150 starting SP first', async ({ pa
   await expect(pilots).toHaveCount(count + 1);
   const sorrel = pilots.filter({ hasText: 'Sorrel' });
   await expect(sorrel.getByRole('button', { name: 'Manage SP', exact: true })).toBeVisible(); // nothing left to allocate
+});
+
+// A Scouring Sands force follows the book: its page is the overview with the sorties on the path (the three openings open), a sortie's page launches that sortie
+// (its number, name and force PV fixed), and Manage has no Launch of its own.
+test('follows the Scouring Sands path from the overview to a sortie launch', async ({ page }) => {
+  await newAccount(page, 'Sand Foxes');
+  const r = await page.request.post('/api/aces/force', { data: { name: 'Desert Rats', campaign: 'scouring_sands', pvLevel: 'veteran', spLevel: 'standard',
+    pilots: [{ callsign: 'Steve', type: 'BM', sp: { skill: 150 } }, { callsign: 'Mario', type: 'CV', sp: { skill: 150 } }], units: ['BMMadCat_Prime'].concat(Array(7).fill('SVSaviorRepairVehicle')) } });
+  const { url } = await r.json();
+  await page.goto(url);
+  await expect(page.locator('#scenario-cards li:visible .card')).toHaveCount(3);
+  await expect(page.locator('#scenario-cards .card.available .name')).toContainText(['Meeting the Locals', 'Putting Down Roots', 'Coming in Hot']);
+  await page.locator('#scenario-cards .card', { hasText: 'Meeting the Locals' }).click();
+  await expect(page.locator('h1')).toHaveText('Meeting the Locals');
+  await expect(page.locator('#sortie-facts')).toContainText('162 PV');
+  await page.locator('#sortie-launch').click();
+  const dlg = page.locator('#deploy-dialog');
+  await expect(dlg.locator('#deploy-sortie-name')).toHaveValue('Meeting the Locals');
+  await expect(dlg.locator('#deploy-sortie-name')).toBeDisabled(); // the book's: shown, not to be changed
+  await expect(dlg.locator('#deploy-sortie-number')).toBeDisabled();
+  await expect(dlg.locator('#deploy-sortie-pv')).toBeDisabled();
+  await expect(dlg.locator('#deploy-players-pick .deploy-count')).toHaveText(['1', '2', '3', '4', '5', '6']);
+  await expect(dlg.locator('#deploy-sortie-pv')).toHaveValue('180');
+  await expect(dlg.locator('.deploy-sortie-limit')).toContainText('162 PV');
+  await expect(dlg.locator('#deploy-next')).toBeEnabled();
+  await dlg.locator('#deploy-cancel').click();
+  // A sortie with an opposing force in its book (002 on the test server: a Timber Wolf with Star Commander Maya, and two Saviors in reserve) lists it,
+  // the main force and its reserve apart, each a unit row with its Skill and its Alpha Strike card on hover.
+  await page.goto(url + '002/');
+  await expect(page.locator('#sortie-opfor')).toContainText('Probe');
+  const groups = page.locator('#sortie-opfor .aces-opfor');
+  const opfor = groups.nth(0).locator('.mech-row');
+  await expect(opfor).toHaveCount(1);
+  await expect(opfor.first()).toContainText('Timber Wolf');
+  await expect(opfor.first().locator('.mr-chip.crew')).toHaveText('3');
+  // Under its AI deck; the commander marked with MekBay's chevron after the name, and "Commander" in yellow under the row.
+  await expect(groups.nth(0).locator('.aces-opfor-deck')).toHaveText('Deck: Skirmisher[JMPS]');
+  await expect(opfor.first().locator('.mr-name .aces-commander-mark')).toBeVisible();
+  await expect(groups.nth(0).locator('.aces-opfor-meta')).toHaveText('Commander · Star Commander Maya');
+  await expect(groups.nth(0).locator('.aces-opfor-commander')).toHaveText('Commander');
+  await expect(groups.nth(1).locator('.mech-row')).toHaveCount(2);
+  await opfor.first().hover();
+  await expect(page.locator('.as-card').first()).toBeVisible();
+  await page.goto(url + 'manage/');
+  await expect(page.locator('#aces-pilots')).toBeVisible();
+  await expect(page.locator('#aces-launch')).toHaveCount(0);
+});
+
+// The overviews' hover cards: a pilot shows the Manage page's full pilot card (Classic and Aces), an Aces unit its Alpha Strike card.
+test('shows full pilot cards and unit cards on hover in the overviews', async ({ page }) => {
+  await newAccount(page, 'Sand Foxes');
+  const r = await page.request.post('/api/aces/force', { data: { name: "Wolf's Dragoons", campaign: 'scouring_sands', pvLevel: 'veteran', spLevel: 'standard',
+    pilots: [{ callsign: 'Ulric', type: 'BM', sp: { skill: 150 } }, { callsign: 'Thea', type: 'BM', sp: { edge_abilities: 150 }, abilities: ['nimble'] }], units: ['BMMadCat_Prime'].concat(Array(7).fill('SVSaviorRepairVehicle')) } });
+  await page.goto((await r.json()).url);
+  const thea = page.locator('.roster-pilot', { hasText: 'Thea' });
+  await thea.scrollIntoViewIfNeeded();
+  await thea.hover();
+  const tip = page.locator('#pill-tip');
+  await expect(tip.locator('.pilot-tip-card')).toBeVisible();
+  await expect(tip.locator('.rank-label')).toHaveText('BattleMech');
+  await expect(tip.locator('.stat-box')).toHaveCount(3);
+  await expect(tip.locator('.skill-chip')).toHaveText(['Nimble']);
+  await expect(tip.locator('.pilot-status')).toContainText('Healthy');
+  await page.mouse.move(0, 0);
+  const wolf = page.locator('#force-units img').first();
+  await wolf.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(200);
+  await wolf.hover();
+  await expect(tip.locator('.as-card')).toBeVisible();
+  await expect(tip.locator('.as-card .tip-bv')).toHaveText('PV: 54');
+});
+
+// The Aces overview: a pilot's hover card is the Manage page's full card, a unit's its Alpha Strike card; clicking either opens Manage at it, flashed.
+test('shows pilot and unit cards on the Aces overview, and opens Manage at what was clicked', async ({ page }) => {
+  await newAccount(page, 'Sand Foxes');
+  const r = await page.request.post('/api/aces/force', { data: { name: "Wolf's Dragoons", campaign: 'scouring_sands', pvLevel: 'veteran', spLevel: 'standard',
+    pilots: [{ callsign: 'Ulric', type: 'BM', sp: { skill: 150 } }, { callsign: 'Thea', type: 'BM', sp: { edge_abilities: 150 }, abilities: ['nimble'] }], units: ['BMMadCat_Prime'].concat(Array(7).fill('SVSaviorRepairVehicle')) } });
+  const { url } = await r.json();
+  await page.goto(url);
+  const tip = page.locator('#pill-tip');
+  const thea = page.locator('.roster-pilot', { hasText: 'Thea' });
+  await thea.scrollIntoViewIfNeeded();
+  await thea.hover();
+  await expect(tip.locator('.pilot-tip-card')).toBeVisible();
+  await expect(tip.locator('.rank-label')).toHaveText('BattleMech');
+  await expect(tip.locator('.stat-box')).toHaveCount(3);
+  await expect(tip.locator('.skill-chip')).toHaveText(['Nimble']);
+  await page.mouse.move(0, 0);
+  const wolf = page.locator('#force-units img').first();
+  await wolf.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(200);
+  await wolf.hover();
+  await expect(tip.locator('.as-card .tip-bv')).toHaveText('PV: 54');
+  // Clicking the Timber Wolf opens Manage at its row; clicking Thea, at her card.
+  await wolf.click();
+  await expect(page).toHaveURL(/\/manage\/#unit-/);
+  await expect(page.locator('#aces-roster .mech-row.focus-flash')).toContainText('Timber Wolf');
+  await page.goto(url);
+  await page.locator('.roster-pilot', { hasText: 'Thea' }).click();
+  await expect(page).toHaveURL(/\/manage\/#pilot-/);
+  await expect(page.locator('.pilot-list li.pilot.focus-flash')).toContainText('Thea');
+  await expect(page.locator('.pilot-list li.pilot.focus-flash')).toBeInViewport();
+});
+
+// The Aces Manage page renames in place, as Classic does: the force's name from the pencil beside the title, a pilot's callsign from the one on their card;
+// the embedded check or Enter saves, Escape cancels.
+test('renames the force and a pilot in place', async ({ page }) => {
+  await newAccount(page);
+  const r = await page.request.post('/api/aces/force', { data: { name: "Wolf's Dragoons", campaign: 'custom', pvLevel: 'standard', spLevel: 'standard',
+    pilots: [{ callsign: 'Ulric', type: 'BM', sp: { skill: 150 } }, { callsign: 'Thea', type: 'BM', sp: { skill: 150 } }], units: ['BMMadCat_Prime'].concat(Array(7).fill('SVSaviorRepairVehicle')) } });
+  await page.goto((await r.json()).url);
+  await page.locator('#aces-force-rename').click();
+  const form = page.locator('.force-name .force-name-form');
+  await expect(form.locator('input')).toBeFocused();
+  await form.locator('input').fill('Kell Hounds');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#aces-force-name')).toHaveText("Wolf's Dragoons");
+  await page.locator('#aces-force-rename').click();
+  await form.locator('input').fill('Kell Hounds');
+  await form.locator('button.name-ok').click();
+  await expect(page.locator('#aces-force-name')).toHaveText('Kell Hounds');
+  const ulric = page.locator('.pilot-list li.pilot', { hasText: 'Ulric' });
+  await ulric.locator('.name-edit').click();
+  await ulric.locator('.name-form input').fill('Phelan');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.pilot-list li.pilot .name-text').first()).toHaveText('Phelan');
+});
+
+test('completes a sortie in progress from its Operation view, with MekBay’s damage', async ({ page }) => {
+  await makeForce(page);
+  const force = page.url().match(/\/aces\/custom\/([^/]+)\//)[1];
+  const setup = await (await page.request.get('/api/aces/sortie/setup?force=' + force)).json();
+  const wolf = setup.units.find((u) => u.unit === 'BMMadCat_Prime').id;
+  const res = await page.request.post('/api/aces/sortie/start', { form: { force: force, sortie_number: '4', sortie_name: 'Tunnel Raid', book_pv: '300', players: '1',
+    p1_units: wolf, p1_assign_unit: wolf, p1_assign_pilot: 'Steve', commander: 'Steve' } });
+  expect(res.ok()).toBeTruthy();
+  // MekBay's record sheet: the Timber Wolf lost 2 armor.
+  expect((await page.request.post('/__test/battle-units', { data: { [wolf]: { id: wolf, state: { armor: [2, 0], internal: [0, 0] } } } })).ok()).toBeTruthy();
+  await page.reload();
+  await page.locator('#battle-lock').getByRole('button', { name: 'View sortie' }).click();
+  const op = page.locator('#deploy-dialog');
+  // The Operation view lists the sortie's units as Classic's does, with MekBay's damage; a reload with it open (#operation) opens it again.
+  await expect(op.locator('#deploy-title')).toHaveText('Sortie in progress');
+  await expect(op.locator('.op-force h3')).toContainText('1 unit');
+  await expect(op.locator('.op-force .mech-row', { hasText: 'Timber Wolf' })).toContainText('Armor');
+  await expect(op.locator('.op-force .mech-row', { hasText: 'Timber Wolf' }).locator('.mr-chip.cond-armor')).toHaveText('Armor damage');
+  await expect(page).toHaveURL(/#operation$/);
+  await page.reload();
+  await expect(op).toBeVisible();
+  await expect(op.locator('.op-force .mech-row', { hasText: 'Timber Wolf' })).toBeVisible();
+  await op.locator('#aces-complete-open').click();
+  const dlg = page.locator('#aces-complete-dialog');
+  // A wizard by the rulebook's After-Sortie Steps: Outcome, Damage, (Salvage and Crew Checks when a unit was destroyed), Expenses, Named pilots, Review.
+  await expect(dlg.locator('.aces-complete-label')).toHaveText('Sortie 004: Tunnel Raid');
+  await expect(dlg.locator('#aces-complete-step')).toHaveText('Outcome');
+  await expect(dlg.locator('#aces-complete-count')).toHaveText('Step 1 of 5');
+  await dlg.getByRole('spinbutton', { name: 'Primary objective SP' }).fill('900');
+  // Without the primary objective the sortie failed: the wizard is only that, recorded as a loss.
+  await dlg.getByText('Primary objective met').click();
+  await expect(dlg.locator('#aces-complete-count')).toHaveText('Step 1 of 2');
+  await dlg.locator('#aces-complete-next').click();
+  await expect(dlg.locator('#aces-complete-step')).toHaveText('Sortie failed');
+  await expect(dlg.locator('#aces-complete-commit')).toHaveText('Record the failure');
+  await dlg.locator('#aces-complete-back').click();
+  await dlg.getByText('Primary objective met').click();
+  await dlg.locator('#aces-complete-next').click();
+  // Damage: as MekBay shows it, the condition chip on the unit's row (its tip says what it took).
+  await expect(dlg.locator('#aces-complete-step')).toHaveText('Damage');
+  const row = dlg.locator('.aces-damage-list .mech-row', { hasText: 'Timber Wolf' });
+  await expect(row.locator('.mr-chip.cond-armor')).toHaveText('Armor damage');
+  await expect(dlg.locator('#aces-complete-body select')).toHaveCount(0);
+  await expect(dlg.locator('#aces-complete-count')).toHaveText('Step 2 of 5');
+  await dlg.locator('#aces-complete-next').click();
+  // Named pilots, before Expenses: Steve, the only one who can be the MVP, is.
+  await expect(dlg.locator('#aces-complete-step')).toHaveText('Named pilots');
+  await dlg.getByRole('spinbutton', { name: 'Pilots\u2019 maximum SP' }).fill('50');
+  const steve = dlg.locator('.outcome-pilot', { hasText: 'Steve' });
+  await expect(steve.locator('.outcome-took')).toHaveText('In Timber Wolf Prime');
+  await expect(steve.locator('.deploy-stat-label')).toHaveText(['SKILL', 'EDGE', 'ABIL']);
+  await expect(dlg.locator('.outcome-pilot', { hasText: 'Mario' })).toContainText('Sat this one out');
+  await expect(dlg.locator('.outcome-pilot', { hasText: 'Mario' }).getByRole('checkbox')).toHaveCount(0);
+  await expect(steve.getByRole('checkbox', { name: 'MVP' })).toBeChecked();
+  await expect(dlg.locator('#aces-complete-next')).toBeEnabled();
+  await dlg.locator('#aces-complete-next').click();
+  // Expenses: rearming 20, the armor 60 (size 3 x 20): 80, so 820 earned.
+  await expect(dlg.locator('#aces-complete-step')).toHaveText('Expenses');
+  const armor = dlg.locator('.aces-log-line', { hasText: 'Only armor damage' });
+  await expect(armor.locator('.aces-log-qty')).toHaveText('3');
+  await expect(armor.locator('.aces-log-sp')).toHaveText('60');
+  await expect(dlg.locator('.aces-log-total .aces-log-sp')).toHaveText('80');
+  await expect(dlg.locator('#aces-complete-earnings')).toHaveText('Earnings: 820 SP');
+  // The waypoints' SP is the one entry, required (0 if none): it is an expense too.
+  await expect(dlg.locator('#aces-complete-next')).toBeDisabled();
+  await dlg.getByRole('textbox', { name: 'Waypoints SP' }).fill('20');
+  await expect(dlg.locator('.aces-log-total .aces-log-sp')).toHaveText('100');
+  await dlg.getByRole('textbox', { name: 'Waypoints SP' }).fill('0');
+  await expect(dlg.locator('#aces-complete-next')).toBeEnabled();
+  await dlg.locator('#aces-complete-next').click();
+  // Review: the rest of the Sortie Log (earnings 900 - 80; the pilots' shares: Steve took part, 50, the two others sat out, 25 each; the warchest
+  // 400 + 820 - 100), then what the sortie does.
+  await expect(dlg.locator('#aces-complete-step')).toHaveText('Review');
+  await expect(dlg.locator('.aces-log-earnings .aces-log-sp.total')).toHaveText('820');
+  const tookPart = dlg.locator('.aces-log-line', { hasText: 'Took part' });
+  await expect(tookPart.locator('.aces-log-qty')).toHaveText('1');
+  await expect(tookPart.locator('.aces-log-op').first()).toHaveText('\u00d7 50');
+  await expect(dlg.locator('.aces-log-line', { hasText: 'Sat out' }).locator('.aces-log-sp')).toHaveText('50');
+  await expect(dlg.locator('.aces-log-warchest .aces-log-sp.total')).toHaveText('1,120');
+  await expect(dlg.locator('.aces-review-facts')).toContainText('MVP: Steve (+20 SP)');
+  // Each pilot's SP is their share of the earnings (Steve took part, 50, +20 as MVP; the two others sat out, 25 each), allocated later.
+  await expect(dlg.locator('.aces-review-facts')).toContainText('Steve +70');
+  await expect(dlg.locator('.aces-review-facts')).toContainText('Mario +25 (sat out)');
+  await dlg.locator('#aces-complete-commit').click();
+  await page.getByRole('dialog', { name: 'Complete this sortie?' }).getByRole('button', { name: 'Complete' }).click();
+  // Logged: the force is unlocked, and the History says so.
+  await expect(page.locator('#battle-lock')).toHaveCount(0);
+  await expect(page.locator('#aces-launch')).toBeEnabled();
+  await page.locator('#history-open').click();
+  await expect(page.locator('#history-dialog .history-entry').first()).toContainText('Sortie 004: Tunnel Raid');
+});
+
+test('asks why a unit was removed in MekBay, then its Salvage and Crew Checks', async ({ page }) => {
+  await makeForce(page);
+  const force = page.url().match(/\/aces\/custom\/([^/]+)\//)[1];
+  const setup = await (await page.request.get('/api/aces/sortie/setup?force=' + force)).json();
+  const wolf = setup.units.find((u) => u.unit === 'BMMadCat_Prime').id;
+  const savior = setup.units.find((u) => u.unit === 'SVSaviorRepairVehicle').id;
+  const form = new URLSearchParams({ force: force, sortie_number: '4', sortie_name: 'Tunnel Raid', book_pv: '300', players: '1', commander: 'Steve' });
+  form.append('p1_units', wolf); form.append('p1_units', savior);
+  form.append('p1_assign_unit', wolf); form.append('p1_assign_pilot', 'Steve');
+  expect((await page.request.post('/api/aces/sortie/start', { headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, data: form.toString() })).ok()).toBeTruthy();
+  // MekBay: the Savior was destroyed in play; the Timber Wolf was removed from the force (a critical hit MekBay doesn't record).
+  expect((await page.request.post('/__test/battle-units', { data: { [savior]: { id: savior, state: { destroyed: true } } } })).ok()).toBeTruthy();
+  await page.reload();
+  await page.locator('#battle-lock').getByRole('button', { name: 'View sortie' }).click();
+  await page.locator('#aces-complete-open').click();
+  const dlg = page.locator('#aces-complete-dialog');
+  await dlg.getByText('Primary objective met').waitFor();
+  await dlg.locator('#aces-complete-next').click();
+  // Damage: the Savior's chip; the Timber Wolf apart, its reason to choose before going on.
+  await expect(dlg.locator('.aces-damage-list .mech-row', { hasText: 'Savior' }).locator('.mr-chip.cond-destroyed')).toBeVisible();
+  const removed = dlg.locator('.aces-removed');
+  await expect(removed).toContainText('Removed in MekBay');
+  await expect(removed.locator('.mech-row')).toContainText('Timber Wolf');
+  await expect(dlg.locator('#aces-complete-next')).toBeDisabled();
+  await removed.locator('select').selectOption('crew-crit');
+  await dlg.locator('#aces-complete-next').click();
+  // Salvage Checks for both, in the Damage step's order (the Savior, then the removed Timber Wolf), each Destroyed until its dice are in; Next waits for them.
+  await expect(dlg.locator('#aces-complete-step')).toHaveText('Salvage Checks');
+  await expect(dlg.locator('.aces-complete-unit .mr-name')).toHaveText(['Savior Repair Vehicle', 'Timber Wolf']);
+  await expect(dlg.locator('.aces-complete-unit .mr-chip.cond-destroyed')).toHaveCount(2);
+  await expect(dlg.locator('.dice-sum')).toHaveText(['', '']);
+  await expect(dlg.locator('#aces-complete-next')).toBeDisabled();
+  // Dice rolled at the table, typed in (each held to 1 to 6): 3 + 2 fails the Savior's 6+, so it is truly destroyed. The second die seals the result.
+  const saviorCheck = dlg.locator('.aces-complete-unit').nth(0);
+  const die1 = saviorCheck.getByRole('textbox', { name: 'Savior Repair Vehicle, die 1' });
+  const die2 = saviorCheck.getByRole('textbox', { name: 'Savior Repair Vehicle, die 2' });
+  await die1.fill('9');
+  await expect(die1).toHaveValue('6');
+  await die1.fill('3');
+  await die2.fill('2');
+  await expect(saviorCheck.locator('.dice-sum')).toHaveText('5');
+  await expect(saviorCheck.locator('.dice-status')).toHaveText('Truly destroyed');
+  await expect(saviorCheck.locator('.mr-chip.cond-truly')).toHaveText('Truly destroyed');
+  await saviorCheck.locator('.mr-chip.cond-truly').hover();
+  await expect(page.locator('.pill-tip')).toContainText('Unit is permanently removed from the campaign');
+  await expect(die1).not.toBeEditable();
+  await expect(saviorCheck.getByRole('button', { name: 'Roll', exact: true })).toBeDisabled();
+  // Or rolled here, sealed the same way.
+  const wolfCheck = dlg.locator('.aces-complete-unit').nth(1);
+  await wolfCheck.getByRole('button', { name: 'Roll', exact: true }).click();
+  await expect(wolfCheck.locator('.dice-sum')).toHaveText(/^\d+$/);
+  await expect(wolfCheck.locator('.dice-status')).toHaveText(/^(Salvaged|Truly destroyed)$/);
+  await expect(wolfCheck.getByRole('button', { name: 'Roll', exact: true })).toBeDisabled();
+  await dlg.locator('#aces-complete-next').click();
+  // Stepping back to the checks from the next step keeps them; going back past them and returning clears them, to roll again.
+  await dlg.locator('#aces-complete-back').click();
+  await expect(dlg.locator('.dice-sum').first()).toHaveText('5');
+  await dlg.locator('#aces-complete-back').click();
+  await dlg.locator('#aces-complete-next').click();
+  await expect(dlg.locator('.dice-sum')).toHaveText(['', '']);
+  await dlg.getByRole('button', { name: 'Roll', exact: true }).nth(0).click();
+  await dlg.getByRole('button', { name: 'Roll', exact: true }).nth(1).click();
+  await dlg.locator('#aces-complete-next').click();
+  // Crew Checks, with the same dice: Steve's crew killed by the critical hit (shown, no roll); the Savior's unnamed crew to roll, the dice flickering before they
+  // land and the result sealed. Next waits for it.
+  await expect(dlg.locator('#aces-complete-step')).toHaveText('Crew Checks');
+  const steve = dlg.locator('.aces-complete-unit', { hasText: 'Timber Wolf' });
+  await expect(steve.locator('.aces-crew-who b')).toHaveText('Steve');
+  await expect(steve.locator('.aces-crew-who span')).toHaveText('In Timber Wolf Prime');
+  await expect(steve.locator('.deploy-stat-label')).toHaveText(['SKILL', 'EDGE', 'ABIL']);
+  await expect(steve.locator('.dice-status')).toHaveText('Killed');
+  await expect(steve.locator('.kia-stamp')).toHaveText('K.I.A.');
+  await expect(steve.getByRole('button', { name: 'Roll', exact: true })).toBeDisabled();
+  const crew = dlg.locator('.aces-complete-unit', { hasText: 'Savior' });
+  await expect(crew.locator('.aces-crew-who b')).toHaveText('Unnamed crew');
+  await expect(dlg.locator('#aces-complete-next')).toBeDisabled();
+  await crew.getByRole('button', { name: 'Roll', exact: true }).click();
+  await expect(crew.locator('.dice-status')).toHaveText(/^(Unscathed|Wounded|Killed)$/);
+  const fate = await crew.locator('.dice-status').textContent();
+  await expect(crew.locator('.kia-stamp')).toHaveCount(fate === 'Killed' ? 1 : 0);
+  await expect(crew.locator('.wounded-mark')).toHaveCount(fate === 'Wounded' ? 1 : 0);
+  await expect(crew.getByRole('textbox').first()).not.toBeEditable();
+  await expect(dlg.locator('#aces-complete-next')).toBeEnabled();
+});
+
+// A book's sortie: right after the Outcome, the Keywords step shows what the sortie grants by its data, and lets the players tick another keyword the book's
+// outcome text gives (here Early Warning, which 001 doesn't grant by the data); the Review lists it.
+test('ticks a keyword the book grants on the Keywords step', async ({ page }) => {
+  await newAccount(page);
+  const res = await page.request.post('/api/aces/force', { data: { name: 'Sand Foxes', campaign: 'scouring_sands', pvLevel: 'standard', spLevel: 'standard',
+    pilots: [{ callsign: 'Steve', type: 'BM', sp: { skill: 150 } }, { callsign: 'Mario', type: 'CV', sp: { skill: 150 } }],
+    units: ['BMMadCat_Prime'].concat(Array(7).fill('SVSaviorRepairVehicle')) } });
+  const { id, url } = await res.json();
+  const setup = await (await page.request.get('/api/aces/sortie/setup?force=' + id)).json();
+  const wolf = setup.units[0].id;
+  const form = new URLSearchParams({ force: id, sortie_number: '1', sortie_name: 'Meeting the Locals', book_pv: '180', players: '1', commander: 'Steve' });
+  form.append('p1_units', wolf); form.append('p1_assign_unit', wolf); form.append('p1_assign_pilot', 'Steve');
+  expect((await page.request.post('/api/aces/sortie/start', { headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, data: form.toString() })).ok()).toBeTruthy();
+  expect((await page.request.post('/__test/battle-units', { data: { [wolf]: { id: wolf, state: {} } } })).ok()).toBeTruthy(); // unhurt
+  await page.goto(url + '001/#operation');
+  await page.locator('#aces-complete-open').click();
+  const dlg = page.locator('#aces-complete-dialog');
+  await dlg.locator('.aces-complete-goal').nth(0).locator('label').click();
+  await dlg.locator('#aces-complete-next').click();
+  await expect(dlg.locator('#aces-complete-step')).toHaveText('Keywords');
+  await expect(dlg.locator('#aces-complete-body')).toContainText('None, by the objectives you met.');
+  // Only the keywords no sortie grants by the data, as toggle chips.
+  await expect(dlg.locator('.keyword-pick')).toHaveText(['Early Warning', 'Sendoff']);
+  await dlg.getByRole('button', { name: 'Early Warning' }).click();
+  await expect(dlg.getByRole('button', { name: 'Early Warning' })).toHaveAttribute('aria-pressed', 'true');
+  await dlg.locator('#aces-complete-next').click();
+  // Damage: the Timber Wolf took none, and says so.
+  await expect(dlg.locator('.aces-damage-list .mr-chip.cond-pristine')).toHaveText('Pristine');
+  for (const step of ['Named pilots', 'Expenses']) {
+    await dlg.locator('#aces-complete-next').click();
+    await expect(dlg.locator('#aces-complete-step')).toHaveText(step);
+  }
+  await dlg.getByRole('textbox', { name: 'Waypoints SP' }).fill('0');
+  await dlg.locator('#aces-complete-next').click();
+  await expect(dlg.locator('.aces-review-facts')).toContainText('Keywords granted: Early Warning');
+});
+
+// A wounded pilot sits the next sortie out: the Start wizard's tray still shows them, greyed, with the wounded cross, and they can't be picked up.
+test('shows a wounded pilot greyed out in the Start sortie tray', async ({ page }) => {
+  await newAccount(page);
+  const units = ['BMMadCat_Prime'].concat(Array(7).fill('SVSaviorRepairVehicle'));
+  const r = await page.request.post('/api/aces/force', { data: { name: 'Desert Rats', campaign: 'custom', pvLevel: 'standard', spLevel: 'standard',
+    pilots: [{ callsign: 'Steve', type: 'BM', sp: { skill: 150 } }, { callsign: 'Mario', type: 'CV', sp: { skill: 150 } }], units: units } });
+  const { id, url } = await r.json();
+  await page.goto(url);
+  const force = JSON.parse(await page.locator('#aces-force').getAttribute('data-force'));
+  const mario = force.pilots.find((p) => p.name === 'Mario').id;
+  expect((await page.request.post('/api/aces/sorties', { data: { force: id, playedOn: '2026-12-01', number: 1, name: 'Meeting the Locals', win: true, primary: 900,
+    awards: [{ pilot: mario, sp: 0, played: true, wounded: true }] } })).ok()).toBeTruthy();
+  await page.goto(url);
+  await page.locator('#aces-launch').click();
+  const dlg = page.locator('#deploy-dialog');
+  await dlg.locator('#deploy-sortie-number').fill('2');
+  await dlg.locator('#deploy-sortie-name').fill('Putting Down Roots');
+  await dlg.locator('#deploy-sortie-pv').fill('300');
+  await dlg.locator('#deploy-next').click();
+  const wounded = dlg.locator('#deploy-pilots-list .deploy-pilot.wounded');
+  await expect(wounded).toHaveCount(1);
+  await expect(wounded).toContainText('Mario');
+  await expect(wounded).toContainText('Wounded');
+  await expect(wounded).toHaveAttribute('aria-disabled', 'true');
+  await expect(wounded.locator('.wounded-mark')).toBeVisible();
+  await expect(wounded).not.toHaveAttribute('draggable', 'true');
+  await expect(dlg.locator('#deploy-pilots-list button.deploy-pilot')).toHaveText([/Steve/]); // only Steve can be placed
+});
+
+// Import an existing force, External (kept on paper log sheets): its warchest is entered (the campaign's if lower or empty), its pilots bring any SP (all
+// allocated), and its units are any at all, any number of them, with no PV limit.
+test('imports an existing force from paper log sheets', async ({ page }) => {
+  await newAccount(page, 'Sand Foxes');
+  await page.goto('/aces/scouring_sands/');
+  await page.locator('#aces-new').click();
+  const dlg = page.locator('#start-wizard');
+  await dlg.locator('#wiz-force').fill("Wolf's Dragoons");
+  await expect(dlg.locator('#wiz-warchest')).toBeHidden();
+  await dlg.getByText('Import an existing force').click();
+  await expect(dlg.getByRole('button', { name: 'External' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(dlg.locator('.aces-start-summary')).toContainText('Any units');
+  await expect(dlg.locator('#wiz-warchest')).toHaveAttribute('placeholder', '400');
+  await expect(dlg.locator('#wiz-next')).toBeEnabled(); // an empty warchest is the campaign's 400
+  await dlg.locator('#wiz-warchest').fill('300');
+  await expect(dlg.locator('.aces-start-summary')).toContainText('400 SP warchest'); // raised to the campaign's
+  await dlg.locator('#wiz-warchest').fill('2500');
+  await expect(dlg.locator('.aces-start-summary')).toContainText('2,500 SP warchest');
+  await dlg.locator('#wiz-next').click();
+  // Natasha brings 1,900 Skill SP (Skill 1) and 60 on Edge abilities (one to choose); Jaime nothing more than her card says: no budget to use up.
+  await dlg.locator('#wiz-name').fill('Natasha');
+  await dlg.locator('#wiz-mvps').fill('3'); // her card's MVP count
+  await dlg.getByRole('spinbutton', { name: 'Skill' }).fill('1900');
+  await dlg.getByRole('spinbutton', { name: 'Edge abilities' }).fill('60');
+  await expect(dlg.locator('.alloc-remaining')).toHaveText('1,960 SP in all');
+  await dlg.getByRole('combobox', { name: 'Edge ability' }).selectOption('nimble');
+  await dlg.locator('#wiz-next').click();
+  await dlg.locator('#wiz-name').fill('Jaime');
+  await dlg.locator('#wiz-next').click();
+  // Eight Timber Wolves: far past a new force's 400 PV, and fine for an imported one.
+  const search = dlg.locator('#wiz-units-search');
+  await search.fill('timber wolf prime');
+  for (let i = 0; i < 8; i++) await dlg.locator('#wiz-units-results .mech-row', { hasText: 'Timber Wolf' }).first().locator('.mr-pick').click();
+  await expect(dlg.locator('.hc-summary')).toContainText('432 PV');
+  await expect(dlg.locator('.hc-summary')).not.toContainText(' of ');
+  await dlg.locator('#wiz-next').click();
+  await expect(page).toHaveURL(/\/aces\/scouring_sands\/[^/]+\/$/);
+  await expect(page.locator('.overview-warchest')).toContainText('2,500 SP');
+  await page.goto(page.url() + 'manage/');
+  await expect(page.locator('.pilot-card', { hasText: 'Natasha' }).locator('.pilot-mvp-value')).toHaveText('3');
+});
+
+// Import an existing force, Digital: another of the account's forces (into Custom, any of them), chosen on the next page; its pilots, units and warchest carry
+// over.
+test('imports another of the account\u2019s forces', async ({ page }) => {
+  await newAccount(page, 'Sand Foxes');
+  await page.request.post('/api/aces/force', { data: { name: "Wolf's Dragoons", campaign: 'scouring_sands', pvLevel: 'standard', spLevel: 'standard',
+    pilots: [{ callsign: 'Natasha', type: 'BM', sp: { skill: 150 } }, { callsign: 'Jaime', type: 'CV', sp: { skill: 150 } }],
+    units: ['BMMadCat_Prime'].concat(Array(7).fill('SVSaviorRepairVehicle')) } });
+  await page.goto('/aces/custom/');
+  await expect(page.locator('.lede')).toHaveText('Your Custom forces.');
+  await page.locator('#aces-new').click();
+  const dlg = page.locator('#start-wizard');
+  await dlg.getByText('Import an existing force').click();
+  await dlg.getByRole('button', { name: 'Digital' }).click();
+  await expect(dlg.locator('#wiz-force')).toBeDisabled(); // it keeps its own name
+  await expect(dlg.locator('.aces-start-summary')).toContainText('The imported force\u2019s name, named pilots, units and warchest');
+  await expect(dlg.locator('#wiz-warchest')).toBeHidden();
+  await expect(dlg.locator('#wiz-pilot-count')).toBeHidden(); // it brings its own pilots
+  await expect(dlg.locator('#wiz-count')).toHaveText('Step 1 of 2');
+  await dlg.locator('#wiz-next').click();
+  await expect(dlg.locator('#wiz-title')).toHaveText('Import a force');
+  await expect(dlg.locator('#wiz-next')).toHaveText('Create force');
+  await expect(dlg.locator('#wiz-next')).toBeDisabled();
+  await dlg.getByRole('radio', { name: /Wolf's Dragoons/ }).click();
+  await expect(dlg.getByRole('radio', { name: /Wolf's Dragoons/ })).toHaveAttribute('aria-checked', 'true');
+  await dlg.locator('#wiz-next').click();
+  await expect(page).toHaveURL(/\/aces\/custom\/[^/]+\/$/);
+  await expect(page.locator('#aces-force-name')).toHaveText("Wolf's Dragoons");
+  await expect(page.locator('#aces-pilots')).toContainText('Natasha');
 });

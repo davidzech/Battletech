@@ -96,8 +96,15 @@ func TestStartWithABuiltForce(t *testing.T) {
 	if cps, _ := store.Checkpoints(ctx, playthroughID(seed), "refusalwar"); len(cps) != 1 {
 		t.Errorf("and the starting checkpoint is taken: %+v", cps)
 	}
-	// Picked mechs can't replace a started campaign's hangar.
-	if got := post(t, srv, "/api/campaign/start", startWithUnits(light, "Alrek", "Katarina"), cookie, srv.URL).StatusCode; got != http.StatusConflict {
-		t.Errorf("starting again with picks: %d", got)
+	// Starting again starts a second force of the campaign, with its own hangar; the first keeps its own.
+	res := post(t, srv, "/api/campaign/start", startWithUnits(light, "Alrek", "Katarina"), cookie, srv.URL)
+	if res.StatusCode != http.StatusNoContent || res.Header.Get("Location") != "/classic/refusalwar/2/" {
+		t.Errorf("starting again with picks: %d %q", res.StatusCode, res.Header.Get("Location"))
+	}
+	if run, ok, _ := store.Run(ctx, playthroughID(seed), "refusalwar~2"); !ok || run.RunID != "2" {
+		t.Errorf("the second force: %+v %v", run, ok)
+	}
+	if run, _, _ := store.Run(ctx, playthroughID(seed), "refusalwar"); run.RunID != "1" || run.Warchest != 5000 {
+		t.Errorf("the first force is untouched: %+v", run)
 	}
 }

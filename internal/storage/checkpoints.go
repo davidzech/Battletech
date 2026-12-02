@@ -31,6 +31,9 @@ var snapshotTables = []snapshotTable{
 // (its MekBay links use the same key).
 func AcesCampaign(forceID string) string { return acesCampaignPrefix + forceID }
 
+// AcesCampaignPrefix starts every AcesCampaign key (and an Aces force's MekBay links' campaign).
+const AcesCampaignPrefix = acesCampaignPrefix
+
 const acesCampaignPrefix = "aces:"
 
 // acesSnapshotTables are an Aces force's tables, selected by playthrough and force ID. The sortie in progress (aces_operations) is not part of a snapshot: a force
@@ -285,6 +288,13 @@ func (s *Store) RestoreCheckpoint(ctx context.Context, playthroughID, campaign s
 	} else if err := s.lockRun(ctx, tx, playthroughID, campaign); err != nil { // before the pilots' rows, as everywhere
 		return err
 	}
+	// The run keeps its ID (its URL) whatever the checkpoint holds: one taken before runs had IDs holds none.
+	var runID string
+	if !aces {
+		if err := tx.QueryRowContext(ctx, s.q(`SELECT run_id FROM campaign_runs WHERE playthrough_id = ? AND campaign = ?`), playthroughID, campaign).Scan(&runID); err != nil {
+			return err
+		}
+	}
 	for i := len(tables) - 1; i >= 0; i-- {
 		t := tables[i]
 		if _, err := tx.ExecContext(ctx, s.q("DELETE FROM "+t.table+" WHERE "+t.where), args...); err != nil {
@@ -299,6 +309,11 @@ func (s *Store) RestoreCheckpoint(ctx context.Context, playthroughID, campaign s
 			return err
 		}
 		for _, row := range snap[t.table] {
+			// An Aces force snapshotted before forces recorded their book (aces.go's migration) was a free-form Scouring Sands force, which the migration
+			// moved to Custom: it comes back as Custom, not as a Scouring Sands force with no book.
+			if _, ok := row["book"]; t.table == "aces_forces" && !ok && row["campaign"] == "scouring_sands" {
+				row["campaign"] = "custom"
+			}
 			cols := make([]string, 0, len(row))
 			for k := range row {
 				if have[k] {
@@ -314,6 +329,11 @@ func (s *Store) RestoreCheckpoint(ctx context.Context, playthroughID, campaign s
 			if _, err := tx.ExecContext(ctx, s.q("INSERT INTO "+t.table+" ("+strings.Join(cols, ", ")+") VALUES ("+strings.Join(marks, ", ")+")"), args...); err != nil {
 				return fmt.Errorf("restoring %s: %w", t.table, err)
 			}
+		}
+	}
+	if !aces {
+		if _, err := tx.ExecContext(ctx, s.q(`UPDATE campaign_runs SET run_id = ? WHERE playthrough_id = ? AND campaign = ?`), runID, playthroughID, campaign); err != nil {
+			return err
 		}
 	}
 	// The history goes back with the rest: what happened after the checkpoint never happened.

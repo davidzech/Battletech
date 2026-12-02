@@ -208,6 +208,14 @@ func TestCommitBattleReadErrors(t *testing.T) {
 	if err != nil || rep.Matched != 0 || len(rep.Skipped) != 1 || string(before) != string(after) {
 		t.Errorf("a battle with no unit from the hangar: %+v %v", rep, err)
 	}
+
+	// Every unit deleted from the battle in MekBay: read, and empty (each deployed unit counts as destroyed), not an error.
+	f.mu.Lock()
+	f.forces["P1"]["groups"].([]any)[0].(map[string]any)["units"] = []any{}
+	f.mu.Unlock()
+	if battle, err := cl.ReadBattleUnits(context.Background(), tableAccount, "op1", nil); err != nil || len(battle) != 0 {
+		t.Errorf("a battle with every unit deleted: %v units, %v", len(battle), err)
+	}
 }
 
 // A battle's crew hits, by pilot name, from units of either version: version 1's crew hits, version 2's health.wounds; a dead crew counts six; an unnamed crew
@@ -222,5 +230,26 @@ func TestBattleCrewHits(t *testing.T) {
 	got := BattleCrewHits(battle)
 	if len(got) != 3 || got["alrek"] != 2 || got["dan"] != 6 || got["katarina"] != 3 {
 		t.Errorf("BattleCrewHits = %v", got)
+	}
+}
+
+// A unit deleted from its battle counts as destroyed: MarkDestroyed sets it in either version.
+func TestMarkDestroyed(t *testing.T) {
+	hangar := hangarWith(unitMap("a1", "BMOrion_Prime", nil), unitMap("b1", "BMGrizzly", map[string]any{}))
+	if n := MarkDestroyed(hangar, []string{"b1", "gone"}); n != 1 {
+		t.Fatalf("marked %d", n)
+	}
+	if st := stateOf(hangar, "b1"); st["destroyed"] != true {
+		t.Errorf("version 1: %+v", st)
+	}
+	if st := stateOf(hangar, "a1"); st != nil && st["destroyed"] == true {
+		t.Error("only the units named are marked")
+	}
+	v2, err := ConvertToV2(hangarWith(unitMap("a1", "BMMadCat_Prime", nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := MarkDestroyed(v2, []string{"a1"}); n != 1 || v2Units(v2)[0]["destroyed"] != true {
+		t.Errorf("version 2: %d %+v", n, v2Units(v2)[0])
 	}
 }

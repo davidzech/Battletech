@@ -18,6 +18,30 @@ import (
 type battleResponse struct {
 	URL       string `json:"url"`
 	Operation string `json:"operation"`
+	// Forces are the players' forces as deployed (baselineForces): the Operation view paints them at once, then applies what MekBay reads back over them.
+	Forces []statusForce `json:"forces,omitempty"`
+}
+
+// baselineForces are a battle's players' forces as the plan deployed them, each mech as the hangar (or the scenario's provided mechs) had it with its
+// crew: how the Operation view starts, before anything has been read back from MekBay (the scenario's allies come with that first read).
+func baselineForces(bp *builtPlan) []statusForce {
+	out := []statusForce{}
+	for i, ids := range bp.units {
+		sf := statusForce{Name: fmt.Sprintf("%s - Player %d", bp.run.ForceLabel(), i+1), Alignment: "friendly", Units: []hangarUnitView{}}
+		crew := map[string]mekbay.CrewAssignment{}
+		for _, a := range bp.crews[i] {
+			crew[a.UnitID] = a
+		}
+		for _, id := range ids {
+			v := bp.views[id]
+			if a, ok := crew[id]; ok {
+				v.Pilot, v.Gunnery, v.Piloting = a.Name, a.Gunnery, a.Piloting
+			}
+			sf.Units = append(sf.Units, v)
+		}
+		out = append(out, sf)
+	}
+	return out
 }
 
 // playerDraft is a player's force built from scratch, for a scenario whose mechs are provided and so are not in the hangar: the units they took, with the crews
@@ -77,7 +101,7 @@ func (s *Server) startBattle(w http.ResponseWriter, r *http.Request) {
 	// Claim the campaign while the battle is built, then look again: a start that finished between the check above and the claim has recorded its battle by
 	// now (it records before it releases its claim). While the claim holds, every other change to the campaign is refused too (battleLock sees it).
 	ctx := context.WithoutCancel(r.Context()) // building the battle is not abandoned if the browser goes away part-way
-	if claimed, err := s.store.ClaimBattle(ctx, bp.pt.ID, bp.c.Slug, bp.sc.ID); err != nil {
+	if claimed, err := s.store.ClaimBattle(ctx, bp.pt.ID, bp.c.Key, bp.sc.ID); err != nil {
 		http.Error(w, "could not claim the campaign", http.StatusInternalServerError)
 		return
 	} else if !claimed {
@@ -88,7 +112,7 @@ func (s *Server) startBattle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() {
-		if err := s.store.ReleaseBattleClaim(ctx, bp.pt.ID, bp.c.Slug); err != nil {
+		if err := s.store.ReleaseBattleClaim(ctx, bp.pt.ID, bp.c.Key); err != nil {
 			log.Printf("release the battle claim: %v", err)
 		}
 	}()
@@ -111,7 +135,7 @@ func (s *Server) startBattle(w http.ResponseWriter, r *http.Request) {
 	var hangarData []byte
 	if !bp.sc.Provides() {
 		var err error
-		if hangarData, err = s.store.Hangar(ctx, bp.pt.ID, bp.c.Slug); err != nil {
+		if hangarData, err = s.store.Hangar(ctx, bp.pt.ID, bp.c.Key); err != nil {
 			hangarLoadFailed(w, err, "for battle "+bp.sc.ID)
 			return
 		}
@@ -156,14 +180,31 @@ func (s *Server) startBattle(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	if err := s.store.SaveMekBayOperation(ctx, bp.pt.ID, bp.c.Slug, bp.sc.ID, storage.MekBayOperation{OpForInstance: got.OpForInstance, OperationID: got.OperationID, AlliesInstance: got.AlliesInstance}); err != nil {
+	// The hangar's units it took, so one the players delete from the battle in MekBay is noticed (and counts as destroyed); a scenario's own mechs never go
+	// back into the hangar, so they aren't kept.
+	var deployed []storage.DeployedUnit
+	if !bp.sc.Provides() {
+		for _, ids := range bp.units {
+			for _, id := range ids {
+				deployed = append(deployed, storage.DeployedUnit{ID: id, Name: bp.views[id].Name})
+			}
+		}
+	}
+	if err := s.store.SaveMekBayOperation(ctx, bp.pt.ID, bp.c.Key, bp.sc.ID, storage.MekBayOperation{OpForInstance: got.OpForInstance, OperationID: got.OperationID, AlliesInstance: got.AlliesInstance, Deployed: deployed}); err != nil {
 		log.Printf("record operation: %v", err)
 		s.deleteBattle(ctx, seed, got.OperationID) // nothing remembers the battle just built, so it is deleted in MekBay rather than left behind
 		http.Error(w, "The battle could not be recorded, so it was not started. Try again.", http.StatusInternalServerError)
 		return
 	}
-	s.logHistory(r, bp.pt.ID, bp.c.Slug, storage.HistoryMission, 0, battleHistory(bp))
-	link, err := s.mekbayLink(r, bp.pt.ID, bp.c.Slug, tableLabel, account, url.Values{"operation": {got.OperationID}})
+	s.logHistory(r, bp.pt.ID, bp.c.Key, storage.HistoryMission, 0, battleHistory(bp))
+	// The forces as deployed are the battle's first status (read at time 0, so the view still says it is checking MekBay): every visit paints them at once.
+	baseline := baselineForces(bp)
+	if b, err := json.Marshal(baseline); err == nil {
+		if err := s.store.SaveBattleStatus(ctx, bp.pt.ID, bp.c.Key, bp.sc.ID, string(b), 0); err != nil {
+			log.Printf("keep the battle's first status: %v", err)
+		}
+	}
+	link, err := s.mekbayLink(r, bp.pt.ID, bp.c.Key, tableLabel, account, url.Values{"operation": {got.OperationID}})
 	if err != nil {
 		log.Printf("link to the operation: %v", err)
 		http.Error(w, "could not make the link", http.StatusInternalServerError)
@@ -171,7 +212,7 @@ func (s *Server) startBattle(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
-	_ = json.NewEncoder(w).Encode(battleResponse{URL: link, Operation: got.OperationID})
+	_ = json.NewEncoder(w).Encode(battleResponse{URL: link, Operation: got.OperationID, Forces: baseline})
 }
 
 // statusForce is one force of a battle's status, with its mechs described as the Hangar rows describe them (condition, ammunition and so on).
@@ -188,6 +229,19 @@ type battleStatusResponse struct {
 	Operation string        `json:"operation"`
 	Forces    []statusForce `json:"forces"`
 	UpdatedAt int64         `json:"updatedAt"` // Unix time the status was read from MekBay
+	// Missing are the deployed units the players deleted from the battle in MekBay, by name: they count as destroyed when it is completed. Units added
+	// there are ignored (shown, but never written back).
+	Missing []string `json:"missing,omitempty"`
+}
+
+// missingUnits are the deployed units not in the battle any more (present says whether a unit ID still is), by name.
+func missingUnits(deployed []storage.DeployedUnit, present func(id string) bool) (ids, names []string) {
+	for _, d := range deployed {
+		if !present(d.ID) {
+			ids, names = append(ids, d.ID), append(names, d.Name)
+		}
+	}
+	return ids, names
 }
 
 // battleStatus is GET /api/battle/status: read the scenario's operation and its forces from MekBay and say how the battle stands. Damage, ammunition and crews are
@@ -197,7 +251,7 @@ func (s *Server) battleStatus(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	op, had, err := s.store.MekBayOperation(r.Context(), pt.ID, c.Slug, sc.ID)
+	op, had, err := s.store.MekBayOperation(r.Context(), pt.ID, c.Key, sc.ID)
 	if err != nil {
 		http.Error(w, "could not load the battle", http.StatusInternalServerError)
 		return
@@ -212,17 +266,23 @@ func (s *Server) battleStatus(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	link, err := s.mekbayLink(r, pt.ID, c.Slug, tableLabel, mekbay.AccountUID(currentSeed(r), mekbay.SlotHangar), url.Values{"operation": {op.OperationID}})
+	link, err := s.mekbayLink(r, pt.ID, c.Key, tableLabel, mekbay.AccountUID(currentSeed(r), mekbay.SlotHangar), url.Values{"operation": {op.OperationID}})
 	if err != nil {
 		http.Error(w, "could not make the link", http.StatusInternalServerError)
 		return
 	}
 	out := battleStatusResponse{URL: link, Operation: op.OperationID, Forces: []statusForce{}, UpdatedAt: time.Now().Unix()}
+	present := map[string]bool{}
 	for _, f := range got.Forces {
-		out.Forces = append(out.Forces, statusForce{Name: f.Force.Name, Alignment: f.Alignment, Allies: op.AlliesInstance != "" && f.InstanceID == op.AlliesInstance, Units: battleViews(f.Force)})
+		sf := statusForce{Name: f.Force.Name, Alignment: f.Alignment, Allies: op.AlliesInstance != "" && f.InstanceID == op.AlliesInstance, Units: battleViews(f.Force)}
+		for _, u := range sf.Units {
+			present[u.ID] = !sf.Allies
+		}
+		out.Forces = append(out.Forces, sf)
 	}
+	_, out.Missing = missingUnits(op.Deployed, func(id string) bool { return present[id] })
 	if b, err := json.Marshal(out.Forces); err == nil { // kept so the next visit paints at once (the link is never stored: it is built from the request)
-		if err := s.store.SaveBattleStatus(r.Context(), pt.ID, c.Slug, sc.ID, string(b), out.UpdatedAt); err != nil {
+		if err := s.store.SaveBattleStatus(r.Context(), pt.ID, c.Key, sc.ID, string(b), out.UpdatedAt); err != nil {
 			log.Printf("keep the battle status: %v", err)
 		}
 	}
@@ -242,7 +302,7 @@ func (s *Server) abortBattle(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unknown scenario, or it has no OpFor to deploy against", http.StatusNotFound)
 		return
 	}
-	op, had, err := s.store.MekBayOperation(r.Context(), pt.ID, c.Slug, sc.ID)
+	op, had, err := s.store.MekBayOperation(r.Context(), pt.ID, c.Key, sc.ID)
 	if err != nil {
 		http.Error(w, "could not abort the battle", http.StatusInternalServerError)
 		return
@@ -259,11 +319,11 @@ func (s *Server) abortBattle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	line := "Aborted " + c.MissionName(*sc) + ", keeping every change since the last checkpoint."
-	if cps, err := s.store.Checkpoints(r.Context(), pt.ID, c.Slug); err != nil && mode == "rollback" {
+	if cps, err := s.store.Checkpoints(r.Context(), pt.ID, c.Key); err != nil && mode == "rollback" {
 		http.Error(w, "could not load the campaign's checkpoints", http.StatusInternalServerError) // not a silent "keep": the player asked for a rollback
 		return
 	} else if len(cps) > 0 && mode == "rollback" {
-		label, err := s.rollbackTo(r.Context(), pt.ID, c.Slug, cps[0].Seq)
+		label, err := s.rollbackTo(r.Context(), pt.ID, c.Key, cps[0].Seq)
 		if errors.Is(err, storage.ErrCheckpointNoHangar) {
 			http.Error(w, noHangarRollbackMessage+" Abort keeping your changes instead.", http.StatusConflict) // nothing is aborted yet
 			return
@@ -276,13 +336,13 @@ func (s *Server) abortBattle(w http.ResponseWriter, r *http.Request) {
 		// The history goes back with the campaign (the deployment's line too); one line, once the battle is forgotten, says it was aborted and rolled back.
 		line = "Aborted " + c.MissionName(*sc) + " and rolled back to \u201c" + label + "\u201d."
 	}
-	if _, err := s.store.DeleteMekBayOperation(r.Context(), pt.ID, c.Slug, sc.ID); err != nil {
+	if _, err := s.store.DeleteMekBayOperation(r.Context(), pt.ID, c.Key, sc.ID); err != nil {
 		http.Error(w, "could not abort the battle", http.StatusInternalServerError)
 		return
 	}
 	// Only once the abort has gone through: a failed abort leaves the battle, which still locks the campaign, intact in MekBay.
 	s.deleteBattle(r.Context(), currentSeed(r), op.OperationID)
-	s.logHistory(r, pt.ID, c.Slug, storage.HistoryMission, 0, line) // only once the battle is gone, so the history never says it ended while it still locks the campaign
+	s.logHistory(r, pt.ID, c.Key, storage.HistoryMission, 0, line) // only once the battle is gone, so the history never says it ended while it still locks the campaign
 	w.WriteHeader(http.StatusNoContent)
 }
 

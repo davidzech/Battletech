@@ -62,7 +62,7 @@ func TestOverviewDefaultPlayers(t *testing.T) {
 	if got := set("2"); got != http.StatusNoContent || run() != 2 {
 		t.Errorf("two players, with no MekBay user IDs anywhere: %d, saved %d", got, run())
 	}
-	page := body(t, srv, "/refusalwar/manage/", cookie)
+	page := body(t, srv, "/classic/refusalwar/1/manage/", cookie)
 	for _, want := range []string{`id="overview"`, `id="force-name"`, `data-players="2"`, "/static/overview.js"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the Manage page is missing %q", want)
@@ -71,9 +71,9 @@ func TestOverviewDefaultPlayers(t *testing.T) {
 	if strings.Contains(page, `class="section-title">Warchest<`) || strings.Contains(page, "data-player-ids") {
 		t.Error("the section is Overview now, and says nothing of saved IDs")
 	}
-	// Its boxes: the living pilots, then the warchest (once called Funds).
-	pilots, warchest := strings.Index(page, `id="overview-pilots"`), strings.Index(page, `id="overview-warchest"`)
-	if pilots < 0 || warchest < pilots || strings.Contains(page, ">Funds<") {
-		t.Error("the overview's boxes should be Pilots then Warchest")
+	// Its readouts, as an Aces force's: the warchest (once called Funds), the hangar's base BV and the missions completed; the default players are in Settings.
+	warchest, bv, missions := strings.Index(page, `id="overview-warchest"`), strings.Index(page, `id="overview-bv"`), strings.Index(page, `id="overview-missions"`)
+	if warchest < 0 || bv < warchest || missions < bv || strings.Contains(page, ">Funds<") || !strings.Contains(page, `id="settings-dialog"`) || !strings.Contains(page, `id="overview-players-pick"`) {
+		t.Error("the Manage page's readouts should be Warchest, Total BV and Scenarios, with the default players in Settings")
 	}
 }

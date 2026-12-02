@@ -27,12 +27,12 @@ func TestRefusalWarPlayersOnHomePage(t *testing.T) {
 		t.Fatalf("the campaigns list should show the player range: %.1500s", home)
 	}
 	// Each campaign card shows the campaign's emblem and its era, with the era's icon.
-	for _, want := range []string{`<img src="/refusalwar/images/icon.webp"`, `<span class="era"><img src="/static/era-clan-invasion.webp" alt="" width="20" height="20">Clan Invasion Era<span class="era-years">(3050–3061)</span></span>`} {
+	for _, want := range []string{`<img src="/classic/refusalwar/images/icon.webp"`, `<span class="era"><img src="/static/era-clan-invasion.webp" alt="" width="20" height="20">Clan Invasion Era<span class="era-years">(3050–3061)</span></span>`} {
 		if !strings.Contains(home, want) {
 			t.Errorf("the campaign card is missing %q", want)
 		}
 	}
-	for path, want := range map[string]int{"/refusalwar/images/icon.webp": http.StatusOK, "/static/era-clan-invasion.webp": http.StatusOK, "/refusalwar/images/nope.webp": http.StatusNotFound} {
+	for path, want := range map[string]int{"/classic/refusalwar/images/icon.webp": http.StatusOK, "/static/era-clan-invasion.webp": http.StatusOK, "/classic/refusalwar/images/nope.webp": http.StatusNotFound} {
 		if res := get(t, srv, path, nil); res.StatusCode != want {
 			t.Errorf("%s: %d, want %d", path, res.StatusCode, want)
 		}
@@ -79,8 +79,8 @@ func TestCampaignBanner(t *testing.T) {
 		t.Errorf("a missing banner is a problem: %q %v", c.Image, c.Problems)
 	}
 	srv, _ := newTestServer(t)
-	page := body(t, srv, "/refusalwar/", nil)
-	if !strings.Contains(page, `<figure class="scenario-art campaign-art"><div class="scenario-art-pic"><img src="/refusalwar/images/wolf_hall.png" alt=""></div></figure>`) {
+	page := body(t, srv, "/classic/refusalwar/preview/", nil)
+	if !strings.Contains(page, `<figure class="scenario-art campaign-art"><div class="scenario-art-pic"><img src="/classic/refusalwar/images/wolf_hall.png" alt=""></div></figure>`) {
 		t.Errorf("Refusal War's page shows its banner, with no readout: %.400s", page)
 	}
 }
@@ -99,44 +99,32 @@ func TestMissionTerm(t *testing.T) {
 		t.Errorf("a campaign's own term: %q", custom.MissionName(*sc))
 	}
 	srv, _, cookie := startedCompany(t)
-	if p := body(t, srv, "/refusalwar/scenario_001/", cookie); !strings.Contains(p, `<p class="kicker">Scenario 001`) {
+	if p := body(t, srv, "/classic/refusalwar/1/scenario_001/", cookie); !strings.Contains(p, `<p class="kicker">Scenario 001`) {
 		t.Errorf("the scenario page's kicker: %.300s", p)
-	}
-	if p := body(t, srv, "/refusalwar/manage/?back=scenario_001", cookie); !strings.Contains(p, "Back to Scenario 001: Pyre Light") {
-		t.Error("the Manage page's back link names the scenario")
 	}
 }
 
-// The Deploy section links to Manage force with ?back=<scenario>, and Manage's back link then returns to that scenario. Only a real scenario of the campaign counts.
-func TestManageBackLinkReturnsToTheScenario(t *testing.T) {
+// The Deploy section links to Manage force; a scenario that provides its own mechs has no hangar to manage for it. The Manage page is titled with the force's
+// name (its pencil renames it), with no back link: the breadcrumbs lead back.
+func TestManageLinkAndTitle(t *testing.T) {
 	srv, _, cookie := startedCompany(t)
-	scenario := body(t, srv, "/refusalwar/scenario_001/", cookie)
-	if !strings.Contains(scenario, `id="manage-link" href="/refusalwar/manage/?back=scenario_001"`) {
-		t.Fatalf("the Deploy section should link to Manage force carrying the scenario: %.600s", scenario)
+	if scenario := body(t, srv, "/classic/refusalwar/1/scenario_001/", cookie); !strings.Contains(scenario, `id="manage-link" href="/classic/refusalwar/1/manage/"`) {
+		t.Fatalf("the Deploy section should link to Manage force: %.600s", scenario)
 	}
-	// A scenario that provides its own mechs has no hangar to manage for it.
-	if strings.Contains(body(t, srv, "/refusalwar/scenario_000/", cookie), `id="manage-link"`) {
+	if strings.Contains(body(t, srv, "/classic/refusalwar/1/scenario_000/", cookie), `id="manage-link"`) {
 		t.Error("a scenario with provided mechs should not offer Manage force")
 	}
-	man := body(t, srv, "/refusalwar/manage/?back=scenario_001", cookie)
-	if !strings.Contains(man, `<a href="/refusalwar/scenario_001/">&lsaquo; Back to Scenario 001: `) {
-		t.Errorf("Back should return to the scenario: %.400s", man)
-	}
-	if plain := body(t, srv, "/refusalwar/manage/", cookie); !strings.Contains(plain, `<a href="/refusalwar/">&lsaquo; Back to the campaign</a>`) {
-		t.Error("without ?back, Back returns to the campaign")
-	}
-	for _, bad := range []string{"https://evil.example/", "//evil.example", "../scenario_001", "scenario_999", "scenario_001/../x", "%0d%0a"} {
-		page := body(t, srv, "/refusalwar/manage/?back="+bad, cookie)
-		if !strings.Contains(page, `<a href="/refusalwar/">&lsaquo; Back to the campaign</a>`) || strings.Contains(page, "evil.example") {
-			t.Errorf("?back=%s must be ignored", bad)
-		}
+	man := body(t, srv, "/classic/refusalwar/1/manage/", cookie)
+	if !strings.Contains(man, `<h1 class="bt-title force-name" id="force-name"><span class="force-name-value" id="force-name-value">`) || !strings.Contains(man, `id="force-name-edit"`) ||
+		strings.Contains(man, "Back to the campaign") || strings.Contains(man, ">Manage force</h1>") {
+		t.Errorf("the Manage page's title: %.600s", man)
 	}
 }
 
 // The mission log's status has an LED after it (red until the mission is completed, then green), and completing the mission is the last thing on the page.
 func TestMissionLogLayout(t *testing.T) {
 	srv, _, cookie := startedCompany(t)
-	page := body(t, srv, "/refusalwar/scenario_000/", cookie)
+	page := body(t, srv, "/classic/refusalwar/1/scenario_000/", cookie)
 	state := strings.Index(page, `id="mission-log-state"><span>Not completed</span><i class="mission-led" aria-hidden="true"></i>`)
 	if state < 0 || !strings.Contains(page, `class="mission-log available"`) {
 		t.Fatalf("the status is followed by its LED: %.400s", page)
@@ -146,7 +134,7 @@ func TestMissionLogLayout(t *testing.T) {
 	if actions < 0 || button < actions || abort < button || strings.Index(page, `id="deploy-dialog"`) > actions {
 		t.Errorf("Complete mission and then Abort mission are in the operation view of the Deploy dialog (%d %d %d)", actions, button, abort)
 	}
-	if !strings.Contains(page, `<details class="op-abort" id="op-abort"><summary>More options</summary>`) || !strings.Contains(page, `class="button button-outline button-large danger" id="abort-open">Abort mission</button>`) {
+	if !strings.Contains(page, `<details class="op-abort" id="op-abort"><summary>More options</summary>`) || !strings.Contains(page, `class="button button-outline button-large danger" id="abort-open">Abort scenario</button>`) {
 		t.Error("Abort mission is hidden under More options and is the same button in red")
 	}
 	// The dialog does not repeat the Victory & Rewards text; the Outcome dropdown comes back once the mission is completed.
@@ -168,12 +156,12 @@ func TestMissionLogLayout(t *testing.T) {
 	if got := post(t, srv, "/api/campaign/scenario-outcome/commit", url.Values{"campaign": {"refusalwar"}, "scenario": {"scenario_000"}, "inputs": {`{"pilots":[],"mission":{}}`}}, cookie, srv.URL).StatusCode; got != http.StatusNoContent {
 		t.Fatalf("commit: %d", got)
 	}
-	page = body(t, srv, "/refusalwar/scenario_000/", cookie)
+	page = body(t, srv, "/classic/refusalwar/1/scenario_000/", cookie)
 	if !strings.Contains(page, `class="mission-log completed"`) || !strings.Contains(page, `<span>Completed</span><i class="mission-led"`) || strings.Contains(page, `id="mission-actions"`) {
 		t.Error("a completed mission has a green LED and no actions")
 	}
 	// A plain scenario (no outcome engine) keeps its Mark completed / Mark not completed toggle, also at the bottom.
-	if p := body(t, srv, "/refusalwar/scenario_001/", cookie); !strings.Contains(p, `id="mission-actions"`) || !strings.Contains(p, `id="mission-log-toggle">Mark completed`) || !strings.Contains(p, `class="mission-log available"`) {
+	if p := body(t, srv, "/classic/refusalwar/1/scenario_001/", cookie); !strings.Contains(p, `id="mission-actions"`) || !strings.Contains(p, `id="mission-log-toggle">Mark completed`) || !strings.Contains(p, `class="mission-log available"`) {
 		t.Errorf("Scenario 001: %.300s", p)
 	}
 }
@@ -181,19 +169,19 @@ func TestMissionLogLayout(t *testing.T) {
 // Pages without a completion dialog keep the Outcome dropdown, since nothing else would show their outcome text.
 func TestOutcomeDropdownRemainsWithoutADialog(t *testing.T) {
 	srv, _, cookie := startedCompany(t)
-	if p := body(t, srv, "/refusalwar/scenario_001/", cookie); !strings.Contains(p, "<summary><h2>Outcome</h2></summary>") || strings.Contains(p, `id="outcome-dialog"`) {
+	if p := body(t, srv, "/classic/refusalwar/1/scenario_001/", cookie); !strings.Contains(p, "<summary><h2>Outcome</h2></summary>") || strings.Contains(p, `id="outcome-dialog"`) {
 		t.Error("Scenario 001 has no outcome engine, so its Outcome dropdown stays")
 	}
 	// Once Scenario 000 is completed (no dialog left) its outcome text is back in the dropdown.
 	if got := post(t, srv, "/api/campaign/scenario-outcome/commit", url.Values{"campaign": {"refusalwar"}, "scenario": {"scenario_000"}, "inputs": {`{"pilots":[],"mission":{}}`}}, cookie, srv.URL).StatusCode; got != http.StatusNoContent {
 		t.Fatalf("commit: %d", got)
 	}
-	if p := body(t, srv, "/refusalwar/scenario_000/", cookie); !strings.Contains(p, "<summary><h2>Outcome</h2></summary>") || strings.Contains(p, `id="outcome-dialog"`) {
+	if p := body(t, srv, "/classic/refusalwar/1/scenario_000/", cookie); !strings.Contains(p, "<summary><h2>Outcome</h2></summary>") || strings.Contains(p, `id="outcome-dialog"`) {
 		t.Error("a completed mission shows its outcome text in the dropdown again")
 	}
 	// Before the campaign is started there is no dialog either.
 	other := post(t, srv, "/api/seed", url.Values{"seed": {"freshseed001"}}, nil, "").Cookies()[0]
-	if p := body(t, srv, "/refusalwar/scenario_000/", other); !strings.Contains(p, "<summary><h2>Outcome</h2></summary>") {
+	if p := body(t, srv, "/classic/refusalwar/preview/scenario_000/", other); !strings.Contains(p, "<summary><h2>Outcome</h2></summary>") {
 		t.Error("without a started campaign the Outcome dropdown stays")
 	}
 }
@@ -201,7 +189,7 @@ func TestOutcomeDropdownRemainsWithoutADialog(t *testing.T) {
 // The scenario page no longer ends with a "Next: <title>" link (a different system will replace it).
 func TestNoNextScenarioLink(t *testing.T) {
 	srv, _, cookie := startedCompany(t)
-	for _, path := range []string{"/refusalwar/scenario_000/", "/refusalwar/scenario_001/"} {
+	for _, path := range []string{"/classic/refusalwar/1/scenario_000/", "/classic/refusalwar/1/scenario_001/"} {
 		if p := body(t, srv, path, cookie); strings.Contains(p, `class="next"`) || strings.Contains(p, "Next: ") {
 			t.Errorf("%s still has a Next link", path)
 		}
@@ -217,12 +205,12 @@ func TestButtonsHaveNoTrailingEllipsis(t *testing.T) {
 		path   string
 		cookie bool
 	}{
-		"the campaign page":     {"/refusalwar/", true},
-		"the manage page":       {"/refusalwar/manage/", true},
-		"a scenario (outcome)":  {"/refusalwar/scenario_000/", true},
-		"a scenario (plain)":    {"/refusalwar/scenario_001/", true},
-		"an unstarted campaign": {"/refusalwar/", false},
-		"an unstarted scenario": {"/refusalwar/scenario_000/", false},
+		"the campaign page":     {"/classic/refusalwar/1/", true},
+		"the manage page":       {"/classic/refusalwar/1/manage/", true},
+		"a scenario (outcome)":  {"/classic/refusalwar/1/scenario_000/", true},
+		"a scenario (plain)":    {"/classic/refusalwar/1/scenario_001/", true},
+		"an unstarted campaign": {"/classic/refusalwar/1/", false},
+		"an unstarted scenario": {"/classic/refusalwar/1/scenario_000/", false},
 		"the home page":         {"/", true},
 	} {
 		ck := fresh
@@ -233,8 +221,8 @@ func TestButtonsHaveNoTrailingEllipsis(t *testing.T) {
 			t.Errorf("%s has a button ending in an ellipsis: %s", name, m)
 		}
 	}
-	page := body(t, srv, "/refusalwar/scenario_000/", cookie)
-	if !strings.Contains(page, `class="button button-outline button-large" id="outcome-open">Complete mission</button>`) {
+	page := body(t, srv, "/classic/refusalwar/1/scenario_000/", cookie)
+	if !strings.Contains(page, `class="button button-outline button-large" id="outcome-open">Complete scenario</button>`) {
 		t.Errorf("Complete mission is the big outline button: %.200s", page)
 	}
 	css := body(t, srv, "/static/style.css", nil)
@@ -261,7 +249,7 @@ func TestCampaignLedger(t *testing.T) {
 	if ledger, _ := store.Ledger(ctx, id, "refusalwar"); len(ledger) != 0 {
 		t.Fatalf("a new campaign holds no keywords: %+v", ledger)
 	}
-	if p := body(t, srv, "/refusalwar/", cookie); !strings.Contains(p, `id="force-keywords"`) || !strings.Contains(p, "No keywords earned yet.") {
+	if p := body(t, srv, "/classic/refusalwar/1/", cookie); !strings.Contains(p, `id="force-keywords"`) || !strings.Contains(p, "No keywords earned yet.") {
 		t.Error("the overview says when no keywords are earned")
 	}
 	if err := store.CompleteWithOutcome(ctx, id, "refusalwar", "scenario_000", content.OutcomeResult{Pilots: []content.PilotOutcome{}, Keywords: []string{"depot_gone", "data_saved"}}, nil); err != nil {
@@ -281,14 +269,14 @@ func TestCampaignLedger(t *testing.T) {
 	if err := store.CompleteWithOutcome(ctx, id, "refusalwar", "scenario_002", content.OutcomeResult{Pilots: []content.PilotOutcome{}, Keywords: []string{"scorched_earth"}}, nil); err != nil {
 		t.Fatal(err)
 	}
-	p := body(t, srv, "/refusalwar/", cookie)
+	p := body(t, srv, "/classic/refusalwar/1/", cookie)
 	for _, want := range []string{`data-from="Scenario 000: Trial of Position">Depot Gone</li>`, `>Data Saved</li>`, `data-text="The chemical plant was completely destroyed."`, `>Scorched Earth</li>`} {
 		if !strings.Contains(p, want) {
 			t.Errorf("the overview lists the earned keywords by name with their descriptions: missing %q", want)
 		}
 	}
-	// (The Danger zone's Edit keywords dialog carries the IDs as its checkboxes' values, which players never see; everything before it is the overview.)
-	if shown := p[:strings.Index(p, `id="keywords-dialog"`)]; strings.Contains(shown, "scorched_earth") || strings.Contains(p, "No keywords earned yet.") {
+	// (The Manage page's Edit keywords dialog carries the IDs as its checkboxes' values, which players never see; the overview has no such dialog.)
+	if strings.Contains(p, "scorched_earth") || strings.Contains(p, "No keywords earned yet.") {
 		t.Error("the overview shows keyword names, never IDs")
 	}
 	if _, err := store.DeleteRun(ctx, id, "refusalwar"); err != nil {
@@ -302,11 +290,11 @@ func TestCampaignLedger(t *testing.T) {
 // A started campaign's intro is folded with a Show more button (introfold.js); before the start it is shown whole, since it is what the player reads first.
 func TestStartedCampaignFoldsTheIntro(t *testing.T) {
 	srv, _ := newTestServer(t)
-	if p := body(t, srv, "/refusalwar/", nil); strings.Contains(p, "intro-collapsible") || strings.Contains(p, "introfold.js") || !strings.Contains(p, `id="campaign-intro-text"`) {
+	if p := body(t, srv, "/classic/refusalwar/preview/", nil); strings.Contains(p, "intro-collapsible") || strings.Contains(p, "introfold.js") || !strings.Contains(p, `id="campaign-intro-text"`) {
 		t.Errorf("an unstarted campaign shows its intro whole: %.600s", p)
 	}
 	srv, _, cookie := startedCompany(t)
-	p := body(t, srv, "/refusalwar/", cookie)
+	p := body(t, srv, "/classic/refusalwar/1/", cookie)
 	for _, want := range []string{`class="briefing campaign-intro intro-collapsible"`, `class="intro-more" aria-expanded="false" aria-controls="campaign-intro-text" hidden>Show more</button>`, `<script src="/static/introfold.js" defer>`} {
 		if !strings.Contains(p, want) {
 			t.Errorf("a started campaign folds its intro: missing %q", want)
@@ -319,14 +307,14 @@ func TestWizardsMarkTheirNextAndBackButtons(t *testing.T) {
 	srv, _ := newTestServer(t)
 	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026"}}, nil, "").Cookies()[0]
 	post(t, srv, "/api/account", url.Values{"account": {"Wolf Pack"}}, cookie, srv.URL)
-	start := body(t, srv, "/refusalwar/", cookie)
+	start := body(t, srv, "/classic/refusalwar/", cookie)
 	for _, want := range []string{`<script src="/static/wizardkeys.js" defer></script>`, `id="wiz-back" data-wizard-back>`, `id="wiz-next" data-wizard-next>`, `id="setup-back" data-wizard-back>`} {
 		if !strings.Contains(start, want) {
 			t.Errorf("the start wizard's page is missing %q", want)
 		}
 	}
 	srv, _, cookie = startedCompany(t)
-	deploy := body(t, srv, "/refusalwar/scenario_001/", cookie)
+	deploy := body(t, srv, "/classic/refusalwar/1/scenario_001/", cookie)
 	for _, want := range []string{`<script src="/static/wizardkeys.js" defer></script>`, `id="deploy-back" data-wizard-back hidden>`, `id="deploy-next" data-wizard-next hidden disabled>`} {
 		if !strings.Contains(deploy, want) {
 			t.Errorf("the Deploy wizard's page is missing %q", want)
@@ -336,9 +324,9 @@ func TestWizardsMarkTheirNextAndBackButtons(t *testing.T) {
 
 // The campaign's emblem is a crest beside the title of the campaign page and every page under it (each scenario, the Manage page), not of the home page.
 func TestCampaignPagesShowTheCrest(t *testing.T) {
-	const crest = `<div class="page-head"><img class="page-crest" src="/refusalwar/images/icon.webp" alt="">`
+	const crest = `<div class="page-head"><img class="page-crest" src="/classic/refusalwar/images/icon.webp" alt="">`
 	srv, _, cookie := startedCompany(t)
-	for _, path := range []string{"/refusalwar/", "/refusalwar/scenario_000/", "/refusalwar/scenario_001/", "/refusalwar/manage/"} {
+	for _, path := range []string{"/classic/refusalwar/1/", "/classic/refusalwar/1/scenario_000/", "/classic/refusalwar/1/scenario_001/", "/classic/refusalwar/1/manage/"} {
 		if !strings.Contains(body(t, srv, path, cookie), crest) {
 			t.Errorf("%s shows the campaign's crest", path)
 		}
@@ -356,7 +344,7 @@ func TestCampaignImagesAreRevalidated(t *testing.T) {
 	}
 	t.Cleanup(func() { store.DB().Close() })
 	srv := newTestServerAt(t, "../../campaigns", store, &fakeMekBay{hangar: startingHangar()}) // the real campaigns: the tests' copy leaves the banners out
-	for _, u := range []string{"/refusalwar/scenario_001/images/colmar.png", "/refusalwar/images/icon.webp"} {
+	for _, u := range []string{"/classic/refusalwar/scenario_001/images/colmar.png", "/classic/refusalwar/images/icon.webp"} {
 		res, err := http.Get(srv.URL + u)
 		if err != nil {
 			t.Fatal(err)
@@ -389,7 +377,7 @@ func TestPagesCarryProtectiveHeaders(t *testing.T) {
 		res.Body.Close()
 		return res
 	}
-	for _, path := range []string{"/", "/refusalwar/", "/refusalwar/manage/", "/refusalwar/scenario_001/", "/no/such/page/"} {
+	for _, path := range []string{"/", "/classic/refusalwar/1/", "/classic/refusalwar/1/manage/", "/classic/refusalwar/1/scenario_001/", "/no/such/page/"} {
 		h := fetch(path).Header
 		if !strings.HasPrefix(h.Get("Content-Type"), "text/html") {
 			t.Errorf("%s is a page: %q", path, h.Get("Content-Type"))
@@ -445,7 +433,7 @@ func TestOutcomeDialogLoadsConfirm(t *testing.T) {
 		if r := post(t, srv, "/api/campaign/start", startForm(goodHangar, "Alrek", "Katarina"), cookie, srv.URL); r.StatusCode != http.StatusNoContent {
 			t.Fatalf("start: %d", r.StatusCode)
 		}
-		page := body(t, srv, "/refusalwar/scenario_000/", cookie)
+		page := body(t, srv, "/classic/refusalwar/1/scenario_000/", cookie)
 		confirm, outcome := strings.Index(page, `src="/static/confirm.js"`), strings.Index(page, `src="/static/outcome.js"`)
 		if strings.Contains(page, "/static/mekbay.js") != withForces || outcome < 0 {
 			t.Fatalf("forces %v: the page should have the outcome dialog, and the Deploy section only with forces", withForces)

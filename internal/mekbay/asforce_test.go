@@ -75,3 +75,44 @@ func TestStartBattleWithoutAnOpFor(t *testing.T) {
 		t.Errorf("the player's force is an Alpha Strike one: %v", got["type"])
 	}
 }
+
+// An Alpha Strike unit's battle damage, from either version: armor and structure lost (committed plus pending), critical hits and destroyed; a unit built
+// with an ID keeps it.
+func TestBattleASDamage(t *testing.T) {
+	v1 := map[string]any{"state": map[string]any{"armor": []any{3.0, 1.0}, "internal": []any{1.0, 0.0}, "crits": []any{map[string]any{"key": "engine", "timestamp": 1.0}}, "pCrits": []any{}}}
+	if d := BattleASDamage(v1); d != (ASDamage{Armor: 4, Structure: 1, Crits: 1, EngineHits: 1}) {
+		t.Errorf("version 1: %+v", d)
+	}
+	v2 := map[string]any{v2Marker: true, "destroyed": true, "state": map[string]any{"a": []any{5.0, 0.0}, "i": []any{2.0, 1.0}}}
+	if d := BattleASDamage(v2); d != (ASDamage{Armor: 5, Structure: 3, Destroyed: true}) {
+		t.Errorf("version 2: %+v", d)
+	}
+	if d := BattleASDamage(map[string]any{"id": "x"}); d != (ASDamage{}) {
+		t.Errorf("untouched: %+v", d)
+	}
+	id := NewID()
+	f := buildASForce("i", time.Now(), ForceDraft{Groups: []GroupDraft{{Units: []UnitDraft{{ID: id, Unit: "BMMadCat_Prime"}}}}})
+	if u := f["groups"].([]any)[0].(map[string]any)["units"].([]any)[0].(map[string]any); u["id"] != id {
+		t.Errorf("the unit's ID: %v", u["id"])
+	}
+}
+
+// Crew critical hits: one wounds the crew (Crew Stunned, in the Aces rules), the second kills it and destroys the unit; a pending heal takes one back.
+func TestBattleASCrewHits(t *testing.T) {
+	one := map[string]any{v2Marker: true, "state": map[string]any{"r": []any{[]any{"crew", 5.0}}}}
+	if d := BattleASDamage(one); d.CrewHits != 1 || d.Destroyed || d.Crits != 1 {
+		t.Errorf("one crew hit: %+v", d)
+	}
+	two := map[string]any{"state": map[string]any{"crits": []any{map[string]any{"key": "crew", "timestamp": 1.0}}, "pCrits": []any{map[string]any{"key": "crew", "timestamp": 2.0}}}}
+	if d := BattleASDamage(two); d.CrewHits != 2 || !d.Destroyed {
+		t.Errorf("two crew hits: %+v", d)
+	}
+	healed := map[string]any{"state": map[string]any{"crits": []any{map[string]any{"key": "crew", "timestamp": 1.0}}, "pCrits": []any{map[string]any{"key": "crew", "timestamp": -2.0}}}}
+	if d := BattleASDamage(healed); d.CrewHits != 0 || d.Crits != 0 {
+		t.Errorf("a crew hit healed: %+v", d)
+	}
+	engine := map[string]any{v2Marker: true, "state": map[string]any{"r": []any{[]any{"engine", 1.0}, []any{"engine", 2.0}}}}
+	if d := BattleASDamage(engine); !d.Destroyed {
+		t.Errorf("two engine hits destroy it: %+v", d)
+	}
+}

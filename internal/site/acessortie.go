@@ -1,6 +1,7 @@
 package site
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -32,7 +33,7 @@ func acesSortieOperationName(f storage.AcesForce, number int, name string) strin
 }
 
 // acesTypeFlies says which Alpha Strike unit types a pilot of each type may take (VTOLs are combat vehicles; a support vehicle counts as one).
-var acesTypeFlies = map[string][]string{"BM": {"BM", "IM"}, "CV": {"CV", "SV"}, "BA": {"BA"}, "CI": {"CI"}, "PM": {"PM"}}
+var acesTypeFlies = map[string][]string{"BM": {"BM", "IM"}, "CV": {"CV", "SV"}, "BA": {"BA"}}
 
 func acesCanFly(pilotType, asType string) bool {
 	for _, t := range acesTypeFlies[pilotType] {
@@ -51,13 +52,14 @@ type acesDeployPilot struct {
 	Stats [][3]string `json:"stats"` // the chips' strip (PilotCard.strip): Skill, Edge tokens, Edge abilities
 }
 
-var acesDeployStats = [][3]string{{"skill", "SKL", "Skill"}, {"edgeTokens", "EDGE", "Edge tokens"}, {"abilities", "ABIL", "Edge abilities"}}
+var acesDeployStats = [][3]string{{"skill", "SKILL", "Skill"}, {"edgeTokens", "EDGE", "Edge tokens"}, {"abilities", "ABIL", "Edge abilities"}}
 
-// acesDeployPilots are the pilots who can take part in a sortie: living and not wounded.
+// acesDeployPilots are the living pilots, as the Start sortie wizard lists them: a wounded one is shown sitting it out (greyed, not to be assigned; the
+// server refuses them too).
 func acesDeployPilots(pilots []pilot.AcesPilot) []acesDeployPilot {
 	out := []acesDeployPilot{}
 	for _, p := range pilots {
-		if p.Fallen || p.Wounded {
+		if p.Fallen {
 			continue
 		}
 		v := p.View()
@@ -89,19 +91,28 @@ func acesDeployUnits(units []storage.AcesUnit) []hangarUnitView {
 // acesDeployPage is what an Aces force's page gives its Deploy wizard (acesforce.html): the force, its Player Force PV %, its pilots who can take part, and the
 // sortie in progress (its MekBay link and title) when there is one.
 type acesDeployPage struct {
-	Force        string
-	PVLevel      string // the Player Force PV % level's name, e.g. "Veteran"
-	PVPercent    int
-	Pilots       string // acesDeployPilots as JSON
-	InProgress   bool
-	OperationURL string
-	Title        string // "Sortie 4: Tunnel Raid"
+	Force   string
+	PVLevel string // the Player Force PV % level's name, e.g. "Veteran"
+	// MinPlayers and MaxPlayers are how many players the force's campaign is played by (Aces: 1 to 6): the dialog's player choice.
+	MinPlayers, MaxPlayers int
+	PVPercent              int
+	Pilots                 string // acesDeployPilots as JSON
+	InProgress             bool
+	OperationURL           string
+	BattleCache            string // the sortie in progress's forces as deployed ({forces, updatedAt: 0}), as Classic's dialog embeds its last read
+	Title                  string // "Sortie 4: Tunnel Raid"
+	// FixedNumber, FixedName and FixedPV: the sortie a coded campaign's sortie page launches (the dialog's first page shows them, not to be changed); "" elsewhere.
+	FixedNumber, FixedName string
+	FixedPV                int
 }
 
-func (s *Server) acesDeploy(r *http.Request, pt string, f storage.AcesForce, pilots []pilot.AcesPilot) *acesDeployPage {
+func (s *Server) acesDeploy(r *http.Request, pt string, f storage.AcesForce, units []storage.AcesUnit, pilots []pilot.AcesPilot) *acesDeployPage {
 	level, _ := aces.DifficultyByID(f.PVLevel)
 	b, _ := json.Marshal(acesDeployPilots(pilots))
 	d := &acesDeployPage{Force: f.ID, PVLevel: level.Name, PVPercent: level.Percent, Pilots: string(b)}
+	if c, ok := aces.CampaignByID(f.Campaign); ok {
+		d.MinPlayers, d.MaxPlayers = max(1, c.MinPlayers), min(max(1, c.MaxPlayers), mekbay.MaxPlayers)
+	}
 	if op := f.Operation; op != nil {
 		d.InProgress, d.Title = true, fmt.Sprintf("Sortie %03d: %s", op.Number, op.Name)
 		link, err := s.mekbayLink(r, pt, acesLinkCampaign(f.ID), tableLabel, mekbay.AccountUID(currentSeed(r), mekbay.SlotHangar), url.Values{"operation": {op.OperationID}})
@@ -109,6 +120,10 @@ func (s *Server) acesDeploy(r *http.Request, pt string, f storage.AcesForce, pil
 			log.Printf("link to the Aces sortie: %v", err)
 		}
 		d.OperationURL = link
+		// The sortie's forces as deployed, which the Operation view paints at once before MekBay's read is applied over them.
+		if b, err := json.Marshal(map[string]any{"forces": acesBaselineForces(f, units, pilots), "updatedAt": 0}); err == nil {
+			d.BattleCache = string(b)
+		}
 	}
 	return d
 }
@@ -207,6 +222,11 @@ func (s *Server) acesSortieStart(w http.ResponseWriter, r *http.Request) {
 	}
 	account := mekbay.AccountUID(currentSeed(r), mekbay.SlotHangar)
 	req := mekbay.BattleRequest{Account: account, Provided: true, OperationName: acesSortieOperationName(f, op.Number, op.Name)}
+	// A coded campaign's sortie with an opposing force in its book: built as the operation's enemy force (none otherwise: the players run it from the cards).
+	if b, so := acesBookSortieOf(f, op.Number); so != nil && so.OpFor != nil {
+		_, held := bookProgress(b, f)
+		req.OpFor.Draft = acesOpForDraft(so, acesSortieLabel(op.Number, op.Name), held)
+	}
 	for i, d := range drafts {
 		req.Players = append(req.Players, mekbay.BattlePlayer{Number: i + 1, Name: d.Name, Draft: d})
 	}
@@ -222,6 +242,8 @@ func (s *Server) acesSortieStart(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	op.OperationID, op.Plan, op.StartedAt = got.OperationID, plan, time.Now().Unix()
+	launched := f
+	launched.Operation = &op
 	if err := s.store.EditAcesForce(ctx, pt.ID, f.ID, func(e *storage.AcesEdit) error {
 		if err := e.StartOperation(op); err != nil {
 			return err
@@ -245,7 +267,31 @@ func (s *Server) acesSortieStart(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
-	_ = json.NewEncoder(w).Encode(battleResponse{URL: link, Operation: got.OperationID})
+	_ = json.NewEncoder(w).Encode(battleResponse{URL: link, Operation: got.OperationID, Forces: acesBaselineForces(launched, units, pilots)})
+}
+
+// acesOpForDraft is a book sortie's opposing force as an Alpha Strike force, for a force holding these keywords: a group per deployment, in the book's order
+// (on the map, entering, reserve, special), each line's count that many units with the line's Skill and pilot, its commander marked (MekBay's formation
+// commander). No groups when the book sets none.
+func acesOpForDraft(so *aces.Sortie, label string, held map[string]bool) mekbay.ForceDraft {
+	d := mekbay.ForceDraft{Name: "OpFor - " + label, System: mekbay.SystemAS}
+	units := so.OpFor.UnitsFor(held)
+	for _, deploy := range aces.OpForDeploys {
+		g := mekbay.GroupDraft{Name: aces.OpForGroup(deploy)}
+		for _, u := range units {
+			if u.DeployOf() != deploy {
+				continue
+			}
+			cu, _ := catalog.ByName(u.Unit) // the book was checked against the catalog when it loaded
+			for k := range u.Count {
+				g.Units = append(g.Units, mekbay.UnitDraft{Unit: cu.Name, PV: cu.PV, Gunnery: u.SkillOrDefault(), Pilot: u.Pilot, Commander: u.Commander && k == 0})
+			}
+		}
+		if len(g.Units) > 0 {
+			d.Groups = append(d.Groups, g)
+		}
+	}
+	return d
 }
 
 // parseAcesSortie checks a sortie's plan against the force: 1 to 4 players, each with units of the force's roster (not lost, each taken once) and named pilots
@@ -283,12 +329,32 @@ func parseAcesSortie(form url.Values, f storage.AcesForce, units []storage.AcesU
 	if book < 1 || book > 9999 {
 		return fail("Enter the PV the book lists for this sortie.")
 	}
+	// The SP spent on reconnaissance before the sortie (Sortie Setup step 3): the Sortie Log's Reconnaissance line when it is completed.
+	recon := 0
+	if v := strings.TrimSpace(form.Get("recon")); v != "" {
+		if recon, err = strconv.Atoi(v); err != nil || recon < 0 || recon > 100_000 {
+			return fail("Reconnaissance SP is a whole number from 0 up.")
+		}
+	}
+	// A force on a coded campaign path plays the book's sorties: one its path offers and not completed yet, with the book's title and force PV, whatever was
+	// posted.
+	if b, ok := aces.BookFor(f.Book); ok {
+		id := fmt.Sprintf("%03d", number)
+		so, ok := b.Sortie(id)
+		completed, held := bookProgress(b, f)
+		if !ok || !b.Available(completed, held)[id] || completed[id] {
+			return fail("Sortie %s isn't one your force can play now.", id)
+		}
+		name, book = so.Title, so.ForcePV
+	}
 	level, _ := aces.DifficultyByID(f.PVLevel)
-	op = storage.AcesOperation{Number: number, Name: name, BookPV: book, PVLimit: aces.Percent(book, level.Percent)}
+	op = storage.AcesOperation{Number: number, Name: name, BookPV: book, PVLimit: aces.Percent(book, level.Percent), Recon: recon}
 
 	players, _ := strconv.Atoi(form.Get("players"))
-	if players < 1 || players > mekbay.MaxPlayers {
-		return fail("A sortie is played by 1 to %d players.", mekbay.MaxPlayers)
+	camp, _ := aces.CampaignByID(f.Campaign)
+	lo, hi := max(1, camp.MinPlayers), min(max(1, camp.MaxPlayers), mekbay.MaxPlayers)
+	if players < lo || players > hi {
+		return fail("A sortie of %s is played by %d to %d players.", camp.Name, lo, hi)
 	}
 	roster := map[string]storage.AcesUnit{}
 	for _, u := range units {
@@ -369,7 +435,7 @@ func parseAcesSortie(form url.Values, f storage.AcesForce, units []storage.AcesU
 				cu = v // counted and built as the variant it will be
 			}
 			total += cu.PV
-			ud := mekbay.UnitDraft{Unit: cu.Name, PV: cu.PV, Gunnery: mekbay.DefaultSkill}
+			ud := mekbay.UnitDraft{ID: id, Unit: cu.Name, PV: cu.PV, Gunnery: mekbay.DefaultSkill} // its roster ID, so the battle is read back by it
 			if p, ok := crew[id]; ok {
 				if !acesCanFly(p.Type, cu.ASType) {
 					return fail("%s is a %s pilot and can't pilot a %s.", p.Callsign, p.View().TypeName, cu.Chassis)
@@ -444,17 +510,31 @@ func (s *Server) acesSortieAbort(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var operation string
-	err := s.store.EditAcesForce(r.Context(), pt.ID, r.PostFormValue("force"), func(e *storage.AcesEdit) error {
+	// The two ways to give a sortie up, as Classic's battle (abortBattle, the `mode` field): "keep" (the default) closes it and deletes it in MekBay, keeping
+	// every change made since the last checkpoint; "rollback" also puts the force back to that checkpoint (the end of the previous sortie, or its creation).
+	mode := r.PostFormValue("mode")
+	if mode != "" && mode != "keep" && mode != "rollback" {
+		http.Error(w, "Choose how to abort: keep your changes or roll back.", http.StatusBadRequest)
+		return
+	}
+	forceID := r.PostFormValue("force")
+	key := storage.AcesCampaign(forceID)
+	var cps []storage.Checkpoint
+	if mode == "rollback" {
+		var err error
+		if cps, err = s.store.Checkpoints(r.Context(), pt.ID, key); err != nil {
+			http.Error(w, "could not load the force's checkpoints", http.StatusInternalServerError) // not a silent "keep": the player asked for a rollback
+			return
+		}
+	}
+	var operation, label string
+	err := s.store.EditAcesForce(r.Context(), pt.ID, forceID, func(e *storage.AcesEdit) error {
 		if e.Force.Operation == nil {
 			return errNoAcesSortie
 		}
 		operation = e.Force.Operation.OperationID
-		label := acesSortieLabel(e.Force.Operation.Number, e.Force.Operation.Name)
-		if err := e.EndOperation(); err != nil {
-			return err
-		}
-		return e.Log(storage.HistoryMission, "Aborted "+label+".", 0)
+		label = acesSortieLabel(e.Force.Operation.Number, e.Force.Operation.Name)
+		return e.EndOperation()
 	})
 	switch {
 	case errors.Is(err, storage.ErrAcesForceNotFound), errors.Is(err, errNoAcesSortie):
@@ -463,6 +543,19 @@ func (s *Server) acesSortieAbort(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		http.Error(w, "could not abort the sortie", http.StatusInternalServerError)
 		return
+	}
+	line := "Aborted " + label + ", keeping every change since the last checkpoint."
+	if len(cps) > 0 {
+		// The history goes back with the force (the launch's line too); one line, once the sortie is forgotten, says it was aborted and rolled back.
+		if err := s.store.RestoreCheckpoint(r.Context(), pt.ID, key, cps[0].Seq); err != nil {
+			log.Printf("roll back on the Aces abort: %v", err)
+			line = "Aborted " + label + ", keeping every change since the last checkpoint (the rollback failed)."
+		} else {
+			line = "Aborted " + label + " and rolled back to \u201c" + cps[0].Label + "\u201d."
+		}
+	}
+	if err := s.store.LogHistory(context.WithoutCancel(r.Context()), pt.ID, key, storage.HistoryMission, line, 0); err != nil {
+		log.Printf("log the Aces abort: %v", err)
 	}
 	s.deleteBattle(r.Context(), currentSeed(r), operation)
 	w.WriteHeader(http.StatusNoContent)

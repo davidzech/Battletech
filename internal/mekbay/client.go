@@ -48,6 +48,9 @@ type GroupDraft struct {
 
 // UnitDraft is one unit: Unit is MekBay's unit ID (see Unit.Name).
 type UnitDraft struct {
+	// ID is the unit's ID in the force, when it must be known (an Aces sortie's units carry their roster IDs, so the battle's damage is read back by them);
+	// "" makes a new one.
+	ID        string
 	Unit      string
 	BV        int
 	PV        int // an Alpha Strike unit's point value (its force's total)

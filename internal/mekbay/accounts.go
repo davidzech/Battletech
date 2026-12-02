@@ -17,8 +17,9 @@ import (
 // purpose its own account), kept so that hangars already copied stay owned by it.
 const SlotHangar = "hangar"
 
-// MaxPlayers is the most players a campaign can be played with.
-const MaxPlayers = 4
+// MaxPlayers is the most players (each with a force of their own) a battle the site builds can have: an Aces campaign is played by up to six. A Classic
+// campaign allows at most four (site.classicMaxPlayers).
+const MaxPlayers = 6
 
 // MekBayUID is the MekBay user ID the site uses for a seed's synthesized account: SHA-256 of a purpose-specific prefix, the slot and the seed, laid out as a
 // version 4 UUID (which is what MekBay's own clients use for user IDs). The same seed and slot always give the same ID, and different slots or seeds give different

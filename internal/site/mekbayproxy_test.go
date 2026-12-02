@@ -114,7 +114,7 @@ func newFakeUpstream(t *testing.T) *fakeUpstream {
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { // the SPA page, also the fallback for every other path
 		count("/")
 		w.Header().Set("Content-Type", "text/html")
-		_, _ = io.WriteString(w, `<html><base href="/"><script src="main-1.js"></script></html>`)
+		_, _ = io.WriteString(w, `<html><base href="/"><script src="main-1.js" type="module"></script></html>`) // as MekBay's build has it
 	})
 	f.Server = httptest.NewServer(mux)
 	t.Cleanup(f.Close)
@@ -645,5 +645,23 @@ func TestMekBayRelayReportsALookupFailure(t *testing.T) {
 	}
 	if resp, _ := p.get(t, host, "/"); resp.StatusCode != http.StatusInternalServerError {
 		t.Errorf("the page answers the same way: %d", resp.StatusCode)
+	}
+}
+
+// An Aces link's MekBay plays with the Scouring Sands vehicle critical hit table: its page holds the app back until that option is set in the browser's
+// MekBay storage (once per link and browser), then starts it. A Classic link's page is MekBay's own.
+func TestMekBayProxyAcesCritTable(t *testing.T) {
+	p := newProxyFixture(t)
+	id, err := p.store.EnsureMekBayLink(context.Background(), "pt", storage.AcesCampaign("force-1"), "table", testAccount, time.Hour, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, page := p.get(t, storage.LinkPrefix+id+".localhost", "/")
+	if strings.Contains(page, `<script src="main-1.js" type="module"></script>`) || !strings.Contains(page, "var MAIN = 'main-1.js'") ||
+		!strings.Contains(page, "ASVehiclesCriticalHitTable = 'scouringSands'") || !strings.Contains(page, "indexedDB.open('mekbay')") {
+		t.Errorf("an Aces link's page: %s", page)
+	}
+	if _, page := p.get(t, p.link(t, "player-1", testAccount), "/"); !strings.Contains(page, `<script src="main-1.js" type="module"></script>`) || strings.Contains(page, "scouringSands") {
+		t.Errorf("a Classic link's page is MekBay's: %s", page)
 	}
 }

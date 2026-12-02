@@ -203,6 +203,7 @@
       if (u.mekbayUrl) row.externalUrl = u.mekbayUrl; // the unit's own page on MekBay, opened in a new tab
       row.actions = actionsFor(u);
       var built = MechRow.build(row);
+      built.dataset.unitId = u.id; // an overview's unit icon links here (manage/#unit-<id>, managefocus.js)
       // Hovering the row (or focusing it) shows the unit's card, the same card as the overview's and a scenario's unit links, under the row and
       // right-aligned with it, so the mechs listed on the left stay in view; the row keeps its yellow border while the card is open
       // (.mech-row.tip-open). Its status pills have cards of their own, so coming back off a pill onto the row brings the row's card back.

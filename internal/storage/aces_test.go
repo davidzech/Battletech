@@ -56,7 +56,7 @@ func acesStore(t *testing.T, s *Store, id string) {
 		t.Fatalf("after buying: warchest %d, units %d", f.Warchest(), len(units))
 	}
 
-	// Sortie 1: Steve plays and is MVP (100 + 20), Mario sits out wounded (50); the Fire Moth is lost. Earnings 1090, pilots 170.
+	// Sortie 1: Steve plays and is MVP (100 + 20), Mario sits out wounded (50); the Fire Moth is lost. Earnings 1090, pilots 150 (the MVP's 20 is free).
 	steve, mario := pilots[0], pilots[1]
 	log := aces.SortieLog{Primary: 900, Other: 450, SPPercent: 100, Rearm: 3, Armor: 20}
 	lost := units[1].ID
@@ -68,7 +68,8 @@ func acesStore(t *testing.T, s *Store, id string) {
 		t.Fatal(err)
 	}
 	f, units, pilots, _ = s.AcesForce(ctx, id, fid)
-	if len(f.Sorties) != 1 || f.Sorties[0].Earnings != 1090 || f.Sorties[0].PilotsSP != 170 || f.Warchest() != 200+1090-170 {
+	// Steve's 120 includes the MVP's 20, which doesn't come out of the earnings: the pilots take 150 of them.
+	if len(f.Sorties) != 1 || f.Sorties[0].Earnings != 1090 || f.Sorties[0].PilotsSP != 150 || f.Warchest() != 200+1090-150 {
 		t.Fatalf("sortie: %+v, warchest %d", f.Sorties, f.Warchest())
 	}
 	if pilots[0].TotalSP != 120 || pilots[0].MVPs != 1 || pilots[0].Sorties != 1 || pilots[1].TotalSP != 50 || !pilots[1].Wounded || pilots[1].Sorties != 0 {
@@ -83,7 +84,7 @@ func acesStore(t *testing.T, s *Store, id string) {
 		t.Fatal(err)
 	}
 	f, _, _, _ = s.AcesForce(ctx, id, fid)
-	if f.Sorties[0].Purchases != 400 || f.Warchest() != 200+1090-170-400 {
+	if f.Sorties[0].Purchases != 400 || f.Warchest() != 200+1090-150-400 {
 		t.Fatalf("purchase after the sortie: %+v", f.Sorties[0])
 	}
 	if err := s.EditAcesForce(ctx, id, fid, func(e *AcesEdit) error { _, err := e.UndoLatestSortie(); return err }); !errors.Is(err, ErrPurchasesAfterSortie) {
@@ -159,5 +160,102 @@ func TestAcesDifficultyMigration(t *testing.T) {
 	}
 	if has, _ := s.columnExists("aces_forces", "difficulty"); has {
 		t.Error("the old difficulty column is still there")
+	}
+}
+
+// Forces from before the coded campaign paths were free-form: the first time a database is opened with the book column, its Scouring Sands forces become
+// Custom (once: a Scouring Sands force made after that follows the book, and stays).
+func TestAcesBookMigration(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "aces.db")
+	s, err := OpenSQLite(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if _, err := s.EnsurePlaythrough(ctx, testAccount); err != nil {
+		t.Fatal(err)
+	}
+	newForce := func(campaign string) string {
+		id, err := s.CreateAcesForce(ctx, testAccount, NewAcesForce{Name: "F", Campaign: campaign, PVLevel: "standard", SPLevel: "standard", StartingWarchest: 400,
+			Pilots: []NewAcesPilot{{Callsign: "Steve", Type: "BM"}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	old, snow := newForce("scouring_sands"), newForce("snowblind")
+	if _, err := s.db.Exec(`ALTER TABLE aces_forces DROP COLUMN book`); err != nil { // a database from before books
+		t.Fatal(err)
+	}
+	// A checkpoint taken then: its snapshot has no book column.
+	if err := s.AddCheckpoint(ctx, testAccount, AcesCampaign(old), "Force created"); err != nil {
+		t.Fatal(err)
+	}
+	reopen := func() {
+		s.Close()
+		if s, err = OpenSQLite(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reopen()
+	if f, _, _, _ := s.AcesForce(ctx, testAccount, old); f.Campaign != "custom" || f.Book != "" {
+		t.Errorf("the old Scouring Sands force: %q %q", f.Campaign, f.Book)
+	}
+	if f, _, _, _ := s.AcesForce(ctx, testAccount, snow); f.Campaign != "snowblind" {
+		t.Errorf("Snowblind isn't moved: %q", f.Campaign)
+	}
+	// Rolled back to that checkpoint, it stays Custom: not a Scouring Sands force with no book.
+	cps, err := s.Checkpoints(ctx, testAccount, AcesCampaign(old))
+	if err != nil || len(cps) == 0 {
+		t.Fatalf("checkpoints: %v %v", cps, err)
+	}
+	if err := s.RestoreCheckpoint(ctx, testAccount, AcesCampaign(old), cps[len(cps)-1].Seq); err != nil {
+		t.Fatal(err)
+	}
+	if f, _, _, _ := s.AcesForce(ctx, testAccount, old); f.Campaign != "custom" || f.Book != "" {
+		t.Errorf("the old force rolled back to a checkpoint from before books: %q %q", f.Campaign, f.Book)
+	}
+	fresh := newForce("scouring_sands")
+	reopen()
+	defer s.Close()
+	if f, _, _, _ := s.AcesForce(ctx, testAccount, fresh); f.Campaign != "scouring_sands" || f.Book != "scouring_sands" {
+		t.Errorf("a new Scouring Sands force follows the book and stays: %q %q", f.Campaign, f.Book)
+	}
+}
+
+// A sortie in progress keeps the SP spent on reconnaissance before it; one started before that was kept reads 0.
+func TestAcesOperationRecon(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "recon.db")
+	s, err := OpenSQLite(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if _, err := s.EnsurePlaythrough(ctx, testAccount); err != nil {
+		t.Fatal(err)
+	}
+	id, err := s.CreateAcesForce(ctx, testAccount, NewAcesForce{Name: "F", Campaign: "custom", PVLevel: "standard", SPLevel: "standard", StartingWarchest: 400,
+		Pilots: []NewAcesPilot{{Callsign: "Steve", Type: "BM"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.EditAcesForce(ctx, testAccount, id, func(e *AcesEdit) error {
+		return e.StartOperation(AcesOperation{OperationID: "op", Number: 1, Name: "A", BookPV: 100, PVLimit: 100, Recon: 150})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if f, _, _, _ := s.AcesForce(ctx, testAccount, id); f.Operation == nil || f.Operation.Recon != 150 {
+		t.Fatalf("the sortie in progress: %+v", f.Operation)
+	}
+	if _, err := s.db.Exec(`ALTER TABLE aces_operations DROP COLUMN recon`); err != nil { // a database from before
+		t.Fatal(err)
+	}
+	s.Close()
+	if s, err = OpenSQLite(path); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if f, _, _, _ := s.AcesForce(ctx, testAccount, id); f.Operation == nil || f.Operation.Recon != 0 || f.Operation.OperationID != "op" {
+		t.Errorf("after the migration: %+v", f.Operation)
 	}
 }

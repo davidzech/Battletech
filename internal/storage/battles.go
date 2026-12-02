@@ -3,7 +3,9 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 )
 
@@ -15,16 +17,31 @@ type MekBayOperation struct {
 	OperationID   string
 	// AlliesInstance is the scenario's allies' force ("" when it has none): friendly, but not the players', so its units never go back into the hangar.
 	AlliesInstance string
+	// Deployed are the hangar's units the battle took (nil for a battle started before they were kept, or one of a scenario's provided mechs): one the
+	// players delete from the battle in MekBay counts as destroyed when the mission is completed.
+	Deployed []DeployedUnit
+}
+
+// DeployedUnit is a hangar unit a battle took: its ID, and its name for the warning when it goes missing.
+type DeployedUnit struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 // MekBayOperation loads the stored operation for a scenario; ok is false if none was created yet.
 func (s *Store) MekBayOperation(ctx context.Context, playthroughID, campaign, scenarioID string) (op MekBayOperation, ok bool, err error) {
+	var deployed string
 	err = s.db.QueryRowContext(ctx,
-		s.q(`SELECT opfor_instance, operation_id, allies_instance FROM mekbay_operations WHERE playthrough_id = ? AND campaign = ? AND scenario_id = ?`),
+		s.q(`SELECT opfor_instance, operation_id, allies_instance, deployed FROM mekbay_operations WHERE playthrough_id = ? AND campaign = ? AND scenario_id = ?`),
 		playthroughID, campaign, scenarioID,
-	).Scan(&op.OpForInstance, &op.OperationID, &op.AlliesInstance)
+	).Scan(&op.OpForInstance, &op.OperationID, &op.AlliesInstance, &deployed)
 	if errors.Is(err, sql.ErrNoRows) {
 		return MekBayOperation{}, false, nil
+	}
+	if err == nil && deployed != "" {
+		if jerr := json.Unmarshal([]byte(deployed), &op.Deployed); jerr != nil {
+			return op, true, fmt.Errorf("the battle's deployed units: %w", jerr)
+		}
 	}
 	return op, err == nil, err
 }
@@ -76,10 +93,18 @@ func (s *Store) BattleStatusCache(ctx context.Context, playthroughID, campaign, 
 
 // SaveMekBayOperation stores (or replaces) the operation for a scenario of a campaign run.
 func (s *Store) SaveMekBayOperation(ctx context.Context, playthroughID, campaign, scenarioID string, op MekBayOperation) error {
+	deployed := ""
+	if len(op.Deployed) > 0 {
+		b, err := json.Marshal(op.Deployed)
+		if err != nil {
+			return err
+		}
+		deployed = string(b)
+	}
 	_, err := s.db.ExecContext(ctx,
-		s.q(`INSERT INTO mekbay_operations (playthrough_id, campaign, scenario_id, opfor_instance, operation_id, allies_instance) VALUES (?, ?, ?, ?, ?, ?)
-		     ON CONFLICT (playthrough_id, campaign, scenario_id) DO UPDATE SET opfor_instance = excluded.opfor_instance, operation_id = excluded.operation_id, allies_instance = excluded.allies_instance, status_json = '', status_at = 0`),
-		playthroughID, campaign, scenarioID, op.OpForInstance, op.OperationID, op.AlliesInstance)
+		s.q(`INSERT INTO mekbay_operations (playthrough_id, campaign, scenario_id, opfor_instance, operation_id, allies_instance, deployed) VALUES (?, ?, ?, ?, ?, ?, ?)
+		     ON CONFLICT (playthrough_id, campaign, scenario_id) DO UPDATE SET opfor_instance = excluded.opfor_instance, operation_id = excluded.operation_id, allies_instance = excluded.allies_instance, deployed = excluded.deployed, status_json = '', status_at = 0`),
+		playthroughID, campaign, scenarioID, op.OpForInstance, op.OperationID, op.AlliesInstance, deployed)
 	return err
 }
 

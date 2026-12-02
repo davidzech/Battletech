@@ -17,7 +17,7 @@ async function managePage(page, warchest) {
   await startCampaign(page, 'refusalwar', ['Alrek', 'Katarina'], STARTING);
   await setHangar(page, HANGAR, 'refusalwar');
   await setWarchest(page, 'refusalwar', warchest);
-  await page.goto('/refusalwar/manage/');
+  await page.goto('/classic/refusalwar/1/manage/');
   const list = page.locator('#hangar-units-list');
   // The page shows the hangar set above, which replaced the one the campaign started with.
   await expect(list.locator('.mech-row')).toHaveCount(5);
@@ -91,9 +91,9 @@ test('rearms a mech after a confirmation', async ({ page }) => {
 
 test('sells a truly destroyed mech for a quarter of its BV', async ({ page }) => {
   const list = await managePage(page, 4500);
-  // The overview's boxes: the living pilots and the warchest.
-  await expect(page.locator('#overview-pilots')).toHaveText(/Pilots\s*2/);
+  // The readouts at the top: the warchest, the hangar's base BV and the missions completed.
   await expect(page.locator('#overview-warchest')).toHaveText(/Warchest\s*4,500 SP/);
+  await expect(page.locator('#overview-missions')).toHaveText(/Scenarios\s*0/);
   await row(list, 'Mist Lynx').getByRole('button', { name: 'Sell' }).click();
   const confirm = page.getByRole('dialog', { name: 'Sell Mist Lynx?' });
   await expect(confirm).toBeVisible();
@@ -157,11 +157,14 @@ test('shows unit cards on hover, and the condition pills their own', async ({ pa
 
 test('sets the default number of players', async ({ page }) => {
   await managePage(page, 4500);
-  const pick = page.locator('#overview-players-pick');
+  // In Settings, as an Aces force's.
+  await page.locator('#settings-open').click();
+  const pick = page.locator('#settings-dialog #overview-players-pick');
   await expect(pick.getByRole('button', { name: '1 player', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await pick.getByRole('button', { name: '2 players' }).click();
   await expect(pick.getByRole('button', { name: '2 players' })).toHaveAttribute('aria-pressed', 'true');
   await page.reload();
+  await page.locator('#settings-open').click();
   await expect(pick.getByRole('button', { name: '2 players' })).toHaveAttribute('aria-pressed', 'true');
   await expect(pick.getByRole('button', { name: '1 player', exact: true })).toHaveAttribute('aria-pressed', 'false');
 });
@@ -217,7 +220,7 @@ test('recruits a pilot for SP from the warchest', async ({ page }) => {
 test('applying SP asks for a confirmation', async ({ page }) => {
   await newAccount(page);
   await startCampaign(page, 'refusalwar', ['Alrek', 'Katarina'], STARTING);
-  await page.goto('/refusalwar/manage/');
+  await page.goto('/classic/refusalwar/1/manage/');
   const card = page.locator('li.pilot', { hasText: 'Alrek' });
   const id = await card.getAttribute('data-pilot');
   // 250 SP earned, 150 allocated at the start: 100 to spend.
@@ -241,7 +244,7 @@ test('applying SP asks for a confirmation', async ({ page }) => {
 test('dismisses a pilot from the More menu', async ({ page }) => {
   await newAccount(page);
   await startCampaign(page, 'refusalwar', ['Alrek', 'Katarina'], STARTING);
-  await page.goto('/refusalwar/manage/');
+  await page.goto('/classic/refusalwar/1/manage/');
   const card = page.locator('li.pilot', { hasText: 'Katarina' });
   await card.locator('details.more > summary').click();
   await card.getByRole('button', { name: 'Dismiss' }).click();
@@ -257,7 +260,7 @@ test('dismisses a pilot from the More menu', async ({ page }) => {
 test('a reload brings the Purchase dialog back as it was', async ({ page }) => {
   await newAccount(page);
   await startCampaign(page, 'refusalwar', ['Alrek', 'Katarina'], STARTING);
-  await page.goto('/refusalwar/manage/');
+  await page.goto('/classic/refusalwar/1/manage/');
   await page.locator('#purchase-open').click();
   const dlg = page.locator('#purchase-dialog');
   await dlg.locator('#purchase-search').fill('Timber Wolf A');
@@ -286,7 +289,7 @@ test('a reload brings the Purchase dialog back as it was', async ({ page }) => {
 test('sets a pilot\'s MVP count and total SP in Advanced Management', async ({ page }) => {
   await newAccount(page);
   await startCampaign(page, 'refusalwar', ['Alrek', 'Katarina'], STARTING);
-  await page.goto('/refusalwar/manage/');
+  await page.goto('/classic/refusalwar/1/manage/');
   await expect(page.locator('.pilot', { hasText: 'Alrek' }).locator('.pilot-mvp')).toHaveText(/MVP\s*0/);
   await page.locator('details:has(#records-open) > summary').first().click();
   await page.locator('#records-open').click();
@@ -338,10 +341,75 @@ test('stripes a damaged unit in the force overview', async ({ page }) => {
   const units = STARTING.slice();
   units[1] = unit('ub', 'BMUller_J', { Damaged: true, Locations: { LA: { Armor: 3, Internal: 1 } } });
   await setHangar(page, units, 'refusalwar');
-  await page.goto('/refusalwar/');
+  await page.goto('/classic/refusalwar/1/');
   const icons = page.locator('.force-summary .icons img');
   await expect(icons).toHaveCount(5);
   await expect(page.locator('.force-summary .icons img.damaged')).toHaveCount(1);
   await expect(page.locator('.force-summary .notes')).toHaveText('1 damaged');
   await expect(page.locator('.force-summary .icons img.damaged')).toHaveCSS('background-image', /repeating-linear-gradient/);
+});
+
+// The Classic overview: hovering a pilot shows the Manage page's full pilot card (four stat boxes, rank, abilities, MVP and status).
+test('shows the full pilot card on hover in the Classic overview', async ({ page }) => {
+  await newAccount(page);
+  await startCampaign(page, 'refusalwar', ['Alrek', 'Katarina']);
+  await page.goto('/classic/refusalwar/1/');
+  const alrek = page.locator('.roster-pilot', { hasText: 'Alrek' });
+  await alrek.scrollIntoViewIfNeeded();
+  await alrek.hover();
+  const tip = page.locator('#pill-tip .pilot-tip-card');
+  await expect(tip).toBeVisible();
+  await expect(tip.locator('.stat-box')).toHaveCount(4);
+  await expect(tip.locator('.rank-label')).toHaveText('Cadet');
+  await expect(tip.locator('.pilot-mvp')).toContainText('MVP');
+  await expect(tip.locator('.edge-none')).toHaveText('None');
+});
+
+// The Classic overview: a pilot's hover card is the Manage page's full card; clicking a pilot or a unit icon opens Manage at it, flashed.
+test('shows the full pilot card on the Classic overview, and opens Manage at what was clicked', async ({ page }) => {
+  await newAccount(page);
+  await startCampaign(page, 'refusalwar', ['Alrek', 'Katarina']);
+  await page.goto('/classic/refusalwar/1/');
+  const katarina = page.locator('.roster-pilot', { hasText: 'Katarina' });
+  await katarina.scrollIntoViewIfNeeded();
+  await katarina.hover();
+  const tip = page.locator('#pill-tip .pilot-tip-card');
+  await expect(tip).toBeVisible();
+  await expect(tip.locator('.stat-box')).toHaveCount(4);
+  await expect(tip.locator('.rank-label')).toHaveText('Cadet');
+  await expect(tip.locator('.pilot-status')).toContainText('Healthy');
+  await page.mouse.move(0, 0);
+  await katarina.click();
+  await expect(page).toHaveURL(/\/classic\/refusalwar\/1\/manage\/#pilot-/);
+  await expect(page.locator('#pilots li.pilot.focus-flash')).toContainText('Katarina');
+  await page.goto('/classic/refusalwar/1/');
+  await page.locator('#force-units img').nth(2).click();
+  await expect(page).toHaveURL(/\/manage\/#unit-uc$/);
+  await expect(page.locator('#hangar-units .mech-row.focus-flash')).toBeInViewport();
+});
+
+// The force's name on the Manage page is renamed like a pilot's on their card: a field with a confirm check embedded in it; Enter or the check saves,
+// Escape cancels.
+test('renames the force in place, like a pilot', async ({ page }) => {
+  await newAccount(page);
+  await startCampaign(page, 'refusalwar', ['Alrek', 'Katarina']);
+  await page.goto('/classic/refusalwar/1/manage/');
+  await page.locator('#force-name-edit').click();
+  const form = page.locator('#force-name .force-name-form');
+  await expect(form.locator('input')).toBeFocused();
+  await expect(form.locator('button.name-ok')).toBeVisible();
+  await expect(page.locator('#force-name').getByRole('button', { name: 'Cancel' })).toHaveCount(0);
+  await form.locator('input').fill('Kell Hounds');
+  await page.keyboard.press('Escape');
+  await expect(form).toHaveCount(0);
+  await expect(page.locator('#force-name-value')).toHaveText('Wolf Spiders');
+  await page.locator('#force-name-edit').click();
+  await form.locator('input').fill('Kell Hounds');
+  await form.locator('button.name-ok').click();
+  await expect(form).toHaveCount(0);
+  await expect(page.locator('#force-name-value')).toHaveText('Kell Hounds');
+  await page.locator('#force-name-edit').click();
+  await form.locator('input').fill('Iron Wolves');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#force-name-value')).toHaveText('Iron Wolves');
 });

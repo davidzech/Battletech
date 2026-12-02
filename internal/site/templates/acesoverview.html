@@ -1,0 +1,27 @@
+{{define "content"}}{{with .AcesBook}}<div class="page-head">{{template "crest" $}}<p class="kicker">BattleTech: Aces</p>
+<h1 class="bt-title">{{.Campaign.Name}}</h1></div>
+{{template "battlelock" $}}
+<p class="lede">On {{.Book.Theater}}, against {{.Book.Opponent}}.</p>
+<section class="mekbay overview" id="force-overview" data-manage-url="{{.URL}}manage/" data-pilots="{{.PilotsJSON}}" data-abilities="{{.AbilitiesJSON}}">
+<div class="overview-head"><h2>{{.Force.Name}}</h2><span class="overview-warchest">Warchest <b>{{.Warchest}} SP</b></span></div>
+<ul class="roster">
+{{range .Pilots}}<li class="roster-pilot" data-name="{{.Name}}" data-pilot-id="{{.ID}}"><img src="{{.PortraitURL}}" alt="" width="72" height="72"><div class="roster-name"><b>{{.Name}}</b><span>{{.TypeName}} &middot; {{.Earned}} SP earned{{if .Wounded}} &middot; Wounded{{end}}</span></div><div class="stat-boxes aces-stat-boxes"><div class="stat-box"><span class="stat-label">Skill</span><span class="stat-value">{{.Skill}}</span></div><div class="stat-box"><span class="stat-label">Edge</span><span class="stat-value">{{.EdgeTokens}}</span></div><div class="stat-box"><span class="stat-label">Abilities</span><span class="stat-value">{{.EdgeAbilities}}</span></div></div></li>
+{{end}}</ul>
+<div class="force-units" id="force-units" data-units="{{.UnitsJSON}}"><div class="force-summary"><span class="icons">{{range $i, $u := .Units}}<img src="{{$u.Icon}}" alt="{{$u.Name}}" width="42" height="36" data-unit="{{$i}}" data-unit-id="{{$u.ID}}">{{end}}</span><b>{{len .Units}} {{if eq (len .Units) 1}}unit{{else}}units{{end}}</b><span class="total">{{.TotalPV}} PV</span></div></div>
+<div class="keywords" id="force-keywords"><h3>Keywords</h3>{{if .Keywords}}<ul class="keyword-list">{{range .Keywords}}<li class="keyword-chip">{{.}}</li>{{end}}</ul>{{else}}<p class="muted">No keywords earned yet.</p>{{end}}</div>
+<p class="downloads"><a class="button" href="{{.URL}}manage/" id="manage-link">Manage force</a></p>
+</section>
+<script src="/static/mechrow.js" defer></script>
+<script src="/static/unitcard.js" defer></script>
+<script src="/static/abilitycard.js" defer></script>
+<script src="/static/pilotcard.js" defer></script>
+<script src="/static/roster.js" defer></script>
+<script src="/static/acesoverview.js" defer></script>
+<script src="/static/overviewlinks.js" defer></script>
+{{end}}<h2>Sorties</h2>
+<ul class="cards scenarios" id="scenario-cards" data-show-all-key="aces:{{.AcesBook.Force.ID}}" style="--graph-lanes: {{.GraphLanes}}">
+{{range .Cards}}<li class="{{.State}}{{if .Passed}} passed{{end}}"><span class="sgraph">{{.Graph}}</span><a class="card {{if .InProgress}}in-progress{{else if .Held}}locked{{else}}{{.State}}{{end}}" href="{{.URL}}"><span class="num">{{.Num}}</span><span class="name">{{.Name}}{{if .Sub}}<span class="sub">{{.Sub}}</span>{{end}}</span><span class="go">{{if .InProgress}}In progress{{else if .Held}}Locked{{else if eq .State "completed"}}Completed{{else if .Passed}}Not available{{else if eq .State "locked"}}Locked{{else}}Open &rsaquo;{{end}}</span></a></li>
+{{end}}</ul>
+{{if .HasLocked}}<p class="show-all"><label class="check themed-check"><input type="checkbox" class="themed-box" id="show-all-scenarios"> Show all Sorties</label></p>
+<script src="/static/scenariolist.js" defer></script>
+{{end}}{{end}}

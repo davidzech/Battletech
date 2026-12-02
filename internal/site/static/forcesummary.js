@@ -26,6 +26,7 @@
       var img = document.createElement('img');
       img.src = u.icon; img.alt = u.name + (u.model ? ' ' + u.model : '');
       img.width = 42; img.height = 36;
+      if (u.id) img.dataset.unitId = u.id; // an overview links it to its row on the Manage page (overviewlinks.js)
       if (u.destroyed) img.className = 'destroyed';
       else if (u.damaged) img.className = 'damaged'; // hazard stripes behind the icon: the units "N damaged" counts
       MechRow.attachTip(img, { build: function () { return UnitCard.forUnit(u); } }); // focusable, and shown at once like a scenario's unit links

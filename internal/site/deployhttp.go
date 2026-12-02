@@ -19,7 +19,7 @@ func (s *Server) mekbayRequest(w http.ResponseWriter, r *http.Request) (pt stora
 		http.Error(w, "Choose a seed first.", http.StatusBadRequest)
 		return
 	}
-	c, found := s.lib.Campaign(r.FormValue("campaign"))
+	c, found := s.keyCampaign(r, seed, r.FormValue("campaign"))
 	if !found {
 		http.Error(w, "unknown campaign", http.StatusNotFound)
 		return

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/davidzech/Battletech/internal/catalog"
 	"slices"
 	"strings"
 	"time"
@@ -127,29 +128,84 @@ func (c *Client) ReadBattleUnits(ctx context.Context, account, operationID strin
 			return nil, fmt.Errorf("MekBay has no force %s", f.InstanceID)
 		}
 		if ForceVersion(force) == 2 {
-			for _, um := range v2Units(force) {
-				um[v2Marker] = true
+			for k, um := range v2Units(force) {
+				um[v2Marker], um[battleForceKey], um[battleSeqKey] = true, f.InstanceID, k
 				battle[v2UnitID(um)] = um
 			}
 			continue
 		}
 		groups, _ := force["groups"].([]any)
+		k := 0
 		for _, g := range groups {
 			gm, _ := g.(map[string]any)
 			us, _ := gm["units"].([]any)
 			for _, u := range us {
 				if um, _ := u.(map[string]any); um != nil {
 					if id, _ := um["id"].(string); id != "" {
+						um[battleForceKey], um[battleSeqKey] = f.InstanceID, k
 						battle[id] = um
 					}
+					k++
 				}
 			}
 		}
 	}
-	if len(battle) == 0 {
-		return nil, errors.New("none of the players' forces could be read from MekBay")
-	}
+	// Every force read and none holding a unit is an answer too: the players deleted all their units in MekBay, and each counts as destroyed.
 	return battle, nil
+}
+
+// battleForceKey and battleSeqKey are set on each unit ReadBattleUnits returns: the force it is in and its place there (counting through the groups in
+// order). They let a unit be found by where it is when its ID isn't known (BattleUnitAt). CommitState copies only a unit's state, so they never reach a
+// hangar.
+const (
+	battleForceKey = "_force"
+	battleSeqKey   = "_seq"
+)
+
+// BattleUnitDesign is a battle unit's design by its catalog name (ReadBattleUnits' unit, either version: version 1 names it, version 2 gives its design's
+// UUID); "" when it can't be told.
+func BattleUnitDesign(bu map[string]any) string {
+	if bu[v2Marker] == true {
+		if u, ok := catalog.ByUUID(v2Design(bu)); ok {
+			return u.Name
+		}
+		return ""
+	}
+	name, _ := bu["unit"].(string)
+	return name
+}
+
+// BattleForceUnits are a force's units of a battle (ReadBattleUnits' units) in their order there.
+func BattleForceUnits(battle map[string]map[string]any, instance string) []map[string]any {
+	var out []map[string]any
+	for _, bu := range battle {
+		if bu[battleForceKey] == instance {
+			out = append(out, bu)
+		}
+	}
+	slices.SortFunc(out, func(a, b map[string]any) int { return a[battleSeqKey].(int) - b[battleSeqKey].(int) })
+	return out
+}
+
+// BattleForceSize is how many units a force of a battle (ReadBattleUnits' units) has.
+func BattleForceSize(battle map[string]map[string]any, instance string) int {
+	n := 0
+	for _, bu := range battle {
+		if bu[battleForceKey] == instance {
+			n++
+		}
+	}
+	return n
+}
+
+// BattleUnitAt is the unit of a battle (ReadBattleUnits' units) at a place in a force: its index-th unit, counting through the groups in order.
+func BattleUnitAt(battle map[string]map[string]any, instance string, index int) (map[string]any, bool) {
+	for _, bu := range battle {
+		if bu[battleForceKey] == instance && bu[battleSeqKey] == index {
+			return bu, true
+		}
+	}
+	return nil, false
 }
 
 // resetCrew turns every crew member of a unit's state into the default one: no name, Gunnery 4, Piloting 5, unhurt (a 4/5 pilot is what MekBay gives a new unit).
@@ -191,4 +247,42 @@ func BattleCrewHits(battle map[string]map[string]any) map[string]int {
 		}
 	}
 	return out
+}
+
+// MarkDestroyed marks hangar units destroyed, in either version (a unit the players deleted from its battle in MekBay counts as lost there): version 1 sets
+// the unit's state.destroyed, version 2 the row's destroyed. It returns how many it found.
+func MarkDestroyed(hangar map[string]any, ids []string) int {
+	want := map[string]bool{}
+	for _, id := range ids {
+		want[id] = true
+	}
+	n := 0
+	if ForceVersion(hangar) == 2 {
+		for _, um := range v2Units(hangar) {
+			if want[v2UnitID(um)] {
+				um["destroyed"] = true
+				n++
+			}
+		}
+		return n
+	}
+	groups, _ := hangar["groups"].([]any)
+	for _, g := range groups {
+		gm, _ := g.(map[string]any)
+		us, _ := gm["units"].([]any)
+		for _, u := range us {
+			um, _ := u.(map[string]any)
+			if id, _ := um["id"].(string); um == nil || !want[id] {
+				continue
+			}
+			st, _ := um["state"].(map[string]any)
+			if st == nil {
+				st = map[string]any{}
+				um["state"] = st
+			}
+			st["destroyed"] = true
+			n++
+		}
+	}
+	return n
 }

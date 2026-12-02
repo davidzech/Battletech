@@ -57,6 +57,7 @@ self.addEventListener('activate', function (e) {
 // linkStore is where the proxy looks links up (the Store; tests may use another).
 type linkStore interface {
 	MekBayLink(ctx context.Context, id string, now time.Time) (account string, ok bool, err error)
+	MekBayLinkCampaign(ctx context.Context, id string) (campaign string, ok bool, err error)
 }
 
 type Proxy struct {
@@ -217,11 +218,15 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The pages (anything that isn't a file) are only for a valid link; the files themselves are public MekBay files.
-	if _, kind := parseMekBayHost(r.Host); kind == linkHost && !strings.Contains(path.Base(r.URL.Path), ".") {
+	acesPage := false
+	if id, kind := parseMekBayHost(r.Host); kind == linkHost && !strings.Contains(path.Base(r.URL.Path), ".") {
 		if _, status, msg := p.Account(r); status != 0 {
 			h.Set("Cache-Control", "no-store")
 			http.Error(w, msg, status)
 			return
+		}
+		if campaign, ok, err := p.links.MekBayLinkCampaign(r.Context(), id); err == nil && ok && strings.HasPrefix(campaign, storage.AcesCampaignPrefix) {
+			acesPage = true
 		}
 	}
 	f, err := p.file(r.Context(), r.URL.Path)
@@ -234,6 +239,9 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if isJavaScript(f.contentType) && bytes.Contains(body, []byte(mekbayWSLiteral)) {
 		body = bytes.ReplaceAll(body, []byte(mekbayWSLiteral), []byte(relayURL(r)))
 		p.rewrites.Add(1)
+	}
+	if acesPage && strings.HasPrefix(f.contentType, "text/html") {
+		body = acesDefaults(body)
 	}
 	h.Set("Content-Type", f.contentType)
 	if strings.HasPrefix(f.contentType, "text/html") {
@@ -511,3 +519,59 @@ func statusOf(f *proxiedFile) int {
 	}
 	return f.status
 }
+
+// An Aces link's MekBay plays BattleTech: Aces, whose vehicles take the Scouring Sands critical hit table: MekBay's Options, Alpha Strike, "Vehicles critical
+// hit table". MekBay keeps its options in the browser only (IndexedDB database "mekbay", store "store", key "options"; db.service.ts, options.service.ts), so
+// the account can't carry them; but each link is a host of its own, with storage of its own. acesDefaults rewrites an Aces link's page so the app starts only
+// once that option is set: its one module script (main-<hash>.js) is held back, and a script set in its place writes ASVehiclesCriticalHitTable:
+// "scouringSands" into the stored options (making the store on a first visit, which MekBay's own upgrade keeps, the other options taking their defaults),
+// then starts the app. It does so once per link and browser (a localStorage mark), so a player's own choice in Options stands. A page without the expected
+// script is served as it is.
+var mekbayMainScript = regexp.MustCompile(`<script src="(main-[A-Za-z0-9_-]+\.js)" type="module"></script>`)
+
+func acesDefaults(page []byte) []byte {
+	m := mekbayMainScript.FindSubmatchIndex(page)
+	if m == nil {
+		return page
+	}
+	main := string(page[m[2]:m[3]])
+	script := strings.Replace(acesDefaultsScript, "MAIN_SCRIPT", main, 1)
+	out := append([]byte{}, page[:m[0]]...)
+	out = append(out, script...)
+	return append(out, page[m[1]:]...)
+}
+
+const acesDefaultsScript = `<script>
+(function () {
+  var MAIN = 'MAIN_SCRIPT', MARK = 'battletech.acesCritTable';
+  var started = false;
+  function start() {
+    if (started) return;
+    started = true;
+    var s = document.createElement('script');
+    s.type = 'module'; s.src = MAIN;
+    document.head.appendChild(s);
+  }
+  try { if (localStorage.getItem(MARK)) { start(); return; } } catch (e) { start(); return; }
+  function done() { try { localStorage.setItem(MARK, '1'); } catch (e) {} start(); }
+  var req;
+  try { req = indexedDB.open('mekbay'); } catch (e) { start(); return; }
+  req.onupgradeneeded = function () { if (!req.result.objectStoreNames.contains('store')) req.result.createObjectStore('store'); };
+  req.onerror = start;
+  req.onblocked = start;
+  req.onsuccess = function () {
+    var db = req.result;
+    if (!db.objectStoreNames.contains('store')) { db.close(); start(); return; }
+    var tx = db.transaction('store', 'readwrite'), store = tx.objectStore('store');
+    var get = store.get('options');
+    get.onsuccess = function () {
+      var options = get.result && typeof get.result === 'object' ? get.result : {};
+      options.ASVehiclesCriticalHitTable = 'scouringSands';
+      store.put(options, 'options');
+    };
+    tx.oncomplete = function () { db.close(); done(); };
+    tx.onerror = tx.onabort = function () { db.close(); start(); };
+  };
+  setTimeout(start, 3000); // never leave the page without its app
+})();
+</script>`

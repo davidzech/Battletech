@@ -29,6 +29,14 @@ type ladder struct {
 	Rows []ladderRow `json:"rows"`
 }
 
+// top is the SP the ladder's last step takes: allocating more reaches nothing further.
+func (l ladder) top() int {
+	if len(l.Rows) == 0 {
+		return 0
+	}
+	return l.Rows[len(l.Rows)-1].SP
+}
+
 // The Named Pilot Improvement Table (Classic BattleTech columns). Gunnery and Piloting get better as the number
 // falls; Edge tokens and Edge abilities as it rises. The Alpha Strike "Skill" column isn't used by this site.
 var (

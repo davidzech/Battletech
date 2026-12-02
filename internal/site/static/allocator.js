@@ -3,7 +3,7 @@
 // ladders (the book's Named Pilot Improvement Table) come from the server as JSON, so levels are worked out here exactly
 // as the server does. Load it before the script that uses it.
 //
-//   SPAllocator.row(p, ladder, { ladders, budget, step, refresh, onEdit, base })  one column's slider and number box
+//   SPAllocator.row(p, ladder, { ladders, budget, step, refresh, onEdit, base, free })  one column's slider and number box
 //   SPAllocator.statBox(ladder)                                                    box.show(spent) sets level and "next"
 //   SPAllocator.reach / upcoming / spentOf                                         ladder maths
 //
@@ -34,8 +34,12 @@
   // hold the column's whole total instead: the minimum of both controls is what the column has now, and they reach up to
   // that plus the budget, so p.sp[key] is still only the SP being added. Typing in the number box isn't rewritten while it
   // has focus (a half-typed "19" on the way to "190" is below the minimum), only tidied once it is left.
+  //
+  // With o.free (an imported pilot's SP, brought from paper log sheets) there is no budget: each column runs from 0 to its ladder's top, on its own.
   function row(p, l, o) {
     var base = o.base ? o.base[l.key] : 0;
+    var top = l.rows.length ? l.rows[l.rows.length - 1].sp : 0;
+    if (o.free) o = Object.assign({}, o, { budget: top });
     var r = el('div', 'alloc-row');
     var name = el('label', 'alloc-name', l.name);
     var slider = document.createElement('input');
@@ -50,8 +54,8 @@
     function set(raw) {
       var n = parseInt(raw, 10) - base;
       if (isNaN(n) || n < 0) n = 0;
-      var others = spentOf(p, o.ladders) - p.sp[l.key];
-      p.sp[l.key] = Math.min(n, Math.max(0, o.budget - others)); // never more than is left to allocate
+      var others = o.free ? 0 : spentOf(p, o.ladders) - p.sp[l.key];
+      p.sp[l.key] = Math.min(n, Math.max(0, o.budget - others)); // never more than is left to allocate (free: than the ladder's top)
       if (o.onEdit) o.onEdit();
       o.refresh();
     }

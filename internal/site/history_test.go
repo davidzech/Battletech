@@ -119,12 +119,12 @@ func TestCampaignHistory(t *testing.T) {
 	if h := history(); !strings.HasSuffix(h[len(h)-1].Text, portraitHistorySuffix) {
 		t.Errorf("the portrait change is logged: %+v", h[len(h)-1])
 	}
-	if strings.Contains(body(t, srv, "/refusalwar/", cookie), "changed portrait") {
+	if strings.Contains(body(t, srv, "/classic/refusalwar/1/manage/", cookie), "changed portrait") {
 		t.Error("the History dialog leaves portrait changes out")
 	}
 
-	// The campaign page has the History button and dialog, newest first.
-	page := body(t, srv, "/refusalwar/", cookie)
+	// The Manage page has the History button and dialog, newest first.
+	page := body(t, srv, "/classic/refusalwar/1/manage/", cookie)
 	if !strings.Contains(page, `id="history-open">History</button>`) || !strings.Contains(page, `id="history-dialog"`) || !strings.Contains(page, "/static/campaignhistory.js") {
 		t.Fatal("a started campaign's page has a History button and dialog")
 	}
@@ -161,7 +161,7 @@ func TestCampaignHistory(t *testing.T) {
 	if h := history(); len(h) != 1 {
 		t.Fatalf("back at the start: %+v", h)
 	}
-	if page := body(t, srv, "/refusalwar/", cookie); !strings.Contains(page, `data-kind="mission" aria-pressed="false" disabled`) || !strings.Contains(page, `data-kind="campaign" aria-pressed="false">Campaign</button>`) {
+	if page := body(t, srv, "/classic/refusalwar/1/manage/", cookie); !strings.Contains(page, `data-kind="mission" aria-pressed="false" disabled`) || !strings.Contains(page, `data-kind="campaign" aria-pressed="false">Campaign</button>`) {
 		t.Error("a history of one kind keeps every filter, only that kind's enabled")
 	}
 
@@ -200,7 +200,7 @@ func TestCheckpointAfterAHiddenLineIsOffered(t *testing.T) {
 	if len(cps) != 2 || cps[0].HistorySeq != h[len(h)-1].Seq {
 		t.Fatalf("the checkpoint follows the hidden line: %+v %+v", cps, h)
 	}
-	page := body(t, srv, "/refusalwar/", cookie)
+	page := body(t, srv, "/classic/refusalwar/1/manage/", cookie)
 	offer := `data-checkpoint="` + strconv.Itoa(cps[0].Seq) + `" data-label="After the repair"`
 	line := strings.Index(page, "Repaired a Mad Dog.")
 	if line < 0 || !strings.Contains(page, offer) {

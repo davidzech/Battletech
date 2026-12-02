@@ -20,7 +20,7 @@ type KeywordView struct {
 
 // campaignLedger reads the campaign's keyword ledger once for a page; ok is false on a failure, which is logged.
 func (s *Server) campaignLedger(r *http.Request, playthroughID string, c *content.Campaign) (ledger []storage.LedgerEntry, ok bool) {
-	ledger, err := s.store.Ledger(r.Context(), playthroughID, c.Slug)
+	ledger, err := s.store.Ledger(r.Context(), playthroughID, c.Key)
 	if err != nil {
 		log.Printf("load the campaign ledger: %v", err)
 		return nil, false
@@ -87,7 +87,7 @@ func (s *Server) setKeywords(w http.ResponseWriter, r *http.Request) {
 			keywords = append(keywords, k)
 		}
 	}
-	if err := s.store.SetKeywords(r.Context(), pt.ID, c.Slug, keywords); err != nil {
+	if err := s.store.SetKeywords(r.Context(), pt.ID, c.Key, keywords); err != nil {
 		log.Printf("set keywords: %v", err)
 		http.Error(w, "could not save the keywords", http.StatusInternalServerError)
 		return
@@ -100,6 +100,6 @@ func (s *Server) setKeywords(w http.ResponseWriter, r *http.Request) {
 	if len(names) > 0 {
 		text = "The keywords were edited: " + strings.Join(names, ", ") + "."
 	}
-	s.logHistory(r, pt.ID, c.Slug, storage.HistoryKeywords, 0, text)
+	s.logHistory(r, pt.ID, c.Key, storage.HistoryKeywords, 0, text)
 	w.WriteHeader(http.StatusNoContent)
 }

@@ -1,4 +1,4 @@
-{{define "content"}}<div class="page-head">{{template "crest" .}}<p class="kicker">Campaign</p>
+{{define "content"}}<div class="page-head">{{template "crest" .}}<p class="kicker">Classic BattleTech</p>
 <h1 class="bt-title">{{.Campaign.Label}}</h1></div>
 {{template "battlelock" .}}
 {{if .Campaign.ImageURL}}<figure class="scenario-art campaign-art"><div class="scenario-art-pic"><img src="{{.Campaign.ImageURL}}" alt=""></div></figure>
@@ -12,14 +12,14 @@
 {{else}}<section class="panel"><p class="muted">Campaign briefing coming soon.</p></section>
 {{end}}{{if not .Seed}}<p class="muted">Choose a seed (top right) to track your progress through this campaign.</p>
 {{else if not .Play.Configured}}<p class="muted">Name your account (top right) to start this campaign.</p>
-{{else if .Run.Started}}<section class="mekbay overview" id="force-overview" data-campaign="{{.Campaign.Slug}}" data-pilots="{{.PilotsJSON}}" data-abilities="{{.Abilities}}">
-<h2>{{.Run.ForceLabel}}</h2>
+{{else if .Run.Started}}<section class="mekbay overview" id="force-overview" data-manage-url="{{.Campaign.Base}}manage/" data-campaign="{{.Campaign.Key}}" data-pilots="{{.PilotsJSON}}" data-abilities="{{.Abilities}}">
+<div class="overview-head"><h2>{{.Run.ForceLabel}}</h2><span class="overview-warchest">Warchest <b>{{.Run.WarchestText}} SP</b></span></div>
 <ul class="roster">
-{{range .Pilots}}{{if not .Fallen}}<li class="roster-pilot" data-name="{{.Name}}"><img src="{{.PortraitURL}}" alt="" width="72" height="72"><div class="roster-name"><b>{{.Name}}</b><span>{{if .Rank}}{{.Rank}} &middot; {{end}}{{.Earned}} SP earned</span></div><div class="stat-boxes"><div class="stat-box"><span class="stat-label">Gunnery</span><span class="stat-value">{{.Gunnery}}</span></div><div class="stat-box"><span class="stat-label">Piloting</span><span class="stat-value">{{.Piloting}}</span></div><div class="stat-box"><span class="stat-label">Edge</span><span class="stat-value">{{.EdgeTokens}}</span></div><div class="stat-box"><span class="stat-label">Abilities</span><span class="stat-value">{{.Abilities}}</span></div></div></li>
+{{range .Pilots}}{{if not .Fallen}}<li class="roster-pilot" data-name="{{.Name}}" data-pilot-id="{{.ID}}"><img src="{{.PortraitURL}}" alt="" width="72" height="72"><div class="roster-name"><b>{{.Name}}</b><span>{{if .Rank}}{{.Rank}} &middot; {{end}}{{.Earned}} SP earned</span></div><div class="stat-boxes"><div class="stat-box"><span class="stat-label">Gunnery</span><span class="stat-value">{{.Gunnery}}</span></div><div class="stat-box"><span class="stat-label">Piloting</span><span class="stat-value">{{.Piloting}}</span></div><div class="stat-box"><span class="stat-label">Edge</span><span class="stat-value">{{.EdgeTokens}}</span></div><div class="stat-box"><span class="stat-label">Abilities</span><span class="stat-value">{{.Abilities}}</span></div></div></li>
 {{end}}{{end}}</ul>
 <div id="force-units" class="force-units" aria-live="polite" data-hangar="{{.ForceJSON}}"><p class="muted">Reading your hangar&hellip;</p></div>
 {{template "keywords" .}}
-<p class="downloads"><a class="button" href="/{{.Campaign.Slug}}/manage/">Manage force</a></p>
+<p class="downloads"><a class="button" href="{{.Campaign.Base}}manage/">Manage force</a></p>
 </section>
 <script src="/static/mechrow.js" defer></script>
 <script src="/static/unitcard.js" defer></script>
@@ -28,97 +28,17 @@
 <script src="/static/abilitycard.js" defer></script>
 <script src="/static/pilotcard.js" defer></script>
 <script src="/static/roster.js" defer></script>
+<script src="/static/overviewlinks.js" defer></script>
 <script src="/static/keywordchips.js" defer></script>
-{{else}}<section class="mekbay" id="campaign-run" data-campaign="{{.Campaign.Slug}}">
-<h2>Start this campaign</h2>
-<p class="muted">How {{.Campaign.Label}} begins:</p>
-<ul class="start-rules">
-{{if or .Campaign.StartingMinMechs .Campaign.StartingBV}}<li>Your hangar holds {{if .Campaign.StartingMinMechs}}<b>at least {{.Campaign.StartingMinMechs}} mechs</b>{{end}}{{if and .Campaign.StartingMinMechs .Campaign.StartingBV}}, totalling {{end}}{{if .Campaign.StartingBV}}<b>up to {{.Campaign.StartingBVText}} BV</b>{{end}} (base BV, whatever the pilots&rsquo; skills).</li>
-{{end}}{{if .Campaign.StartingNamedPilots}}<li>You create <b>{{.Campaign.StartingNamedPilots}} named pilots</b>, each allocating <b>{{.Campaign.StartingPilotSP}} SP</b>.</li>
-{{end}}{{if .Campaign.StartingWarchest}}<li>Your warchest starts at <b>{{.Campaign.StartingWarchestText}} SP</b>.</li>
-{{end}}<li>You name your force, then pick the mechs it fields from the unit list (or link a force you already built in MekBay, which the site copies).</li>
-</ul>
-<p class="downloads"><button type="button" class="button" id="wizard-open">Start campaign</button></p>
+{{else if .Campaign.Preview}}<section class="mekbay preview-note" id="campaign-preview">
+<p class="muted">This is a preview of {{.Campaign.Label}}: its briefing and its {{.Campaign.MissionTerm}}s. Start a force from the campaign&rsquo;s page to play it.</p>
+<p class="downloads"><a class="button" href="{{.Campaign.Home}}">Your forces</a></p>
 </section>
-<dialog id="start-wizard" class="wizard" aria-labelledby="wiz-title" data-campaign="{{.Campaign.Slug}}" data-first-rank="{{.Campaign.FirstRank}}" data-max-bv="{{.Campaign.StartingBV}}" data-min-mechs="{{.Campaign.StartingMinMechs}}" data-faction="{{.Campaign.AvailabilityFaction}}" data-era="{{.Campaign.AvailabilityEra}}" data-pilots="{{.Campaign.StartingNamedPilots}}" data-min-players="{{.Campaign.MinPlayers}}" data-max-players="{{.Campaign.MaxPlayers}}" data-sp="{{.Campaign.StartingPilotSP}}" data-ladders="{{.Ladders}}" data-portraits="{{.Portraits}}" data-abilities="{{.Abilities}}">
-  <form id="wiz-form" autocomplete="off" novalidate>
-    <h2 id="wiz-title"></h2>
-    <div id="wiz-body"></div>
-    <p id="wiz-hint" class="wiz-hint" aria-live="polite"></p>
-    <p id="wiz-error" class="form-error" role="alert"></p>
-    <div class="form-actions">
-      <button type="button" id="wiz-back" data-wizard-back>Back</button>
-      <button type="submit" class="button" id="wiz-next" data-wizard-next>Next</button>
-      <button type="button" id="wiz-cancel">Cancel</button>
-    </div>
-    <div class="wiz-footer">
-      <span class="wiz-count" id="wiz-count"></span>
-      <div class="wiz-progress" id="wiz-progress" role="progressbar" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><span id="wiz-bar"></span></div>
-    </div>
-  </form>
-</dialog>
-<script src="/static/portraitpicker.js" defer></script>
-<script src="/static/allocator.js" defer></script>
-<script src="/static/abilitycard.js" defer></script>
-<script src="/static/mechrow.js" defer></script>
-<script src="/static/pilotcard.js" defer></script>
-<script src="/static/unitsearch.js" defer></script>
-<script src="/static/pilotnames.js" data-names="{{.Campaign.NamesJSON}}" defer></script>
 {{end}}<script src="/static/campaign.js" defer></script>{{/* on every campaign page: it also drops a start wizard fragment (#start=) left over */}}
 <h2>Scenarios</h2>
-<ul class="cards scenarios" id="scenario-cards" style="--graph-lanes: {{.GraphLanes}}">
-{{range .Cards}}<li class="{{.State}}{{if .Passed}} passed{{end}}"><span class="sgraph">{{.Graph}}</span><a class="card {{.State}}" href="{{.URL}}"><span class="num">{{.Num}}</span><span class="name">{{.Name}}{{if .Sub}}<span class="sub">{{.Sub}}</span>{{end}}</span><span class="go">{{if eq .State "completed"}}Completed{{else if .Passed}}Not available{{else if eq .State "locked"}}Locked{{else}}Open &rsaquo;{{end}}</span></a></li>
+<ul class="cards scenarios" id="scenario-cards" data-show-all-key="classic:{{.Campaign.Key}}" style="--graph-lanes: {{.GraphLanes}}">
+{{range .Cards}}<li class="{{.State}}{{if .Passed}} passed{{end}}"><span class="sgraph">{{.Graph}}</span><a class="card {{if .InProgress}}in-progress{{else if .Held}}locked{{else}}{{.State}}{{end}}" href="{{.URL}}"><span class="num">{{.Num}}</span><span class="name">{{.Name}}{{if .Sub}}<span class="sub">{{.Sub}}</span>{{end}}</span><span class="go">{{if .InProgress}}In progress{{else if .Held}}Locked{{else if eq .State "completed"}}Completed{{else if .Passed}}Not available{{else if eq .State "locked"}}Locked{{else}}Open &rsaquo;{{end}}</span></a></li>
 {{end}}</ul>
 {{if .HasLocked}}<p class="show-all"><label class="check themed-check"><input type="checkbox" class="themed-box" id="show-all-scenarios"> Show all Scenarios</label></p>
 <script src="/static/scenariolist.js" defer></script>
-{{end}}{{if .Run.Started}}<p class="history-open-row"><button type="button" class="button button-outline" id="history-open">History</button></p>
-<dialog id="history-dialog" class="history" aria-labelledby="history-title" data-campaign="{{.Campaign.Slug}}">
-  <h2 id="history-title">Campaign history</h2>
-  {{if .History}}<div class="history-filters" role="group" aria-label="Show">
-    <button type="button" class="history-filter selected" data-kind="" aria-pressed="true">All</button>{{range .HistoryFilters}}<button type="button" class="history-filter" data-kind="{{.Kind}}" aria-pressed="false"{{if .Disabled}} disabled title="Nothing of this kind yet"{{end}}>{{.Label}}</button>{{end}}
-  </div>
-  <ol class="history-list" id="history-list">{{range .History}}<li class="history-entry kind-{{.Kind}}" data-kind="{{.Kind}}"><span class="history-when">{{.When}}</span><span class="history-kind">{{.Label}}</span><span class="history-text">{{.Text}}</span><span class="history-sp{{if .Gain}} gain{{else if .SP}} loss{{end}}">{{.SP}}</span><span class="history-action">{{if .Checkpoint}}<button type="button" class="button button-outline history-rollback" data-checkpoint="{{.Checkpoint}}" data-label="{{.CheckpointLabel}}"{{if $.OtherBattle}} disabled title="{{$.Lock.Mission}} is in progress."{{else}} title="Roll the campaign back to just after this"{{end}}>Roll back</button>{{end}}</span></li>{{end}}</ol>
-  <p class="form-error" id="history-error" role="alert"></p>{{else}}<p class="muted">Nothing recorded yet. From now on every change to this campaign is listed here.</p>{{end}}
-  <div class="form-actions"><button type="button" id="history-close">Close</button></div>
-</dialog>
-<script src="/static/confirm.js" defer></script>
-<script src="/static/campaignhistory.js" defer></script>
-<dialog id="keywords-dialog" class="keywords-edit" aria-labelledby="keywords-title" data-campaign="{{.Campaign.Slug}}">
-  <form id="keywords-form" autocomplete="off">
-    <h2 id="keywords-title">Edit keywords</h2>
-    <p class="muted">Tick the keywords the campaign holds.</p>
-    {{if .KeywordChoices}}<ul class="keyword-choices">{{range .KeywordChoices}}<li><label class="themed-check"><input type="checkbox" class="themed-box" name="keyword" value="{{.ID}}"{{if .Held}} checked{{end}}><span><b>{{.Name}}</b>{{if .Text}}<span class="muted">{{.Text}}</span>{{end}}</span></label></li>{{end}}</ul>{{else}}<p class="muted">This campaign registers no keywords.</p>{{end}}
-    <p class="form-error" id="keywords-error" role="alert"></p>
-    <div class="form-actions">
-      <button type="submit" class="button" id="keywords-save">Save</button>
-      <button type="button" id="keywords-cancel">Cancel</button>
-    </div>
-  </form>
-</dialog>
-<section class="danger-zone" id="danger-zone" data-campaign="{{.Campaign.Slug}}">
-<details class="danger-details">
-<summary><h2>Danger zone</h2></summary>
-<div class="fold-body">
-<p class="muted">Edit keywords sets which keywords the campaign holds, to correct a mission&rsquo;s report or a misclick. Keywords decide what lies ahead, so change them only when they are wrong.</p>
-{{if .Run.Started}}<p class="muted">Rollback lists the points the campaign can go back to (its start and each completed mission) and rolls it back to one of them, forgetting everything after.</p>
-<p class="danger-action"><button type="button" class="button" id="rollback-open">Rollback</button></p>
-{{end}}<p class="danger-action"><button type="button" class="button" id="keywords-open"{{if .OtherBattle}} disabled title="{{.Lock.Mission}} is in progress."{{end}}>Edit keywords</button></p>
-<p class="muted">Deleting this campaign removes {{.Run.ForceLabel}}&rsquo;s progress in it: its named pilots, its hangar and its battles. Your account, its other campaigns and any force of yours in MekBay are not touched.</p>
-<button type="button" class="button danger" id="delete-open">Delete campaign</button>
-</div>
-</details>
-<dialog id="delete-dialog" aria-labelledby="delete-title">
-  <form id="delete-form" method="dialog">
-    <h2 id="delete-title">Delete {{.Campaign.Label}}?</h2>
-    <p>This permanently deletes your progress in this campaign, including all of its named pilots. It cannot be undone.</p>
-    <p id="delete-error" class="form-error" role="alert"></p>
-    <div class="form-actions">
-      <button type="submit" class="button danger" id="delete-confirm">Delete campaign</button>
-      <button type="button" id="delete-cancel">Cancel</button>
-    </div>
-  </form>
-</dialog>
-</section>
-<script src="/static/campaigndelete.js" defer></script>
-<script src="/static/keywordsedit.js" defer></script>
 {{end}}{{end}}

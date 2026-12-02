@@ -33,7 +33,7 @@ func (s *Server) outcomeRequest(w http.ResponseWriter, r *http.Request) (pt stor
 		http.Error(w, "This mission has no outcome to report.", http.StatusBadRequest)
 		return
 	}
-	completed, err := s.store.Completions(r.Context(), pt.ID, c.Slug)
+	completed, err := s.store.Completions(r.Context(), pt.ID, c.Key)
 	if err != nil {
 		http.Error(w, "could not load the campaign log", http.StatusInternalServerError)
 		return
@@ -51,7 +51,7 @@ func (s *Server) outcomeRequest(w http.ResponseWriter, r *http.Request) (pt stor
 		http.Error(w, "The outcome form could not be read.", http.StatusBadRequest)
 		return
 	}
-	pilots, err := s.store.Pilots(r.Context(), pt.ID, c.Slug)
+	pilots, err := s.store.Pilots(r.Context(), pt.ID, c.Key)
 	if err != nil {
 		http.Error(w, "could not load your pilots", http.StatusInternalServerError)
 		return
@@ -103,7 +103,7 @@ func (s *Server) commitOutcome(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Choose the mission's MVP: every mission has one when a named pilot took part and stays in the campaign.", http.StatusBadRequest)
 		return
 	}
-	writeBack, battle, ok := s.battleWriteBack(w, r, pt, c, sc)
+	writeBack, battle, missing, ok := s.battleWriteBack(w, r, pt, c, sc)
 	if !ok {
 		return
 	}
@@ -117,12 +117,12 @@ func (s *Server) commitOutcome(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// The battle being completed, if there is one: once the mission is, nothing refers to it any more, so it is deleted in MekBay.
-	op, hadBattle, err := s.store.MekBayOperation(r.Context(), pt.ID, c.Slug, sc.ID)
+	op, hadBattle, err := s.store.MekBayOperation(r.Context(), pt.ID, c.Key, sc.ID)
 	if err != nil {
 		log.Printf("load the battle to delete after completing %s: %v", sc.Slug, err)
 	}
 	label := "Completed " + c.MissionName(*sc)
-	switch err := s.store.CompleteWithOutcome(r.Context(), pt.ID, c.Slug, sc.Slug, res, writeBack); {
+	switch err := s.store.CompleteWithOutcome(r.Context(), pt.ID, c.Key, sc.Slug, res, writeBack); {
 	case errors.Is(err, storage.ErrAlreadyCompleted):
 		http.Error(w, "This mission is already completed.", http.StatusConflict)
 	case errors.Is(err, storage.ErrOutcomePilot):
@@ -133,8 +133,12 @@ func (s *Server) commitOutcome(w http.ResponseWriter, r *http.Request) {
 		log.Printf("complete %s: %v", sc.Slug, err)
 		http.Error(w, "could not save the outcome", http.StatusInternalServerError)
 	default:
-		s.logHistory(r, pt.ID, c.Slug, storage.HistoryMission, res.Warchest, outcomeHistory(c, sc, res)) // before the checkpoint, so rolling back to it keeps the line
-		s.recordCheckpoint(r.Context(), pt.ID, c.Slug, label)
+		line := outcomeHistory(c, sc, res)
+		if len(missing) > 0 {
+			line += " Removed from the battle in MekBay, so destroyed: " + strings.Join(missing, ", ") + "."
+		}
+		s.logHistory(r, pt.ID, c.Key, storage.HistoryMission, res.Warchest, line) // before the checkpoint, so rolling back to it keeps the line
+		s.recordCheckpoint(r.Context(), pt.ID, c.Key, label)
 		if hadBattle {
 			s.cleanUpInBackground(currentSeed(r), []string{op.OperationID})
 		}
@@ -147,30 +151,34 @@ func (s *Server) commitOutcome(w http.ResponseWriter, r *http.Request) {
 // the mission makes in the same transaction: a failure leaves both as they were, and the mission open to try again. It returns a nil edit when there is no
 // battle to write back, or no hangar to write it into (a campaign whose hangar couldn't be imported from MekBay: the mission still completes, and that is
 // logged). It answers the request itself and returns false when it fails.
-func (s *Server) battleWriteBack(w http.ResponseWriter, r *http.Request, pt storage.Playthrough, c *content.Campaign, sc *content.Scenario) (storage.HangarEdit, map[string]map[string]any, bool) {
-	op, had, err := s.store.MekBayOperation(r.Context(), pt.ID, c.Slug, sc.ID)
+//
+// A deployed unit the players deleted from the battle in MekBay counts as destroyed: it is marked so in the hangar, and its name is returned (missing) for the
+// History. Units they added are ignored (never written back).
+func (s *Server) battleWriteBack(w http.ResponseWriter, r *http.Request, pt storage.Playthrough, c *content.Campaign, sc *content.Scenario) (storage.HangarEdit, map[string]map[string]any, []string, bool) {
+	op, had, err := s.store.MekBayOperation(r.Context(), pt.ID, c.Key, sc.ID)
 	if err != nil {
 		http.Error(w, "could not load the battle", http.StatusInternalServerError)
-		return nil, nil, false
+		return nil, nil, nil, false
 	}
 	if !had {
-		return nil, nil, true
+		return nil, nil, nil, true
 	}
 	battle, err := s.mekbay.ReadBattleUnits(r.Context(), mekbay.AccountUID(currentSeed(r), mekbay.SlotHangar), op.OperationID, skipAllies(op.AlliesInstance))
 	if err != nil {
 		http.Error(w, "Could not read the battle's damage from MekBay to write it back into your hangar: "+err.Error(), http.StatusBadGateway)
-		return nil, nil, false
+		return nil, nil, nil, false
 	}
 	if sc.Provides() {
-		return nil, battle, true
+		return nil, battle, nil, true
 	}
-	if _, err := s.store.Hangar(r.Context(), pt.ID, c.Slug); errors.Is(err, storage.ErrNoHangar) {
+	if _, err := s.store.Hangar(r.Context(), pt.ID, c.Key); errors.Is(err, storage.ErrNoHangar) {
 		log.Printf("complete %s: the campaign has no hangar, so the battle's damage is not written back", sc.ID)
-		return nil, battle, true
+		return nil, battle, nil, true
 	} else if err != nil {
 		http.Error(w, "could not load your hangar", http.StatusInternalServerError)
-		return nil, nil, false
+		return nil, nil, nil, false
 	}
+	missingIDs, missing := missingUnits(op.Deployed, func(id string) bool { _, ok := battle[id]; return ok })
 	return func(hangar map[string]any) (int, error) {
 		if err := mekbay.UpgradeHangar(hangar); err != nil {
 			return 0, err
@@ -178,6 +186,7 @@ func (s *Server) battleWriteBack(w http.ResponseWriter, r *http.Request, pt stor
 		if rep := mekbay.CommitState(hangar, battle); len(rep.Skipped) > 0 {
 			log.Printf("battle write-back: %d units written, no match in the hangar for %v", rep.Matched, rep.Skipped)
 		}
+		mekbay.MarkDestroyed(hangar, missingIDs)
 		return 0, nil
-	}, battle, true
+	}, battle, missing, true
 }

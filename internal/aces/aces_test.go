@@ -1,6 +1,7 @@
 package aces
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/davidzech/Battletech/internal/catalog"
@@ -126,5 +127,70 @@ func TestCampaignsAndDifficulties(t *testing.T) {
 	}
 	if _, err := ParseSortieName(""); err == nil {
 		t.Error("empty sortie name")
+	}
+}
+
+// A unit's damage level from what a battle did to it: Alpha Strike's crippling damage is no armor left and half the structure or less.
+func TestDamageFromBattle(t *testing.T) {
+	u := catalog.Unit{ASArmor: 6, ASStruct: 4}
+	for _, c := range []struct {
+		armor, structure, crits int
+		destroyed               bool
+		want                    Damage
+	}{
+		{0, 0, 0, false, DamageNone}, {2, 0, 0, false, DamageArmor}, {0, 0, 1, false, DamageStructure}, {6, 1, 0, false, DamageStructure},
+		{6, 2, 0, false, DamageCrippled}, {5, 3, 0, false, DamageStructure}, {6, 4, 0, false, DamageDestroyed}, {0, 0, 0, true, DamageDestroyed},
+	} {
+		if got := DamageFromBattle(u, c.armor, c.structure, c.crits, c.destroyed); got != c.want {
+			t.Errorf("%+v: %q", c, got)
+		}
+	}
+}
+
+// The rulebook's examples: 860 SP earned, a cap of 80, three pilots who took part and one who sat out: 80 each and 40 (280 in all). Earnings short of that
+// are divided evenly; none, or a warchest at nothing, pay nothing.
+func TestPilotShares(t *testing.T) {
+	for _, c := range []struct{ earnings, balance, capSP, took, satOut, full, half int }{
+		{860, 1260, 80, 3, 1, 80, 40},
+		{410, 810, 70, 3, 1, 70, 35},
+		{140, 540, 80, 3, 1, 40, 20},
+		{0, 400, 80, 3, 1, 0, 0},
+		{300, 0, 80, 3, 1, 0, 0},
+		{300, 700, 0, 3, 1, 0, 0},
+	} {
+		if full, half := PilotShares(c.earnings, c.balance, c.capSP, c.took, c.satOut); full != c.full || half != c.half {
+			t.Errorf("%+v: %d and %d", c, full, half)
+		}
+	}
+	if SalvageTarget("BM") != 4 || SalvageTarget("CV") != 6 || SalvageTarget("BA") != 8 || SalvageTarget("CI") != 10 {
+		t.Error("salvage targets")
+	}
+	if CrewResult(3) != CrewKilled || CrewResult(4) != CrewWounded || CrewResult(6) != CrewWounded || CrewResult(7) != CrewFine {
+		t.Error("crew results")
+	}
+}
+
+// A unit removed from its battle in MekBay: the reasons its type can have. A 'Mech's Unit Destroyed or a vehicle's Crew Killed, an Ammo hit, a VTOL's crash;
+// battle armor takes no critical hits, so only another destruction.
+func TestRemovalReasons(t *testing.T) {
+	values := func(u catalog.Unit) string {
+		var out []string
+		for _, r := range RemovalReasons(u) {
+			out = append(out, r.Value)
+		}
+		return strings.Join(out, ",")
+	}
+	for _, c := range []struct {
+		u    catalog.Unit
+		want string
+	}{
+		{catalog.Unit{ASType: "BM", ASMove: "10\""}, "crew-crit,ammo,other"},
+		{catalog.Unit{ASType: "CV", ASMove: "10\"h"}, "crew-crit,ammo,other"},
+		{catalog.Unit{ASType: "CV", ASMove: "20\"v"}, "crew-crit,ammo,crash,other"},
+		{catalog.Unit{ASType: "BA", ASMove: "6\"j"}, "other"},
+	} {
+		if got := values(c.u); got != c.want {
+			t.Errorf("%+v: %s, want %s", c.u, got, c.want)
+		}
 	}
 }

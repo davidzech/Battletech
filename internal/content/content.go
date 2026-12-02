@@ -108,6 +108,11 @@ type ForceFile struct {
 // Campaign is a folder containing Scenario_NNN folders.
 type Campaign struct {
 	Slug string
+	// Key and Base place the campaign in one of the player's forces (a run of it): Key is the run's storage key (the slug for a player's first force of
+	// the campaign, slug~<id> for another, "" for none: the preview), Base the URL its pages live under (/classic/<slug>/<run id>/, or the preview's
+	// /classic/<slug>/preview/). The library loads campaigns as their preview; ForRun scopes one to a run.
+	Key  string
+	Base string
 	Dir  string // absolute path of the campaign's folder
 	// Icon is the campaign's emblem on the home page's campaign list (Intro.md front matter icon: a file in the campaign's images/ folder, e.g. images/icon.webp,
 	// served at /<campaign>/images/<file>); "" for none.
@@ -286,12 +291,31 @@ func humanize(name string) string {
 	return strings.ReplaceAll(camelGap.ReplaceAllString(name, "$1 $2"), "_", " ")
 }
 
+// Home is the campaign's page: the list of the player's forces of it, /classic/<slug>/ (its images are served under it too).
+func (c *Campaign) Home() string { return "/classic/" + c.Slug + "/" }
+
+// ForRun is the campaign scoped to one of the player's forces: its storage key and run ID (the run's URL is Home + runID).
+func (c *Campaign) ForRun(key, runID string) *Campaign {
+	cp := *c
+	cp.Key, cp.Base = key, c.Home()+runID+"/"
+	return &cp
+}
+
+// Preview says whether the campaign is the preview: no force of the player's.
+func (c *Campaign) Preview() bool { return c.Key == "" }
+
+// SlugOfKey is the campaign slug a run's storage key belongs to: the key itself, or what comes before "~" (another force of the same campaign).
+func SlugOfKey(key string) string {
+	slug, _, _ := strings.Cut(key, "~")
+	return slug
+}
+
 // ImageURL is where the site serves the campaign's banner (its images/ folder), or "" when it has none.
 func (c *Campaign) ImageURL() string {
 	if c == nil || c.Image == "" {
 		return ""
 	}
-	return "/" + c.Slug + "/images/" + c.Image
+	return c.Home() + "images/" + c.Image
 }
 
 // IconURL is where the site serves the campaign's icon (its images/ folder), or "" when it has none.
@@ -299,7 +323,7 @@ func (c *Campaign) IconURL() string {
 	if c == nil || c.Icon == "" {
 		return ""
 	}
-	return "/" + c.Slug + "/images/" + c.Icon
+	return c.Home() + "images/" + c.Icon
 }
 
 // introMeta is a campaign's Intro.md front matter: the campaign-wide settings (see Campaign).
@@ -441,6 +465,7 @@ func (l Library) load(name string) (*Campaign, bool) {
 		return nil, false
 	}
 	c := &Campaign{Slug: strings.ToLower(name), Label: humanize(name), Dir: dir}
+	c.Base = c.Home() + "preview/"
 	problem := func(file string, err error) {
 		if err != nil {
 			c.Problems = append(c.Problems, file+": "+err.Error())

@@ -66,7 +66,7 @@ func TestNamedPilotsFlow(t *testing.T) {
 	if r := post(t, srv, "/api/pilots", pilots("name", "Alrek"), cookie, srv.URL); r.StatusCode != http.StatusBadRequest {
 		t.Fatalf("campaign not started: %d", r.StatusCode)
 	}
-	if c := body(t, srv, "/refusalwar/", cookie); strings.Contains(c, `id="pilots"`) {
+	if c := body(t, srv, "/classic/refusalwar/1/", cookie); strings.Contains(c, `id="pilots"`) {
 		t.Fatal("the pilots panel belongs to a started campaign")
 	}
 	id := playthroughID("wolfpack2026")
@@ -76,7 +76,7 @@ func TestNamedPilotsFlow(t *testing.T) {
 	}
 
 	// A started campaign asks for its two starting pilots.
-	if c := body(t, srv, "/refusalwar/manage/", cookie); !strings.Contains(c, `id="pilots"`) || strings.Contains(c, "needs 2 named pilots") || strings.Contains(c, `id="pilot-add"`) {
+	if c := body(t, srv, "/classic/refusalwar/1/manage/", cookie); !strings.Contains(c, `id="pilots"`) || strings.Contains(c, "needs 2 named pilots") || strings.Contains(c, `id="pilot-add"`) {
 		t.Fatalf("pilots panel: %.2500s", c)
 	}
 
@@ -108,7 +108,7 @@ func TestNamedPilotsFlow(t *testing.T) {
 	if r := post(t, srv, "/api/pilots", pilots("name", "Fifth"), cookie, srv.URL); r.StatusCode != http.StatusBadRequest {
 		t.Fatalf("a fifth pilot should be refused: %d", r.StatusCode)
 	}
-	c := body(t, srv, "/refusalwar/manage/", cookie)
+	c := body(t, srv, "/classic/refusalwar/1/manage/", cookie)
 	if strings.Contains(c, "needs 2 named pilots") || strings.Contains(c, `id="pilot-add"`) || !strings.Contains(c, "Alrek") || !strings.Contains(c, "Sybille") {
 		t.Fatalf("with four pilots there is nothing left to ask for: %.3000s", c)
 	}
@@ -127,7 +127,7 @@ func TestNamedPilotsFlow(t *testing.T) {
 	if ps[0].SP != (pilot.SPAllocation{Gunnery: 300, EdgeTokens: 60}) {
 		t.Fatalf("allocation = %+v", ps[0].SP)
 	}
-	c = body(t, srv, "/refusalwar/manage/", cookie)
+	c = body(t, srv, "/classic/refusalwar/1/manage/", cookie)
 	if !strings.Contains(c, `<span class="stat-value">3</span>`) || !strings.Contains(c, "SP earned <b>510</b>") || !strings.Contains(c, `stat-next">300/700 SP<`) || !strings.Contains(c, "<b>2</b>") || !strings.Contains(c, `stat-bar"><span style="width: 0%"`) { // 300 is the level-3 breakpoint: 0% of the way on to 700
 		t.Fatalf("the page should show the new levels (gunnery 3, edge 2): %.4000s", c)
 	}
@@ -142,7 +142,7 @@ func TestNamedPilotsFlow(t *testing.T) {
 	if got := post(t, srv, "/api/pilots/allocate", pilots("pilot", ps[1].ID, "earned", "100"), cookie, srv.URL).StatusCode; got != http.StatusNotFound {
 		t.Errorf("SP earned by the fallen: %d", got)
 	}
-	if c := body(t, srv, "/refusalwar/manage/", cookie); !strings.Contains(c, "Killed in Action") || !strings.Contains(c, `class="rec-revive"`) || !strings.Contains(c, `class="rec-kia"`) || strings.Contains(c, `id="pilot-add"`) {
+	if c := body(t, srv, "/classic/refusalwar/1/manage/", cookie); !strings.Contains(c, "Killed in Action") || !strings.Contains(c, `class="rec-revive"`) || !strings.Contains(c, `class="rec-kia"`) || strings.Contains(c, `id="pilot-add"`) {
 		t.Fatalf("a fallen pilot should show, and free a place: %.3000s", c)
 	}
 	if r := post(t, srv, "/api/pilots", pilots("name", "Replacement"), cookie, srv.URL); r.StatusCode != http.StatusNoContent {
@@ -158,7 +158,7 @@ func TestStartWizardSubmission(t *testing.T) {
 	id := playthroughID("wolfpack2026")
 
 	// The wizard page carries what the script needs: the pilot count, the SP budget and the ladders.
-	page := body(t, srv, "/refusalwar/manage/", cookie)
+	page := body(t, srv, "/classic/refusalwar/", cookie)
 	for _, want := range []string{`id="start-wizard"`, `data-pilots="2"`, `data-sp="150"`, `data-ladders="[{&#34;key&#34;:&#34;gunnery&#34;`, `id="wiz-progress"`, `id="wizard-open"`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("wizard page is missing %s", want)
@@ -231,17 +231,20 @@ func TestStartWizardSubmission(t *testing.T) {
 	if ps[0].EdgeTokens() != 2 || ps[1].Piloting() != 4 || ps[1].EdgeAbilities() != 0 {
 		t.Errorf("levels follow the ladders: %+v", ps)
 	}
-	if c := body(t, srv, "/refusalwar/manage/", cookie); !strings.Contains(c, "Katarina") || strings.Contains(c, "needs 2 named pilots") || strings.Contains(c, `id="start-wizard"`) || strings.Contains(c, `id="run-dialog"`) {
+	if c := body(t, srv, "/classic/refusalwar/1/manage/", cookie); !strings.Contains(c, "Katarina") || strings.Contains(c, "needs 2 named pilots") || strings.Contains(c, `id="start-wizard"`) || strings.Contains(c, `id="run-dialog"`) {
 		t.Fatalf("a started campaign shows its pilots and no change-link dialog: %.3000s", c)
 	}
 
-	// Submitting the wizard again is refused, and duplicates nothing.
+	// Submitting the wizard again starts a second force, with pilots of its own: the first force's are untouched.
 	other := "https://mekbay.com/?instance=01a12f98-8a21-7d12-b43d-52bb70872376"
-	if r := post(t, srv, "/api/campaign/start", startForm(other, "Alrek", "Katarina"), cookie, srv.URL); r.StatusCode != http.StatusConflict {
+	if r := post(t, srv, "/api/campaign/start", startForm(other, "Alrek", "Katarina"), cookie, srv.URL); r.StatusCode != http.StatusNoContent {
 		t.Fatalf("second submit: %d", r.StatusCode)
 	}
 	if ps, _ := store.Pilots(ctx, id, "refusalwar"); len(ps) != 2 {
-		t.Fatalf("a second submit must not duplicate pilots: %+v", ps)
+		t.Fatalf("the first force keeps its own two pilots: %+v", ps)
+	}
+	if ps, _ := store.Pilots(ctx, id, "refusalwar~2"); len(ps) != 2 {
+		t.Fatalf("the second force has its own: %+v", ps)
 	}
 }
 
@@ -265,7 +268,7 @@ func TestDeleteCampaign(t *testing.T) {
 		t.Fatal("a refused delete removed the campaign")
 	}
 	// The page offers the delete button with its confirmation popup while the campaign is started.
-	if page := body(t, srv, "/refusalwar/", cookie); !strings.Contains(page, `id="delete-dialog"`) || !strings.Contains(page, `id="danger-zone"`) {
+	if page := body(t, srv, "/classic/refusalwar/1/manage/", cookie); !strings.Contains(page, `id="delete-dialog"`) || !strings.Contains(page, `id="danger-zone"`) {
 		t.Error("a started campaign should show the delete button and its confirmation popup")
 	}
 
@@ -278,8 +281,8 @@ func TestDeleteCampaign(t *testing.T) {
 	if ps, _ := store.Pilots(ctx, id, "refusalwar"); len(ps) != 0 {
 		t.Errorf("the pilots should be gone: %v", ps)
 	}
-	if page := body(t, srv, "/refusalwar/", cookie); strings.Contains(page, `id="delete-dialog"`) || !strings.Contains(page, `id="wizard-open"`) {
-		t.Error("after deleting, the campaign should offer to start again and no delete button")
+	if page := body(t, srv, "/classic/refusalwar/", cookie); strings.Contains(page, `href="/classic/refusalwar/1/"`) || !strings.Contains(page, `id="wizard-open"`) {
+		t.Error("after deleting, the campaign's forces list no longer has the force, and offers a new one")
 	}
 	// Deleting what isn't started is refused, and the company survives.
 	if r := post(t, srv, "/api/campaign/delete", form, cookie, srv.URL); r.StatusCode != http.StatusBadRequest {
@@ -297,8 +300,8 @@ func TestManageAndOverview(t *testing.T) {
 	srv, _, cookie := startedCompany(t)
 	// The overview is compressed: the pilots as a table, a place for the units, a link to the manage page, and none of the
 	// management controls.
-	over := body(t, srv, "/refusalwar/", cookie)
-	for _, want := range []string{`id="force-overview"`, `id="force-units"`, `href="/refusalwar/manage/"`, "Manage force", "Alrek", "Katarina", `/portraits/`} {
+	over := body(t, srv, "/classic/refusalwar/1/", cookie)
+	for _, want := range []string{`id="force-overview"`, `id="force-units"`, `href="/classic/refusalwar/1/manage/"`, "Manage force", "Alrek", "Katarina", `/portraits/`} {
 		if !strings.Contains(over, want) {
 			t.Errorf("overview is missing %q", want)
 		}
@@ -308,14 +311,14 @@ func TestManageAndOverview(t *testing.T) {
 			t.Errorf("overview should not hold %q", not)
 		}
 	}
-	// The campaign page's Danger zone holds Edit keywords and Delete campaign; the Manage page's keeps Advanced Management.
-	for _, want := range []string{`id="danger-zone"`, `id="keywords-open"`, `id="delete-dialog"`} {
-		if !strings.Contains(over, want) {
-			t.Errorf("the campaign page's Danger zone is missing %q", want)
+	// The overview has no Danger zone or History: they are the Manage page's, as on an Aces force.
+	for _, not := range []string{`id="danger-zone"`, `id="keywords-open"`, `id="delete-dialog"`, `id="history-open"`} {
+		if strings.Contains(over, not) {
+			t.Errorf("the overview should not hold %q", not)
 		}
 	}
 	// The manage page holds all of them.
-	man := body(t, srv, "/refusalwar/manage/", cookie)
+	man := body(t, srv, "/classic/refusalwar/1/manage/", cookie)
 	for _, want := range []string{`id="sp-dialog"`, `class="button pilot-sp"`, "Purchase New Units", `id="records-open"`} {
 		if !strings.Contains(man, want) {
 			t.Errorf("manage page is missing %q", want)
@@ -354,22 +357,25 @@ func TestManageAndOverview(t *testing.T) {
 func TestManageNeedsAStartedCampaign(t *testing.T) {
 	srv, _ := newTestServer(t)
 	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	// No seed at all: back to the campaign page.
-	r, err := client.Get(srv.URL + "/refusalwar/manage/")
+	// A force's Manage page is the force's: with no seed, or no such force of the account's, there is none.
+	r, err := client.Get(srv.URL + "/classic/refusalwar/1/manage/")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.StatusCode != http.StatusSeeOther || r.Header.Get("Location") != "/refusalwar/" {
-		t.Errorf("no seed: %d %q", r.StatusCode, r.Header.Get("Location"))
+	if r.StatusCode != http.StatusNotFound {
+		t.Errorf("no seed: %d", r.StatusCode)
 	}
-	// A company that hasn't started the campaign: the same.
 	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026"}}, nil, "").Cookies()[0]
-	req, _ := http.NewRequest("GET", srv.URL+"/refusalwar/manage/", nil)
+	req, _ := http.NewRequest("GET", srv.URL+"/classic/refusalwar/1/manage/", nil)
 	req.AddCookie(cookie)
-	if r, err := client.Do(req); err != nil || r.StatusCode != http.StatusSeeOther {
-		t.Errorf("not started: %v %v", r, err)
+	if r, err := client.Do(req); err != nil || r.StatusCode != http.StatusNotFound {
+		t.Errorf("no such force: %v %v", r, err)
 	}
-	if r, _ := client.Get(srv.URL + "/nope/manage/"); r.StatusCode != http.StatusNotFound {
+	// The preview has no Manage page: "manage" there is a mission that doesn't exist.
+	if r, _ := client.Get(srv.URL + "/classic/refusalwar/preview/manage/"); r.StatusCode != http.StatusNotFound {
+		t.Errorf("the preview's manage: %d", r.StatusCode)
+	}
+	if r, _ := client.Get(srv.URL + "/classic/nope/1/manage/"); r.StatusCode != http.StatusNotFound {
 		t.Errorf("unknown campaign: %d", r.StatusCode)
 	}
 }
@@ -502,11 +508,11 @@ func TestReviveAndDeletePilots(t *testing.T) {
 	if got := do("/api/pilots/fallen", a.ID); got != http.StatusNoContent {
 		t.Fatalf("kia: %d", got)
 	}
-	page := body(t, srv, "/refusalwar/manage/", cookie)
+	page := body(t, srv, "/classic/refusalwar/1/manage/", cookie)
 	if !strings.Contains(page, "Memorial") || strings.Contains(page, `<li class="pilot" data-pilot="`+a.ID) || !strings.Contains(page, `<li class="pilot kia" data-pilot="`+a.ID) || !strings.Contains(page, `<li class="pilot" data-pilot="`+b.ID) {
 		t.Error("the killed pilot should leave the active list for the memorial, and stay in the records")
 	}
-	if over := body(t, srv, "/refusalwar/", cookie); strings.Contains(over, a.Name+"</b>") {
+	if over := body(t, srv, "/classic/refusalwar/1/", cookie); strings.Contains(over, a.Name+"</b>") {
 		t.Error("the overview should not show a pilot killed in action")
 	}
 	if got := do("/api/pilots/revive", a.ID); got != http.StatusNoContent {
@@ -586,7 +592,7 @@ func TestDismissPilot(t *testing.T) {
 	if len(ps) != 1 || ps[0].ID != b.ID {
 		t.Errorf("the dismissed pilot is gone, the other stays: %+v", ps)
 	}
-	page := body(t, srv, "/refusalwar/manage/", cookie)
+	page := body(t, srv, "/classic/refusalwar/1/manage/", cookie)
 	if strings.Contains(page, "Memorial") || strings.Contains(page, `data-pilot="`+a.ID) {
 		t.Error("a dismissed pilot is not in the memorial or the records")
 	}
@@ -625,7 +631,7 @@ func TestRepairEndpoints(t *testing.T) {
 		t.Errorf("cross-origin reset: %d", got)
 	}
 	// The records dialog offers both repairs for every pilot.
-	page := body(t, srv, "/refusalwar/manage/", cookie)
+	page := body(t, srv, "/classic/refusalwar/1/manage/", cookie)
 	for _, want := range []string{`class="rec-reset"`, `class="rec-total"`, `id="number-dialog"`, `data-allocated="150"`, `data-total="150"`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the records dialog is missing %q", want)
@@ -682,7 +688,7 @@ func TestSetPilotMVPs(t *testing.T) {
 	set := func(pilot, mvps, origin string) int {
 		return post(t, srv, "/api/pilots/mvps", url.Values{"campaign": {"refusalwar"}, "pilot": {pilot}, "mvps": {mvps}}, cookie, origin).StatusCode
 	}
-	if !strings.Contains(body(t, srv, "/refusalwar/manage/", cookie), `class="rec-mvps-set"`) {
+	if !strings.Contains(body(t, srv, "/classic/refusalwar/1/manage/", cookie), `class="rec-mvps-set"`) {
 		t.Error("the records dialog has no Set MVPs button")
 	}
 	if got := set(pl, "3", "https://evil.example"); got != http.StatusForbidden {
@@ -702,7 +708,7 @@ func TestSetPilotMVPs(t *testing.T) {
 	if ps, _ := store.Pilots(ctx, id, "refusalwar"); ps[0].MVPs != 12 || ps[1].MVPs != 0 {
 		t.Errorf("after setting 12: %d, %d", ps[0].MVPs, ps[1].MVPs)
 	}
-	if page := body(t, srv, "/refusalwar/", cookie); !strings.Contains(page, "MVP count was set to 12 (Advanced Management).") {
+	if page := body(t, srv, "/classic/refusalwar/1/manage/", cookie); !strings.Contains(page, "MVP count was set to 12 (Advanced Management).") {
 		t.Error("the History has no line for it")
 	}
 }
@@ -751,7 +757,7 @@ func TestRenamePilots(t *testing.T) {
 	if ps[0].Name != "ALREK PRIME" || ps[1].Name != "Katarina the Fallen" {
 		t.Errorf("names after renaming: %q %q", ps[0].Name, ps[1].Name)
 	}
-	if page := body(t, srv, "/refusalwar/manage/", cookie); strings.Count(page, `class="name-edit"`) != 3 || !strings.Contains(page, `class="name-edit"`) || !strings.Contains(page, `name-text">ALREK PRIME<`) {
+	if page := body(t, srv, "/classic/refusalwar/1/manage/", cookie); strings.Count(page, `class="name-edit"`) != 3 || !strings.Contains(page, `class="name-edit"`) || !strings.Contains(page, `name-text">ALREK PRIME<`) {
 		t.Error("the records dialog should offer the pencil and show the new name")
 	}
 }
@@ -763,14 +769,14 @@ func TestStatBoxCaptions(t *testing.T) {
 	id := playthroughID("wolfpack2026")
 	ps, _ := store.Pilots(ctx, id, "refusalwar")
 	// The starting pilots hold 90 or 60 SP in some columns: closeness shows as SP/needed.
-	page := body(t, srv, "/refusalwar/manage/", cookie)
+	page := body(t, srv, "/classic/refusalwar/1/manage/", cookie)
 	if !strings.Contains(page, `stat-next">0/100 SP<`) || strings.Contains(page, "top level") || strings.Contains(page, "next:") || strings.Contains(page, " at 100 SP") {
 		t.Errorf("captions should read next: SP/needed SP: %.1500s", page)
 	}
 	if err := store.ApplySP(ctx, id, "refusalwar", ps[0].ID, 1000000, pilot.SPAllocation{Gunnery: 1000000}); err != nil {
 		t.Fatal(err)
 	}
-	if page := body(t, srv, "/refusalwar/manage/", cookie); !strings.Contains(page, `stat-next">max<`) {
+	if page := body(t, srv, "/classic/refusalwar/1/manage/", cookie); !strings.Contains(page, `stat-next">max<`) {
 		t.Error("a column at its top level should say max")
 	}
 }
@@ -792,7 +798,7 @@ func TestPilotRanksEndToEnd(t *testing.T) {
 
 	// The starting pilots are cadets, shown as a plain label under the portrait: the rank is changed only in Advanced Management (Danger zone), where each
 	// pilot's rank button opens the Change rank dialog with Refusal War's eight ranks. The Recruit dialog has no picker: recruits join as MechWarriors.
-	page := body(t, srv, "/refusalwar/manage/", cookie)
+	page := body(t, srv, "/classic/refusalwar/1/manage/", cookie)
 	for _, want := range []string{`<span class="rank-label">Cadet</span>`, `class="rank-btn rec-rank-btn"`, `aria-label="Change Alrek&rsquo;s rank">Cadet</button>`, `id="rank-dialog"`, `<option value="Star Captain">`, `<option value="Khan">`, `data-rank="Cadet"`, "Joins as MechWarrior."} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the manage page is missing %q", want)
@@ -829,18 +835,18 @@ func TestPilotRanksEndToEnd(t *testing.T) {
 	if got := status(form("rank", "Star Captain")); got != http.StatusNoContent {
 		t.Fatalf("set rank: %d", got)
 	}
-	page = body(t, srv, "/refusalwar/manage/", cookie)
+	page = body(t, srv, "/classic/refusalwar/1/manage/", cookie)
 	if !strings.Contains(page, `<span class="rank-label">Star Captain</span>`) || !strings.Contains(page, `&rsquo;s rank">Star Captain</button>`) || !strings.Contains(page, `data-rank="Star Captain"`) {
 		t.Error("the card should show the new rank")
 	}
-	if over := body(t, srv, "/refusalwar/", cookie); !strings.Contains(over, "Star Captain &middot; ") {
+	if over := body(t, srv, "/classic/refusalwar/1/", cookie); !strings.Contains(over, "Star Captain &middot; ") {
 		t.Error("the overview should show the rank beside the SP")
 	}
 	// A pilot Killed in Action keeps their rank, shown (but not editable) in the memorial.
 	if got := post(t, srv, "/api/pilots/fallen", form(), cookie, srv.URL).StatusCode; got != http.StatusNoContent {
 		t.Fatal(got)
 	}
-	page = body(t, srv, "/refusalwar/manage/", cookie)
+	page = body(t, srv, "/classic/refusalwar/1/manage/", cookie)
 	if !strings.Contains(page, `<span class="rank-label">Star Captain</span>`) {
 		t.Error("the memorial should show the rank as a label")
 	}
@@ -849,7 +855,7 @@ func TestPilotRanksEndToEnd(t *testing.T) {
 // The stat boxes say "Abilities" (a full "Edge abilities" wraps); the slider rows keep the full name.
 func TestStatBoxLabels(t *testing.T) {
 	srv, _, cookie := startedCompany(t)
-	page := body(t, srv, "/refusalwar/manage/", cookie)
+	page := body(t, srv, "/classic/refusalwar/1/manage/", cookie)
 	if !strings.Contains(page, `stat-label">Abilities<`) || strings.Contains(page, `stat-label">Edge abilities<`) {
 		t.Error("the pilot cards' boxes should say Abilities")
 	}
@@ -870,7 +876,7 @@ func TestRecruitNewPilot(t *testing.T) {
 		return post(t, srv, "/api/pilots", v, cookie, srv.URL).StatusCode
 	}
 	// The button sits under the active pilots (above the memorial) and opens the one-step dialog.
-	page := body(t, srv, "/refusalwar/manage/", cookie)
+	page := body(t, srv, "/classic/refusalwar/1/manage/", cookie)
 	for _, want := range []string{`id="recruit-open"`, ">Recruit New Pilot</button>", `id="recruit-dialog"`, `id="recruit-name"`, `id="recruit-portrait"`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the manage page is missing %q", want)
@@ -961,7 +967,7 @@ func TestRecruitNewPilot(t *testing.T) {
 		t.Fatalf("defaults: %+v", ps[3])
 	}
 	// A command holds four living pilots: the button is disabled, and the server refuses a fifth.
-	page = body(t, srv, "/refusalwar/manage/", cookie)
+	page = body(t, srv, "/classic/refusalwar/1/manage/", cookie)
 	if !strings.Contains(page, `id="recruit-open" disabled`) || !strings.Contains(page, "Your command is full: 4 of 4 pilots.") {
 		t.Error("with four living pilots the button should be disabled, with a reason")
 	}
@@ -972,7 +978,7 @@ func TestRecruitNewPilot(t *testing.T) {
 	if got := post(t, srv, "/api/pilots/fallen", url.Values{"campaign": {"refusalwar"}, "pilot": {ps[0].ID}}, cookie, srv.URL).StatusCode; got != http.StatusNoContent {
 		t.Fatal(got)
 	}
-	page = body(t, srv, "/refusalwar/manage/", cookie)
+	page = body(t, srv, "/classic/refusalwar/1/manage/", cookie)
 	if strings.Contains(page, `id="recruit-open" disabled`) {
 		t.Error("a killed pilot frees a place")
 	}
@@ -1001,7 +1007,7 @@ func TestSetWarchest(t *testing.T) {
 	if run, _, _ := store.Run(ctx, id, "refusalwar"); run.Warchest != 1234 {
 		t.Errorf("warchest %d, want 1234", run.Warchest)
 	}
-	page := body(t, srv, "/refusalwar/manage/", cookie)
+	page := body(t, srv, "/classic/refusalwar/1/manage/", cookie)
 	for _, want := range []string{`id="warchest-form"`, `value="1234"`, "1,234 SP"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the Manage page is missing %q", want)
@@ -1033,7 +1039,7 @@ func TestStartWizardKnowsTheFirstRank(t *testing.T) {
 	srv, _ := newTestServer(t)
 	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026"}}, nil, "").Cookies()[0]
 	post(t, srv, "/api/account", url.Values{"account": {"Wolf Pack"}}, cookie, srv.URL)
-	if p := body(t, srv, "/refusalwar/", cookie); !strings.Contains(p, `data-first-rank="Cadet"`) || !strings.Contains(p, "/static/pilotcard.js") {
+	if p := body(t, srv, "/classic/refusalwar/", cookie); !strings.Contains(p, `data-first-rank="Cadet"`) || !strings.Contains(p, "/static/pilotcard.js") {
 		t.Error("the wizard knows the first rank and loads the compact pilot cards")
 	}
 	if (&content.Campaign{}).FirstRank() != "" {
@@ -1044,7 +1050,7 @@ func TestStartWizardKnowsTheFirstRank(t *testing.T) {
 // Every page loads the shared helpers (static/dom.js) before any script of its own, since those scripts use Dom.el and Dom.commas.
 func TestPagesLoadTheSharedHelpersFirst(t *testing.T) {
 	srv, _, cookie := startedCompany(t)
-	for _, path := range []string{"/", "/refusalwar/", "/refusalwar/manage/", "/refusalwar/scenario_001/"} {
+	for _, path := range []string{"/", "/classic/refusalwar/1/", "/classic/refusalwar/1/manage/", "/classic/refusalwar/1/scenario_001/"} {
 		p := body(t, srv, path, cookie)
 		dom := strings.Index(p, `<script src="/static/dom.js"></script>`)
 		first := strings.Index(p, `<script src="/static/`)

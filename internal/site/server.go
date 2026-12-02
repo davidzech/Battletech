@@ -6,6 +6,8 @@ import (
 	"embed"
 	"encoding/hex"
 	"fmt"
+	"github.com/davidzech/Battletech/internal/aces"
+	"github.com/davidzech/Battletech/internal/format"
 	"html/template"
 	"log"
 	"net/http"
@@ -13,6 +15,7 @@ import (
 	"path"
 	"path/filepath"
 	"strconv"
+	"strings"
 
 	"github.com/davidzech/Battletech/internal/content"
 	"github.com/davidzech/Battletech/internal/mekbay"
@@ -51,32 +54,30 @@ type Crumb struct {
 
 // Page is the data every template receives.
 type Page struct {
-	Title string
-	// BackURL and BackLabel, when set, replace the Manage page's "Back to the campaign" link (it returns to the scenario the player came from).
-	BackURL, BackLabel string
-	Crumbs             []Crumb
-	Campaign           *content.Campaign
-	OnManagePage       bool // the Manage force page itself, which has no Manage force button in its header
-	Scenario           *content.Scenario
-	Cards              []Card
-	HasLocked          bool                   // some scenario cards are locked and hidden, so the campaign page offers 'Show all scenarios'
-	GraphLanes         int                    // how many lanes the path graph needs (the campaign page's, or a scenario page's Next missions)
-	ScenarioState      string                 // on a scenario page: completed, available or locked
-	NextScenarios      []Card                 // on a completed scenario's page: the scenarios it leads to, which are now available, as the campaign page's cards
-	Outcome            *content.OutcomeResult // on a completed scenario page: the recorded report of its outcome
-	Aftermath          template.HTML          // on a completed scenario page: its aftermath, following the recorded report (content.Scenario.AftermathFor)
-	NextSteps          template.HTML          // on a completed scenario page: its Next Steps text, while the choice it describes is still open
-	Images             []string               // URLs of the scenario's images
-	Seed               string                 // the visitor's seed ("" if none chosen yet)
-	Play               storage.Playthrough    // the visitor's playthrough (zero value if no seed)
-	Run                storage.CampaignRun    // the playthrough's run of this page's campaign (zero value until it is started)
-	History            []historyView          // a started campaign's history, newest first (the campaign page's History dialog)
-	HistoryFilters     []historyFilter        // the kinds the history holds, as the dialog's filter buttons
-	Pilots             []pilot.PilotView      // the run's named pilots
-	Keywords           []KeywordView          // on the campaign overview: the keywords the campaign has earned, oldest first
-	CanRecruit         bool                   // the command has room for another living named pilot, and the warchest can pay for them
-	RecruitNote        string                 // the short gray note under Recruit New Pilot: why it is unavailable, or what it costs
-	MaxPilots          int                    // most living named pilots a command may have
+	Title          string
+	Crumbs         []Crumb
+	Campaign       *content.Campaign
+	OnManagePage   bool // the Manage force page itself, which has no Manage force button in its header
+	Scenario       *content.Scenario
+	Cards          []Card
+	HasLocked      bool                   // some scenario cards are locked and hidden, so the campaign page offers 'Show all scenarios'
+	GraphLanes     int                    // how many lanes the path graph needs (the campaign page's, or a scenario page's Next missions)
+	ScenarioState  string                 // on a scenario page: completed, available or locked
+	NextScenarios  []Card                 // on a completed scenario's page: the scenarios it leads to, which are now available, as the campaign page's cards
+	Outcome        *content.OutcomeResult // on a completed scenario page: the recorded report of its outcome
+	Aftermath      template.HTML          // on a completed scenario page: its aftermath, following the recorded report (content.Scenario.AftermathFor)
+	NextSteps      template.HTML          // on a completed scenario page: its Next Steps text, while the choice it describes is still open
+	Images         []string               // URLs of the scenario's images
+	Seed           string                 // the visitor's seed ("" if none chosen yet)
+	Play           storage.Playthrough    // the visitor's playthrough (zero value if no seed)
+	Run            storage.CampaignRun    // the playthrough's run of this page's campaign (zero value until it is started)
+	History        []historyView          // a started campaign's history, newest first (the campaign page's History dialog)
+	HistoryFilters []historyFilter        // the kinds the history holds, as the dialog's filter buttons
+	Pilots         []pilot.PilotView      // the run's named pilots
+	Keywords       []KeywordView          // on the campaign overview: the keywords the campaign has earned, oldest first
+	CanRecruit     bool                   // the command has room for another living named pilot, and the warchest can pay for them
+	RecruitNote    string                 // the short gray note under Recruit New Pilot: why it is unavailable, or what it costs
+	MaxPilots      int                    // most living named pilots a command may have
 	// Hangar is the run's hangar (nil until it is started, or if it could not be loaded), which the campaign, scenario and Manage pages embed (see hangarjson.go).
 	Hangar         *mekbay.HangarForce
 	Ranks          []string        // the campaign's pilot ranks, lowest first (empty when it has none)
@@ -92,16 +93,45 @@ type Page struct {
 	DevReload      bool            // the server runs with -dev-reload, so the layout loads static/devreload.js
 	Lock           *BattleLock     // the battle in progress that locks the campaign (nil when none)
 	// The Aces pages (aces.go): AcesSetup is the choices and rules as JSON, AcesForce the force a force page draws as JSON, AcesForces the /aces/ list.
-	AcesSetup  string
-	AcesForce  string
-	AcesForces []acesForceCard
+	AcesSetup   string
+	AcesForce   string
+	AcesForces  []acesForceCard
+	AcesImports string // the account's forces whose campaign is complete, as JSON: what the New force wizard's Digital import can start from
+	AcesCards   []Card // the home page's Aces campaigns, each a row of its own
+	// AcesCampaign is the Aces campaign whose forces page this is (/aces/<campaign>/): the New force wizard starts forces of it.
+	AcesCampaign aces.Campaign
+	// MissionsDone is how many missions the run has completed (the Manage page's readout).
+	MissionsDone int
+	// AcesBook is a coded Aces campaign's force on its overview or a sortie page (acesbook.go).
+	AcesBook   *acesBookView
 	AcesDeploy *acesDeployPage // a force page's Deploy wizard (acessortie.go)
 }
 
 // BattleLock is the battle in progress that locks a campaign: while it runs nothing else may change the campaign (see battleLock), so the pages say so and
-// disable their controls. Mission is its name ("Scenario 002: Flame Tongue") and URL its page.
+// disable their controls. Mission is its name ("Scenario 002: Flame Tongue") and URL its page. An Aces sortie in progress locks its force the same way: Term
+// is then "sortie" (Classic's is "mission"), and URL is "" when the sortie is viewed from the page itself (a free-form
+// force's page, which has the Launch dialog: the banner's button opens it).
 type BattleLock struct {
-	Mission, URL, Slug string
+	Mission, URL, Slug, Term string
+}
+
+// acesLock is the banner of an Aces force whose sortie is in progress, for its pages other than that sortie's own (nil when none is): url is the sortie's
+// page ("" when the page itself views it).
+func acesLock(f storage.AcesForce, url string) *BattleLock {
+	op := f.Operation
+	if op == nil {
+		return nil
+	}
+	return &BattleLock{Mission: acesSortieLabel(op.Number, op.Name), URL: url, Term: "sortie"}
+}
+
+// Term is what the page's campaign calls a scenario, in lower case, for the start, view and complete flows' labels ("scenario" by default; an Aces sortie's
+// are "sortie").
+func (p Page) Term() string {
+	if p.Campaign != nil && p.Campaign.MissionTerm != "" {
+		return strings.ToLower(p.Campaign.MissionTerm)
+	}
+	return "scenario"
 }
 
 // OtherBattle says whether the page is locked by a battle in progress somewhere other than this page's own scenario: every page of the campaign except
@@ -117,6 +147,11 @@ type Card struct {
 	// but not taken, or numbered below the last completed one), which the graph needs on screen.
 	Graph  template.HTML
 	Passed bool
+	// Tag and TagKind: a note on the card and its kind (a coded Aces sortie's Leads to: always, unlocked or locked, by the branch's keyword conditions).
+	Tag, TagKind string
+	// InProgress marks the mission (or sortie) in progress, and Held a mission offered now that waits on it: it shows as locked until that one is completed
+	// or aborted (its node on the path stays as it is).
+	InProgress, Held bool
 	// A campaign card's emblem and era: Icon is the campaign's icon URL, Era its era's name and EraIcon that era's icon URL ("" for an era with no icon).
 	Icon, Era, EraIcon string
 	EraYears           string // the era's years, e.g. "3050–3061" ("" for an era the site doesn't know)
@@ -139,13 +174,18 @@ var eras = map[string]struct {
 	"Early Republic":                    {3081, 3100, ""},
 	"Late Republic":                     {3101, 3130, ""},
 	"Dark Age":                          {3131, 3150, ""},
-	"ilClan":                            {3151, 0, ""},
+	"ilClan":                            {3151, 0, "era-ilclan.png"},
 }
 
 // campaignCard is a campaign as the home page lists it: its name, how many players it is for, its emblem and its era.
 func campaignCard(c *content.Campaign) Card {
-	card := Card{Name: c.Label, Sub: c.PlayersLabel(), URL: "/" + c.Slug + "/", Era: c.AvailabilityEra, Icon: c.IconURL()}
-	if e, ok := eras[c.AvailabilityEra]; ok {
+	return eraCard(Card{Name: c.Label, Sub: c.PlayersLabel(), URL: c.Home(), Icon: c.IconURL()}, c.AvailabilityEra)
+}
+
+// eraCard is a campaign card with its era: its name, and its icon and years when the site knows them.
+func eraCard(card Card, era string) Card {
+	card.Era = era
+	if e, ok := eras[era]; ok {
 		if e.icon != "" {
 			card.EraIcon = "/static/" + e.icon
 		}
@@ -199,7 +239,7 @@ func NewHandler(contentRoot string, store *storage.Store, opts ...Option) http.H
 	if s.onProxy != nil {
 		s.onProxy(s.proxy)
 	}
-	for _, name := range []string{"home", "campaign", "manage", "scenario", "notfound", "aces", "acesforce"} {
+	for _, name := range []string{"home", "classic", "campaign", "manage", "scenario", "notfound", "aces", "acesforce", "acesoverview", "acesbooksortie"} {
 		s.pages[name] = template.Must(template.ParseFS(assets, "templates/layout.html", "templates/"+name+".html"))
 	}
 
@@ -274,15 +314,23 @@ func NewHandler(contentRoot string, store *storage.Store, opts ...Option) http.H
 	mux.HandleFunc("GET /api/aces/sortie/setup", s.acesSortieSetup)
 	mux.HandleFunc("POST /api/aces/sortie/start", s.acesSortieStart)
 	mux.HandleFunc("POST /api/aces/sortie/abort", s.acesSortieAbort)
-	mux.HandleFunc("GET /aces/{$}", s.acesHome)
-	mux.HandleFunc("GET /aces/forces/{force}/{$}", s.acesForcePage)
+	mux.HandleFunc("GET /api/aces/sortie/report", s.acesSortieReport)
+	mux.HandleFunc("GET /api/aces/sortie/status", s.acesSortieStatus)
+	mux.HandleFunc("POST /api/aces/sortie/complete", s.acesSortieComplete)
+	mux.HandleFunc("GET /aces/{$}", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/", http.StatusMovedPermanently) })
+	mux.HandleFunc("GET /aces/forces/{force}/{$}", s.acesForceRedirect)
+	mux.HandleFunc("GET /aces/{campaign}/{$}", s.acesCampaignPage)
+	mux.HandleFunc("GET /aces/{campaign}/{force}/{$}", s.acesForcePage)
+	mux.HandleFunc("GET /aces/{campaign}/{force}/{page}/{$}", s.acesForceSubpage)
 	mux.HandleFunc("GET /{$}", s.home)
-	mux.HandleFunc("GET /{campaign}/{$}", s.campaign)
-	mux.HandleFunc("GET /{campaign}/manage/{$}", s.manage)
-	mux.HandleFunc("GET /{campaign}/{scenario}/{$}", s.scenario)
-	mux.HandleFunc("GET /{campaign}/images/{file}", s.campaignImage)
-	mux.HandleFunc("GET /{campaign}/{scenario}/images/{file}", s.image)
-	mux.HandleFunc("GET /{campaign}/{scenario}/forces/{file}", s.force)
+	// Classic campaigns: /classic/<campaign>/ lists the visitor's forces of it; each force's pages live under /classic/<campaign>/<force>/, and the
+	// campaign's preview under /classic/<campaign>/preview/ (pageCampaign). The campaign's files are served under /classic/<campaign>/ too.
+	mux.HandleFunc("GET /classic/{campaign}/{$}", s.campaignForces)
+	mux.HandleFunc("GET /classic/{campaign}/{force}/{$}", s.campaign)
+	mux.HandleFunc("GET /classic/{campaign}/{force}/{page}/{$}", s.forcePage)
+	mux.HandleFunc("GET /classic/{campaign}/images/{file}", s.campaignImage)
+	mux.HandleFunc("GET /classic/{campaign}/{scenario}/images/{file}", s.image)
+	mux.HandleFunc("GET /classic/{campaign}/{scenario}/forces/{file}", s.force)
 	if s.bootID != "" {
 		mux.HandleFunc("GET /dev/reload", s.devReload)
 	}
@@ -308,7 +356,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name
 			p.Play = pt
 			if p.Campaign != nil {
 				p.Ladders, p.Portraits, p.Abilities = pilot.LaddersJSON, pilot.PortraitsJSON(), pilot.AbilitiesJSON
-				if run, _, err := s.store.Run(r.Context(), id, p.Campaign.Slug); err != nil {
+				if run, _, err := s.store.Run(r.Context(), id, p.Campaign.Key); err != nil {
 					log.Printf("load campaign run: %v", err)
 				} else {
 					p.Run = run
@@ -317,9 +365,9 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name
 					if sc, err := s.battleInProgress(r.Context(), id, p.Campaign, true); err != nil {
 						log.Printf("load the battle in progress: %v", err)
 					} else if sc != nil {
-						p.Lock = &BattleLock{Mission: p.Campaign.MissionName(*sc), URL: "/" + p.Campaign.Slug + "/" + sc.Slug + "/", Slug: sc.Slug}
+						p.Lock = &BattleLock{Mission: p.Campaign.MissionName(*sc), URL: p.Campaign.Base + sc.Slug + "/", Slug: sc.Slug, Term: p.Term()}
 					}
-					pilots, err := s.store.Pilots(r.Context(), id, p.Campaign.Slug)
+					pilots, err := s.store.Pilots(r.Context(), id, p.Campaign.Key)
 					if err != nil {
 						log.Printf("load named pilots: %v", err)
 					}
@@ -329,7 +377,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name
 					limit := p.Campaign.PilotLimit()
 					p.Ranks = p.Campaign.Ranks
 					if name == "campaign" || name == "scenario" || name == "manage" {
-						if h, err := s.loadHangar(r.Context(), id, p.Campaign.Slug); err != nil {
+						if h, err := s.loadHangar(r.Context(), id, p.Campaign.Key); err != nil {
 							log.Printf("load the hangar: %v", err)
 						} else {
 							p.Hangar = &h
@@ -343,12 +391,16 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name
 						if ok {
 							p.Keywords = keywordViews(p.Campaign, ledger)
 						}
-						if name == "campaign" {
+						if name == "manage" {
 							p.KeywordChoices = keywordChoices(p.Campaign, ledger) // the Danger zone's Edit keywords
 						}
 					}
-					if name == "campaign" {
+					if name == "manage" {
+						// The Manage page's top (as an Aces force's): History, and the missions completed beside the warchest and the hangar's base BV.
 						p.History, p.HistoryFilters = s.historyViews(r, id, p.Campaign)
+						if done, err := s.store.Completions(r.Context(), id, p.Campaign.Key); err == nil {
+							p.MissionsDone = len(done)
+						}
 					}
 					p.MaxPilots = limit
 				}
@@ -377,6 +429,19 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name
 	_, _ = buf.WriteTo(w)
 }
 
+// runOf is the visitor's run the campaign is scoped to (the zero run for the preview, or when it can't be read).
+func (s *Server) runOf(r *http.Request, c *content.Campaign) storage.CampaignRun {
+	seed := currentSeed(r)
+	if seed == "" || c.Preview() {
+		return storage.CampaignRun{}
+	}
+	run, _, err := s.store.Run(r.Context(), playthroughID(seed), c.Key)
+	if err != nil {
+		log.Printf("load the run: %v", err)
+	}
+	return run
+}
+
 func (s *Server) notFound(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, http.StatusNotFound, "notfound", Page{Title: "Not found | Campaigns"})
 }
@@ -392,22 +457,134 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 	for _, c := range cs {
 		p.Cards = append(p.Cards, campaignCard(c))
 	}
+	for _, c := range aces.Campaigns {
+		card := Card{Name: c.Name, Sub: fmt.Sprintf("%d-%d players", c.MinPlayers, c.MaxPlayers), URL: acesCampaignURL(c.ID), Icon: "/static/emblem.png"}
+		if c.Icon != "" {
+			card.Icon = "/static/" + c.Icon
+		}
+		p.AcesCards = append(p.AcesCards, eraCard(card, c.Era))
+	}
 	s.render(w, r, http.StatusOK, "home", p)
 }
 
-func (s *Server) campaign(w http.ResponseWriter, r *http.Request) {
+// previewID is the force ID of a campaign's preview: /classic/<campaign>/preview/ shows the campaign as it is before any force starts it.
+const previewID = "preview"
+
+// pageCampaign is the campaign of a page under /classic/<campaign>/<force>/: its preview when the force is "preview", else scoped to that force (one of the
+// visitor's runs of this campaign, by its ID). It answers 404 itself when there is no such campaign or force.
+func (s *Server) pageCampaign(w http.ResponseWriter, r *http.Request) (*content.Campaign, bool) {
+	c, ok := s.lib.Campaign(r.PathValue("campaign"))
+	if !ok {
+		s.notFound(w, r)
+		return nil, false
+	}
+	force := r.PathValue("force")
+	if force == previewID {
+		return c, true
+	}
+	seed := currentSeed(r)
+	if seed == "" {
+		s.notFound(w, r)
+		return nil, false
+	}
+	run, found, err := s.store.RunByID(r.Context(), playthroughID(seed), c.Slug, force)
+	if err != nil {
+		http.Error(w, "could not load the force", http.StatusInternalServerError)
+		return nil, false
+	}
+	if !found {
+		s.notFound(w, r)
+		return nil, false
+	}
+	return c.ForRun(run.Campaign, run.RunID), true
+}
+
+// campaignCrumbs are a campaign page's first breadcrumbs: the campaign (its forces list), then the force (or Preview).
+func campaignCrumbs(c *content.Campaign, run storage.CampaignRun) []Crumb {
+	label := "Preview"
+	if !c.Preview() {
+		label = run.ForceLabel()
+	}
+	return []Crumb{{Label: c.Label, URL: c.Home()}, {Label: label, URL: c.Base}}
+}
+
+// forcePage serves /classic/<campaign>/<force>/<page>/: the force's Manage page, or one of its missions.
+func (s *Server) forcePage(w http.ResponseWriter, r *http.Request) {
+	if r.PathValue("page") == "manage" && r.PathValue("force") != previewID {
+		s.manage(w, r)
+		return
+	}
+	r.SetPathValue("scenario", r.PathValue("page"))
+	s.scenario(w, r)
+}
+
+// campaignForces serves /classic/<campaign>/: the visitor's forces of the campaign (each a run of it), New force (the start wizard) and Preview Campaign.
+func (s *Server) campaignForces(w http.ResponseWriter, r *http.Request) {
 	c, ok := s.lib.Campaign(r.PathValue("campaign"))
 	if !ok {
 		s.notFound(w, r)
 		return
 	}
+	p := Page{Title: c.Label + " | Campaigns", Crumbs: []Crumb{{Label: c.Label, URL: c.Home()}}, Campaign: c}
+	if seed := currentSeed(r); seed != "" {
+		id := playthroughID(seed)
+		runs, err := s.store.Runs(r.Context(), id, c.Slug)
+		if err != nil {
+			log.Printf("load the forces of %s: %v", c.Slug, err)
+		}
+		for _, run := range runs {
+			p.Cards = append(p.Cards, s.forceCard(r, id, c.ForRun(run.Campaign, run.RunID), run))
+		}
+	}
+	s.render(w, r, http.StatusOK, "classic", p)
+}
+
+// forceCard is one of the visitor's forces of a campaign as its forces list shows it: its name, then its missions completed, living named pilots and warchest.
+func (s *Server) forceCard(r *http.Request, playthroughID string, c *content.Campaign, run storage.CampaignRun) Card {
+	done, err := s.store.Completions(r.Context(), playthroughID, c.Key)
+	if err != nil {
+		log.Printf("load the completions of %s: %v", c.Key, err)
+	}
+	pilots, err := s.store.Pilots(r.Context(), playthroughID, c.Key)
+	if err != nil {
+		log.Printf("load the pilots of %s: %v", c.Key, err)
+	}
+	living := 0
+	for _, p := range pilots {
+		if !p.Fallen {
+			living++
+		}
+	}
+	plural := func(n int, one, many string) string {
+		if n == 1 {
+			return "1 " + one
+		}
+		return fmt.Sprintf("%d %s", n, many)
+	}
+	term := strings.ToLower(c.MissionTerm)
+	sub := plural(len(done), term, term+"s") + " completed · " + plural(living, "named pilot", "named pilots") + " · " + format.Commas(run.Warchest) + " SP"
+	return Card{Name: run.ForceLabel(), Sub: sub, URL: c.Base}
+}
+
+func (s *Server) campaign(w http.ResponseWriter, r *http.Request) {
+	c, ok := s.pageCampaign(w, r)
+	if !ok {
+		return
+	}
 	p := Page{
 		Title:    c.Label + " | Campaigns",
-		Crumbs:   []Crumb{{Label: c.Label, URL: "/" + c.Slug + "/"}},
+		Crumbs:   campaignCrumbs(c, s.runOf(r, c)),
 		Campaign: c,
 	}
 	completed, available := s.progress(r, c)
-	graph, kinds, lanes := scenarioGraph(c.Scenarios, completed, available)
+	// The mission in progress, if any: its card is the highlighted one, and the others offered wait on it.
+	active := ""
+	if seed := currentSeed(r); seed != "" && c.Key != "" {
+		if sc, err := s.battleInProgress(r.Context(), playthroughID(seed), c, false); err == nil && sc != nil {
+			active = sc.Slug
+		}
+	}
+	graph, kinds, lanes := scenarioGraph(c.Scenarios, completed, available, active)
 	p.GraphLanes = lanes
 	lastDone := -1
 	for i, sc := range c.Scenarios {
@@ -419,15 +596,15 @@ func (s *Server) campaign(w http.ResponseWriter, r *http.Request) {
 		state := scenarioState(sc.Slug, completed, available)
 		passed := state == "locked" && (kinds[i] == graphPassed || i < lastDone)
 		p.HasLocked = p.HasLocked || (state == "locked" && !passed)
-		p.Cards = append(p.Cards, Card{Num: sc.Number, Name: sc.Title, Sub: sc.Planet, URL: "/" + c.Slug + "/" + sc.Slug + "/", State: state, Graph: graph[i], Passed: passed})
+		p.Cards = append(p.Cards, Card{Num: sc.Number, Name: sc.Title, Sub: sc.Planet, URL: c.Base + sc.Slug + "/", State: state, Graph: graph[i], Passed: passed,
+			InProgress: active != "" && sc.Slug == active, Held: active != "" && sc.Slug != active && state == "available"})
 	}
 	s.render(w, r, http.StatusOK, "campaign", p)
 }
 
 func (s *Server) scenario(w http.ResponseWriter, r *http.Request) {
-	c, ok := s.lib.Campaign(r.PathValue("campaign"))
+	c, ok := s.pageCampaign(w, r)
 	if !ok {
-		s.notFound(w, r)
 		return
 	}
 	sc, ok := c.Scenario(r.PathValue("scenario"))
@@ -438,20 +615,20 @@ func (s *Server) scenario(w http.ResponseWriter, r *http.Request) {
 	completed, available := s.progress(r, c)
 	var images []string
 	for _, img := range sc.Images {
-		images = append(images, "/"+c.Slug+"/"+sc.Slug+"/images/"+path.Base(img))
+		images = append(images, c.Home()+sc.Slug+"/images/"+path.Base(img))
 	}
 	inProgress, operationURL, battleCache := false, "", ""
 	if seed := currentSeed(r); seed != "" && len(sc.Forces) > 0 && !completed[sc.Slug] {
-		if op, ok, err := s.store.MekBayOperation(r.Context(), playthroughID(seed), c.Slug, sc.ID); err != nil {
+		if op, ok, err := s.store.MekBayOperation(r.Context(), playthroughID(seed), c.Key, sc.ID); err != nil {
 			log.Printf("load mekbay operation: %v", err)
 		} else if ok {
 			inProgress = true
-			if forces, at, err := s.store.BattleStatusCache(r.Context(), playthroughID(seed), c.Slug, sc.ID); err != nil {
+			if forces, at, err := s.store.BattleStatusCache(r.Context(), playthroughID(seed), c.Key, sc.ID); err != nil {
 				log.Printf("load the battle status cache: %v", err)
 			} else if forces != "" {
 				battleCache = `{"forces":` + forces + `,"updatedAt":` + strconv.FormatInt(at, 10) + `}`
 			}
-			if link, err := s.mekbayLink(r, playthroughID(seed), c.Slug, tableLabel, mekbay.AccountUID(seed, mekbay.SlotHangar), url.Values{"operation": {op.OperationID}}); err != nil {
+			if link, err := s.mekbayLink(r, playthroughID(seed), c.Key, tableLabel, mekbay.AccountUID(seed, mekbay.SlotHangar), url.Values{"operation": {op.OperationID}}); err != nil {
 				log.Printf("link to the operation: %v", err)
 			} else {
 				operationURL = link
@@ -468,7 +645,7 @@ func (s *Server) scenario(w http.ResponseWriter, r *http.Request) {
 		// locked one, previewed, lists everything it leads to.
 		for _, b := range sc.Branches {
 			if n, ok := c.Scenario(b); ok && (state == "locked" || available[b]) {
-				next = append(next, Card{Num: n.Number, Name: n.Title, Sub: n.Planet, URL: "/" + c.Slug + "/" + n.Slug + "/", State: scenarioState(n.Slug, completed, available)})
+				next = append(next, Card{Num: n.Number, Name: n.Title, Sub: n.Planet, URL: c.Base + n.Slug + "/", State: scenarioState(n.Slug, completed, available)})
 			}
 		}
 		var states []string
@@ -496,7 +673,7 @@ func (s *Server) scenario(w http.ResponseWriter, r *http.Request) {
 		BattleCache:   battleCache,
 		Images:        images,
 		Title:         sc.Title + " | " + c.Label,
-		Crumbs:        []Crumb{{Label: c.Label, URL: "/" + c.Slug + "/"}, scenarioCrumb(c, sc, available)},
+		Crumbs:        append(campaignCrumbs(c, s.runOf(r, c)), scenarioCrumb(c, sc, available)),
 		Campaign:      c,
 		Scenario:      sc,
 		ScenarioState: state,
@@ -510,13 +687,13 @@ func (s *Server) scenario(w http.ResponseWriter, r *http.Request) {
 // every scenario in the campaign.
 func scenarioCrumb(c *content.Campaign, sc *content.Scenario, available map[string]bool) Crumb {
 	label := func(s *content.Scenario) string { return s.Number + " – " + s.Title }
-	cr := Crumb{Label: label(sc), URL: "/" + c.Slug + "/" + sc.Slug + "/"}
+	cr := Crumb{Label: label(sc), URL: c.Base + sc.Slug + "/"}
 	for i := range c.Scenarios {
 		o := &c.Scenarios[i]
 		if !available[o.Slug] && o.Slug != sc.Slug {
 			continue // locked scenarios stay out of the menu
 		}
-		cr.Menu = append(cr.Menu, Crumb{Label: label(o), URL: "/" + c.Slug + "/" + o.Slug + "/", Current: o.Slug == sc.Slug})
+		cr.Menu = append(cr.Menu, Crumb{Label: label(o), URL: c.Base + o.Slug + "/", Current: o.Slug == sc.Slug})
 	}
 	return cr
 }

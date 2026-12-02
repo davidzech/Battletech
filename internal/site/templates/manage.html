@@ -1,23 +1,30 @@
 {{define "content"}}<div class="page-head">{{template "crest" .}}<p class="kicker">{{.Campaign.Label}}</p>
-<h1 class="bt-title">Manage force</h1></div>
-<p><a href="{{if .BackURL}}{{.BackURL}}{{else}}/{{.Campaign.Slug}}/{{end}}">&lsaquo; {{if .BackLabel}}{{.BackLabel}}{{else}}Back to the campaign{{end}}</a></p>
+<h1 class="bt-title force-name" id="force-name"><span class="force-name-value" id="force-name-value">{{.Run.ForceLabel}}</span><button type="button" class="force-name-edit" id="force-name-edit" data-name="{{.Run.ForceName}}" title="Rename force" aria-label="Rename force"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button></h1></div>
 {{template "battlelock" .}}
-<fieldset class="battle-lock-scope"{{if .OtherBattle}} disabled{{end}}>
-<section class="warchest overview" id="overview" data-campaign="{{.Campaign.Slug}}" data-min-players="{{.Campaign.MinPlayers}}" data-max-players="{{.Campaign.MaxPlayers}}" data-players="{{.Run.Players}}">
-<h2 class="section-title force-name" id="force-name"><span class="force-name-value" id="force-name-value">{{.Run.ForceLabel}}</span><button type="button" class="force-name-edit" id="force-name-edit" data-name="{{.Run.ForceName}}" title="Rename force" aria-label="Rename force"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button></h2>
-<div class="hangar-stats">
-<div class="hangar-stat" id="overview-pilots"><span class="hangar-stat-label">Pilots</span><span class="hangar-stat-value">{{.LivingPilots}}</span></div>
-<div class="hangar-stat" id="overview-warchest"><span class="hangar-stat-label">Warchest</span><span class="hangar-stat-value">{{.Run.WarchestText}} SP</span></div>
-<div class="hangar-stat overview-players" id="overview-players"><span class="hangar-stat-label">Default players</span><span class="overview-players-pick" id="overview-players-pick"></span></div>
+<section class="manage-top" id="manage-top">
+<div class="aces-stats">
+<div class="aces-stat" id="overview-warchest"><span class="aces-stat-label">Warchest</span><b class="aces-stat-value">{{.Run.WarchestText}} SP</b></div>
+<div class="aces-stat" id="overview-bv"><span class="aces-stat-label">Total BV</span><b class="aces-stat-value">{{.HangarBVText}}</b></div>
+<div class="aces-stat" id="overview-missions"><span class="aces-stat-label">{{.Campaign.MissionTerm}}s</span><b class="aces-stat-value">{{.MissionsDone}}</b></div>
 </div>
+<div class="aces-tools"><button type="button" class="button button-outline" id="settings-open">Settings</button><button type="button" class="button button-outline" id="history-open">History</button></div>
+<dialog id="settings-dialog" class="wizard" aria-labelledby="settings-title">
+<h2 id="settings-title">Settings</h2>
+<div class="overview-players" id="overview-players"><span class="hangar-stat-label">Default players</span><span class="overview-players-pick" id="overview-players-pick"></span></div>
+<p class="muted">How many players a Deploy starts with; you can still change it for a single deploy.</p>
+<div class="form-actions"><button type="button" id="settings-close">Close</button></div>
+</dialog>
+</section>
+<fieldset class="battle-lock-scope"{{if .OtherBattle}} disabled{{end}}>
+<section class="warchest overview" id="overview" data-campaign="{{.Campaign.Key}}" data-min-players="{{.Campaign.MinPlayers}}" data-max-players="{{.Campaign.MaxPlayers}}" data-players="{{.Run.Players}}">
 <p class="form-error" id="overview-error" role="alert"></p>
 {{template "keywords" .}}
 </section>
-<section class="pilots" id="pilots" data-campaign="{{.Campaign.Slug}}" data-portraits="{{.Portraits}}" data-ladders="{{.Ladders}}" data-abilities="{{.Abilities}}">
+<section class="pilots" id="pilots" data-campaign="{{.Campaign.Key}}" data-portraits="{{.Portraits}}" data-ladders="{{.Ladders}}" data-abilities="{{.Abilities}}">
 <h2 class="section-title">Named pilots</h2>
 <ul class="pilot-list">
 {{range .Pilots}}{{if not .Fallen}}<li class="pilot" data-pilot="{{.ID}}" data-name="{{.Name}}" data-edge-pending="{{.EdgePending}}" data-learned="{{range .EdgeLearned}}{{.ID}} {{end}}" data-rank="{{.Rank}}" data-portrait="{{.Portrait}}" data-sp="{{range .Columns}}{{.SP}},{{end}}" data-unallocated="{{.Unallocated}}">
-<div class="pilot-card aligned"><div class="pilot-side"><button type="button" class="portrait-btn" title="Change portrait" aria-label="Change {{.Name}}&rsquo;s portrait"><img src="{{.PortraitURL}}" alt="" width="96" height="96"><span class="portrait-edit">Change</span></button>{{if .Rank}}<span class="rank-label">{{.Rank}}</span>{{end}}</div>
+<div class="pilot-card aligned"><div class="pilot-side"><button type="button" class="portrait-btn{{if .Wounded}} portrait-fate fate-wounded{{end}}" title="Change portrait" aria-label="Change {{.Name}}&rsquo;s portrait"><img src="{{.PortraitURL}}" alt="" width="96" height="96">{{if .Wounded}}<span class="wounded-mark" title="Wounded"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/></svg></span>{{end}}<span class="portrait-edit">Change</span></button>{{if .Rank}}<span class="rank-label">{{.Rank}}</span>{{end}}</div>
 <div class="pilot-main">
 <div class="pilot-head"><h3><span class="name-text">{{.Name}}</span><button type="button" class="name-edit" title="Edit name" aria-label="Edit {{.Name}}&rsquo;s name"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button></h3><span class="pilot-stat">SP earned <b>{{.Earned}}</b></span></div>
 <div class="stat-boxes">{{range .Columns}}<div class="stat-box"><span class="stat-label">{{.Label}}</span><span class="stat-main"><span class="stat-valwrap"><span class="stat-value">{{.Level}}</span>{{if .HasNext}}<span class="stat-to"><span class="stat-arrow" aria-hidden="true"><svg viewBox="0 0 16 10" width="16" height="10" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 5h13M10 1l4 4-4 4"/></svg></span><b>{{.NextLvl}}</b></span>{{end}}</span></span><span class="stat-next">{{if .HasNext}}{{.SP}}/{{.NextAt}} SP{{else}}max{{end}}</span><span class="stat-bar"><span style="width: {{.Percent}}%"></span></span></div>{{end}}</div>
@@ -86,23 +93,67 @@
     </div>
   </form>
 </dialog>
-<section class="hangar-units" id="hangar-units" data-campaign="{{.Campaign.Slug}}" data-warchest="{{.Run.Warchest}}"{{if and .Campaign.AvailabilityFaction .Campaign.AvailabilityEra}} data-swap-availability="Only variants {{.Campaign.AvailabilityFaction}} fields in the {{.Campaign.AvailabilityEra}} era"{{end}} data-hangar="{{.ForceJSON}}">
+<section class="hangar-units" id="hangar-units" data-campaign="{{.Campaign.Key}}" data-warchest="{{.Run.Warchest}}"{{if and .Campaign.AvailabilityFaction .Campaign.AvailabilityEra}} data-swap-availability="Only variants {{.Campaign.AvailabilityFaction}} fields in the {{.Campaign.AvailabilityEra}} era"{{end}} data-hangar="{{.ForceJSON}}">
 <h2 class="section-title">Hangar</h2>
 <div class="hangar-units-summary" id="hangar-units-summary"></div>
 <p class="muted">{{.Run.ForceLabel}}&rsquo;s hangar holds your mechs, and scenarios deploy from it.</p>
 <div class="mech-list" id="hangar-units-list"><p class="muted">Reading your hangar&hellip;</p></div>
-<p class="recruit" id="campaign-run" data-campaign="{{.Campaign.Slug}}"><button type="button" class="button" id="purchase-open">Purchase New Units</button></p>
+<p class="recruit" id="campaign-run" data-campaign="{{.Campaign.Key}}"><button type="button" class="button" id="purchase-open">Purchase New Units</button></p>
 </section>
-<section class="danger-zone" id="danger-zone" data-campaign="{{.Campaign.Slug}}">
+
+</fieldset>
+<section class="danger-zone" id="danger-zone" data-campaign="{{.Campaign.Key}}" data-home="{{.Campaign.Home}}">
 <details class="danger-details">
 <summary><h2>Danger zone</h2></summary>
 <div class="fold-body">
 <p class="muted">Advanced Management corrects pilot records: rename, revive or delete a pilot, change their rank, reset their SP allocation or Edge abilities, or override their total SP or MVP count.</p>
-<p class="danger-action"><button type="button" class="button" id="records-open">Advanced Management</button></p>
+<p class="danger-action"><button type="button" class="button" id="records-open"{{if .OtherBattle}} disabled title="{{.Lock.Mission}} is in progress."{{end}}>Advanced Management</button></p>
+<p class="muted">Edit keywords sets which keywords the campaign holds, to correct a mission&rsquo;s report or a misclick. Keywords decide what lies ahead, so change them only when they are wrong.</p>
+<p class="muted">Rollback lists the points the campaign can go back to (its start and each completed mission) and rolls it back to one of them, forgetting everything after.</p>
+<p class="danger-action"><button type="button" class="button" id="rollback-open">Rollback</button></p>
+<p class="danger-action"><button type="button" class="button" id="keywords-open"{{if .OtherBattle}} disabled title="{{.Lock.Mission}} is in progress."{{end}}>Edit keywords</button></p>
+<p class="muted">Deleting this campaign removes {{.Run.ForceLabel}}&rsquo;s progress in it: its named pilots, its hangar and its battles. Your account, its other campaigns and any force of yours in MekBay are not touched.</p>
+<button type="button" class="button danger" id="delete-open">Delete campaign</button>
 </div>
 </details>
+<dialog id="delete-dialog" aria-labelledby="delete-title">
+  <form id="delete-form" method="dialog">
+    <h2 id="delete-title">Delete {{.Campaign.Label}}?</h2>
+    <p>This permanently deletes your progress in this campaign, including all of its named pilots. It cannot be undone.</p>
+    <p id="delete-error" class="form-error" role="alert"></p>
+    <div class="form-actions">
+      <button type="submit" class="button danger" id="delete-confirm">Delete campaign</button>
+      <button type="button" id="delete-cancel">Cancel</button>
+    </div>
+  </form>
+</dialog>
 </section>
-</fieldset>
+<dialog id="history-dialog" class="history" aria-labelledby="history-title" data-campaign="{{.Campaign.Key}}">
+  <h2 id="history-title">Campaign history</h2>
+  {{if .History}}<div class="history-filters" role="group" aria-label="Show">
+    <button type="button" class="history-filter selected" data-kind="" aria-pressed="true">All</button>{{range .HistoryFilters}}<button type="button" class="history-filter" data-kind="{{.Kind}}" aria-pressed="false"{{if .Disabled}} disabled title="Nothing of this kind yet"{{end}}>{{.Label}}</button>{{end}}
+  </div>
+  <ol class="history-list" id="history-list">{{range .History}}<li class="history-entry kind-{{.Kind}}" data-kind="{{.Kind}}"><span class="history-when">{{.When}}</span><span class="history-kind">{{.Label}}</span><span class="history-text">{{.Text}}</span><span class="history-sp{{if .Gain}} gain{{else if .SP}} loss{{end}}">{{.SP}}</span><span class="history-action">{{if .Checkpoint}}<button type="button" class="button button-outline history-rollback" data-checkpoint="{{.Checkpoint}}" data-label="{{.CheckpointLabel}}"{{if $.OtherBattle}} disabled title="{{$.Lock.Mission}} is in progress."{{else}} title="Roll the campaign back to just after this"{{end}}>Roll back</button>{{end}}</span></li>{{end}}</ol>
+  <p class="form-error" id="history-error" role="alert"></p>{{else}}<p class="muted">Nothing recorded yet. From now on every change to this campaign is listed here.</p>{{end}}
+  <div class="form-actions"><button type="button" id="history-close">Close</button></div>
+</dialog>
+<script src="/static/confirm.js" defer></script>
+<script src="/static/campaignhistory.js" defer></script>
+<dialog id="keywords-dialog" class="keywords-edit" aria-labelledby="keywords-title" data-campaign="{{.Campaign.Key}}">
+  <form id="keywords-form" autocomplete="off">
+    <h2 id="keywords-title">Edit keywords</h2>
+    <p class="muted">Tick the keywords the campaign holds.</p>
+    {{if .KeywordChoices}}<ul class="keyword-choices">{{range .KeywordChoices}}<li><label class="themed-check"><input type="checkbox" class="themed-box" name="keyword" value="{{.ID}}"{{if .Held}} checked{{end}}><span><b>{{.Name}}</b>{{if .Text}}<span class="muted">{{.Text}}</span>{{end}}</span></label></li>{{end}}</ul>{{else}}<p class="muted">This campaign registers no keywords.</p>{{end}}
+    <p class="form-error" id="keywords-error" role="alert"></p>
+    <div class="form-actions">
+      <button type="submit" class="button" id="keywords-save">Save</button>
+      <button type="button" id="keywords-cancel">Cancel</button>
+    </div>
+  </form>
+</dialog>
+<script src="/static/campaigndelete.js" defer></script>
+<script src="/static/keywordsedit.js" defer></script>
+
 <dialog id="purchase-dialog" class="wizard purchase" aria-labelledby="purchase-title" data-faction="{{.Campaign.AvailabilityFaction}}" data-era="{{.Campaign.AvailabilityEra}}">
   <form id="purchase-form" autocomplete="off">
     <div class="purchase-head"><h2 id="purchase-title">Purchase new units</h2><span class="purchase-warchest" id="purchase-warchest">Warchest: {{.Run.WarchestText}} SP</span></div>
@@ -195,4 +246,5 @@
 <script src="/static/abilitycard.js" defer></script>
 <script src="/static/pilots.js" defer></script>
 <script src="/static/keywordchips.js" defer></script>
+<script src="/static/managefocus.js" defer></script>
 {{end}}
