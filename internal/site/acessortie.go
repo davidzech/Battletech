@@ -336,6 +336,17 @@ func parseAcesSortie(form url.Values, f storage.AcesForce, units []storage.AcesU
 			return fail("Reconnaissance SP is a whole number from 0 up.")
 		}
 	}
+	// A force on a coded campaign path plays the book's sorties: one its path offers and not completed yet, with the book's title and force PV, whatever was
+	// posted.
+	if b, ok := aces.BookFor(f.Book); ok {
+		id := fmt.Sprintf("%03d", number)
+		so, ok := b.Sortie(id)
+		completed, held := bookProgress(b, f)
+		if !ok || !b.Available(completed, held)[id] || completed[id] {
+			return fail("Sortie %s isn't one your force can play now.", id)
+		}
+		name, book = so.Title, so.ForcePV
+	}
 	level, _ := aces.DifficultyByID(f.PVLevel)
 	op = storage.AcesOperation{Number: number, Name: name, BookPV: book, PVLimit: aces.Percent(book, level.Percent), Recon: recon}
 

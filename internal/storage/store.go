@@ -545,13 +545,19 @@ func slugOfKey(key string) string {
 
 const runColumns = `campaign, run_id, warchest, players, force_name, free_recruits`
 
+// runsOf is the SQL condition matching a campaign's runs by their keys: its slug itself (its first force) or slug~<n>, by an exact prefix (substr, in
+// SQLite and Postgres alike), not LIKE, whose _ and % in a slug would match other campaigns' keys. Its arguments: runsOfArgs.
+const runsOf = `(campaign = ? OR substr(campaign, 1, ?) = ?)`
+
+func runsOfArgs(slug string) []any { return []any{slug, len(slug) + 1, slug + "~"} }
+
 // RunByID finds one of the playthrough's runs of a campaign (by its slug) by its ID (its URL's number).
 func (s *Store) RunByID(ctx context.Context, playthroughID, slug, runID string) (r CampaignRun, ok bool, err error) {
 	if runID == "" {
 		return CampaignRun{}, false, nil
 	}
-	err = s.db.QueryRowContext(ctx, s.q(`SELECT `+runColumns+` FROM campaign_runs WHERE playthrough_id = ? AND (campaign = ? OR campaign LIKE ?) AND run_id = ?`),
-		playthroughID, slug, slug+"~%", runID).
+	err = s.db.QueryRowContext(ctx, s.q(`SELECT `+runColumns+` FROM campaign_runs WHERE playthrough_id = ? AND `+runsOf+` AND run_id = ?`),
+		append(append([]any{playthroughID}, runsOfArgs(slug)...), runID)...).
 		Scan(&r.Campaign, &r.RunID, &r.Warchest, &r.Players, &r.ForceName, &r.FreeRecruits)
 	if errors.Is(err, sql.ErrNoRows) {
 		return CampaignRun{}, false, nil
@@ -561,8 +567,8 @@ func (s *Store) RunByID(ctx context.Context, playthroughID, slug, runID string) 
 
 // Runs lists the playthrough's runs (forces) of one campaign, by its slug, oldest first.
 func (s *Store) Runs(ctx context.Context, playthroughID, slug string) ([]CampaignRun, error) {
-	rows, err := s.db.QueryContext(ctx, s.q(`SELECT `+runColumns+` FROM campaign_runs WHERE playthrough_id = ? AND (campaign = ? OR campaign LIKE ?) ORDER BY started_at, campaign`),
-		playthroughID, slug, slug+"~%")
+	rows, err := s.db.QueryContext(ctx, s.q(`SELECT `+runColumns+` FROM campaign_runs WHERE playthrough_id = ? AND `+runsOf+` ORDER BY started_at, campaign`),
+		append([]any{playthroughID}, runsOfArgs(slug)...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -602,8 +608,8 @@ type queryRower interface {
 // nextRunID is the number the playthrough's next force of a campaign takes: one more than the highest so far (1 for the first).
 func (s *Store) nextRunID(ctx context.Context, q queryRower, playthroughID, slug string) (string, error) {
 	var max int
-	err := q.QueryRowContext(ctx, s.q(`SELECT COALESCE(MAX(CAST(run_id AS INTEGER)), 0) FROM campaign_runs WHERE playthrough_id = ? AND (campaign = ? OR campaign LIKE ?) AND run_id <> ''`),
-		playthroughID, slug, slug+"~%").Scan(&max)
+	err := q.QueryRowContext(ctx, s.q(`SELECT COALESCE(MAX(CAST(run_id AS INTEGER)), 0) FROM campaign_runs WHERE playthrough_id = ? AND `+runsOf+` AND run_id <> ''`),
+		append([]any{playthroughID}, runsOfArgs(slug)...)...).Scan(&max)
 	return strconv.Itoa(max + 1), err
 }
 

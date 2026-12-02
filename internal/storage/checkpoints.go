@@ -309,6 +309,11 @@ func (s *Store) RestoreCheckpoint(ctx context.Context, playthroughID, campaign s
 			return err
 		}
 		for _, row := range snap[t.table] {
+			// An Aces force snapshotted before forces recorded their book (aces.go's migration) was a free-form Scouring Sands force, which the migration
+			// moved to Custom: it comes back as Custom, not as a Scouring Sands force with no book.
+			if _, ok := row["book"]; t.table == "aces_forces" && !ok && row["campaign"] == "scouring_sands" {
+				row["campaign"] = "custom"
+			}
 			cols := make([]string, 0, len(row))
 			for k := range row {
 				if have[k] {

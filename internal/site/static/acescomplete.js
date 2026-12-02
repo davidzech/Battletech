@@ -73,9 +73,13 @@
     return gone.filter(function (u) { return !u.missing; }).concat(gone.filter(function (u) { return u.missing; }));
   }
   function pilotOf(unitID) { return rep.pilots.filter(function (p) { return p.unitId === unitID; })[0]; }
-  function crewOf(p) { // a named pilot's fate: their unit's crew check, when it was destroyed
-    var u = p.unitId && state.units[p.unitId];
-    return u && u.damage === 'destroyed' ? u.crew : 'fine';
+  function crewOf(p) { return p.unitId ? fateOf(state.units[p.unitId]) : 'fine'; } // a named pilot's fate: their unit's crew's
+  // A crew's fate: a destroyed unit's, its Crew Check (or the critical hit that decided it); a unit that survived takes no check, its crew as its critical hits
+  // left it (one crew hit wounds; two would have destroyed it).
+  function fateOf(st) {
+    if (!st) return 'fine';
+    if (st.damage === 'destroyed') return st.crew || 'fine';
+    return st.crew === 'wounded' ? 'wounded' : 'fine';
   }
   // What a destroyed unit's removal reason decides, which its rolls then can't: a crew-killing critical hit kills the crew; an Ammo hit without CASE or a
   // crash destroys the unit truly (no Salvage Check).
@@ -106,10 +110,10 @@
       if (u.rearm) c.rearm++;
       if (st.damage) c.sizes[st.damage] += u.halfSize;
     });
-    destroyed().forEach(function (u) {
-      var st = state.units[u.id];
-      if (st.crew === 'fine') return;
-      if (!pilotOf(u.id) || st.crew === 'wounded') c.wounded++; // an unnamed crew wounded or killed is replaced; a named pilot wounded is treated
+    rep.units.forEach(function (u) {
+      var fate = fateOf(state.units[u.id]);
+      if (fate === 'fine') return;
+      if (!pilotOf(u.id) || fate === 'wounded') c.wounded++; // an unnamed crew wounded or killed is replaced; a named pilot wounded is treated
     });
     c.repairs = 0;
     Object.keys(c.sizes).forEach(function (k) { c.repairs += c.sizes[k] * rep.rates[k]; });

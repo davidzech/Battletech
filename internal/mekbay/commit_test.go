@@ -208,6 +208,14 @@ func TestCommitBattleReadErrors(t *testing.T) {
 	if err != nil || rep.Matched != 0 || len(rep.Skipped) != 1 || string(before) != string(after) {
 		t.Errorf("a battle with no unit from the hangar: %+v %v", rep, err)
 	}
+
+	// Every unit deleted from the battle in MekBay: read, and empty (each deployed unit counts as destroyed), not an error.
+	f.mu.Lock()
+	f.forces["P1"]["groups"].([]any)[0].(map[string]any)["units"] = []any{}
+	f.mu.Unlock()
+	if battle, err := cl.ReadBattleUnits(context.Background(), tableAccount, "op1", nil); err != nil || len(battle) != 0 {
+		t.Errorf("a battle with every unit deleted: %v units, %v", len(battle), err)
+	}
 }
 
 // A battle's crew hits, by pilot name, from units of either version: version 1's crew hits, version 2's health.wounds; a dead crew counts six; an unnamed crew

@@ -50,7 +50,8 @@ type acesSortieInput struct {
 }
 
 // applyAcesSortie logs a sortie: the repairs are worked out from each unit's damage (its size counted in full for a 'Mech, half for anything else), each
-// pilot's SP is paid from the warchest (the MVP getting aces.MVPBonus more), and the History says what happened. It returns the sortie's label.
+// pilot's SP comes out of the sortie's earnings (what's left of them goes to the warchest; the MVP's aces.MVPBonus more comes from nowhere, charged to
+// neither), and the History says what happened. It returns the sortie's label.
 func applyAcesSortie(e *storage.AcesEdit, in acesSortieInput) (string, error) {
 	d, _ := aces.DifficultyByID(e.Force.SPLevel)
 	l := in.log
@@ -307,9 +308,11 @@ func (s *Server) acesSortieReport(w http.ResponseWriter, r *http.Request) {
 	}
 	// The battle's units, by roster ID (the sortie built them with their roster IDs). A battle MekBay can't give back leaves every unit undamaged, to set by hand.
 	var battle map[string]map[string]any
+	read := true // MekBay answered (an empty battle too: every unit deleted there)
 	if battle, err = s.mekbay.ReadBattleUnits(r.Context(), mekbay.AccountUID(seed, mekbay.SlotHangar), op.OperationID, nil); err != nil {
 		log.Printf("read the Aces sortie's battle: %v", err)
 		rep.MekBay = "MekBay couldn't be read, so each unit's damage starts at none: set it from the record sheets."
+		read = false
 	}
 	deployed, crew := acesDeployed(op)
 	pilotIn := map[string]string{} // unit ID → pilot ID
@@ -346,7 +349,7 @@ func (s *Server) acesSortieReport(w http.ResponseWriter, r *http.Request) {
 			case d.CrewHits == 1:
 				ru.Crew = aces.CrewWounded
 			}
-		} else if len(battle) > 0 { // read, and not in it: removed there, for a critical hit MekBay doesn't record (the players say which)
+		} else if read { // read, and not in it: removed there, for a critical hit MekBay doesn't record (the players say which)
 			ru.Damage, ru.Detail, ru.Missing, ru.Removal = string(aces.DamageDestroyed), acesMissingNote, true, aces.RemovalReasons(cu)
 			rep.Missing = append(rep.Missing, ru.Name)
 		}
@@ -518,7 +521,10 @@ func (s *Server) acesSortieComplete(w http.ResponseWriter, r *http.Request) {
 				if u.Lost {
 					return acesProblem("Only a destroyed unit can be truly destroyed.")
 				}
-				crewResult = aces.CrewFine
+				// A unit that survived takes no Crew Check: its crew is as its critical hits left it, wounded by one crew hit (two would have destroyed it).
+				if crewResult != aces.CrewWounded {
+					crewResult = aces.CrewFine
+				}
 			}
 			switch crewResult {
 			case "", aces.CrewFine:

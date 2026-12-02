@@ -431,4 +431,16 @@ func TestRunsOfACampaign(t *testing.T) {
 	if r, _, _ := s.Run(ctx, "pt", "refusalwar"); r.RunID != "3" {
 		t.Errorf("the new force's number: %q", r.RunID)
 	}
+	// A slug with an underscore matches only its own runs: a_b's aren't axb's (as a LIKE's _ wildcard would have it).
+	for _, key := range []string{"a_b", "axb", "axb~2"} {
+		if err := s.StartRun(ctx, "pt", key, []byte(`{"name":"h","groups":[]}`)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if runs, _ := s.Runs(ctx, "pt", "a_b"); len(runs) != 1 || runs[0].Campaign != "a_b" {
+		t.Errorf("a_b's runs: %+v", runs)
+	}
+	if k, _ := s.NewRunKey(ctx, "pt", "a_b"); k != "a_b~2" {
+		t.Errorf("a_b's next key: %q", k)
+	}
 }

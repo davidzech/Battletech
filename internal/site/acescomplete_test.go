@@ -43,8 +43,13 @@ func TestAcesBookSortieComplete(t *testing.T) {
 	var setup struct{ Units []hangarUnitView }
 	_ = json.Unmarshal([]byte(body(t, srv, "/api/aces/sortie/setup?force="+created.ID, cookie)), &setup)
 	wolfID := setup.Units[0].ID
-	// 50 SP spent on reconnaissance before it, entered when it starts.
-	res := post(t, srv, "/api/aces/sortie/start", url.Values{"force": {created.ID}, "sortie_number": {"4"}, "sortie_name": {"Tunnel Raid"}, "book_pv": {"240"},
+	// A sortie the path doesn't offer yet (012) is refused, whatever the form says.
+	if res := post(t, srv, "/api/aces/sortie/start", url.Values{"force": {created.ID}, "sortie_number": {"12"}, "sortie_name": {"Golden Spade"}, "book_pv": {"9999"},
+		"players": {"1"}, "p1_units": {wolfID}, "p1_assign_unit": {wolfID}, "p1_assign_pilot": {"Steve"}}, cookie, srv.URL); res.StatusCode != http.StatusBadRequest {
+		t.Errorf("starting a sortie the path doesn't offer: %d", res.StatusCode)
+	}
+	// 50 SP spent on reconnaissance before it, entered when it starts. The name and PV posted give way to the book's.
+	res := post(t, srv, "/api/aces/sortie/start", url.Values{"force": {created.ID}, "sortie_number": {"4"}, "sortie_name": {"Something Else"}, "book_pv": {"9999"},
 		"players": {"1"}, "p1_units": {wolfID}, "p1_assign_unit": {wolfID}, "p1_assign_pilot": {"Steve"}, "recon": {"50"}}, cookie, srv.URL)
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("launch 004: %d", res.StatusCode)
@@ -76,6 +81,9 @@ func TestAcesBookSortieComplete(t *testing.T) {
 	fake.battleUnits = map[string]map[string]any{wolfID: {"id": wolfID, "state": map[string]any{"armor": []any{2.0, 0.0}}}}
 	var rep acesReport
 	_ = json.NewDecoder(get(t, srv, "/api/aces/sortie/report?force="+created.ID, cookie).Body).Decode(&rep)
+	if b, _ := aces.BookFor("scouring_sands"); rep.Name != "Tunnel Raid" || b == nil {
+		t.Errorf("the sortie takes the book's name: %q", rep.Name)
+	}
 	if !rep.Book || rep.PilotSPCap != 80 || rep.Recon != 50 || len(rep.Grants) != 1 || rep.Grants[0] != "Hidden Raid" || len(rep.Objectives) != 3 || rep.Objectives[0].Grants[0] != "Recovered" || len(rep.Units) != 1 || rep.Units[0].Damage != "armor" {
 		t.Fatalf("the report: %+v", rep)
 	}

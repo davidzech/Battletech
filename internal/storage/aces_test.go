@@ -187,6 +187,10 @@ func TestAcesBookMigration(t *testing.T) {
 	if _, err := s.db.Exec(`ALTER TABLE aces_forces DROP COLUMN book`); err != nil { // a database from before books
 		t.Fatal(err)
 	}
+	// A checkpoint taken then: its snapshot has no book column.
+	if err := s.AddCheckpoint(ctx, testAccount, AcesCampaign(old), "Force created"); err != nil {
+		t.Fatal(err)
+	}
 	reopen := func() {
 		s.Close()
 		if s, err = OpenSQLite(path); err != nil {
@@ -199,6 +203,17 @@ func TestAcesBookMigration(t *testing.T) {
 	}
 	if f, _, _, _ := s.AcesForce(ctx, testAccount, snow); f.Campaign != "snowblind" {
 		t.Errorf("Snowblind isn't moved: %q", f.Campaign)
+	}
+	// Rolled back to that checkpoint, it stays Custom: not a Scouring Sands force with no book.
+	cps, err := s.Checkpoints(ctx, testAccount, AcesCampaign(old))
+	if err != nil || len(cps) == 0 {
+		t.Fatalf("checkpoints: %v %v", cps, err)
+	}
+	if err := s.RestoreCheckpoint(ctx, testAccount, AcesCampaign(old), cps[len(cps)-1].Seq); err != nil {
+		t.Fatal(err)
+	}
+	if f, _, _, _ := s.AcesForce(ctx, testAccount, old); f.Campaign != "custom" || f.Book != "" {
+		t.Errorf("the old force rolled back to a checkpoint from before books: %q %q", f.Campaign, f.Book)
 	}
 	fresh := newForce("scouring_sands")
 	reopen()

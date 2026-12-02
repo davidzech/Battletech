@@ -150,9 +150,7 @@ func (c *Client) ReadBattleUnits(ctx context.Context, account, operationID strin
 			}
 		}
 	}
-	if len(battle) == 0 {
-		return nil, errors.New("none of the players' forces could be read from MekBay")
-	}
+	// Every force read and none holding a unit is an answer too: the players deleted all their units in MekBay, and each counts as destroyed.
 	return battle, nil
 }
 

@@ -235,8 +235,9 @@ func TestAcesSortieLaunch(t *testing.T) {
 		}
 	}
 	// Replayed and won: the Savior failed its Salvage Check (truly destroyed: not rearmed or repaired) and Mario in it was killed (no SP, and no Personnel
-	// cost for a named pilot killed). Income 1,200; rearming the Timber Wolf 20, its armor 3 x 20 = 60: earnings 1,120. Steve, who took part, earns the
-	// pilots' maximum (80) out of it, and his MVP bonus from nowhere.
+	// cost for a named pilot killed). Steve's Timber Wolf survived with one crew hit: no Crew Check, he is wounded (Personnel 100). Income 1,200; rearming
+	// the Timber Wolf 20, its armor 3 x 20 = 60, Personnel 100: earnings 1,020. Steve, who took part, earns the pilots' maximum (80) out of it, and his MVP
+	// bonus from nowhere.
 	if res := launch(url.Values{"commander": {"Mario"}}); res.StatusCode != http.StatusOK {
 		t.Fatalf("replay: %d", res.StatusCode)
 	}
@@ -247,19 +248,19 @@ func TestAcesSortieLaunch(t *testing.T) {
 		t.Errorf("a Savior that crashed: %d %s", code, text)
 	}
 	won := complete(map[string]any{"primaryMet": true, "primary": 900, "other": 300, "cap": 80, "mvp": steve, "units": map[string]any{
-		wolfID: map[string]any{"damage": "armor"}, saviorID: map[string]any{"damage": "destroyed", "removed": "ammo", "crew": "killed"}}})
+		wolfID: map[string]any{"damage": "armor", "crew": "wounded"}, saviorID: map[string]any{"damage": "destroyed", "removed": "ammo", "crew": "killed"}}})
 	so := won.Sorties[1]
-	if won.Operation != nil || !so.Win || so.Log.Primary != 900 || so.Log.Other != 300 || so.Log.Rearm != 1 || so.Log.Wounded != 0 || so.Log.Destroyed != 0 || so.Log.Armor != 6 ||
-		so.Earnings != 1120 || so.PilotsSP != 80 {
+	if won.Operation != nil || !so.Win || so.Log.Primary != 900 || so.Log.Other != 300 || so.Log.Rearm != 1 || so.Log.Wounded != 1 || so.Log.Destroyed != 0 || so.Log.Armor != 6 ||
+		so.Earnings != 1020 || so.PilotsSP != 80 {
 		t.Errorf("the sortie won: %+v", so)
 	}
 	for _, p := range won.Pilots {
-		if p.Name == "Mario" && !p.Fallen || p.Name == "Steve" && (p.Earned != 150+100 || p.MVPs != 1) {
+		if p.Name == "Mario" && !p.Fallen || p.Name == "Steve" && (p.Earned != 150+100 || p.MVPs != 1 || !p.Wounded) {
 			t.Errorf("after the sortie: %+v", p)
 		}
 	}
-	if won.Warchest != warchest+1120-80 {
-		t.Errorf("the warchest: %d, want %d", won.Warchest, warchest+1120-80)
+	if won.Warchest != warchest+1020-80 {
+		t.Errorf("the warchest: %d, want %d", won.Warchest, warchest+1020-80)
 	}
 }
 

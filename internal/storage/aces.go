@@ -596,11 +596,21 @@ func (s *Store) migrateAces() error {
 		return err
 	}
 	if !hasBook {
-		if err := s.ensureColumn("aces_forces", "book", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		// One transaction: the column and the move together, so a failure between them can't leave the column added and the forces unmoved (the move would
+		// never be tried again, the column being there).
+		tx, err := s.db.Begin()
+		if err != nil {
 			return err
 		}
-		if _, err := s.db.Exec(`UPDATE aces_forces SET campaign = 'custom' WHERE campaign = 'scouring_sands'`); err != nil {
+		defer tx.Rollback()
+		if _, err := tx.Exec(`ALTER TABLE aces_forces ADD COLUMN book TEXT NOT NULL DEFAULT ''`); err != nil {
+			return fmt.Errorf("add aces_forces.book: %w", err)
+		}
+		if _, err := tx.Exec(`UPDATE aces_forces SET campaign = 'custom' WHERE campaign = 'scouring_sands'`); err != nil {
 			return fmt.Errorf("move the free-form Scouring Sands forces to Custom: %w", err)
+		}
+		if err := tx.Commit(); err != nil {
+			return err
 		}
 	}
 	old, err := s.columnExists("aces_forces", "difficulty")
