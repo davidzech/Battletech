@@ -145,7 +145,7 @@ func acesBookSortieOf(f storage.AcesForce, number int) (*aces.Book, *aces.Sortie
 	if !ok {
 		return nil, nil
 	}
-	so, ok := b.Sortie(fmt.Sprintf("%03d", number))
+	so, ok := b.Sortie(fmt.Sprintf("%02d", number))
 	if !ok {
 		return b, nil
 	}

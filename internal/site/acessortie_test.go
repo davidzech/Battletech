@@ -73,7 +73,7 @@ func TestAcesSortieLaunch(t *testing.T) {
 		t.Fatalf("reply: %+v", reply)
 	}
 	req := fake.battles[0]
-	if !req.Provided || len(req.OpFor.Draft.Groups) != 0 || len(req.Players) != 2 || !strings.Contains(req.OperationName, "Sortie 004: Tunnel Raid") {
+	if !req.Provided || len(req.OpFor.Draft.Groups) != 0 || len(req.Players) != 2 || !strings.Contains(req.OperationName, "Sortie 04: Tunnel Raid") {
 		t.Fatalf("the battle: %+v", req)
 	}
 	p1, p2 := req.Players[0].Draft, req.Players[1].Draft
@@ -97,7 +97,7 @@ func TestAcesSortieLaunch(t *testing.T) {
 	if res := launch(nil); res.StatusCode != http.StatusConflict {
 		t.Errorf("a second sortie: %d", res.StatusCode)
 	}
-	if page := body(t, srv, "/aces/custom/"+created.ID+"/", cookie); !strings.Contains(page, `data-in-progress="1"`) || !strings.Contains(page, "Sortie 004: Tunnel Raid") {
+	if page := body(t, srv, "/aces/custom/"+created.ID+"/", cookie); !strings.Contains(page, `data-in-progress="1"`) || !strings.Contains(page, "Sortie 04: Tunnel Raid") {
 		t.Error("the force page opens the sortie in progress")
 	}
 	// Aborting deletes it in MekBay and forgets it.
@@ -115,7 +115,7 @@ func TestAcesSortieLaunch(t *testing.T) {
 		t.Fatalf("relaunch: %d", res.StatusCode)
 	}
 	op := acesForceFrom(t, srv, cookie, created.ID).Operation.Number
-	if code, text := postJSON(t, srv, "/api/aces/units/buy", map[string]any{"force": created.ID, "units": []string{"BMMadCat_Prime"}}, cookie, srv.URL); code != http.StatusConflict || !strings.Contains(text, "Sortie 004: Tunnel Raid is in progress") {
+	if code, text := postJSON(t, srv, "/api/aces/units/buy", map[string]any{"force": created.ID, "units": []string{"BMMadCat_Prime"}}, cookie, srv.URL); code != http.StatusConflict || !strings.Contains(text, "Sortie 04: Tunnel Raid is in progress") {
 		t.Errorf("a purchase during the sortie: %d %s", code, text)
 	}
 	if code, _ := postJSON(t, srv, "/api/aces/force/settings", map[string]any{"force": created.ID, "name": "Sand Foxes", "pvLevel": "elite", "spLevel": "standard"}, cookie, srv.URL); code != http.StatusConflict {

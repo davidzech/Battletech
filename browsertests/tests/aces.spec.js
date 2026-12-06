@@ -185,7 +185,7 @@ test('applies a logged sortie, shows it in the History, and undoes it', async ({
   await expect(page.locator('#aces-log')).toHaveCount(0); // no campaign log on the page: the History holds the sorties
   await expect(page.locator('#aces-warchest')).toContainText('1,570 SP'); // 400 + (1,350 - 80) - 100 (the MVP's +20 comes from nowhere)
   await page.locator('#history-open').click();
-  await expect(page.locator('#history-dialog .history-entry').first()).toContainText('Logged Sortie 001: Meeting the Locals');
+  await expect(page.locator('#history-dialog .history-entry').first()).toContainText('Logged Sortie 01: Meeting the Locals');
   await page.locator('#history-dialog').getByRole('button', { name: 'Close' }).click();
   // Steve's card (the Classic pilot card): 270 SP earned, 120 of it to allocate with Manage SP.
   const steveCard = page.locator('#aces-pilots .pilot').first();
@@ -282,21 +282,21 @@ test('launches a sortie with pilots of the right type and a commander', async ({
   await expect(dlg.locator('#deploy-pilots')).toBeHidden();
   await expect(dlg.locator('#deploy-count')).toHaveText('Step 1 of 3');
   await expect(dlg.locator('#deploy-next')).toBeDisabled();
-  await expect(dlg.locator('#deploy-sortie-number')).toHaveAttribute('placeholder', 'e.g. 004');
+  await expect(dlg.locator('#deploy-sortie-number')).toHaveAttribute('placeholder', 'e.g. 04');
   // At most three digits, and nothing but digits.
   await dlg.locator('#deploy-sortie-number').pressSequentially('12e-34');
   await expect(dlg.locator('#deploy-sortie-number')).toHaveValue('123');
   await dlg.locator('#deploy-sortie-number').fill('');
   await dlg.locator('#deploy-sortie-number').fill('4');
   await dlg.locator('#deploy-sortie-name').fill('Tunnel Raid');
-  await expect(dlg.locator('#deploy-sortie-number')).toHaveValue('004'); // the book's three digits, once the box is left
+  await expect(dlg.locator('#deploy-sortie-number')).toHaveValue('04'); // the book's three digits, once the box is left
   await expect(dlg.locator('#deploy-sortie-number')).toHaveAttribute('type', 'number'); // a number box, with its arrows
   await dlg.locator('#deploy-sortie-number').focus();
   await page.keyboard.press('ArrowUp'); // a step keeps the padding
-  await expect(dlg.locator('#deploy-sortie-number')).toHaveValue('005');
+  await expect(dlg.locator('#deploy-sortie-number')).toHaveValue('05');
   await page.keyboard.press('ArrowDown');
   await dlg.locator('#deploy-sortie-name').focus();
-  await expect(dlg.locator('#deploy-sortie-number')).toHaveValue('004');
+  await expect(dlg.locator('#deploy-sortie-number')).toHaveValue('04');
   await expect(dlg.locator('#deploy-next')).toBeDisabled(); // still the book's PV to come
   await dlg.locator('#deploy-sortie-pv').fill('300');
   await expect(dlg.locator('.deploy-sortie-limit')).toContainText('270 PV');
@@ -368,7 +368,7 @@ test('launches a sortie with pilots of the right type and a commander', async ({
   // Closing it, the force page shows Classic's lock banner for the sortie; Launch is gone and the force's controls are disabled until it is completed or
   // aborted.
   await dlg.locator('#deploy-cancel').click();
-  await expect(page.locator('#battle-lock')).toHaveText(/Sortie 004: Tunnel Raid is in progress\./);
+  await expect(page.locator('#battle-lock')).toHaveText(/Sortie 04: Tunnel Raid is in progress\./);
   await expect(page.locator('#battle-lock svg')).toBeVisible(); // the padlock
   await expect(page.locator('#aces-launch')).toBeDisabled(); // shown, greyed out, as Classic's Deploy force
   await expect(page.locator('#aces-buy')).toBeDisabled();
@@ -494,11 +494,11 @@ test('follows the Scouring Sands path from the overview to a sortie launch', asy
   await expect(dlg.locator('.deploy-sortie-limit')).toContainText('162 PV');
   await expect(dlg.locator('#deploy-next')).toBeEnabled();
   await dlg.locator('#deploy-cancel').click();
-  // A sortie with an opposing force in its book (002 on the test server: a Timber Wolf with Star Commander Maya, and two Saviors in reserve) lists it,
+  // A sortie with an opposing force in its book (02 on the test server: a Timber Wolf with Star Commander Maya, and two Saviors in reserve) lists it,
   // the main force and its reserve apart, each a unit row with its Skill and its Alpha Strike card on hover.
   // A card goes away when the page scrolls, as hovering a row out of view would make it: a tall window keeps the rows in view.
   await page.setViewportSize({ width: 1280, height: 2400 });
-  await page.goto(url + '002/');
+  await page.goto(url + '02/');
   await expect(page.locator('#sortie-opfor')).toContainText('Probe');
   const groups = page.locator('#sortie-opfor .aces-opfor');
   const opfor = groups.nth(0).locator('.mech-row');
@@ -623,7 +623,7 @@ test('completes a sortie in progress from its Operation view, with MekBay’s da
   await op.locator('#aces-complete-open').click();
   const dlg = page.locator('#aces-complete-dialog');
   // A wizard by the rulebook's After-Sortie Steps: Outcome, Damage, (Salvage and Crew Checks when a unit was destroyed), Expenses, Named pilots, Review.
-  await expect(dlg.locator('.aces-complete-label')).toHaveText('Sortie 004: Tunnel Raid');
+  await expect(dlg.locator('.aces-complete-label')).toHaveText('Sortie 04: Tunnel Raid');
   await expect(dlg.locator('#aces-complete-step')).toHaveText('Outcome');
   await expect(dlg.locator('#aces-complete-count')).toHaveText('Step 1 of 5');
   await dlg.getByRole('spinbutton', { name: 'Primary objective SP' }).fill('900');
@@ -687,7 +687,7 @@ test('completes a sortie in progress from its Operation view, with MekBay’s da
   await expect(page.locator('#battle-lock')).toHaveCount(0);
   await expect(page.locator('#aces-launch')).toBeEnabled();
   await page.locator('#history-open').click();
-  await expect(page.locator('#history-dialog .history-entry').first()).toContainText('Sortie 004: Tunnel Raid');
+  await expect(page.locator('#history-dialog .history-entry').first()).toContainText('Sortie 04: Tunnel Raid');
 });
 
 test('asks why a unit was removed in MekBay, then its Salvage and Crew Checks', async ({ page }) => {
@@ -776,7 +776,7 @@ test('asks why a unit was removed in MekBay, then its Salvage and Crew Checks', 
 });
 
 // A book's sortie: right after the Outcome, the Keywords step shows what the sortie grants by its data, and lets the players tick another keyword the book's
-// outcome text gives (here Early Warning, which 001 doesn't grant by the data); the Review lists it.
+// outcome text gives (here Early Warning, which 01 doesn't grant by the data); the Review lists it.
 test('ticks a keyword the book grants on the Keywords step', async ({ page }) => {
   await newAccount(page);
   const res = await page.request.post('/api/aces/force', { data: { name: 'Sand Foxes', campaign: 'scouring_sands', pvLevel: 'standard', spLevel: 'standard',
@@ -789,7 +789,7 @@ test('ticks a keyword the book grants on the Keywords step', async ({ page }) =>
   form.append('p1_units', wolf); form.append('p1_assign_unit', wolf); form.append('p1_assign_pilot', 'Steve');
   expect((await page.request.post('/api/aces/sortie/start', { headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, data: form.toString() })).ok()).toBeTruthy();
   expect((await page.request.post('/__test/battle-units', { data: { [wolf]: { id: wolf, state: {} } } })).ok()).toBeTruthy(); // unhurt
-  await page.goto(url + '001/#operation');
+  await page.goto(url + '01/#operation');
   await page.locator('#aces-complete-open').click();
   const dlg = page.locator('#aces-complete-dialog');
   await dlg.locator('.aces-complete-goal').nth(0).locator('label').click();
@@ -920,7 +920,7 @@ test('ticks a Snowblind sortie’s reconnaissance and counts its objectives', as
   const r = await page.request.post('/api/aces/force', { data: { name: 'Thule Watch', campaign: 'snowblind', pvLevel: 'standard', spLevel: 'standard',
     pilots: [{ callsign: 'Steve', type: 'BM', sp: { skill: 150 } }, { callsign: 'Mario', type: 'CV', sp: { skill: 150 } }], units: ['BMMadCat_Prime'].concat(Array(7).fill('SVSaviorRepairVehicle')) } });
   const { url, id } = await r.json();
-  await page.goto(url + '002/');
+  await page.goto(url + '02/');
   await expect(page.locator('#sortie-recon')).toContainText('Buy time to flank');
   await page.locator('#sortie-launch').click();
   const dlg = page.locator('#deploy-dialog');
@@ -944,7 +944,7 @@ test('ticks a Snowblind sortie’s reconnaissance and counts its objectives', as
   // MekBay's record sheets: both came back undamaged.
   const none = { armor: [0, 0], internal: [0, 0] };
   expect((await page.request.post('/__test/battle-units', { data: { [wolf]: { id: wolf, state: none }, [savior]: { id: savior, state: none } } })).ok()).toBeTruthy();
-  await page.goto(url + '003/');
+  await page.goto(url + '03/');
   await page.locator('#sortie-launch').click();
   await page.locator('#aces-complete-open').click();
   const done = page.locator('#aces-complete-dialog');

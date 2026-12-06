@@ -29,7 +29,7 @@ func acesLinkCampaign(forceID string) string { return "aces:" + forceID }
 
 // acesSortieOperationName is the operation's name in MekBay: the force and the sortie.
 func acesSortieOperationName(f storage.AcesForce, number int, name string) string {
-	return fmt.Sprintf("%s - Sortie %03d: %s", f.Name, number, name) // the book numbers its sorties 000, 001...
+	return fmt.Sprintf("%s - Sortie %02d: %s", f.Name, number, name) // the books number their sorties 01, 02...
 }
 
 // acesTypeFlies says which Alpha Strike unit types a pilot of each type may take (VTOLs are combat vehicles; a support vehicle counts as one).
@@ -117,7 +117,7 @@ func (s *Server) acesDeploy(r *http.Request, pt string, f storage.AcesForce, uni
 		d.MinPlayers, d.MaxPlayers = max(1, c.MinPlayers), min(max(1, c.MaxPlayers), mekbay.MaxPlayers)
 	}
 	if op := f.Operation; op != nil {
-		d.InProgress, d.Title = true, fmt.Sprintf("Sortie %03d: %s", op.Number, op.Name)
+		d.InProgress, d.Title = true, fmt.Sprintf("Sortie %02d: %s", op.Number, op.Name)
 		link, err := s.mekbayLink(r, pt, acesLinkCampaign(f.ID), tableLabel, mekbay.AccountUID(currentSeed(r), mekbay.SlotHangar), url.Values{"operation": {op.OperationID}})
 		if err != nil {
 			log.Printf("link to the Aces sortie: %v", err)
@@ -172,7 +172,7 @@ func (s *Server) acesSortieStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if f.Operation != nil {
-		http.Error(w, fmt.Sprintf("Sortie %03d: %s is in progress. Abort it first.", f.Operation.Number, f.Operation.Name), http.StatusConflict)
+		http.Error(w, fmt.Sprintf("Sortie %02d: %s is in progress. Abort it first.", f.Operation.Number, f.Operation.Name), http.StatusConflict)
 		return
 	}
 	plan, drafts, op, swaps, err := parseAcesSortie(r.PostForm, f, units, pilots)
@@ -399,7 +399,7 @@ func parseAcesSortie(form url.Values, f storage.AcesForce, units []storage.AcesU
 	// A force on a coded campaign path plays the book's sorties: one its path offers and not completed yet, with the book's title and force PV, whatever was
 	// posted.
 	if b, ok := aces.BookFor(f.Book); ok {
-		id := fmt.Sprintf("%03d", number)
+		id := fmt.Sprintf("%02d", number)
 		so, ok := b.Sortie(id)
 		completed, held := bookProgress(b, f)
 		if !ok || !b.Available(completed, held)[id] || completed[id] {

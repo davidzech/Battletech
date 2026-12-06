@@ -31,19 +31,19 @@ func TestAcesBookSortieComplete(t *testing.T) {
 	}
 	var created struct{ ID, URL string }
 	_ = json.Unmarshal([]byte(text), &created)
-	// Sortie 001 logged by hand opens 004.
+	// Sortie 01 logged by hand opens 004.
 	if code, text := postJSON(t, srv, "/api/aces/sorties", map[string]any{"force": created.ID, "playedOn": "2026-11-29", "number": 1, "name": "Meeting the Locals", "win": true, "primary": 900}, cookie, srv.URL); code != http.StatusOK {
-		t.Fatalf("log 001: %d %s", code, text)
+		t.Fatalf("log 01: %d %s", code, text)
 	}
-	// The book's opposing force for 004 (the real books don't list theirs yet): it is shown on the sortie's page and built as the operation's enemy force.
-	withBookOpFor(t, "004", &aces.OpFor{Name: "Probe", PV: 213, CommandDeck: "MechWarrior", StartingCard: "A", Units: []aces.OpForUnit{{Unit: "BMMadCat_Prime", Skill: ptr(3), Pilot: "Star Commander Maya", Count: 1, Commander: true, Deck: "Skirmisher[JMPS]"}, {Unit: "SVSaviorRepairVehicle", Count: 2, Deploy: aces.DeployReserve}}})
-	if page := body(t, srv, created.URL+"004/", cookie); !strings.Contains(page, "Opposing force") || !strings.Contains(page, `id="sortie-opfor"`) || !strings.Contains(page, "In reserve") || !strings.Contains(page, "Star Commander Maya") || !strings.Contains(page, "Probe") {
-		t.Error("004's page lists its opposing force and reserve")
+	// The book's opposing force for 04 (the real books don't list theirs yet): it is shown on the sortie's page and built as the operation's enemy force.
+	withBookOpFor(t, "04", &aces.OpFor{Name: "Probe", PV: 213, CommandDeck: "MechWarrior", StartingCard: "A", Units: []aces.OpForUnit{{Unit: "BMMadCat_Prime", Skill: ptr(3), Pilot: "Star Commander Maya", Count: 1, Commander: true, Deck: "Skirmisher[JMPS]"}, {Unit: "SVSaviorRepairVehicle", Count: 2, Deploy: aces.DeployReserve}}})
+	if page := body(t, srv, created.URL+"04/", cookie); !strings.Contains(page, "Opposing force") || !strings.Contains(page, `id="sortie-opfor"`) || !strings.Contains(page, "In reserve") || !strings.Contains(page, "Star Commander Maya") || !strings.Contains(page, "Probe") {
+		t.Error("04's page lists its opposing force and reserve")
 	}
 	var setup struct{ Units []hangarUnitView }
 	_ = json.Unmarshal([]byte(body(t, srv, "/api/aces/sortie/setup?force="+created.ID, cookie)), &setup)
 	wolfID := setup.Units[0].ID
-	// A sortie the path doesn't offer yet (012) is refused, whatever the form says.
+	// A sortie the path doesn't offer yet (12) is refused, whatever the form says.
 	if res := post(t, srv, "/api/aces/sortie/start", url.Values{"force": {created.ID}, "sortie_number": {"12"}, "sortie_name": {"Golden Spade"}, "book_pv": {"9999"},
 		"players": {"1"}, "p1_units": {wolfID}, "p1_assign_unit": {wolfID}, "p1_assign_pilot": {"Steve"}}, cookie, srv.URL); res.StatusCode != http.StatusBadRequest {
 		t.Errorf("starting a sortie the path doesn't offer: %d", res.StatusCode)
@@ -52,7 +52,7 @@ func TestAcesBookSortieComplete(t *testing.T) {
 	res := post(t, srv, "/api/aces/sortie/start", url.Values{"force": {created.ID}, "sortie_number": {"4"}, "sortie_name": {"Something Else"}, "book_pv": {"9999"},
 		"players": {"1"}, "p1_units": {wolfID}, "p1_assign_unit": {wolfID}, "p1_assign_pilot": {"Steve"}, "recon": {"50"}}, cookie, srv.URL)
 	if res.StatusCode != http.StatusOK {
-		t.Fatalf("launch 004: %d", res.StatusCode)
+		t.Fatalf("launch 04: %d", res.StatusCode)
 	}
 	opfor := fake.battles[len(fake.battles)-1].OpFor.Draft
 	if len(opfor.Groups) != 2 || opfor.Groups[0].Name != "OpFor" || len(opfor.Groups[0].Units) != 1 || opfor.Groups[1].Name != "Reserve" || len(opfor.Groups[1].Units) != 2 || opfor.System != mekbay.SystemAS ||
@@ -62,21 +62,21 @@ func TestAcesBookSortieComplete(t *testing.T) {
 	if u := opfor.Groups[0].Units[0]; u.Unit != "BMMadCat_Prime" || u.Gunnery != 3 || u.Pilot != "Star Commander Maya" || u.PV == 0 {
 		t.Errorf("the OpFor's Timber Wolf: %+v", u)
 	}
-	// In progress: the overview's banner leads to 004's page, which says so; on the path 004 is the highlighted card (its node filled) and 005, offered too,
+	// In progress: the overview's banner leads to 04's page, which says so; on the path 04 is the highlighted card (its node filled) and 05, offered too,
 	// waits on it.
-	if page := body(t, srv, created.URL, cookie); !strings.Contains(page, `id="battle-lock"`) || !strings.Contains(page, `href="`+created.URL+`004/">Go to the sortie</a>`) ||
-		!strings.Contains(page, `<a class="card in-progress" href="`+created.URL+`004/">`) || !strings.Contains(page, `<a class="card locked" href="`+created.URL+`005/">`) || !strings.Contains(page, "sg-active") {
+	if page := body(t, srv, created.URL, cookie); !strings.Contains(page, `id="battle-lock"`) || !strings.Contains(page, `href="`+created.URL+`04/">Go to the sortie</a>`) ||
+		!strings.Contains(page, `<a class="card in-progress" href="`+created.URL+`04/">`) || !strings.Contains(page, `<a class="card locked" href="`+created.URL+`05/">`) || !strings.Contains(page, "sg-active") {
 		t.Error("the overview's lock banner leads to the sortie, whose card is highlighted")
 	}
-	if page := body(t, srv, created.URL+"004/", cookie); strings.Contains(page, `id="battle-lock"`) || !strings.Contains(page, ">In progress</dd>") {
-		t.Error("004's own page says it is in progress, with no banner")
+	if page := body(t, srv, created.URL+"04/", cookie); strings.Contains(page, `id="battle-lock"`) || !strings.Contains(page, ">In progress</dd>") {
+		t.Error("04's own page says it is in progress, with no banner")
 	}
-	if page := body(t, srv, created.URL+"005/", cookie); !strings.Contains(page, `id="battle-lock"`) || !strings.Contains(page, `id="sortie-launch" disabled`) || !strings.Contains(page, `id="sortie-state">Locked</dd>`) {
+	if page := body(t, srv, created.URL+"05/", cookie); !strings.Contains(page, `id="battle-lock"`) || !strings.Contains(page, `id="sortie-launch" disabled`) || !strings.Contains(page, `id="sortie-state">Locked</dd>`) {
 		t.Error("another sortie's page is locked")
 	}
-	// 005's Fulcrums join only with Early Warning, which the force lacks: folded away.
-	if page := body(t, srv, created.URL+"005/", cookie); !strings.Contains(page, `<details class="fold aces-opfor-cond">`) || !strings.Contains(page, "Not joining") {
-		t.Error("005's keyword units, not joining, are folded")
+	// 05's Fulcrums join only with Early Warning, which the force lacks: folded away.
+	if page := body(t, srv, created.URL+"05/", cookie); !strings.Contains(page, `<details class="fold aces-opfor-cond">`) || !strings.Contains(page, "Not joining") {
+		t.Error("05's keyword units, not joining, are folded")
 	}
 	fake.battleUnits = map[string]map[string]any{wolfID: {"id": wolfID, "state": map[string]any{"armor": []any{2.0, 0.0}}}}
 	var rep acesReport
@@ -87,7 +87,7 @@ func TestAcesBookSortieComplete(t *testing.T) {
 	if !rep.Book || rep.PilotSPCap != 80 || rep.Recon != 50 || len(rep.Grants) != 1 || rep.Grants[0] != "Hidden Raid" || len(rep.Objectives) != 3 || rep.Objectives[0].Grants[0] != "Recovered" || len(rep.Units) != 1 || rep.Units[0].Damage != "armor" {
 		t.Fatalf("the report: %+v", rep)
 	}
-	// The Keywords step offers the book's other keywords: not those 004 grants by its data (Hidden Raid, Recovered), nor one the force holds.
+	// The Keywords step offers the book's other keywords: not those 04 grants by its data (Hidden Raid, Recovered), nor one the force holds.
 	offered := map[string]bool{}
 	for _, k := range rep.Keywords {
 		offered[k.ID] = true
@@ -101,7 +101,7 @@ func TestAcesBookSortieComplete(t *testing.T) {
 			steve = p.ID
 		}
 	}
-	keywords := []string{"hidden_raid"} // 004 grants it by its data: not one to tick
+	keywords := []string{"hidden_raid"} // 04 grants it by its data: not one to tick
 	complete := func(objectives []int, mvp string) (int, string) {
 		return postJSON(t, srv, "/api/aces/sortie/complete", map[string]any{"force": created.ID, "playedOn": "2026-11-30", "objectives": objectives,
 			"units": map[string]any{wolfID: map[string]string{"damage": "armor"}}, "mvp": mvp, "keywords": keywords}, cookie, srv.URL)
@@ -124,23 +124,23 @@ func TestAcesBookSortieComplete(t *testing.T) {
 	so := done.Sorties[len(done.Sorties)-1]
 	if done.Operation != nil || so.Number != 4 || !so.Win || so.Log.Primary != 0 || so.Log.Other != 900 || so.Keywords != "Early Warning, Hidden Raid, Recovered" || so.Log.Armor != 6 ||
 		so.Earnings != 770 || so.PilotsSP != 120 || so.Log.Rearm != 1 || so.Log.Recon != 50 {
-		t.Errorf("004 completed: %+v", so)
+		t.Errorf("04 completed: %+v", so)
 	}
 	for _, p := range done.Pilots {
 		if want := map[string]int{"Steve": 150 + 100, "Mario": 150 + 40}[p.Name]; p.Earned != want {
 			t.Errorf("%s earned %d, want %d", p.Name, p.Earned, want)
 		}
 	}
-	// With Early Warning (ticked from the book), 005's Fulcrums join, shown open.
-	if page := body(t, srv, created.URL+"005/", cookie); !strings.Contains(page, `<details class="fold aces-opfor-cond applies" open>`) || !strings.Contains(page, "Joining this force") {
-		t.Error("005's keyword units, joining, are open")
+	// With Early Warning (ticked from the book), 05's Fulcrums join, shown open.
+	if page := body(t, srv, created.URL+"05/", cookie); !strings.Contains(page, `<details class="fold aces-opfor-cond applies" open>`) || !strings.Contains(page, "Joining this force") {
+		t.Error("05's keyword units, joining, are open")
 	}
-	// Recovered opens Supply Lines (007) after it.
-	if page := body(t, srv, created.URL, cookie); !strings.Contains(page, `<a class="card available" href="`+created.URL+`007/">`) || strings.Contains(page, `id="battle-lock"`) {
-		t.Error("after 004 with Recovered, 007 is open and the force unlocked")
+	// Recovered opens Supply Lines (07) after it.
+	if page := body(t, srv, created.URL, cookie); !strings.Contains(page, `<a class="card available" href="`+created.URL+`07/">`) || strings.Contains(page, `id="battle-lock"`) {
+		t.Error("after 04 with Recovered, 07 is open and the force unlocked")
 	}
-	if page := body(t, srv, created.URL+"004/", cookie); !strings.Contains(page, `<span class="branch-tag unlocked">Unlocked by Recovered</span>`) {
-		t.Error("004's Leads to shows Supply Lines unlocked by Recovered")
+	if page := body(t, srv, created.URL+"04/", cookie); !strings.Contains(page, `<span class="branch-tag unlocked">Unlocked by Recovered</span>`) {
+		t.Error("04's Leads to shows Supply Lines unlocked by Recovered")
 	}
 	if res := post(t, srv, "/api/aces/sortie/complete", nil, cookie, srv.URL); res.StatusCode == http.StatusOK {
 		t.Error("completing with no sortie in progress")

@@ -126,7 +126,7 @@ func acesReconViews(b *aces.Book, so *aces.Sortie, held aces.Held) []acesReconVi
 func bookProgress(b *aces.Book, f storage.AcesForce) (completed map[string]bool, held aces.Held) {
 	completed, held = map[string]bool{}, aces.Held{}
 	for _, so := range f.Sorties {
-		id := fmt.Sprintf("%03d", so.Number)
+		id := fmt.Sprintf("%02d", so.Number)
 		if s, ok := b.Sortie(id); ok && so.Win { // a failed sortie isn't completed: it must be replayed
 			completed[id] = true
 			grants := so.Effects.Grants
@@ -215,7 +215,7 @@ func (s *Server) acesOverview(w http.ResponseWriter, r *http.Request) {
 	scs := bookScenarios(v.Book)
 	active := ""
 	if op := v.Force.Operation; op != nil {
-		active = fmt.Sprintf("%03d", op.Number)
+		active = fmt.Sprintf("%02d", op.Number)
 	}
 	graph, kinds, lanes := scenarioGraph(scs, completed, available, active)
 	p := Page{Title: v.Force.Name + " | Aces", Crumbs: []Crumb{{Label: v.Campaign.Name, URL: acesCampaignURL(v.Campaign.ID)}, {Label: v.Force.Name, URL: v.URL}},
@@ -250,6 +250,13 @@ func (s *Server) acesForceSubpage(w http.ResponseWriter, r *http.Request) {
 	}
 	so, ok := v.Book.Sortie(r.PathValue("page"))
 	if !ok {
+		// A link from before sorties had two digits (".../004/"): the same sortie's page now.
+		if n, err := strconv.Atoi(r.PathValue("page")); err == nil && len(r.PathValue("page")) == 3 {
+			if old, found := v.Book.Sortie(fmt.Sprintf("%02d", n)); found {
+				http.Redirect(w, r, v.URL+old.ID+"/", http.StatusMovedPermanently)
+				return
+			}
+		}
 		s.notFound(w, r)
 		return
 	}
@@ -323,7 +330,7 @@ func (s *Server) acesForceSubpage(w http.ResponseWriter, r *http.Request) {
 	v.Sortie = sv
 	// The sortie in progress: on its own page, its status; on any other, the banner that leads to it.
 	var lock *BattleLock
-	if op := v.Force.Operation; op != nil && fmt.Sprintf("%03d", op.Number) == so.ID {
+	if op := v.Force.Operation; op != nil && fmt.Sprintf("%02d", op.Number) == so.ID {
 		sv.InProgress = true
 	} else {
 		lock = acesLock(v.Force, acesOperationURL(v.Force))
@@ -331,7 +338,7 @@ func (s *Server) acesForceSubpage(w http.ResponseWriter, r *http.Request) {
 	}
 	deploy := s.acesDeploy(r, playthroughID(currentSeed(r)), v.Force, v.roster, pilots)
 	number, _ := strconv.Atoi(so.ID)
-	deploy.FixedNumber, deploy.FixedName, deploy.FixedPV = fmt.Sprintf("%03d", number), so.Title, so.ForcePV
+	deploy.FixedNumber, deploy.FixedName, deploy.FixedPV = fmt.Sprintf("%02d", number), so.Title, so.ForcePV
 	type reconOption struct {
 		I     int    `json:"i"`
 		Label string `json:"label"`

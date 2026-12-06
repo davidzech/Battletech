@@ -54,8 +54,8 @@
     return l;
   }
 
-  // A sortie number as the book prints it: three digits, 000, 001...
-  function pad3(n) { n = String(n == null ? '' : n); while (n.length < 3) n = '0' + n; return n; }
+  // A sortie number as the books print it: two digits, 01, 02...
+  function pad2(n) { n = String(n == null ? '' : n); while (n.length < 2) n = '0' + n; return n; }
   function num(v) { var n = parseInt(v, 10); return isNaN(n) || n < 0 ? 0 : n; }
 
   function today() {
@@ -797,7 +797,7 @@
   // Operation view, where the sortie is completed or aborted.
   var lockBanner = document.getElementById('battle-lock');
   document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('[data-open-deploy]')) openSortie(); });
-  function lockMessage() { return 'Sortie ' + pad3(force.operation.number) + ': ' + force.operation.name + ' is in progress. Complete or abort it first.'; }
+  function lockMessage() { return 'Sortie ' + pad2(force.operation.number) + ': ' + force.operation.name + ' is in progress. Complete or abort it first.'; }
 
   function draw() {
     if (lockBanner) lockBanner.remove(); // kept aside while the page is redrawn

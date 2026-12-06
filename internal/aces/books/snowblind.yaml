@@ -43,12 +43,12 @@ keywords:
   - {id: truce, name: Truce}
 
 openings:
-  - {label: Stop the Trial of Refusal, to: "001"}
-  - {label: Root out the stranded pirates, to: "002"}
-  - {label: Find the patrol lost in the storm, to: "003"}
+  - {label: Stop the Trial of Refusal, to: "01"}
+  - {label: Root out the stranded pirates, to: "02"}
+  - {label: Find the patrol lost in the storm, to: "03"}
 
 sorties:
-  - id: "001"
+  - id: "01"
     title: Crashing the Party
     force_pv: 240
     pilot_sp_cap: 100
@@ -68,11 +68,11 @@ sorties:
       - {label: End the Trial, sp: 1200}
       - {label: Light Touch, sp: 0, each: {sp: 150, of: enemy 'Mech allowed to withdraw}}
     branches:
-      - {label: Escort the deputy Valdherre, to: "004"}
-      - {label: Secure the supply depot, to: "005"}
-      - {label: Reinforce the locals against the pirates, to: "006"}
+      - {label: Escort the deputy Valdherre, to: "04"}
+      - {label: Secure the supply depot, to: "05"}
+      - {label: Reinforce the locals against the pirates, to: "06"}
 
-  - id: "002"
+  - id: "02"
     title: The Clean Up Job
     force_pv: 240
     pilot_sp_cap: 100
@@ -93,11 +93,11 @@ sorties:
       - {label: Clean Up, sp: 1200}
       - {label: Sweep the Area, sp: 600}
     branches:
-      - {label: Escort the deputy Valdherre, to: "004"}
-      - {label: Secure the supply depot, to: "005"}
-      - {label: Reinforce the locals against the pirates, to: "006"}
+      - {label: Escort the deputy Valdherre, to: "04"}
+      - {label: Secure the supply depot, to: "05"}
+      - {label: Reinforce the locals against the pirates, to: "06"}
 
-  - id: "003"
+  - id: "03"
     title: Search & Rescue
     force_pv: 180
     pilot_sp_cap: 100
@@ -121,11 +121,11 @@ sorties:
     results:
       - {label: Read 03-M, sp: 100}
     branches:
-      - {label: Escort the deputy Valdherre, to: "004"}
-      - {label: Secure the supply depot, to: "005"}
-      - {label: Reinforce the locals against the pirates, to: "006"}
+      - {label: Escort the deputy Valdherre, to: "04"}
+      - {label: Secure the supply depot, to: "05"}
+      - {label: Reinforce the locals against the pirates, to: "06"}
 
-  - id: "004"
+  - id: "04"
     title: Powder Keg
     force_pv: 180
     pilot_sp_cap: 100
@@ -156,11 +156,11 @@ sorties:
       - {label: Capture the Convoy (04-N), sp: 1350, primary: true, hidden: true, grants: [denier-1]}
       - {label: Smooth Ride, sp: 0, each: {sp: 150, of: Joiner convoy vehicle with no structure damage}, grants: [safe]}
     branches:
-      - {label: Seize the armory, to: "007"}
-      - {label: Provide security for the peaceful protest, to: "008"}
-      - {label: Respond to the pirate blockade, to: "009"}
+      - {label: Seize the armory, to: "07"}
+      - {label: Provide security for the peaceful protest, to: "08"}
+      - {label: Respond to the pirate blockade, to: "09"}
 
-  - id: "005"
+  - id: "05"
     title: Safekeeping
     force_pv: 220
     pilot_sp_cap: 100
@@ -195,11 +195,11 @@ sorties:
       - {label: Destroy the Supplies (05-Z), sp: 0, primary: true, each: {sp: 120, of: supply token destroyed}, grants: [burned]}
       - {label: Show of Force, sp: 0, each: {sp: 250, of: opposing force that lost more units than yours}}
     branches:
-      - {label: Seize the armory, to: "007"}
-      - {label: Provide security for the peaceful protest, to: "008"}
-      - {label: Respond to the pirate blockade, to: "009"}
+      - {label: Seize the armory, to: "07"}
+      - {label: Provide security for the peaceful protest, to: "08"}
+      - {label: Respond to the pirate blockade, to: "09"}
 
-  - id: "006"
+  - id: "06"
     title: Surgical Strike
     force_pv: 200
     pilot_sp_cap: 100
@@ -222,11 +222,11 @@ sorties:
       - {label: Defend the City, sp: 1200, each: {sp: -100, of: destroyed building}}
       - {label: Pirate Hunting, sp: 0, each: {sp: 50, of: enemy unit destroyed}}
     branches:
-      - {label: Seize the armory, to: "007"}
-      - {label: Provide security for the peaceful protest, to: "008"}
-      - {label: Respond to the pirate blockade, to: "009"}
+      - {label: Seize the armory, to: "07"}
+      - {label: Provide security for the peaceful protest, to: "08"}
+      - {label: Respond to the pirate blockade, to: "09"}
 
-  - id: "007"
+  - id: "07"
     title: Reappropriations Committee
     force_pv: 300
     pilot_sp_cap: 120
@@ -250,12 +250,12 @@ sorties:
       - {label: Capture the Armory, sp: 1500}
       - {label: Light Touch, sp: 800, each: {sp: -100, of: damaged building}}
     branches: # 07-OUTCOME, with 07-M (Joiner-2) and 07-P (Pirate-Hunter-1 or more)
-      - {label: Help the Joiners extract their allies, to: "011", requires: joiner-2}
-      - {label: Locate the pirate base of operations, to: "012", requires: pirate_hunter-1}
-      - {label: Intercept the AWOL Joiners, to: "013"}
-      - {label: Answer the artillery threat for the Valdherre, to: "014"}
+      - {label: Help the Joiners extract their allies, to: "11", requires: joiner-2}
+      - {label: Locate the pirate base of operations, to: "12", requires: pirate_hunter-1}
+      - {label: Intercept the AWOL Joiners, to: "13"}
+      - {label: Answer the artillery threat for the Valdherre, to: "14"}
 
-  - id: "008"
+  - id: "08"
     title: Keeping Watch
     force_pv: 240
     pilot_sp_cap: 120
@@ -278,12 +278,12 @@ sorties:
     results:
       - {label: No civilian casualties (the full 600 SP), grants: [guardian-1]}
     branches: # 08-OUTCOME, with 08-M (Denier-2) and 08-N (Pirate-Hunter-1 or more)
-      - {label: Rescue the prominent Denier, to: "010", requires: denier-2}
-      - {label: Locate the pirate base of operations, to: "012", requires: pirate_hunter-1}
-      - {label: Intercept the AWOL Joiners, to: "013"}
-      - {label: Answer the artillery threat for the Valdherre, to: "014"}
+      - {label: Rescue the prominent Denier, to: "10", requires: denier-2}
+      - {label: Locate the pirate base of operations, to: "12", requires: pirate_hunter-1}
+      - {label: Intercept the AWOL Joiners, to: "13"}
+      - {label: Answer the artillery threat for the Valdherre, to: "14"}
 
-  - id: "009"
+  - id: "09"
     title: Clearing the Road
     force_pv: 300
     pilot_sp_cap: 120
@@ -308,11 +308,11 @@ sorties:
     results:
       - {label: Read 09-D, sp: 100}
     branches:
-      - {label: Locate the pirate base of operations, to: "012"}
-      - {label: Intercept the AWOL Joiners, to: "013"}
-      - {label: Answer the artillery threat for the Valdherre, to: "014"}
+      - {label: Locate the pirate base of operations, to: "12"}
+      - {label: Intercept the AWOL Joiners, to: "13"}
+      - {label: Answer the artillery threat for the Valdherre, to: "14"}
 
-  - id: "010"
+  - id: "10"
     title: Prayers Answered
     force_pv: 250
     pilot_sp_cap: 100
@@ -339,11 +339,11 @@ sorties:
     objectives:
       - {label: Rescue the Denier, sp: 1875}
     branches: # 10-OUTCOME, with 10-O (Pirate-Hunter-2 or more)
-      - {label: "Attack the Joiner leader, Gunhild Bekker", to: "015"}
-      - {label: Quell the riots for the Valdherre, to: "016"}
-      - {label: Take out the pirate landing site, to: "017", requires: pirate_hunter-2}
+      - {label: "Attack the Joiner leader, Gunhild Bekker", to: "15"}
+      - {label: Quell the riots for the Valdherre, to: "16"}
+      - {label: Take out the pirate landing site, to: "17", requires: pirate_hunter-2}
 
-  - id: "011"
+  - id: "11"
     title: Scramble!
     force_pv: 300
     pilot_sp_cap: 100
@@ -369,11 +369,11 @@ sorties:
     results:
       - {label: "Only non-lethal attacks on mobs, and none destroyed otherwise", grants: [guardian-1]}
     branches: # 11-OUTCOME, with 11-N (Pirate-Hunter-2 or more)
-      - {label: "Attack the Joiner leader, Gunhild Bekker", to: "015"}
-      - {label: Quell the riots for the Valdherre, to: "016"}
-      - {label: Take out the pirate landing site, to: "017", requires: pirate_hunter-2}
+      - {label: "Attack the Joiner leader, Gunhild Bekker", to: "15"}
+      - {label: Quell the riots for the Valdherre, to: "16"}
+      - {label: Take out the pirate landing site, to: "17", requires: pirate_hunter-2}
 
-  - id: "012"
+  - id: "12"
     title: Nobody Home
     force_pv: 240
     pilot_sp_cap: 100
@@ -397,11 +397,11 @@ sorties:
       - {label: "Pirate Hunting: 'Mechs and vehicles", sp: 0, each: {sp: 100, of: pirate 'Mech or vehicle destroyed}}
       - {label: "Pirate Hunting: infantry", sp: 0, each: {sp: 25, of: pirate infantry unit destroyed}}
     branches: # 12-OUTCOME, with 12-Q (Pirate-Hunter-2 or more)
-      - {label: "Attack the Joiner leader, Gunhild Bekker", to: "015"}
-      - {label: Quell the riots for the Valdherre, to: "016"}
-      - {label: Take out the pirate landing site, to: "017", requires: pirate_hunter-2}
+      - {label: "Attack the Joiner leader, Gunhild Bekker", to: "15"}
+      - {label: Quell the riots for the Valdherre, to: "16"}
+      - {label: Take out the pirate landing site, to: "17", requires: pirate_hunter-2}
 
-  - id: "013"
+  - id: "13"
     title: Preemptive Defense
     force_pv: 360
     pilot_sp_cap: 100
@@ -423,11 +423,11 @@ sorties:
     results:
       - {label: No enemy 'Mechs destroyed, grants: [disarm]}
     branches: # 13-OUTCOME, with 13-M (Pirate-Hunter-2 or more)
-      - {label: "Attack the Joiner leader, Gunhild Bekker", to: "015"}
-      - {label: Quell the riots for the Valdherre, to: "016"}
-      - {label: Take out the pirate landing site, to: "017", requires: pirate_hunter-2}
+      - {label: "Attack the Joiner leader, Gunhild Bekker", to: "15"}
+      - {label: Quell the riots for the Valdherre, to: "16"}
+      - {label: Take out the pirate landing site, to: "17", requires: pirate_hunter-2}
 
-  - id: "014"
+  - id: "14"
     title: "'Mechs in a Barrel"
     force_pv: 300
     pilot_sp_cap: 100
@@ -451,11 +451,11 @@ sorties:
     results:
       - {label: Rescued or carrying all 5 civilians, grants: [guardian-1]}
     branches: # 14-OUTCOME, with 14-N (Pirate-Hunter-2 or more)
-      - {label: "Attack the Joiner leader, Gunhild Bekker", to: "015"}
-      - {label: Quell the riots for the Valdherre, to: "016"}
-      - {label: Take out the pirate landing site, to: "017", requires: pirate_hunter-2}
+      - {label: "Attack the Joiner leader, Gunhild Bekker", to: "15"}
+      - {label: Quell the riots for the Valdherre, to: "16"}
+      - {label: Take out the pirate landing site, to: "17", requires: pirate_hunter-2}
 
-  - id: "015"
+  - id: "15"
     title: Opportunity Knocks
     force_pv: 360
     pilot_sp_cap: 120
@@ -475,9 +475,9 @@ sorties:
       - {label: Assassinate the Joiner Leader, sp: 1800}
       - {label: Destroy the Honor Guard, sp: 0, each: {sp: 225, of: "enemy 'Mech destroyed, besides the Viking IIC"}}
     branches:
-      - {label: Continue, to: "018"}
+      - {label: Continue, to: "18"}
 
-  - id: "016"
+  - id: "16"
     title: Pacifying Force
     force_pv: 360
     pilot_sp_cap: 120
@@ -504,10 +504,10 @@ sorties:
     results:
       - {label: "Only non-lethal attacks on mobs, and none destroyed otherwise", grants: [guardian-1]}
     branches:
-      - {label: Your Joiner keywords add up to 5 or more, to: "019", requires: joiner-5}
-      - {label: Otherwise, to: "020", forbids: joiner-5}
+      - {label: Your Joiner keywords add up to 5 or more, to: "19", requires: joiner-5}
+      - {label: Otherwise, to: "20", forbids: joiner-5}
 
-  - id: "017"
+  - id: "17"
     title: Torching the Landing
     force_pv: 360
     pilot_sp_cap: 120
@@ -535,10 +535,10 @@ sorties:
     results:
       - {label: The scouts escaped or survived (17-V), sp: 350, grants: [plans]}
     branches:
-      - {label: Your Joiner keywords add up to 4 or more, to: "019", requires: joiner-4}
-      - {label: Otherwise, to: "020", forbids: joiner-4}
+      - {label: Your Joiner keywords add up to 4 or more, to: "19", requires: joiner-4}
+      - {label: Otherwise, to: "20", forbids: joiner-4}
 
-  - id: "018"
+  - id: "18"
     title: Dual Tasking
     force_pv: 400
     pilot_sp_cap: 160
@@ -577,7 +577,7 @@ sorties:
     results:
       - {label: The Joiners stood down (18-Q), grants: [truce]}
 
-  - id: "019"
+  - id: "19"
     title: Target of Opportunity
     force_pv: 350
     pilot_sp_cap: 160
@@ -602,7 +602,7 @@ sorties:
       - {label: Destroy the Pirates, sp: 1500}
       - {label: Ruin the Factory, sp: 0, each: {sp: 250, of: factory building with a Waypoint destroyed}}
 
-  - id: "020"
+  - id: "20"
     title: The Mutual Enemy
     force_pv: 400
     pilot_sp_cap: 160
