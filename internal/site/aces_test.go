@@ -446,6 +446,8 @@ func TestAcesImportForce(t *testing.T) {
 	}
 	if page := body(t, srv, "/aces/scouring_sands/", cookie); strings.Contains(page, `data-imports="[{`) {
 		t.Error("a campaign's own forces aren't offered for import into it")
+	} else if !strings.Contains(page, `<span class="aces-card-status complete">Campaign complete</span>`) {
+		t.Error("the complete force's card says so, in green")
 	}
 	same := map[string]any{}
 	for k, v := range digital {

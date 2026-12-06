@@ -192,6 +192,7 @@ type acesForceCard struct {
 	Difficulty          []string
 	Status              string // "Sortie 04: Tunnel Raid" in progress, "Next: 04 Tunnel Raid or 05 Wells of Plenty", or "Last: Sortie 04: Tunnel Raid"
 	InProgress          bool
+	Complete            bool // its campaign's path played to the end: the status ("Campaign complete") in green
 	Sorties, Units      int
 	Pilots              int
 	Warchest            string
@@ -296,7 +297,7 @@ func (s *Server) acesCampaignPage(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			status, live := acesForceStatus(f.Force)
-			p.AcesForces = append(p.AcesForces, acesForceCard{URL: acesForceURL(f.Campaign, f.ID), Name: f.Name, Campaign: c.Name, Difficulty: diff, Status: status,
+			p.AcesForces = append(p.AcesForces, acesForceCard{URL: acesForceURL(f.Campaign, f.ID), Name: f.Name, Campaign: c.Name, Difficulty: diff, Status: status, Complete: status == acesCompleteStatus,
 				InProgress: live, Sorties: f.Sorties, Units: f.Units, Pilots: f.Pilots, Warchest: format.Commas(f.Warchest)})
 		}
 		b, _ := json.Marshal(append([]acesImportCard{}, imports...))
