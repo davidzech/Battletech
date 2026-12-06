@@ -179,5 +179,39 @@
     }
   }
 
-  window.Dom = { el: el, commas: commas, capDigits: capDigits, ARROW: ARROW, REFRESH_ICON: REFRESH_ICON, statBox: statBox, portraitFate: portraitFate, players: players, costLine: costLine, scrollCue: scrollCue };
+  // The part of the page the reader can see, in the coordinates fixed elements are placed in (the layout viewport's, as getBoundingClientRect gives them):
+  // the visual viewport, which a pinch zoom (Safari's trackpad pinch) makes smaller than the window and moves around inside it. window.innerWidth and
+  // innerHeight measure the zoomed view in Safari but not its offset, so a floating card placed by them lands off its element there.
+  function visibleBox() {
+    var vv = window.visualViewport;
+    if (!vv) return { left: 0, top: 0, right: document.documentElement.clientWidth, bottom: document.documentElement.clientHeight };
+    return { left: vv.offsetLeft, top: vv.offsetTop, right: vv.offsetLeft + vv.width, bottom: vv.offsetTop + vv.height };
+  }
+  // Runs f when the visible part moves or changes size without the page scrolling (a pinch zoom, or panning the zoomed view).
+  function onViewportChange(f) {
+    if (!window.visualViewport) return;
+    window.visualViewport.addEventListener('scroll', f);
+    window.visualViewport.addEventListener('resize', f);
+  }
+
+  // Places a floating card (a fixed element, shown) by an element's rectangle r (getBoundingClientRect): under it, or above it when there is no room below
+  // in the visible part of the page; left-aligned with it, or right-aligned with align 'right'; kept inside the visible part. Returns whether it went above.
+  // Pinch-zoomed, a browser can measure rectangles and place fixed elements in different coordinates (Safari): the card is first put at 0,0 and measured,
+  // and that offset converts between the two, so it lands by its element whatever the zoom.
+  function place(card, r, align) {
+    var gap = 6;
+    card.style.left = '0px';
+    card.style.top = '0px';
+    var o = card.getBoundingClientRect(); // where fixed 0,0 is, in r's coordinates
+    var w = o.width, h = o.height, v = window.Dom.visibleBox(); // through Dom, so a test can stand in a zoomed view
+    var vis = { left: v.left + o.left, top: v.top + o.top, right: v.right + o.left, bottom: v.bottom + o.top }; // the visible part, in r's coordinates
+    var left = Math.min(Math.max(vis.left + 8, align === 'right' ? r.right - w : r.left), vis.right - w - 8);
+    var top = r.bottom + gap, above = false;
+    if (top + h > vis.bottom - 8 && r.top - gap - h >= vis.top + 8) { top = r.top - gap - h; above = true; }
+    card.style.left = (left - o.left) + 'px';
+    card.style.top = (top - o.top) + 'px';
+    return above;
+  }
+
+  window.Dom = { el: el, commas: commas, visibleBox: visibleBox, onViewportChange: onViewportChange, place: place, capDigits: capDigits, ARROW: ARROW, REFRESH_ICON: REFRESH_ICON, statBox: statBox, portraitFate: portraitFate, players: players, costLine: costLine, scrollCue: scrollCue };
 })();

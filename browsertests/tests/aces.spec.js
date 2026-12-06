@@ -985,3 +985,61 @@ test('makes a Snowblind sortie take exactly one reconnaissance option', async ({
   await dlg.getByText('Support the Joiners (read 05-X)').click();
   await expect(dlg.locator('.deploy-recon input[type=radio]:checked')).toHaveCount(1);
 });
+
+// A unit card opened above its row (no room below, at the bottom of the page) sits right above it, even once it has settled (it can change size after
+// it opens: it is placed again then).
+test('places a unit card right above a row at the bottom of the window', async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 700 });
+  await newAccount(page, 'Ice Wolves');
+  const r = await page.request.post('/api/aces/force', { data: { name: 'Thule Watch', campaign: 'snowblind', pvLevel: 'standard', spLevel: 'standard',
+    pilots: [{ callsign: 'Steve', type: 'BM', sp: { skill: 150 } }, { callsign: 'Mario', type: 'CV', sp: { skill: 150 } }], units: ['BMMadCat_Prime'].concat(Array(7).fill('SVSaviorRepairVehicle')) } });
+  const { url } = await r.json();
+  await page.goto(url + '04/');
+  const last = page.locator('#sortie-opfor .mech-row').last();
+  await last.scrollIntoViewIfNeeded();
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await last.locator('.mr-name').hover();
+  const tip = page.locator('#pill-tip');
+  await expect(tip).toBeVisible();
+  await expect(tip).toHaveClass(/above/);
+  await page.waitForTimeout(600); // let the card settle (fonts, its icon)
+  const rowBox = await last.boundingBox();
+  const tipBox = await tip.boundingBox();
+  const gap = rowBox.y - (tipBox.y + tipBox.height);
+  expect(gap).toBeGreaterThanOrEqual(0);
+  expect(gap).toBeLessThan(20);
+});
+
+// Pinch-zoomed (Safari's trackpad pinch), the part of the page in view is smaller than the window and offset inside it: a card is placed within it, not
+// within the window. The zoomed view is stood in for by Dom.visibleBox.
+test('places a unit card within a pinch-zoomed view', async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 900 });
+  await newAccount(page, 'Ice Wolves');
+  const r = await page.request.post('/api/aces/force', { data: { name: 'Thule Watch', campaign: 'snowblind', pvLevel: 'standard', spLevel: 'standard',
+    pilots: [{ callsign: 'Steve', type: 'BM', sp: { skill: 150 } }, { callsign: 'Mario', type: 'CV', sp: { skill: 150 } }], units: ['BMMadCat_Prime'].concat(Array(7).fill('SVSaviorRepairVehicle')) } });
+  const { url } = await r.json();
+  await page.goto(url + '04/');
+  const row = page.locator('#sortie-opfor .mech-row').nth(2);
+  await row.scrollIntoViewIfNeeded();
+  // The zoomed view ends 40px under the row: there is no room below it there, though the window has plenty.
+  const box = await row.boundingBox();
+  await page.evaluate((bottom) => { Dom.visibleBox = function () { return { left: 0, top: 0, right: 1200, bottom: bottom }; }; }, box.y + box.height + 40);
+  await row.locator('.mr-name').hover();
+  const tip = page.locator('#pill-tip');
+  await expect(tip).toBeVisible();
+  await expect(tip).toHaveClass(/above/);
+  const t = await tip.boundingBox();
+  expect(t.y + t.height).toBeLessThanOrEqual(box.y);
+});
+
+// A pilot card's ability chips take their category's color, as the ability cards do.
+test('colors ability chips by their category', async ({ page }) => {
+  await newAccount(page, 'Ice Wolves');
+  const r = await page.request.post('/api/aces/force', { data: { name: 'Thule Watch', campaign: 'snowblind', pvLevel: 'standard', spLevel: 'standard',
+    pilots: [{ callsign: 'Steve', type: 'BM', sp: { skill: 90, edge_abilities: 60 }, abilities: ['sniper'] }, { callsign: 'Mario', type: 'CV', sp: { skill: 90, edge_abilities: 60 }, abilities: ['local_observer'] }],
+    units: ['BMMadCat_Prime'].concat(Array(7).fill('SVSaviorRepairVehicle')) } });
+  const { url } = await r.json();
+  await page.goto(url + 'manage/');
+  await expect(page.locator('.skill-chip', { hasText: 'Sniper' })).toHaveClass(/cat-attack/);
+  await expect(page.locator('.skill-chip', { hasText: 'Local Observer' })).toHaveClass(/cat-indirect-fire/);
+});
