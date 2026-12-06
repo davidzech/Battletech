@@ -271,6 +271,10 @@
   function overBV() { return limit > 0 && totalBV() > limit; }
   function overUnits() { return unitLimit > 0 && totalCount() > unitLimit; }
   function over() { return overBV() || overUnits(); }
+  // A mech not taken yet that would bring the force past its BV (PV) limit: it can't be taken until others make room (or it is reconfigured to a cheaper
+  // variant, which its Reconfigure button still offers), so the force normally never goes over.
+  function tooDear(u) { return limit > 0 && !cur().selected[u.id] && totalBV() + pts(effective(u)) > limit; }
+  function blocked(u) { return countOf(ps()) >= roomFor(ps()) || tooDear(u); } // a mech not taken yet can't be: no room for it
   // The most mechs player i may take under the scenario's unit limit: every other player needs at least one, so a player who has taken none yet still
   // holds a place (with a limit of 2 and two players, each takes one). Infinity without a limit.
   function roomFor(i) {
@@ -297,7 +301,7 @@
     if (!canFly(p, unitById(unitId))) { error.textContent = p.name + ' is a ' + (p.rank || p.type) + ' pilot and can only pilot units of that type.'; held = ''; render(); return; }
     if (!cur().selected[unitId]) {
       var u = unitById(unitId);
-      if (!u || u.destroyed || u.unknown || takenElsewhere(unitId) || countOf(ps()) >= roomFor(ps())) return;
+      if (!u || u.destroyed || u.unknown || takenElsewhere(unitId) || blocked(u)) return;
       cur().selected[unitId] = true;
     }
     for (var id in cur().crew) if (cur().crew[id] && same(cur().crew[id], p.name)) delete cur().crew[id]; // one pilot, one mech
@@ -405,10 +409,10 @@
     var box = el('div', 'deploy-slot' + (unavailable ? ' unavailable' : ''));
     if (!pilots.length || unavailable) return box;
     var picked = !!cur().selected[u.id];
-    // A mech not taken yet still takes a pilot (which takes the mech too), unless the unit limit leaves no room for another.
-    if (!picked && countOf(ps()) >= roomFor(ps())) {
+    // A mech not taken yet still takes a pilot (which takes the mech too), unless the unit limit or the BV (PV) limit leaves no room for it.
+    if (!picked && blocked(u)) {
       box.classList.add('disabled');
-      box.appendChild(el('span', 'deploy-slot-empty', 'Mech limit reached'));
+      box.appendChild(el('span', 'deploy-slot-empty', countOf(ps()) >= roomFor(ps()) ? 'Mech limit reached' : 'Over the ' + POINTS + ' limit'));
       return box;
     }
     if (!picked) box.classList.add('unpicked');
@@ -495,14 +499,16 @@
 
   function row(u) {
     var unavailable = u.destroyed || u.unknown;
-    var li = el('li', 'deploy-unit' + (unavailable ? ' unavailable' : '') + (cur().selected[u.id] ? ' picked' : ''));
+    var li = el('li', 'deploy-unit' + (unavailable ? ' unavailable' : '') + (cur().selected[u.id] ? ' picked' : '') + (!unavailable && tooDear(u) ? ' too-dear' : ''));
     var label = el('label');
     var box = document.createElement('input');
     box.type = 'checkbox';
     box.className = 'themed-box';
     box.checked = !!cur().selected[u.id];
-    // A scenario's unit limit is reached, counting a mech kept for every other player: the mechs not yet taken can't be.
-    box.disabled = unavailable || (!cur().selected[u.id] && countOf(ps()) >= roomFor(ps()));
+    // A scenario's unit limit is reached (counting a mech kept for every other player), or a mech would bring the force past its BV (PV) limit: the mechs
+    // not yet taken that way can't be.
+    box.disabled = unavailable || (!cur().selected[u.id] && blocked(u));
+    box.title = !unavailable && tooDear(u) ? 'Taking this ' + UNIT[0] + ' would go over the ' + POINTS + ' limit: put another back to make room.' : '';
     box.addEventListener('change', function () {
       touched = true;
       var reconfigured = !!variants[u.id];
@@ -544,14 +550,15 @@
   // filled slot belongs to a taken mech, which a tick elsewhere leaves alone).
   function ticked(id, reconfigured) {
     if (typeof MechRow.hideTip === 'function') MechRow.hideTip(); // the ticked row's slot is about to be replaced, so a card open on it would point at nothing
-    var full = countOf(ps()) >= roomFor(ps());
     Object.keys(rows).forEach(function (k) {
       var r = rows[k];
       if (!r.li.isConnected) { delete rows[k]; return; }
       var taken = !!cur().selected[k];
       r.li.classList.toggle('picked', taken);
       r.box.checked = taken;
-      r.box.disabled = r.unavailable || (!taken && full);
+      r.box.disabled = r.unavailable || (!taken && blocked(r.u));
+      r.li.classList.toggle('too-dear', !taken && !r.unavailable && tooDear(r.u));
+      r.box.title = !taken && !r.unavailable && tooDear(r.u) ? 'Taking this ' + UNIT[0] + ' would go over the ' + POINTS + ' limit: put another back to make room.' : '';
       if (k === id && reconfigured) {
         var mech = mechRowOf(r.u);
         r.mech.replaceWith(mech);
