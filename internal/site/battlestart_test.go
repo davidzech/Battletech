@@ -273,6 +273,16 @@ func TestStartBattleWithProvidedMechs(t *testing.T) {
 			t.Errorf("unit %d: %+v", i, u)
 		}
 	}
+	// The battle's crews are kept by the IDs the provided mechs have in it (new ones), for the status and completion to read them by.
+	op, _, err := store.MekBayOperation(ctx, playthroughID(seed), "refusalwar", "scenario_000")
+	if err != nil || len(op.Crew) != 2 {
+		t.Fatalf("the battle's crews: %+v %v", op.Crew, err)
+	}
+	for i, u := range d.Groups[0].Units {
+		if u.ID == "" || op.Crew[u.ID] != []string{"Alrek", "Katarina"}[i] {
+			t.Errorf("unit %d's crew by its battle ID %q: %+v", i, u.ID, op.Crew)
+		}
+	}
 }
 
 // A battle built in MekBay that then can't be recorded here is deleted there again (nothing would remember it), and the mission can be started again.
@@ -348,12 +358,14 @@ func TestBattleStatusAndAbort(t *testing.T) {
 		t.Error("with no battle the page offers Deploy force")
 	}
 
-	start := readBattle(t, post(t, srv, "/api/battle/start", url.Values{"campaign": {"refusalwar"}, "scenario": {"scenario_001"}, "players": {"2"}, "p1_units": {"ua"}, "p2_units": {"ub"}}, cookie, srv.URL))
+	start := readBattle(t, post(t, srv, "/api/battle/start", url.Values{"campaign": {"refusalwar"}, "scenario": {"scenario_001"}, "players": {"2"}, "p1_units": {"ua"}, "p2_units": {"ub"},
+		"p1_assign_unit": {"ua"}, "p1_assign_pilot": {"Alrek"}, "p2_assign_unit": {"ub"}, "p2_assign_pilot": {"Katarina"}, "commander": {"Alrek"}}, cookie, srv.URL))
 
 	// The status lists every force with its mechs described as the Hangar rows describe them.
 	hurt := hangarOf("BMKoshi_E", "BMUller_J")
 	hurt.Name = "Wolf Pack - Player 1"
-	hurt.Units[0].Pilot, hurt.Units[0].Gunnery, hurt.Units[0].Piloting = "Alrek", 3, 4
+	// Alrek's name was edited in MekBay: the status still names him, by the unit the battle deployed him in.
+	hurt.Units[0].Pilot, hurt.Units[0].Gunnery, hurt.Units[0].Piloting = "Some Freebirth", 3, 4
 	hurt.Units[0].Damaged, hurt.Units[0].AmmoUsed, hurt.Units[0].AmmoBins = true, 2, 1
 	hurt.Units[0].Locations = map[string]mekbay.LocationLoss{"CT": {Armor: 6}}
 	hurt.Units[1].Pilot, hurt.Units[1].CockpitGone = "Katarina", true // her cockpit is gone in this battle: the record sheet shows her dead

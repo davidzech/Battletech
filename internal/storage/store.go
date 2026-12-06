@@ -253,6 +253,10 @@ func (s *Store) init() error {
 		return err
 	}
 	// The hangar units a battle deployed (JSON), so a unit deleted from it in MekBay is noticed ('' for a battle started before it was kept).
+	// The named pilots a battle deployed, by their unit's ID in it (JSON; '' for a battle started before).
+	if err := s.ensureColumn("mekbay_operations", "crew", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		return err
+	}
 	if err := s.ensureColumn("mekbay_operations", "deployed", "TEXT NOT NULL DEFAULT ''"); err != nil {
 		return err
 	}

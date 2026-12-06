@@ -219,34 +219,52 @@ func resetCrew(state map[string]any) {
 }
 
 // BattleCrewHits reads the hits each named pilot took in a battle (ReadBattleUnits' units, either version), by pilot name as written into the battle's
-// forces, lower-cased. A pilot whose unit's crew is dead counts six (see CrewIsDead).
+// forces, lower-cased. A pilot whose unit's crew is dead counts six (see CrewIsDead). Only for a battle started before its crews were kept
+// (BattleCrewHitsByUnit): a name edited in MekBay would move or lose the hits.
 func BattleCrewHits(battle map[string]map[string]any) map[string]int {
 	out := map[string]int{}
 	for _, bu := range battle {
-		var hu HangarUnit
-		if bu[v2Marker] == true {
-			v, err := v2UnitView(bu, "")
-			if err != nil {
-				continue
-			}
-			hu = v
-		} else {
-			state, _ := bu["state"].(map[string]any)
-			hu = unitView(state, bu["unit"])
+		hu, ok := battleUnitView(bu)
+		if !ok {
+			continue
 		}
 		name := strings.ToLower(strings.TrimSpace(hu.Pilot))
 		if name == "" {
 			continue
 		}
-		hits := hu.CrewHits
-		if hu.CrewDead && hits < 6 {
-			hits = 6
-		}
-		if hits > out[name] {
+		if hits := crewHits(hu); hits > out[name] {
 			out[name] = hits
 		}
 	}
 	return out
+}
+
+// BattleCrewHitsByUnit reads the hits each unit's crew took in a battle (ReadBattleUnits' units, either version), by the unit's ID: whoever its record sheet
+// names, so editing the pilot's name in MekBay changes nothing. A dead crew counts six.
+func BattleCrewHitsByUnit(battle map[string]map[string]any) map[string]int {
+	out := map[string]int{}
+	for id, bu := range battle {
+		if hu, ok := battleUnitView(bu); ok {
+			out[id] = crewHits(hu)
+		}
+	}
+	return out
+}
+
+func battleUnitView(bu map[string]any) (HangarUnit, bool) {
+	if bu[v2Marker] == true {
+		v, err := v2UnitView(bu, "")
+		return v, err == nil
+	}
+	state, _ := bu["state"].(map[string]any)
+	return unitView(state, bu["unit"]), true
+}
+
+func crewHits(hu HangarUnit) int {
+	if hu.CrewDead && hu.CrewHits < 6 {
+		return 6
+	}
+	return hu.CrewHits
 }
 
 // MarkDestroyed marks hangar units destroyed, in either version (a unit the players deleted from its battle in MekBay counts as lost there): version 1 sets

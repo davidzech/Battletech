@@ -46,7 +46,8 @@ func baselineForces(bp *builtPlan) []statusForce {
 
 // playerDraft is a player's force built from scratch, for a scenario whose mechs are provided and so are not in the hangar: the units they took, with the crews
 // they were given.
-func playerDraft(name string, h mekbay.HangarForce, units []string, crews []mekbay.CrewAssignment, views map[string]hangarUnitView, commander string) mekbay.ForceDraft {
+// Each unit gets a new ID in the battle, recorded in ids (the provided mech's ID → its battle unit's), so its crew is found by unit when it is read back.
+func playerDraft(name string, h mekbay.HangarForce, units []string, crews []mekbay.CrewAssignment, views map[string]hangarUnitView, commander string, ids map[string]string) mekbay.ForceDraft {
 	byID := map[string]mekbay.HangarUnit{}
 	for _, u := range h.Units {
 		byID[u.ID] = u
@@ -58,7 +59,10 @@ func playerDraft(name string, h mekbay.HangarForce, units []string, crews []mekb
 	g := mekbay.GroupDraft{Name: "Deployed"}
 	for _, id := range units {
 		u := byID[id]
-		ud := mekbay.UnitDraft{Unit: u.Unit, BV: views[id].BV, Pilot: u.Pilot, Gunnery: u.Gunnery, Piloting: u.Piloting, Commander: id == commander}
+		ud := mekbay.UnitDraft{ID: mekbay.NewID(), Unit: u.Unit, BV: views[id].BV, Pilot: u.Pilot, Gunnery: u.Gunnery, Piloting: u.Piloting, Commander: id == commander}
+		if ids != nil {
+			ids[id] = ud.ID
+		}
 		if a, ok := crew[id]; ok {
 			ud.Pilot, ud.Gunnery, ud.Piloting, ud.Edge = a.Name, a.Gunnery, a.Piloting, a.Edge
 		}
@@ -162,6 +166,7 @@ func (s *Server) startBattle(w http.ResponseWriter, r *http.Request) {
 		OpFor:         mekbay.BattleOpFor{Draft: draft},
 		OperationName: operationName(bp.c, bp.sc),
 	}
+	battleIDs := map[string]string{} // a provided mech's ID → its unit's in the battle (playerDraft)
 	for i := range bp.units {
 		num := i + 1
 		name := fmt.Sprintf("%s - Player %d", bp.run.ForceLabel(), num)
@@ -170,7 +175,7 @@ func (s *Server) startBattle(w http.ResponseWriter, r *http.Request) {
 			p.Commander = bp.commander.unit // the record sheet marks the commander's mech
 		}
 		if req.Provided {
-			p.Draft = playerDraft(name, bp.h, bp.units[i], bp.crews[i], bp.views, p.Commander)
+			p.Draft = playerDraft(name, bp.h, bp.units[i], bp.crews[i], bp.views, p.Commander, battleIDs)
 		}
 		req.Players = append(req.Players, p)
 	}
@@ -190,7 +195,19 @@ func (s *Server) startBattle(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if err := s.store.SaveMekBayOperation(ctx, bp.pt.ID, bp.c.Key, bp.sc.ID, storage.MekBayOperation{OpForInstance: got.OpForInstance, OperationID: got.OperationID, AlliesInstance: got.AlliesInstance, Deployed: deployed}); err != nil {
+	// The named pilots, by the ID their unit has in the battle (the hangar's for its mechs, which keep their IDs; the new one for a provided mech), so who took
+	// part and whose crew took hits are read by unit, whatever a pilot's name becomes in MekBay.
+	crew := map[string]string{}
+	for i := range bp.units {
+		for _, a := range bp.crews[i] {
+			id := a.UnitID
+			if b, ok := battleIDs[id]; ok {
+				id = b
+			}
+			crew[id] = a.Name
+		}
+	}
+	if err := s.store.SaveMekBayOperation(ctx, bp.pt.ID, bp.c.Key, bp.sc.ID, storage.MekBayOperation{OpForInstance: got.OpForInstance, OperationID: got.OperationID, AlliesInstance: got.AlliesInstance, Deployed: deployed, Crew: crew}); err != nil {
 		log.Printf("record operation: %v", err)
 		s.deleteBattle(ctx, seed, got.OperationID) // nothing remembers the battle just built, so it is deleted in MekBay rather than left behind
 		http.Error(w, "The battle could not be recorded, so it was not started. Try again.", http.StatusInternalServerError)
@@ -275,6 +292,12 @@ func (s *Server) battleStatus(w http.ResponseWriter, r *http.Request) {
 	present := map[string]bool{}
 	for _, f := range got.Forces {
 		sf := statusForce{Name: f.Force.Name, Alignment: f.Alignment, Allies: op.AlliesInstance != "" && f.InstanceID == op.AlliesInstance, Units: battleViews(f.Force)}
+		// A players' force names its pilots as the battle deployed them (op.Crew, by unit), not as MekBay now says: a name edited there changes nothing.
+		if op.Crew != nil && !sf.Allies && f.InstanceID != op.OpForInstance {
+			for i := range sf.Units {
+				sf.Units[i].Pilot = op.Crew[sf.Units[i].ID]
+			}
+		}
 		for _, u := range sf.Units {
 			present[u.ID] = !sf.Allies
 		}

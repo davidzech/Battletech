@@ -584,7 +584,7 @@ func BuildForce(instanceID string, now time.Time, d ForceDraft) serializedForce 
 		for _, u := range g.Units {
 			f.BV += u.BV
 			sg.Units = append(sg.Units, serializedUnit{
-				ID: NewID(), Unit: u.Unit, UpdatedTs: now.UnixMilli(), Commander: u.Commander,
+				ID: unitID(u), Unit: u.Unit, UpdatedTs: now.UnixMilli(), Commander: u.Commander,
 				State: serializedState{
 					Crew:      []serializedCrew{{Name: u.Pilot, Gunnery: u.Gunnery, Piloting: u.Piloting}},
 					Crits:     []any{},
