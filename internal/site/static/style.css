@@ -2342,3 +2342,9 @@ dialog .aces-log-field input.aces-log-input, dialog .aces-log-field input.aces-l
 .aces-import-warchest input { width: 10rem; }
 .aces-start-summary .aces-start-import { font-size: 0.85rem; letter-spacing: 0.04em; text-transform: none; color: var(--text); }
 #wiz-force:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* The Operation view's critical hits reported from MekBay's dialog (an Aces sortie), each withdrawable. */
+.op-crits { margin: 0.6rem 0; }
+.op-crit-list { list-style: none; margin: 0.3rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.op-crit { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.15rem 0.2rem 0.15rem 0.6rem; border: 1px solid var(--line); border-left: 3px solid #e5594f; }
+dialog button.op-icon.op-crit-withdraw { width: 1.6rem; height: 1.6rem; font-size: 1.1rem; line-height: 1; }

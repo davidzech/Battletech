@@ -85,6 +85,7 @@ func (s *Store) acesSchema() []string {
 	effects    TEXT NOT NULL DEFAULT '',
 	PRIMARY KEY (force_id, seq)
 )`,
+		acesCritReportsTable,
 	}
 }
 
@@ -577,6 +578,10 @@ func (e *AcesEdit) StartOperation(op AcesOperation) error {
 // EndOperation forgets the sortie in progress (it was logged, or given up); nothing if there is none.
 func (e *AcesEdit) EndOperation() error {
 	e.Force.Operation = nil
+	// Its critical hit reports go with it (a later sortie's battle starts with none).
+	if err := e.exec(`DELETE FROM aces_crit_reports WHERE force_id = ?`, e.Force.ID); err != nil {
+		return err
+	}
 	return e.exec(`DELETE FROM aces_operations WHERE force_id = ?`, e.Force.ID)
 }
 

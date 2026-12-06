@@ -1098,6 +1098,33 @@
       ' is completed. Units added in MekBay are ignored.';
   }
 
+  // The critical hits reported from MekBay's dialog, each with a button to withdraw one reported by mistake.
+  function critList(crits) {
+    var wrap = el('div', 'op-crits');
+    wrap.appendChild(el('h3', 'alloc-head', 'Reported from MekBay'));
+    var ul = el('ul', 'op-crit-list');
+    crits.forEach(function (c) {
+      var li = el('li', 'op-crit');
+      li.appendChild(el('span', 'op-crit-what', c.label + ': ' + c.name));
+      var x = el('button', 'op-icon op-crit-withdraw', '\u00d7');
+      x.type = 'button';
+      x.title = 'Withdraw this critical hit';
+      x.setAttribute('aria-label', 'Withdraw the ' + c.label + ' of ' + c.name);
+      x.addEventListener('click', function () {
+        x.disabled = true;
+        var body = new URLSearchParams({ force: dialog.dataset.force, unit: c.unit, kind: c.kind });
+        fetch('/api/aces/sortie/crit/withdraw', { method: 'POST', credentials: 'same-origin', body: body }).then(function (res) {
+          if (!res.ok) return res.text().then(function (t) { throw new Error(t.trim() || 'Could not withdraw it.'); });
+          refreshStatus();
+        }).catch(function (err) { x.disabled = false; error.textContent = err.message; });
+      });
+      li.appendChild(x);
+      ul.appendChild(li);
+    });
+    wrap.appendChild(ul);
+    return wrap;
+  }
+
   // The Operation in progress view: the link, and how the battle stands, with each mech's live condition as MekBay has it (armor and structure lost, critical hits,
   // ammunition used), refreshed every few seconds and on demand.
   function renderOperation() {
@@ -1125,8 +1152,13 @@
     // Units deleted from the battle in MekBay count as destroyed when it is completed (units added there are ignored): say so before it comes to that.
     var missing = (statusData && statusData.missing) || [];
     if (missing.length) box.appendChild(el('p', 'deploy-note op-missing', missingText(missing)));
-    // An Aces sortie: the critical hits that destroy a unit outright are recorded by removing the unit, since MekBay's card records nothing for them.
-    if (aces) box.appendChild(el('p', 'deploy-note', 'When a unit is destroyed by a critical hit MekBay doesn\u2019t record (a \u2019Mech\u2019s Unit Destroyed, a vehicle\u2019s Crew Killed, an Ammo hit without CASE) or a VTOL crashes, remove it from its force in MekBay. Completing the sortie asks which happened.'));
+    // An Aces sortie: the critical hits MekBay's card records nothing for (Unit Destroyed, Crew Killed or Stunned, an Ammo hit without CASE, a Fuel Hit) are
+    // reported from its crit-roll dialog's APPLY (the link's page adds it), listed here, and filled in when the sortie is completed.
+    if (aces) {
+      box.appendChild(el('p', 'deploy-note', 'When MekBay rolls a critical hit its card can\u2019t record (a \u2019Mech\u2019s Unit Destroyed, a vehicle\u2019s Crew Killed or Crew Stunned, an Ammo hit without CASE, a VTOL\u2019s Fuel Hit), press APPLY in its dialog: it is reported here and filled in when the sortie is completed. A unit removed from its force in MekBay instead is asked about then.'));
+      var crits = (statusData && statusData.crits) || [];
+      if (crits.length) box.appendChild(critList(crits));
+    }
     review.appendChild(box);
     var area = forces.length ? scrollArea(review) : null;
     forces.forEach(function (f) {

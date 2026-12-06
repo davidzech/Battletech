@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"container/list"
 	"context"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 	"net/url"
 	"path"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -22,6 +24,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/davidzech/Battletech/internal/aces"
 	"github.com/davidzech/Battletech/internal/storage"
 )
 
@@ -58,6 +61,7 @@ self.addEventListener('activate', function (e) {
 type linkStore interface {
 	MekBayLink(ctx context.Context, id string, now time.Time) (account string, ok bool, err error)
 	MekBayLinkCampaign(ctx context.Context, id string) (campaign string, ok bool, err error)
+	RecordAcesCritReport(ctx context.Context, linkID, operationID, unitID, kind string, now time.Time) error
 }
 
 type Proxy struct {
@@ -204,6 +208,9 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/ws":
 		p.relay(w, r)
 		return
+	case critPath:
+		p.critReport(w, r)
+		return
 	case "/ngsw-worker.js", "/safety-worker.js":
 		h.Set("Content-Type", "application/javascript")
 		h.Set("Cache-Control", "no-store")
@@ -241,7 +248,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		p.rewrites.Add(1)
 	}
 	if acesPage && strings.HasPrefix(f.contentType, "text/html") {
-		body = acesDefaults(body)
+		body = critBridge(acesDefaults(body))
 	}
 	h.Set("Content-Type", f.contentType)
 	if strings.HasPrefix(f.contentType, "text/html") {
@@ -575,3 +582,74 @@ const acesDefaultsScript = `<script>
   setTimeout(start, 3000); // never leave the page without its app
 })();
 </script>`
+
+// critPath is where an Aces link's injected script (critBridgeScript) reports a critical hit MekBay's Alpha Strike crit-roll dialog rolled but can't mark.
+const critPath = "/__bt/crit"
+
+// critReport is POST /__bt/crit on a link's host: {operation, unit, kind} (aces.CritKinds), recorded for the link's force's sortie in progress
+// (storage.RecordAcesCritReport). The link id in the host is the credential, as it is for acting as the account; the request must come from the link's own
+// page (its Origin this host), so another site can't report for the players. 204 when recorded; otherwise a message the dialog shows.
+func (p *Proxy) critReport(w http.ResponseWriter, r *http.Request) {
+	h := w.Header()
+	h.Set("Cache-Control", "no-store")
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	id, kind := parseMekBayHost(r.Host)
+	if kind != linkHost {
+		http.NotFound(w, r)
+		return
+	}
+	if o, err := url.Parse(r.Header.Get("Origin")); err != nil || o.Host != r.Host {
+		http.Error(w, "cross-origin request refused", http.StatusForbidden)
+		return
+	}
+	var req struct {
+		Operation string `json:"operation"`
+		Unit      string `json:"unit"`
+		Kind      string `json:"kind"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&req); err != nil || !slices.Contains(aces.CritKinds, req.Kind) || req.Unit == "" {
+		http.Error(w, "Report a critical hit of one of the sortie's units.", http.StatusBadRequest)
+		return
+	}
+	switch err := p.links.RecordAcesCritReport(r.Context(), id, req.Operation, req.Unit, req.Kind, p.Now()); {
+	case err == nil:
+		w.WriteHeader(http.StatusNoContent)
+	case errors.Is(err, storage.ErrBadLink):
+		http.Error(w, storage.ErrBadLink.Error(), http.StatusForbidden)
+	case errors.Is(err, storage.ErrCritNoSortie):
+		http.Error(w, err.Error(), http.StatusConflict)
+	case errors.Is(err, storage.ErrCritUnit):
+		http.Error(w, err.Error(), http.StatusBadRequest)
+	default:
+		log.Printf("mekbay proxy: record a critical hit: %v", err)
+		http.Error(w, "The critical hit could not be recorded. Try again.", http.StatusInternalServerError)
+	}
+}
+
+// critBridge adds critBridgeScript to an Aces link's page, at the end of its head (or of the page, when it has none).
+func critBridge(page []byte) []byte {
+	script := []byte(critBridgeScript)
+	if i := bytes.Index(page, []byte("</head>")); i >= 0 {
+		return append(append(append([]byte{}, page[:i]...), script...), page[i:]...)
+	}
+	return append(append([]byte{}, page...), script...)
+}
+
+// critBridgeScript gives MekBay's Alpha Strike crit-roll dialog an APPLY button for the critical hits it rolls but can't mark (no pip on the card): a 'Mech's
+// Unit Destroyed, a vehicle's Crew Killed or Crew Stunned, an Ammo hit without CASE, a VTOL's Fuel Hit. MekBay's own dialog offers only DISMISS for them.
+// APPLY reports the hit to the site (POST /__bt/crit on this host, critReport), which fills it in when the sortie is completed; then it dismisses the dialog.
+//   - The unit: the card the dialog was opened from (its cell's data-unit-id, MekBay's unit id: the sortie's roster id), noted by a click listener when
+//     the dialog appears.
+//   - The battle: the operation the link opened (?operation=, read when the page loads, before MekBay's router can drop it, and kept for the tab), so a
+//     report from a battle that has ended is refused.
+//   - MekBay's markup (critical-hit-roll-dialog.component.ts: the "CRITICAL HIT ROLL" title, .result-type, .mitigation-message, [dialog-actions]): if it
+//     changes, the button just doesn't appear, and the dialog is MekBay's own.
+//
+//go:embed critbridge.js
+var critBridgeJS string
+
+// critBridgeScript is critbridge.js as the page's inline script.
+var critBridgeScript = "<script>\n" + critBridgeJS + "</script>"
