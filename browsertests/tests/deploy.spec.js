@@ -284,13 +284,14 @@ test('divides the force between two players and reviews the plan', async ({ page
   await expect(dlg.locator('#pill-tip .tip-head')).toBeVisible();
 });
 
-// A force over the BV limit can go on to the review, where reconfiguring a hangar omnimech brings it under: the review adds up the drop cost, and Start battle
-// waits until the force fits and the warchest can pay. Muster's Scenario 000 (a test campaign) is deployed from the hangar, with a 7,500 BV limit.
-test('reconfigures an omnimech on the review to fit the BV limit', async ({ page }) => {
+// A mech that would bring the force past its BV limit is greyed until another makes room: here reconfiguring a hangar omnimech to a cheaper variant. The
+// review adds up the drop cost, and Start battle waits until the force fits and the warchest can pay. Muster's Scenario 000 (a test campaign) is deployed
+// from the hangar, with a 7,500 BV limit.
+test('reconfigures an omnimech to make room under the BV limit', async ({ page }) => {
   await newAccount(page);
   await startCampaign(page, 'muster', ['Alrek', 'Katarina']);
-  // Two Timber Wolf Primes (2,737 BV) and two Fire Moth Primes (1,251): 7,976 BV. The Timber Wolf B (2,224 BV, 38 SP) brings it to 7,463. The fifth mech,
-  // a Timber Wolf with spent ammunition, can't be reconfigured.
+  // Two Timber Wolf Primes (2,737 BV) and two Fire Moth Primes (1,251): 7,976 BV, over the limit. The Timber Wolf B (2,224 BV, 38 SP) brings it to 7,463.
+  // The fifth mech, a Timber Wolf with spent ammunition, can't be reconfigured.
   await setHangar(page, [unit('ua', 'BMMadCat_Prime'), unit('ub', 'BMMadCat_Prime'), unit('uc', 'BMDasher_Prime'), unit('ud', 'BMDasher_Prime'),
     unit('ue', 'BMMadCat_Prime', { Damaged: true, AmmoBins: 1, AmmoUsed: 3 })], 'muster');
   await setWarchest(page, 'muster', 1000);
@@ -299,26 +300,16 @@ test('reconfigures an omnimech on the review to fit the BV limit', async ({ page
   const dlg = page.locator('#deploy-dialog');
   const rows = dlg.locator('#deploy-list .deploy-unit');
   await expect(rows).toHaveCount(5);
-  for (let i = 0; i < 4; i++) await rows.nth(i).locator('input[type=checkbox]').check();
+  for (let i = 0; i < 3; i++) await rows.nth(i).locator('input[type=checkbox]').check();
 
-  // Over the limit, the step says so but lets the force go on.
-  await expect(dlg.locator('#deploy-meter')).toHaveClass(/over/);
-  await expect(dlg.locator('#deploy-rules')).toContainText('over the BV limit');
-  await expect(dlg.locator('#deploy-next')).toBeEnabled();
-  await dlg.locator('#deploy-next').click();
-  await expect(dlg.locator('#deploy-step')).toHaveText('Review your plan');
-  // The totals come first, so what holds Start battle back is in sight without scrolling.
-  await expect(dlg.locator('#deploy-review > *').first()).toHaveClass(/deploy-review-total/);
-  await expect(dlg.locator('.deploy-review-total').first()).toHaveClass(/over/);
-  await expect(dlg.locator('.deploy-review-total').first()).toContainText('7,976 / 7,500 BV');
-  // The BV bar under the total: full and red over the limit.
-  await expect(dlg.locator('.deploy-review-total .bv-bar').first()).toHaveClass(/over/);
-  await expect(dlg.locator('.deploy-review-total .bv-bar').first()).toHaveAttribute('aria-valuenow', '7976');
-  await expect(dlg.locator('#deploy-go')).toBeDisabled();
+  // The second Fire Moth would go over the limit: greyed, its slot says why, and the force never goes over.
+  await expect(rows.nth(3)).toHaveClass(/too-dear/);
+  await expect(rows.nth(3).locator('input[type=checkbox]')).toBeDisabled();
+  await expect(rows.nth(3).locator('.deploy-slot')).toContainText('Over the BV limit');
+  await expect(dlg.locator('#deploy-meter')).not.toHaveClass(/over/);
 
-  // Reconfigure the first Timber Wolf to the B: the Manage page's dialog, with its price, breakdown and the box for the faction's variants.
-  const reviewed = dlg.locator('.deploy-review .deploy-unit');
-  await reviewed.first().getByRole('button', { name: 'Reconfigure' }).click();
+  // Reconfigure the first Timber Wolf to the B on the mech step: the Manage page's dialog, with its price, breakdown and the box for the faction's variants.
+  await rows.nth(0).getByRole('button', { name: 'Reconfigure' }).click();
   const swap = page.locator('#swap-dialog');
   await expect(swap.locator('#swap-title')).toHaveText('Reconfigure Timber Wolf');
   await expect(swap.locator('#swap-apply')).toBeDisabled();
@@ -328,6 +319,15 @@ test('reconfigures an omnimech on the review to fit the BV limit', async ({ page
   await expect(swap.locator('#swap-breakdown')).toContainText('50% of tonnage');
   await swap.locator('#swap-apply').click();
   await expect(swap).toBeHidden();
+  // There is room now: the Fire Moth can be taken.
+  await expect(rows.nth(3)).not.toHaveClass(/too-dear/);
+  await rows.nth(3).locator('input[type=checkbox]').check();
+  await expect(dlg.locator('#deploy-meter')).not.toHaveClass(/over/);
+  await dlg.locator('#deploy-next').click();
+  await expect(dlg.locator('#deploy-step')).toHaveText('Review your plan');
+  // The totals come first, so what holds Start battle back is in sight without scrolling.
+  await expect(dlg.locator('#deploy-review > *').first()).toHaveClass(/deploy-review-total/);
+  const reviewed = dlg.locator('.deploy-review .deploy-unit');
 
   // The force fits now; the drop cost is what Start battle will pay.
   await expect(reviewed.first()).toContainText('Prime → B');
@@ -343,6 +343,9 @@ test('reconfigures an omnimech on the review to fit the BV limit', async ({ page
   await swap.locator('#swap-select').selectOption('');
   await swap.locator('#swap-apply').click();
   await expect(dlg.locator('.deploy-drop-cost')).toHaveCount(0);
+  // Over the limit again (the review's reconfigurations can do that): the total and its bar red, and Start battle held back.
+  await expect(dlg.locator('.deploy-review-total').first()).toContainText('7,976 / 7,500 BV');
+  await expect(dlg.locator('.deploy-review-total .bv-bar').first()).toHaveClass(/over/);
   await expect(dlg.locator('#deploy-go')).toBeDisabled();
   await reviewed.first().getByRole('button', { name: 'Reconfigure' }).click();
   await swap.locator('#swap-available').uncheck();
@@ -456,8 +459,9 @@ test('the Reconfigure button looks the same in the wizard as on the Manage page'
   expect(await look(page.locator('#deploy-list').getByRole('button', { name: 'Reconfigure' }).first())).toEqual(manage);
 });
 
-// Dragging a pilot onto a mech doesn't take the meter's red off while the force is over the BV limit (the drag's clean-up once cleared every .over).
-test('the meter stays red over the limit after dragging a pilot', async ({ page }) => {
+// Dragging a pilot onto a mech doesn't clear the marks the list keeps (the drag's clean-up once cleared every .over): a third Timber Wolf, which would go
+// over the BV limit, stays greyed.
+test('a mech over the limit stays greyed after dragging a pilot', async ({ page }) => {
   await newAccount(page);
   await startCampaign(page, 'muster', ['Alrek', 'Katarina']);
   await setHangar(page, [unit('ua', 'BMMadCat_Prime'), unit('ub', 'BMMadCat_Prime'), unit('uc', 'BMMadCat_Prime')], 'muster');
@@ -465,11 +469,15 @@ test('the meter stays red over the limit after dragging a pilot', async ({ page 
   await page.locator('#deploy-open').click();
   const dlg = page.locator('#deploy-dialog');
   const rows = dlg.locator('#deploy-list .deploy-unit');
-  for (let i = 0; i < 3; i++) await rows.nth(i).locator('input[type=checkbox]').check();
-  await expect(dlg.locator('#deploy-meter')).toHaveClass(/over/);
+  for (let i = 0; i < 2; i++) await rows.nth(i).locator('input[type=checkbox]').check();
+  await expect(rows.nth(2)).toHaveClass(/too-dear/);
   await dlg.locator('#deploy-pilots-list .deploy-pilot', { hasText: 'Alrek' }).dragTo(rows.nth(0).locator('.deploy-slot'));
   await expect(rows.nth(0).locator('.deploy-slot')).toContainText('Alrek');
-  await expect(dlg.locator('#deploy-meter')).toHaveClass(/over/);
+  await expect(rows.nth(2)).toHaveClass(/too-dear/);
+  await expect(rows.nth(2).locator('input[type=checkbox]')).toBeDisabled();
+  // Dropping a pilot on it doesn't take it either.
+  await dlg.locator('#deploy-pilots-list .deploy-pilot', { hasText: 'Katarina' }).dragTo(rows.nth(1).locator('.deploy-slot'));
+  await expect(rows.nth(2).locator('.deploy-slot')).toContainText('Over the BV limit');
 });
 
 // The wizard opens with the keyboard on its title, not on its first button (the Players picker), so no control shows a focus ring the player didn't put there.

@@ -642,6 +642,9 @@ dialog.pilot-dragging .deploy-unit input.themed-box:not(:checked):hover { border
 .deploy-unit.picked .mech-row { background: color-mix(in srgb, var(--accent) 38%, var(--bg)); border-color: var(--accent); }
 .deploy-unit.unavailable { opacity: 0.5; }
 .deploy-unit.unavailable label { cursor: not-allowed; }
+/* A mech that would bring the force past its BV (PV) limit: greyed until others make room (its Reconfigure button still works, for a cheaper variant). */
+.deploy-unit.too-dear > label, .deploy-unit.too-dear .mech-row { opacity: 0.5; }
+.deploy-unit.too-dear label { cursor: not-allowed; }
 
 /* A mech row in the style of MekBay's: role band, icon, model over a bold name, and BV / tonnage / pilot chips. */
 .mech-row {
