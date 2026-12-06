@@ -69,6 +69,7 @@
     if (tipOwner) tipOwner.classList.remove('tip-open');
     tipOwner = null;
     tipInteractive = false;
+    place = placeFor = null;
     if (!tip) return;
     tip.hidden = true;
     if (canPopover && tip.matches(':popover-open')) tip.hidePopover();
@@ -85,11 +86,14 @@
     tip.addEventListener('mouseenter', cancelHide);
     tip.addEventListener('mouseleave', function () { if (tipInteractive) { cancelHide(); hideTimer = setTimeout(hideNow, GRACE); } });
     window.addEventListener('scroll', hideNow, true); // a fixed card would drift away from its element
+    Dom.onViewportChange(hideNow); // so would it when a pinch-zoomed view is panned or zoomed
     return tip;
   }
   // content: { title, cls, text, lines: [{ label, value }] }, or { build: function () -> element } for custom content; optional delay (ms), focusable: false,
   // and interactive: true to let the pointer move onto the card (and into things inside it, like the ability chips of a pilot card) without it going away;
   // align: 'right' lines the card's right edge up with the element's (a Hangar row's card, so the mechs on the left stay in view).
+  // The open card's placement, for its element (placeFor): run again when the card changes size.
+  var place = null, placeFor = null;
   function attachTip(pill, content) {
     if (content.focusable !== false) pill.tabIndex = 0; // false for a part of something that is already focusable
     pill.setAttribute('aria-describedby', 'pill-tip');
@@ -119,14 +123,20 @@
       tipInteractive = !!content.interactive;
       t.hidden = false;
       if (canPopover && !t.matches(':popover-open')) t.showPopover();
-      var r = pill.getBoundingClientRect(), w = t.offsetWidth, h = t.offsetHeight, gap = 6;
-      var left = Math.min(Math.max(8, content.align === 'right' ? r.right - w : r.left), window.innerWidth - w - 8);
-      var top = r.bottom + gap;
-      var above = false;
-      if (top + h > window.innerHeight - 8 && r.top - gap - h >= 8) { top = r.top - gap - h; above = true; }
-      t.classList.toggle('above', above); // which side the pointer's bridge to the pill is on
-      t.style.left = left + 'px';
-      t.style.top = top + 'px';
+      placeFor = pill;
+      place = function () {
+        var above = Dom.place(t, pill.getBoundingClientRect(), content.align);
+        t.classList.toggle('above', above); // which side the pointer's bridge to the pill is on
+      };
+      place();
+      // Once more on the next frame: the first measure can come before the browser has laid the new content out (a card left over from another row).
+      requestAnimationFrame(function () { if (placeFor === pill && place && !t.hidden) place(); });
+      // The card can change size after it opens (its unit icon, a font, loading): placed above its element by the height it had, it would float off it.
+      // While open, it is placed again whenever its size changes.
+      if (typeof ResizeObserver !== 'undefined' && !t.resizeWatch) {
+        t.resizeWatch = new ResizeObserver(function () { if (!t.hidden && placeFor && placeFor.isConnected && place) place(); });
+        t.resizeWatch.observe(t);
+      }
     }
     // content.delay (ms) makes a mouse hover wait before the card appears, and leaving (or starting a drag) first cancels it; keyboard focus
     // shows it at once.

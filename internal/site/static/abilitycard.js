@@ -15,6 +15,8 @@
   var el = Dom.el;
 
   function setCatalog(list) { catalog = list || []; }
+  // An ability category's class, its color (style.css): "Indirect Fire" is cat-indirect-fire.
+  function catClass(category) { return 'cat-' + category.toLowerCase().replace(/[^a-z]+/g, '-'); }
   function byId(id) {
     for (var i = 0; i < catalog.length; i++) if (catalog[i].id === id) return catalog[i];
     return null;
@@ -43,7 +45,7 @@
 
   function fill(card, a) {
     card.textContent = '';
-    card.className = 'skill-card' + (a ? ' cat-' + a.category.toLowerCase().replace(/[^a-z]+/g, '-') : ' empty');
+    card.className = 'skill-card' + (a ? ' ' + catClass(a.category) : ' empty');
     if (!a) { card.appendChild(el('p', 'skill-rule', 'Choose an ability to read what it does.')); return; }
     var head = el('div', 'skill-card-head');
     head.appendChild(el('span', 'skill-name', a.name));
@@ -96,6 +98,7 @@
     tip.appendChild(tipCard);
     document.body.appendChild(tip);
     window.addEventListener('scroll', hide, true); // a fixed card would drift away from its chip
+    Dom.onViewportChange(hide); // so would it when a pinch-zoomed view is panned or zoomed
     return tip;
   }
   function show(chip, id) {
@@ -109,12 +112,7 @@
     t.hidden = false;
     // Shown (and so put in the top layer) after any popover already open, it sits on top of it.
     if (canPopover) { if (t.matches(':popover-open')) t.hidePopover(); t.showPopover(); }
-    var r = chip.getBoundingClientRect(), w = t.offsetWidth, h = t.offsetHeight, gap = 6;
-    var left = Math.min(Math.max(8, r.left), window.innerWidth - w - 8);
-    var top = r.bottom + gap;
-    if (top + h > window.innerHeight - 8 && r.top - gap - h >= 8) top = r.top - gap - h;
-    t.style.left = left + 'px';
-    t.style.top = top + 'px';
+    Dom.place(t, chip.getBoundingClientRect()); // by the chip, within the part of the page in view (dom.js)
   }
   function hide() {
     if (!tip) return;
@@ -125,6 +123,9 @@
   function attach(chip, id) {
     ensureTip();
     chip.dataset.ability = id;
+    // The chip takes its ability's category color, as the card it shows (style.css: .skill-chip.cat-*).
+    var a = byId(id);
+    if (a && a.category) chip.classList.add(catClass(a.category));
     chip.setAttribute('aria-describedby', 'skill-tip');
     chip.addEventListener('mouseenter', function () { show(chip, id); });
     chip.addEventListener('mouseleave', hide);

@@ -1231,6 +1231,9 @@ dialog button.rank-btn:hover, dialog button.rank-btn:focus-visible { color: var(
 .edge-skills-label { font: 700 0.65rem var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
 .skill-chip { padding: 0.2rem 0.6rem; font: 700 0.72rem var(--display); letter-spacing: 0.06em; text-transform: uppercase; color: var(--text); background: var(--bg); border: 1px solid var(--line); cursor: help; }
 .skill-chip:hover, .skill-chip:focus-visible { color: var(--accent); border-color: var(--accent); outline: none; }
+/* A learned ability's chip in its category's color, as its card: a colored left edge and a faint tint (the hover still lights it up). */
+.skill-chip[class*="cat-"] { border-left: 3px solid var(--cat); background: color-mix(in srgb, var(--cat) 14%, var(--bg)); }
+.skill-chip[class*="cat-"]:hover, .skill-chip[class*="cat-"]:focus-visible { color: var(--cat); border-color: var(--cat); }
 button.button.skill-pick { padding: 0.4rem 0.9rem; font-size: 0.75rem; }
 .pilot.kia .skill-chip { color: var(--muted); }
 .skill-slot { margin-top: 0.9rem; }
@@ -1244,12 +1247,12 @@ button.button.skill-pick { padding: 0.4rem 0.9rem; font-size: 0.75rem; }
 .skill-rule { margin: 0; font-size: 0.92rem; line-height: 1.55; color: color-mix(in srgb, var(--text) 82%, var(--muted)); }
 .skill-trigger { font-weight: 700; color: var(--text); }
 .skill-rule .tw { font-size: 0.84rem; color: var(--muted); }
-.skill-card.cat-attack { --cat: #e5594f; }
-.skill-card.cat-defense { --cat: #4f9de5; }
-.skill-card.cat-heat { --cat: #e5933b; }
-.skill-card.cat-indirect-fire { --cat: #a97be5; }
-.skill-card.cat-melee { --cat: #d46a9c; }
-.skill-card.cat-movement { --cat: #5fc47e; }
+.skill-card.cat-attack, .skill-chip.cat-attack { --cat: #e5594f; }
+.skill-card.cat-defense, .skill-chip.cat-defense { --cat: #4f9de5; }
+.skill-card.cat-heat, .skill-chip.cat-heat { --cat: #e5933b; }
+.skill-card.cat-indirect-fire, .skill-chip.cat-indirect-fire { --cat: #a97be5; }
+.skill-card.cat-melee, .skill-chip.cat-melee { --cat: #d46a9c; }
+.skill-card.cat-movement, .skill-chip.cat-movement { --cat: #5fc47e; }
 .rec-skills, .rec-mvps { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.7rem; font-size: 0.85rem; color: var(--muted); }
 .rec-skills-text, .rec-mvps-text { flex: 1 1 14rem; }
 .rec-skills-text b, .rec-mvps-text b { color: var(--text); }
