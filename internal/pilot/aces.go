@@ -90,6 +90,8 @@ func (a AcesSP) WithinLadders() bool {
 
 // AcesPilot is a named pilot of an Aces force: a pilot card.
 type AcesPilot struct {
+	// Record is the pilot's service in earlier forces, carried over by a digital import: kept as the site wrote it (JSON), shown in their service record.
+	Record   string
 	ID       string
 	Callsign string
 	Type     string // an AcesTypes code

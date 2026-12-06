@@ -1012,8 +1012,9 @@
       var more = el('details', 'more');
       more.appendChild(el('summary', null, 'More'));
       var menu = el('div', 'more-menu');
-      // More: only Remove pilot, as Classic's More has only Dismiss: the pilot leaves the force for good (fired, not to the Memorial). Wounds are the
-      // rules' to give and take (the Status box shows them).
+      // More: the pilot's Service record, and Remove pilot (as Classic's More has Dismiss): the pilot leaves the force for good (fired, not to the
+      // Memorial). Wounds are the rules' to give and take (the Status box shows them).
+      menu.appendChild(button('Service record', 'more-item pilot-service', function () { more.open = false; serviceRecord(p); }));
       menu.appendChild(button('Remove pilot', 'pilot-dismiss', function () {
         more.open = false;
         Confirm.ask({
@@ -1101,6 +1102,50 @@
       saving(save, 'Saving', saveCard(p, { sp: sp }), m, function () { m.close(); });
     });
     refresh();
+    m.open();
+  }
+
+  // A named pilot's service record (the back of the box's Named Pilot card): the sorties logged since they joined, newest first, each with whether they
+  // took part or sat out, the SP they earned, MVP and what befell them; then their sorties in earlier forces (a digital import carries them, each marked with
+  // its campaign and force); with their totals, and for a pilot imported from paper log sheets the sorties from before the log.
+  function serviceRecord(p) {
+    var m = modal(p.name + '\u2019s service record', 'aces-service');
+    var lines = (force.service && force.service[p.id]) || [];
+    var played = lines.filter(function (l) { return l.played; }).length;
+    var earned = lines.reduce(function (t, l) { return t + l.sp; }, 0);
+    var facts = el('dl', 'aces-sortie-stats aces-service-facts');
+    [['Sorties', String(p.sorties || 0)], ['MVP', String(p.mvps || 0)], ['SP earned', commas(earned) + ' SP']].forEach(function (f) {
+      var d = el('div');
+      d.appendChild(el('dt', null, f[0]));
+      d.appendChild(el('dd', null, f[1]));
+      facts.appendChild(d);
+    });
+    m.body.appendChild(facts);
+    if ((p.sorties || 0) > played) {
+      var before = p.sorties - played;
+      m.body.appendChild(el('p', 'muted', before + (before === 1 ? ' sortie' : ' sorties') + ' from before this force\u2019s log (an imported pilot\u2019s record): not listed.'));
+    }
+    if (!lines.length) m.body.appendChild(el('p', 'muted', 'No sorties logged yet.'));
+    var list = el('ul', 'aces-service-list');
+    lines.forEach(function (l) {
+      var li = el('li', 'aces-service-line' + (l.played ? '' : ' sat-out'));
+      var head = el('div', 'aces-service-head');
+      head.appendChild(el('b', null, l.label));
+      if (l.playedOn) head.appendChild(el('span', 'muted', l.playedOn));
+      li.appendChild(head);
+      if (l.campaign) li.appendChild(el('span', 'aces-service-from', l.campaign)); // a sortie in an earlier force (a digital import's)
+      var tags = el('div', 'aces-service-tags');
+      tags.appendChild(el('span', 'branch-tag ' + (l.played ? 'unlocked' : 'always'), l.played ? 'Took part' : 'Sat out'));
+      if (!l.win) tags.appendChild(el('span', 'branch-tag locked', 'Failed'));
+      if (l.mvp) tags.appendChild(el('span', 'branch-tag unlocked', 'MVP'));
+      if (l.killed) tags.appendChild(el('span', 'branch-tag locked', 'Killed in action'));
+      else if (l.wounded) tags.appendChild(el('span', 'branch-tag locked', 'Wounded'));
+      tags.appendChild(el('b', 'aces-service-sp', (l.sp ? '+' + commas(l.sp) : '0') + ' SP'));
+      li.appendChild(tags);
+      list.appendChild(li);
+    });
+    m.body.appendChild(list);
+    m.actions.appendChild(button('Close', null, function () { m.close(); }));
     m.open();
   }
 

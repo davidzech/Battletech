@@ -83,6 +83,21 @@ type acesForceView struct {
 	Pilots           []pilot.AcesPilotView `json:"pilots"`
 	Sorties          []acesSortieView      `json:"sorties"`
 	Operation        *acesOperationView    `json:"operation,omitempty"` // the sortie in progress
+	// Service is each named pilot's service record (by pilot ID): the logged sorties they were on the force for, newest first (the More menu's Service record).
+	Service map[string][]acesServiceLine `json:"service"`
+}
+
+// acesServiceLine is one sortie of a named pilot's service record: the sortie (its number, name, date, whether it was won) and what the pilot took from it.
+type acesServiceLine struct {
+	Label    string `json:"label"`              // "Sortie 04: Powder Keg"
+	Campaign string `json:"campaign,omitempty"` // a sortie in an earlier force (a digital import's): "Scouring Sands · Desert Rats"
+	PlayedOn string `json:"playedOn"`
+	Win      bool   `json:"win"`
+	Played   bool   `json:"played"` // took part (else sat out)
+	SP       int    `json:"sp"`     // earned, the MVP's bonus included
+	MVP      bool   `json:"mvp"`
+	Wounded  bool   `json:"wounded"`
+	Killed   bool   `json:"killed"`
 }
 
 // acesOperationView is the sortie in progress as the page shows it, and as the sortie log fills itself in from it.
@@ -99,7 +114,7 @@ func acesView(f storage.AcesForce, units []storage.AcesUnit, pilots []pilot.Aces
 	sp, _ := aces.DifficultyByID(f.SPLevel)
 	v := acesForceView{ID: f.ID, Book: f.Book, Name: f.Name, Campaign: camp, PVLevel: pv, SPLevel: sp, StartingWarchest: f.StartingWarchest, OpeningPurchases: f.OpeningPurchases,
 		OpeningBalance: f.StartingWarchest - f.OpeningPurchases, Warchest: f.Warchest(),
-		Units: []acesRosterUnit{}, Pilots: []pilot.AcesPilotView{}, Sorties: []acesSortieView{}}
+		Units: []acesRosterUnit{}, Pilots: []pilot.AcesPilotView{}, Sorties: []acesSortieView{}, Service: map[string][]acesServiceLine{}}
 	for _, u := range units {
 		var uv hangarUnitView
 		if cu, ok := catalog.ByName(u.Unit); ok {
@@ -120,6 +135,21 @@ func acesView(f storage.AcesForce, units []storage.AcesUnit, pilots []pilot.Aces
 		v.Operation = &acesOperationView{Number: op.Number, Name: op.Name, PVLimit: op.PVLimit, Players: op.Plan.Players}
 	}
 	balance := v.OpeningBalance
+	// The service records, from what each logged sortie gave its pilots (newest first).
+	for k := len(f.Sorties) - 1; k >= 0; k-- {
+		so := f.Sorties[k]
+		for _, a := range so.Effects.Awards {
+			v.Service[a.PilotID] = append(v.Service[a.PilotID], acesServiceLine{Label: acesSortieLabel(so.Number, so.Name), PlayedOn: so.PlayedOn, Win: so.Win,
+				Played: a.Played, SP: a.SP, MVP: a.MVP, Wounded: a.Wounded, Killed: a.Killed})
+		}
+	}
+	// Then each pilot's service in earlier forces, which a digital import carried over.
+	for _, p := range pilots {
+		var earlier []acesServiceLine
+		if p.Record != "" && json.Unmarshal([]byte(p.Record), &earlier) == nil {
+			v.Service[p.ID] = append(v.Service[p.ID], earlier...)
+		}
+	}
 	for _, so := range f.Sorties {
 		balance += so.Earnings - so.PilotsSP - so.Purchases
 		v.Sorties = append(v.Sorties, acesSortieView{AcesSortie: so, Income: so.Log.Income(), Expenses: so.Log.Expenses(), Repairs: so.Log.Repairs(), Balance: balance})
@@ -590,10 +620,23 @@ func (s *Server) acesDigitalImport(r *http.Request, playthroughID, from, campaig
 		return nil, errors.New("Only a force whose campaign is complete can be imported.")
 	}
 	in := &acesImport{Warchest: f.Warchest(), name: f.Name}
+	// Each pilot's service record comes along: the force's sorties, marked with its campaign and name, and what they brought into it.
+	service := acesView(f, units, pilots).Service
+	camp, _ := aces.CampaignByID(f.Campaign)
 	for _, p := range pilots {
 		if !p.Fallen {
+			record := ""
+			if lines := service[p.ID]; len(lines) > 0 {
+				for i := range lines {
+					if lines[i].Campaign == "" {
+						lines[i].Campaign = camp.Name + " \u00b7 " + f.Name
+					}
+				}
+				b, _ := json.Marshal(lines)
+				record = string(b)
+			}
 			in.pilots = append(in.pilots, storage.NewAcesPilot{Callsign: p.Callsign, Type: p.Type, Portrait: p.View().Portrait, TotalSP: p.TotalSP, SP: p.SP,
-				Abilities: append([]string(nil), p.Abilities...), MVPs: p.MVPs, Sorties: p.Sorties})
+				Abilities: append([]string(nil), p.Abilities...), MVPs: p.MVPs, Sorties: p.Sorties, Record: record})
 		}
 	}
 	for _, u := range units {

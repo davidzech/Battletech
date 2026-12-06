@@ -302,3 +302,26 @@ func TestAcesUnplayedForcesJoinTheirBook(t *testing.T) {
 		t.Errorf("the force with a sortie logged by hand: book %q", f.Book)
 	}
 }
+
+// A pilot's service in earlier forces (aces_pilots.record, a column added to older databases) is stored as it is given and read back.
+func TestAcesPilotRecord(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "record.db")
+	s, err := OpenSQLite(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	ctx := context.Background()
+	if _, err := s.EnsurePlaythrough(ctx, testAccount); err != nil {
+		t.Fatal(err)
+	}
+	id, err := s.CreateAcesForce(ctx, testAccount, NewAcesForce{Name: "F", Campaign: "custom", PVLevel: "standard", SPLevel: "standard", StartingWarchest: 400,
+		Pilots: []NewAcesPilot{{Callsign: "Steve", Type: "BM", Record: `[{"label":"Sortie 01: Raid"}]`}, {Callsign: "Mario", Type: "CV"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, pilots, err := s.AcesForce(ctx, testAccount, id)
+	if err != nil || len(pilots) != 2 || pilots[0].Record != `[{"label":"Sortie 01: Raid"}]` || pilots[1].Record != "" {
+		t.Errorf("records: %v %+v", err, pilots)
+	}
+}

@@ -2165,7 +2165,17 @@ dialog.aces-complete { width: min(60rem, calc(100vw - 2rem)); }
 /* A sortie's objective or reconnaissance option: what it counts or needs under its label; an option the force can't take is dimmed. */
 .aces-objective-note { display: block; font-size: 0.85rem; color: var(--muted); }
 .aces-recon li.unavailable { opacity: 0.5; }
-.aces-fail-note { color: #e5594f; } /* how an objective fails the sortie */
+.aces-fail-note { color: #e5594f; }
+/* A named pilot's service record (More, Service record): their totals, then a line per sortie, newest first; a sortie sat out dimmed. */
+.aces-service-facts { margin: 0 0 0.8rem; }
+.aces-service-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; max-height: 60vh; overflow-y: auto; }
+.aces-service-line { padding: 0.55rem 0.8rem; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--accent); }
+.aces-service-line.sat-out { border-left-color: var(--line); }
+.aces-service-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.3rem 1rem; }
+.aces-service-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin-top: 0.35rem; }
+.aces-service-tags .branch-tag { margin: 0; }
+.aces-service-from { display: block; margin-top: 0.15rem; font: 700 0.68rem var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.aces-service-sp { margin-left: auto; font-family: var(--display); letter-spacing: 0.04em; color: var(--accent); } /* how an objective fails the sortie */
 /* Complete sortie: an objective that counts takes how many once it is met. */
 /* Complete sortie's Named pilots: a pilot who can be the MVP is picked by their row as well as the checkbox. */
 .aces-mvp-choice > .aces-crew-row { cursor: pointer; }
