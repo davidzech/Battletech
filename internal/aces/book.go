@@ -114,6 +114,10 @@ type Recon struct {
 	} `yaml:"with"`
 	// NeedsSpecial is an Alpha Strike special a unit the players deploy must have when the option is taken (Snowblind 12-Z: RCN).
 	NeedsSpecial string `yaml:"needs_special"`
+	// Damages are opposing units that start the sortie damaged (18-Y: the Fire Moth G's Weapon Hit), each the first line fielding that unit.
+	Damages []OpForUnit `yaml:"damages"`
+	// SidesWith makes one of the opposing forces ("opfor" or "opfor2") the players' allies (05-W: the Deniers): built on their side in MekBay.
+	SidesWith string `yaml:"sides_with"`
 }
 
 // Offered says whether the option is open to a force holding these keywords.
@@ -202,7 +206,14 @@ type OpForUnit struct {
 	Deck      string `yaml:"deck"`
 	Commander bool   `yaml:"commander"`
 	Deploy    string `yaml:"deploy"`
+	// Starting damage (a Reconnaissance option's damages: Snowblind 18-Y): armor points lost and critical hits by MekBay's key (CritKeys), built into the
+	// unit in MekBay as already taken.
+	ArmorLost int      `yaml:"armor_lost"`
+	Crits     []string `yaml:"crits"`
 }
+
+// CritKeys are the Alpha Strike critical hits a book may name, by MekBay's keys (its record sheet's rows).
+var CritKeys = []string{"engine", "fire-control", "mp", "weapons", "crew"}
 
 // How an OpFor unit comes onto the table (OpForUnit.Deploy): placed as the book's map shows ("" means this), entering later, held in reserve, or by the
 // sortie's special rules. Each is a group of its own in MekBay's OpFor force, named by OpForGroup.
@@ -515,6 +526,27 @@ func parseBook(data []byte) (*Book, error) {
 				}
 			}
 		}
+		for _, r := range s.Recon {
+			if r.SidesWith != "" && !((r.SidesWith == "opfor" && s.OpFor != nil) || (r.SidesWith == "opfor2" && s.OpFor2 != nil)) {
+				return nil, fmt.Errorf("%s: %s sides with %q, which isn't one of its opposing forces (opfor, opfor2)", where, r.Label, r.SidesWith)
+			}
+			for _, dm := range r.Damages {
+				fielded := false
+				for _, o := range []*OpFor{s.OpFor, s.OpFor2} {
+					if o != nil && slices.ContainsFunc(o.Units, func(u OpForUnit) bool { return u.Unit == dm.Unit }) {
+						fielded = true
+					}
+				}
+				if !fielded || dm.ArmorLost < 0 || (dm.ArmorLost == 0 && len(dm.Crits) == 0) {
+					return nil, fmt.Errorf("%s: %s damages %s, which its OpFor doesn't field, or by nothing", where, r.Label, dm.Unit)
+				}
+				for _, c := range dm.Crits {
+					if !slices.Contains(CritKeys, c) {
+						return nil, fmt.Errorf("%s: %s gives %s a %q critical hit (one of %v)", where, r.Label, dm.Unit, c, CritKeys)
+					}
+				}
+			}
+		}
 		if s.ReconOne && len(s.Recon) < 2 {
 			return nil, fmt.Errorf("%s: recon_one needs options to choose from", where)
 		}
@@ -737,7 +769,42 @@ func (s Sortie) UnitsAfter(o *OpFor, held Held, picks map[int]int) []OpForUnit {
 			}
 		}
 	}
-	return slices.DeleteFunc(units, func(u OpForUnit) bool { return u.Count <= 0 })
+	units = slices.DeleteFunc(units, func(u OpForUnit) bool { return u.Count <= 0 })
+	for i, r := range s.Recon {
+		if picks[i] == 0 {
+			continue
+		}
+		for _, dm := range r.Damages {
+			for k := range units {
+				if units[k].Unit != dm.Unit || units[k].ArmorLost > 0 || len(units[k].Crits) > 0 {
+					continue
+				}
+				// One of the line's units starts damaged: split it off.
+				hit := units[k]
+				hit.Count, hit.ArmorLost, hit.Crits = 1, dm.ArmorLost, dm.Crits
+				hit.Commander = units[k].Commander
+				rest := units[k]
+				rest.Count--
+				rest.Commander = false
+				units = slices.Insert(slices.Delete(units, k, k+1), k, hit)
+				if rest.Count > 0 {
+					units = slices.Insert(units, k+1, rest)
+				}
+				break
+			}
+		}
+	}
+	return units
+}
+
+// Sided says which opposing force ("opfor", "opfor2") the Reconnaissance options taken make the players' allies, "" for none.
+func (s Sortie) Sided(picks map[int]int) string {
+	for i, r := range s.Recon {
+		if picks[i] > 0 && r.SidesWith != "" {
+			return r.SidesWith
+		}
+	}
+	return ""
 }
 
 // ReconUnits are the units the Reconnaissance options taken give the players (picks: option index → times).

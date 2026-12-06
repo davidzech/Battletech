@@ -59,6 +59,10 @@ type UnitDraft struct {
 	Piloting  int
 	Edge      int  // the pilot's Edge tokens; only version 2 forces carry it
 	Commander bool // the force's commander (MekBay's formation commander, shown on the record sheet)
+	// An Alpha Strike unit's starting damage (Snowblind 18-Y): armor points lost, and critical hits by MekBay's key ("weapons", "engine", "fire-control",
+	// "mp"), written as already taken.
+	ArmorLost int
+	Crits     []string
 }
 
 // CritDamage is one hit or destroyed critical slot: where it is and whether it belongs to the engine.

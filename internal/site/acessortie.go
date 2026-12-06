@@ -280,10 +280,14 @@ func (s *Server) acesSortieStart(w http.ResponseWriter, r *http.Request) {
 // commander). No groups when the book sets none.
 func acesOpForDraft(so *aces.Sortie, label string, held aces.Held, picks map[int]int) mekbay.ForceDraft {
 	d := mekbay.ForceDraft{Name: "OpFor - " + label, System: mekbay.SystemAS}
-	// What the Reconnaissance options taken remove (18-W's Manticore) is left out.
-	d.Groups = acesForceGroups(so.UnitsAfter(so.OpFor, held, picks), "")
+	// What the Reconnaissance options taken remove (18-W's Manticore) is left out, and what they damage (18-Y) starts damaged; a force they make the players'
+	// allies (05-W) is built on their side instead (acesAlliesDraft).
+	sided := so.Sided(picks)
+	if sided != "opfor" {
+		d.Groups = acesForceGroups(so.UnitsAfter(so.OpFor, held, picks), "")
+	}
 	// A second opposing force (its own Command deck) is built into the same enemy force, its groups named after it.
-	if so.OpFor2 != nil {
+	if so.OpFor2 != nil && sided != "opfor2" {
 		d.Groups = append(d.Groups, acesForceGroups(so.UnitsAfter(so.OpFor2, held, picks), so.OpFor2.Name)...)
 	}
 	return d
@@ -297,6 +301,13 @@ func acesAlliesDraft(so *aces.Sortie, label string, held aces.Held, picks map[in
 	if so.Allies != nil {
 		d.Name = so.Allies.Name + " - " + label
 		d.Groups = acesForceGroups(so.Allies.UnitsFor(held), "")
+	}
+	// An opposing force the players side with (05-W), named after it.
+	switch so.Sided(picks) {
+	case "opfor":
+		d.Groups = append(d.Groups, acesForceGroups(so.UnitsAfter(so.OpFor, held, picks), so.OpFor.Name)...)
+	case "opfor2":
+		d.Groups = append(d.Groups, acesForceGroups(so.UnitsAfter(so.OpFor2, held, picks), so.OpFor2.Name)...)
 	}
 	if extra := so.ReconUnits(picks); len(extra) > 0 {
 		d.Groups = append(d.Groups, acesForceGroups(extra, "Reinforcements")...)
@@ -322,7 +333,8 @@ func acesForceGroups(units []aces.OpForUnit, prefix string) []mekbay.GroupDraft 
 			}
 			cu, _ := catalog.ByName(u.Unit) // the book was checked against the catalog when it loaded
 			for k := range u.Count {
-				g.Units = append(g.Units, mekbay.UnitDraft{Unit: cu.Name, PV: cu.PV, Gunnery: u.SkillOrDefault(), Pilot: u.Pilot, Commander: u.Commander && k == 0})
+				g.Units = append(g.Units, mekbay.UnitDraft{Unit: cu.Name, PV: cu.PV, Gunnery: u.SkillOrDefault(), Pilot: u.Pilot, Commander: u.Commander && k == 0,
+					ArmorLost: u.ArmorLost, Crits: u.Crits})
 			}
 		}
 		if len(g.Units) > 0 {

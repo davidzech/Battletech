@@ -18,10 +18,14 @@ func buildASForce(instanceID string, now time.Time, d ForceDraft) map[string]any
 		var units []any
 		for _, u := range g.Units {
 			pv += u.PV
+			crits := []any{}
+			for k, key := range u.Crits {
+				crits = append(crits, map[string]any{"key": key, "timestamp": now.UnixMilli() + int64(k)})
+			}
 			unit := map[string]any{
 				"id": unitID(u), "unit": u.Unit, "updatedTs": now.UnixMilli(), "skill": skillOf(u), "abilities": []any{},
-				"state": map[string]any{"modified": false, "destroyed": false, "heat": []int{0, 0}, "armor": []int{0, 0}, "internal": []int{0, 0},
-					"crits": []any{}, "pCrits": []any{}},
+				"state": map[string]any{"modified": u.ArmorLost > 0 || len(u.Crits) > 0, "destroyed": false, "heat": []int{0, 0}, "armor": []int{u.ArmorLost, 0},
+					"internal": []int{0, 0}, "crits": crits, "pCrits": []any{}},
 			}
 			if u.Pilot != "" {
 				unit["alias"] = u.Pilot
@@ -64,7 +68,23 @@ func buildASForceV2(instanceID string, now time.Time, d ForceDraft) (map[string]
 				pilot["commander"] = true
 			}
 			idx = append(idx, len(units))
-			units = append(units, map[string]any{"id": packOpaqueID(unitID(u)), "uuid": p, "crew": []any{pilot}})
+			unit := map[string]any{"id": packOpaqueID(unitID(u)), "uuid": p, "crew": []any{pilot}}
+			// Starting damage, as version 2 stores an Alpha Strike unit's state (force-storage-codec.ts: a armor, r committed criticals as [key, timestamp]).
+			if u.ArmorLost > 0 || len(u.Crits) > 0 {
+				st := map[string]any{"m": 1}
+				if u.ArmorLost > 0 {
+					st["a"] = []int{u.ArmorLost, 0}
+				}
+				var rows []any
+				for k, key := range u.Crits {
+					rows = append(rows, []any{key, now.UnixMilli() + int64(k)})
+				}
+				if rows != nil {
+					st["r"] = rows
+				}
+				unit["state"] = st
+			}
+			units = append(units, unit)
 			pv += u.PV
 		}
 		groups = append(groups, v2Group(g.Name, idx))
