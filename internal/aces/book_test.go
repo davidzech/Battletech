@@ -292,3 +292,44 @@ func keys(m map[string]bool) string {
 	slices.Sort(out)
 	return strings.Join(out, ",")
 }
+
+// Snowblind's start rules: 05 has the players take exactly one option, each making a primary; 18-W takes a Manticore out of the pirates (and the LRM
+// Carrier with Pirate-Hunter 3 or more); 18-Z gives the players two Elemental Points and a Rime Otter; 06 fails at 8 destroyed buildings.
+func TestSnowblindStartRules(t *testing.T) {
+	b, _ := BookFor("snowblind")
+	s05, _ := b.Sortie("05")
+	if !s05.ReconOne || s05.Recon[0].Primary != "Deny the Joiners (05-W)" {
+		t.Errorf("05's reconnaissance: %+v", s05.Recon[0])
+	}
+	s18, _ := b.Sortie("18")
+	count := func(units []OpForUnit, name string) int {
+		n := 0
+		for _, u := range units {
+			if u.Unit == name {
+				n += u.Count
+			}
+		}
+		return n
+	}
+	pirates := s18.UnitsAfter(s18.OpFor, Held{"pirate_hunter": 2}, map[int]int{0: 1})
+	if count(pirates, "CVManticoreHeavyTank") != 1 || count(pirates, "CVLRMCarrier") != 1 {
+		t.Errorf("18-W at Pirate-Hunter 2: %+v", pirates)
+	}
+	pirates = s18.UnitsAfter(s18.OpFor, Held{"pirate_hunter": 3}, map[int]int{0: 1})
+	if count(pirates, "CVManticoreHeavyTank") != 1 || count(pirates, "CVLRMCarrier") != 0 {
+		t.Errorf("18-W at Pirate-Hunter 3: %+v", pirates)
+	}
+	if all := s18.UnitsAfter(s18.OpFor, Held{"pirate_hunter": 3}, nil); count(all, "CVManticoreHeavyTank") != 2 {
+		t.Errorf("18 without 18-W: %+v", all)
+	}
+	if units := s18.ReconUnits(map[int]int{3: 1}); count(units, "BAElementalIIIBattleArmor_APGaussSqd5") != 2 || count(units, "BMRimeOtter_Prime") != 1 {
+		t.Errorf("18-Z's units: %+v", units)
+	}
+	if res := s18.Results[1]; res.Salvage != "BMKingfisher_D" {
+		t.Errorf("18-S: %+v", res)
+	}
+	s06, _ := b.Sortie("06")
+	if s06.Objectives[0].FailsAt != 8 || s06.Objectives[0].FailNote == "" {
+		t.Errorf("06's city: %+v", s06.Objectives[0])
+	}
+}

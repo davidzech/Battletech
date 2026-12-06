@@ -85,6 +85,7 @@
   var reconOptions = null;
   try { if (dialog.dataset.sortieRecon) reconOptions = JSON.parse(dialog.dataset.sortieRecon); } catch (e) { reconOptions = null; }
   var reconPicks = {};
+  var reconOne = !!dialog.dataset.sortieReconOne; // the book has the players take exactly one option (05): radio buttons, and the wizard waits for one
   function reconTotal() {
     var t = 0;
     (reconOptions || []).forEach(function (o) { t += (reconPicks[o.i] || 0) * o.cost; });
@@ -95,6 +96,7 @@
     if (!aces) return '';
     if (!String(sortie.name).trim()) return 'Give the sortie its name.';
     if (!sortieLimit()) return 'Enter the PV the book lists for this sortie.';
+    if (reconOne && reconOptions && reconOptions.length && !reconOptions.some(function (o) { return reconPicks[o.i] > 0; })) return 'Choose one of the sortie\u2019s Reconnaissance options.';
     return '';
   }
   // Which units a named pilot can take (Aces): a pilot's type against the unit's Alpha Strike type. VTOLs are combat vehicles; a support vehicle counts as one.
@@ -762,6 +764,7 @@
   function renderRecon() {
     var box = el('div', 'deploy-sortie-row wide deploy-recon');
     box.appendChild(el('span', 'deploy-sortie-label', 'Reconnaissance'));
+    if (reconOne) box.appendChild(el('p', 'muted', 'The book has you take exactly one of these.'));
     if (!reconOptions.length) box.appendChild(el('p', 'muted', 'None of this sortie\u2019s options is open to your force.'));
     var total = el('p', 'deploy-recon-total', '');
     function showTotal() { total.textContent = 'Reconnaissance: ' + fmt(reconTotal()) + ' SP'; }
@@ -775,6 +778,14 @@
           var n = parseInt(input.value, 10);
           reconPicks[o.i] = isNaN(n) ? 0 : Math.max(0, Math.min(o.max, n));
           showTotal(); saveState();
+        });
+      } else if (reconOne) {
+        input.type = 'radio'; input.name = 'deploy-recon-one'; input.className = 'themed-box';
+        input.checked = !!reconPicks[o.i];
+        input.addEventListener('change', function () {
+          if (!input.checked) return;
+          reconPicks = {}; reconPicks[o.i] = 1;
+          showTotal(); saveState(); error.textContent = ''; renderFooter();
         });
       } else {
         input.type = 'checkbox'; input.className = 'themed-box';

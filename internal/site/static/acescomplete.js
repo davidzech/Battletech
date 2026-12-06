@@ -72,7 +72,10 @@
     rep.objectives.forEach(function (o, i) { if (o.primary) out.push(i); });
     return out.length || !rep.objectives.length ? out : [0];
   }
-  function primaryMet() { return rep.book ? primaries().some(function (i) { return !!state.objectives[i]; }) : state.primaryMet; }
+  // A book's objective ticked, unless what it counts reached its failing count (06: 8 destroyed buildings), which fails it.
+  function failed(i) { var o = rep.objectives[i]; return !!(o && o.failsAt && (state.counts[i] || 0) >= o.failsAt); }
+  function isMet(i) { return !!state.objectives[i] && !failed(i); }
+  function primaryMet() { return rep.book ? primaries().some(isMet) : state.primaryMet; }
   // What a book's objective earns when met: its SP, and its SP for each one counted (never below 0 unless it may be).
   function earned(o, i) {
     var sp = o.sp + (o.eachSp ? o.eachSp * (state.counts[i] || 0) : 0);
@@ -108,13 +111,14 @@
     if (rep.book) {
       var prim = primaries();
       rep.objectives.forEach(function (o, i) {
-        if (!state.objectives[i]) return;
+        if (!isMet(i)) return;
         if (prim.indexOf(i) >= 0) c.primary += earned(o, i); else c.other += earned(o, i);
         c.grants = c.grants.concat(o.grants);
       });
       (rep.results || []).forEach(function (r, i) {
         if (!state.results[i]) return;
         c.other += r.sp;
+        if (r.salvageHalf) c.sizes.destroyed += r.salvageHalf; // salvage claimed: repaired as a destroyed unit
         c.grants = c.grants.concat(r.grants);
       });
       rep.outcomes.forEach(function (o) { if (o.id === state.outcome) c.grants.push(o.name); });
@@ -272,8 +276,10 @@
           if (on && isPrimary) prim.forEach(function (j) { if (j !== i) state.objectives[j] = false; });
           state.objectives[i] = on; render();
         });
-        // What it counts, under its name until it is ticked (then the count asks for it).
+        // What it counts, under its name until it is ticked (then the count asks for it); how else it fails; and, past its failing count, that it did.
         if (o.note && !(o.eachSp && state.objectives[i])) box.lastChild.appendChild(el('span', 'aces-objective-note', o.note));
+        if (o.failNote) box.lastChild.appendChild(el('span', 'aces-objective-note aces-fail-note', o.failNote));
+        if (failed(i)) box.lastChild.appendChild(el('span', 'aces-objective-note aces-fail-note', 'Failed: ' + o.failsAt + ' or more.'));
         row.appendChild(box);
         if (o.grants.length) {
           var chips = el('ul', 'keyword-list');
@@ -306,6 +312,7 @@
             row.appendChild(chips);
           }
           if (r.sp) row.appendChild(el('b', 'aces-objective-sp', commas(r.sp) + ' SP'));
+          if (r.salvage) row.appendChild(el('span', 'aces-objective-note', r.salvage + ' joins your roster, its repairs as a destroyed unit on this log.'));
           goals.appendChild(row);
         });
       }
@@ -744,6 +751,7 @@
   function fresh() {
     var st = { objectives: {}, counts: {}, results: {}, outcome: '', keywords: [], primaryMet: true, primary: 0, other: 0, cap: 0, waypoints: null, units: {}, mvp: '' };
     rep.units.forEach(function (u) { st.units[u.id] = { damage: u.damage || '', lost: false, crew: u.crew || 'fine', removed: '', salvageRoll: '', crewRoll: '' }; });
+    (rep.preset || []).forEach(function (i) { st.objectives[i] = true; }); // the primary the Reconnaissance chose (05)
     return st;
   }
   // A saved state is taken back only where it still fits the report: its units, its pilots, a number where a number goes.

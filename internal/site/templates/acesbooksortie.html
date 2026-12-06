@@ -9,9 +9,10 @@
 </dl>
 </section>
 {{if .ReconView}}<h2>Reconnaissance</h2>
-<ul class="aces-objectives aces-recon" id="sortie-recon">{{range .ReconView}}<li{{if not .Offered}} class="unavailable"{{end}}><span class="aces-objective-label">{{.Label}}{{if .Read}} <span class="muted">(read {{.Read}})</span>{{end}}{{if .Needs}}<span class="aces-objective-note">{{if .Offered}}With{{else}}Needs{{end}} {{.Needs}}</span>{{end}}</span><b class="aces-objective-sp">{{.Cost}}</b></li>{{end}}</ul>
+{{if .ReconOne}}<p class="muted">Take exactly one of these.</p>
+{{end}}<ul class="aces-objectives aces-recon" id="sortie-recon">{{range .ReconView}}<li{{if not .Offered}} class="unavailable"{{end}}><span class="aces-objective-label">{{.Label}}{{if .Read}} <span class="muted">(read {{.Read}})</span>{{end}}{{if .Needs}}<span class="aces-objective-note">{{if .Offered}}With{{else}}Needs{{end}} {{.Needs}}</span>{{end}}</span><b class="aces-objective-sp">{{.Cost}}</b></li>{{end}}</ul>
 {{end}}<h2>Objectives</h2>
-<ul class="aces-objectives" id="sortie-objectives">{{range .Objective}}<li><span class="aces-objective-label">{{.Label}}{{if .Alt}} <span class="branch-tag always">Primary, or</span>{{else if .Primary}} <span class="branch-tag always">Primary</span>{{end}}{{if .Note}}<span class="aces-objective-note">{{.Note}}</span>{{end}}</span>{{if .Grants}}<ul class="keyword-list">{{range .Grants}}<li class="keyword-chip">{{.}}</li>{{end}}</ul>{{end}}<b class="aces-objective-sp">{{.SP}}</b></li>{{end}}</ul>
+<ul class="aces-objectives" id="sortie-objectives">{{range .Objective}}<li><span class="aces-objective-label">{{.Label}}{{if .Alt}} <span class="branch-tag always">Primary, or</span>{{else if .Primary}} <span class="branch-tag always">Primary</span>{{end}}{{if .Note}}<span class="aces-objective-note">{{.Note}}</span>{{end}}{{if .FailNote}}<span class="aces-objective-note aces-fail-note">{{.FailNote}}</span>{{end}}</span>{{if .Grants}}<ul class="keyword-list">{{range .Grants}}<li class="keyword-chip">{{.}}</li>{{end}}</ul>{{end}}<b class="aces-objective-sp">{{.SP}}</b></li>{{end}}</ul>
 {{if .ResultView}}<h3 class="aces-opfor-head">Also rewarded</h3>
 <ul class="aces-objectives" id="sortie-results">{{range .ResultView}}<li><span class="aces-objective-label">{{.Label}}</span>{{if .Grants}}<ul class="keyword-list">{{range .Grants}}<li class="keyword-chip">{{.}}</li>{{end}}</ul>{{end}}<b class="aces-objective-sp">{{.SP}}</b></li>{{end}}</ul>
 {{end}}{{if .Forces}}<section class="aces-opfor-section" id="sortie-opfor">

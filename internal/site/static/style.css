@@ -2159,6 +2159,7 @@ dialog.aces-complete { width: min(60rem, calc(100vw - 2rem)); }
 /* A sortie's objective or reconnaissance option: what it counts or needs under its label; an option the force can't take is dimmed. */
 .aces-objective-note { display: block; font-size: 0.85rem; color: var(--muted); }
 .aces-recon li.unavailable { opacity: 0.5; }
+.aces-fail-note { color: #e5594f; } /* how an objective fails the sortie */
 /* Complete sortie: an objective that counts takes how many once it is met. */
 /* Complete sortie's Named pilots: a pilot who can be the MVP is picked by their row as well as the checkbox. */
 .aces-mvp-choice > .aces-crew-row { cursor: pointer; }
