@@ -391,7 +391,7 @@ test('launches a sortie with pilots of the right type and a commander', async ({
   await expect(page.locator('#aces-roster .mech-row', { hasText: 'Timber Wolf' })).toContainText('Prime');
 });
 
-test('removes a named pilot from their More menu, its only item, and shows their status', async ({ page }) => {
+test('removes a named pilot from their More menu, under their service record, and shows their status', async ({ page }) => {
   await makeForce(page);
   const pilots = page.locator('.pilot-list li.pilot');
   const count = await pilots.count();
@@ -399,7 +399,7 @@ test('removes a named pilot from their More menu, its only item, and shows their
   // Wounds are the rules', shown, never set: a Status box.
   await expect(mario.locator('.pilot-status')).toContainText('Healthy');
   await mario.locator('details.more summary').click();
-  await expect(mario.locator('.more-menu button')).toHaveText(['Remove pilot']);
+  await expect(mario.locator('.more-menu button')).toHaveText(['Service record', 'Remove pilot']);
   await mario.getByRole('button', { name: 'Remove pilot' }).click();
   const dlg = page.locator('dialog.confirm-dialog');
   await expect(dlg.locator('#confirm-title')).toHaveText('Remove Mario?');
@@ -1042,4 +1042,30 @@ test('colors ability chips by their category', async ({ page }) => {
   await page.goto(url + 'manage/');
   await expect(page.locator('.skill-chip', { hasText: 'Sniper' })).toHaveClass(/cat-attack/);
   await expect(page.locator('.skill-chip', { hasText: 'Local Observer' })).toHaveClass(/cat-indirect-fire/);
+});
+
+// A named pilot's More menu opens their service record: their totals and a line per sortie logged.
+test('opens a pilot’s service record from their More menu', async ({ page }) => {
+  await newAccount(page, 'Ice Wolves');
+  const r = await page.request.post('/api/aces/force', { data: { name: 'Desert Rats', campaign: 'custom', pvLevel: 'standard', spLevel: 'standard',
+    pilots: [{ callsign: 'Steve', type: 'BM', sp: { skill: 150 } }, { callsign: 'Mario', type: 'CV', sp: { skill: 150 } }], units: ['BMMadCat_Prime'].concat(Array(7).fill('SVSaviorRepairVehicle')) } });
+  const { url, id } = await r.json();
+  await page.goto(url);
+  const pilots = JSON.parse(await page.locator('#aces-force').getAttribute('data-force')).pilots;
+  const steveID = pilots.find((p) => p.name === 'Steve').id, mario = pilots.find((p) => p.name === 'Mario').id;
+  const steve = page.locator('.pilot', { hasText: 'Steve' });
+  expect((await page.request.post('/api/aces/sorties', { data: { force: id, playedOn: '2026-12-06', number: 1, name: 'Raid', win: true, primary: 1000,
+    awards: [{ pilot: steveID, sp: 100, played: true, mvp: true }, { pilot: mario, sp: 50 }] } })).ok()).toBeTruthy();
+  await page.reload();
+  await steve.locator('details.more summary').click();
+  const item = steve.getByRole('button', { name: 'Service record' });
+  await expect(item).toHaveClass(/more-item/);
+  await item.click();
+  const dlg = page.getByRole('dialog', { name: 'Steve’s service record' });
+  await expect(dlg).toBeVisible();
+  await expect(dlg.locator('.aces-service-line')).toHaveCount(1);
+  await expect(dlg.locator('.aces-service-line')).toContainText('Sortie 01: Raid');
+  await expect(dlg.locator('.aces-service-line')).toContainText('Took part');
+  await expect(dlg.locator('.aces-service-line')).toContainText('MVP');
+  await expect(dlg.locator('.aces-service-line')).toContainText('+120 SP');
 });

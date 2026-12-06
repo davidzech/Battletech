@@ -199,6 +199,7 @@ type NewAcesPilot struct {
 	SP                       pilot.AcesSP // allocated at the start
 	Abilities                []string     // Edge abilities chosen at the start (IDs)
 	MVPs, Sorties            int          // an imported pilot's record: times MVP, sorties played
+	Record                   string       // a digitally imported pilot's service in earlier forces (pilot.AcesPilot.Record)
 }
 
 // CreateAcesForce makes a force with its starting units and pilots, and returns its ID.
@@ -232,9 +233,9 @@ func (s *Store) CreateAcesForce(ctx context.Context, playthroughID string, f New
 
 func (s *Store) insertAcesPilot(ctx context.Context, tx *sql.Tx, forceID string, seq int, p NewAcesPilot) (string, error) {
 	id := mekbay.NewID()
-	_, err := tx.ExecContext(ctx, s.q(`INSERT INTO aces_pilots (id, force_id, seq, callsign, type, portrait, sp_total, sp_skill, sp_edge_tokens, sp_edge_abilities, abilities, mvps, sorties)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
-		id, forceID, seq, p.Callsign, p.Type, p.Portrait, max(p.TotalSP, p.SP.Total()), p.SP.Skill, p.SP.EdgeTokens, p.SP.EdgeAbilities, strings.Join(p.Abilities, ","), p.MVPs, p.Sorties)
+	_, err := tx.ExecContext(ctx, s.q(`INSERT INTO aces_pilots (id, force_id, seq, callsign, type, portrait, sp_total, sp_skill, sp_edge_tokens, sp_edge_abilities, abilities, mvps, sorties, record)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+		id, forceID, seq, p.Callsign, p.Type, p.Portrait, max(p.TotalSP, p.SP.Total()), p.SP.Skill, p.SP.EdgeTokens, p.SP.EdgeAbilities, strings.Join(p.Abilities, ","), p.MVPs, p.Sorties, p.Record)
 	return id, err
 }
 
@@ -338,7 +339,7 @@ func (s *Store) loadAcesForce(ctx context.Context, q querier, playthroughID, for
 	if err := rows.Err(); err != nil {
 		return f, nil, nil, err
 	}
-	rows, err = q.QueryContext(ctx, s.q(`SELECT id, callsign, type, portrait, sp_total, sp_skill, sp_edge_tokens, sp_edge_abilities, mvps, sorties, wounded, fallen, abilities
+	rows, err = q.QueryContext(ctx, s.q(`SELECT id, callsign, type, portrait, sp_total, sp_skill, sp_edge_tokens, sp_edge_abilities, mvps, sorties, wounded, fallen, abilities, record
 		FROM aces_pilots WHERE force_id = ? ORDER BY seq`), forceID)
 	if err != nil {
 		return f, nil, nil, err
@@ -348,7 +349,7 @@ func (s *Store) loadAcesForce(ctx context.Context, q querier, playthroughID, for
 		var abilities string
 		var wounded, fallen int
 		if err := rows.Scan(&p.ID, &p.Callsign, &p.Type, &p.Portrait, &p.TotalSP, &p.SP.Skill, &p.SP.EdgeTokens, &p.SP.EdgeAbilities, &p.MVPs, &p.Sorties,
-			&wounded, &fallen, &abilities); err != nil {
+			&wounded, &fallen, &abilities, &p.Record); err != nil {
 			rows.Close()
 			return f, nil, nil, err
 		}
@@ -589,6 +590,10 @@ func (e *AcesEdit) SetForce(name, pvLevel, spLevel string) error {
 // each sortie), dropped; and one difficulty column set both modifiers, which becomes both levels and is dropped.
 func (s *Store) migrateAces() error {
 	if err := s.dropColumn("aces_forces", "co"); err != nil {
+		return err
+	}
+	// A pilot's service in earlier forces, carried over by a digital import (JSON, read by the site; '' for none).
+	if err := s.ensureColumn("aces_pilots", "record", "TEXT NOT NULL DEFAULT ''"); err != nil {
 		return err
 	}
 	// The SP a sortie in progress spent on reconnaissance, entered when it starts (0 for one started before).

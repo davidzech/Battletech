@@ -391,3 +391,68 @@ func TestAcesSnowblindStartRules(t *testing.T) {
 		t.Errorf("12 without the Scout: %d", code)
 	}
 }
+
+// A named pilot's service record: each logged sortie they were on the force for, newest first; a digital import carries it into the new force, its lines
+// marked with the force they were in.
+func TestAcesServiceRecord(t *testing.T) {
+	srv, _ := newMekBayTestServer(t, &fakeMekBay{hangar: startingHangar()})
+	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"servicerec2026"}}, nil, "").Cookies()[0]
+	post(t, srv, "/api/account", url.Values{"account": {"Ice Wolves"}}, cookie, srv.URL)
+	units := []string{"BMMadCat_Prime"}
+	for i := 0; i < 7; i++ {
+		units = append(units, "SVSaviorRepairVehicle")
+	}
+	create := func(req map[string]any) acesForceView {
+		t.Helper()
+		code, text := postJSON(t, srv, "/api/aces/force", req, cookie, srv.URL)
+		if code != http.StatusOK {
+			t.Fatalf("create: %d %s", code, text)
+		}
+		var created struct{ ID, URL string }
+		_ = json.Unmarshal([]byte(text), &created)
+		// A Custom force's page embeds its view (data-force).
+		m := regexp.MustCompile(`data-force="([^"]*)"`).FindStringSubmatch(body(t, srv, created.URL, cookie))
+		if m == nil {
+			t.Fatal("the force's page embeds no force")
+		}
+		var f acesForceView
+		_ = json.Unmarshal([]byte(html.UnescapeString(m[1])), &f)
+		return f
+	}
+	first := create(map[string]any{"name": "Desert Rats", "campaign": "custom", "pvLevel": "standard", "spLevel": "standard",
+		"pilots": []map[string]any{{"callsign": "Steve", "type": "BM", "sp": map[string]int{"skill": 150}}, {"callsign": "Mario", "type": "CV", "sp": map[string]int{"skill": 150}}},
+		"units":  units})
+	steve, mario := first.Pilots[0].ID, first.Pilots[1].ID
+	logSortie := func(force string, number int, awards []map[string]any) acesForceView {
+		t.Helper()
+		code, text := postJSON(t, srv, "/api/aces/sorties", map[string]any{"force": force, "playedOn": "2026-12-06", "number": number, "name": "Raid", "win": true, "primary": 1000, "awards": awards}, cookie, srv.URL)
+		if code != http.StatusOK {
+			t.Fatalf("log: %d %s", code, text)
+		}
+		var f acesForceView
+		_ = json.Unmarshal([]byte(text), &f)
+		return f
+	}
+	f := logSortie(first.ID, 1, []map[string]any{{"pilot": steve, "sp": 100, "played": true, "mvp": true}, {"pilot": mario, "sp": 50}})
+	f = logSortie(first.ID, 2, []map[string]any{{"pilot": steve, "sp": 80, "played": true, "wounded": true}, {"pilot": mario, "sp": 80, "played": true}})
+	rec := f.Service[steve]
+	if len(rec) != 2 || rec[0].Label != "Sortie 02: Raid" || !rec[0].Wounded || rec[1].SP != 120 || !rec[1].MVP || !rec[1].Played || rec[0].Campaign != "" {
+		t.Fatalf("Steve's record: %+v", rec)
+	}
+	if m := f.Service[mario]; len(m) != 2 || m[1].Played {
+		t.Errorf("Mario sat the first one out: %+v", m)
+	}
+	// Imported into another force, Steve brings his record, marked with the force it was in; a sortie there comes first.
+	second := create(map[string]any{"name": "Snow Wolves", "campaign": "custom", "pvLevel": "standard", "spLevel": "standard", "import": "digital", "from": first.ID})
+	var steve2 string
+	for _, p := range second.Pilots {
+		if p.Name == "Steve" {
+			steve2 = p.ID
+		}
+	}
+	f = logSortie(second.ID, 1, []map[string]any{{"pilot": steve2, "sp": 60, "played": true}})
+	rec = f.Service[steve2]
+	if len(rec) != 3 || rec[0].Campaign != "" || rec[1].Campaign != "Custom · Desert Rats" || rec[2].Label != "Sortie 01: Raid" || !rec[2].MVP {
+		t.Errorf("Steve's record after the import: %+v", rec)
+	}
+}
