@@ -1673,7 +1673,9 @@ dialog button.op-icon.spinning svg { color: var(--accent); animation: spin 0.8s 
 .op-abort summary { display: inline-block; cursor: pointer; font-size: 0.8rem; color: var(--muted); list-style: none; padding: 0.2rem 0.6rem; }
 .op-abort summary::-webkit-details-marker { display: none; }
 .op-abort summary:hover { color: var(--text); }
-.op-abort[open] summary { margin-bottom: 0.7rem; }
+/* Its body folds open (layout.html's fold script): the gap above the button is inside it, so it grows with the animation. */
+.op-abort > .fold-body { overflow: hidden; }
+.op-abort > .fold-body > .button { margin-top: 0.7rem; }
 .button.button-outline.danger, button.button.button-outline.danger { color: var(--alert); border-color: var(--alert); background: transparent; }
 .button.button-outline.danger:hover, button.button.button-outline.danger:hover:not(:disabled) { color: #fff; background: color-mix(in srgb, var(--alert) 85%, transparent); }
 
@@ -2032,6 +2034,8 @@ dialog button.deploy-more.over { color: var(--accent); }
 .aces-objectives { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: 0.4rem; }
 .aces-objectives li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; padding: 0.6rem 0.9rem; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--accent); }
 .aces-objective-label { font: 700 1rem var(--display); letter-spacing: 0.05em; text-transform: uppercase; }
+/* A Primary tag after an objective's name: centred on its line (a path card's tag sits under its name instead). */
+.aces-objective-label .branch-tag { margin: 0 0 0 0.35rem; vertical-align: 0.12em; }
 .aces-objective-sp { margin-left: auto; font: 700 1.1rem var(--display); color: var(--accent); }
 .aces-stat-boxes { grid-template-columns: repeat(3, 5.6rem); }
 /* A force's overview (Classic and coded Aces campaigns): the force's name with its warchest at the right of the same row, and an Aces force's
@@ -2071,6 +2075,12 @@ dialog.aces-wizard .pilot-name select { height: 2.6rem; padding-top: 0; padding-
 /* A mech row's chip that explains itself on hover (a condition, Ammo expended): the help cursor, as the ability chips have. */
 .mr-chip.has-tip { cursor: help; }
 /* A coded campaign's sortie, launched from its page: the sortie's name, number and force PV are the book's, shown but not to be changed. */
+/* A book sortie's Reconnaissance options in the Start sortie wizard: one per line, its cost at the end, the total under them. */
+dialog .deploy-recon { display: grid; gap: 0.35rem; }
+dialog .deploy-recon-option { display: flex; align-items: center; gap: 0.6rem; }
+dialog .deploy-recon-option .deploy-recon-cost { margin-left: auto; white-space: nowrap; }
+dialog .deploy-recon-count { width: 4.5rem; padding: 0.3rem 0.5rem; color: var(--text); background: var(--bg); border: 1px solid var(--line); }
+dialog .deploy-recon-total { margin: 0.2rem 0 0; font: 700 0.9rem var(--display); letter-spacing: 0.06em; color: var(--accent); }
 dialog .deploy-sortie-field input:disabled { opacity: 0.55; cursor: not-allowed; border-style: dashed; }
 /* A coded Aces sortie's Leads to: each branch's standing by its keyword conditions, as a small tag under its name: always open, unlocked (yellow), locked (red). */
 .branch-tag { display: inline-block; margin-top: 0.3rem; padding: 0.1rem 0.45rem; font: 700 0.62rem var(--display); letter-spacing: 0.1em; text-transform: uppercase; border: 1px solid currentColor; }
@@ -2119,7 +2129,15 @@ dialog.aces-complete { width: min(60rem, calc(100vw - 2rem)); }
 .aces-pilot-share { margin-left: auto; font: 700 1rem var(--display); letter-spacing: 0.04em; color: var(--accent); white-space: nowrap; }
 .aces-complete .outcome-took.outcome-bad { color: #e5594f; }
 @media (max-width: 560px) { .aces-complete-unit { grid-template-columns: minmax(0, 1fr); } }
-.aces-opfor-facts { margin: 0.4rem 0 0.6rem; }
+.aces-opfor-facts { margin: 0.4rem 0 0.6rem; } /* a force's name, PV and Command deck: in the panel the sortie's own facts use */
+/* A sortie's objective or reconnaissance option: what it counts or needs under its label; an option the force can't take is dimmed. */
+.aces-objective-note { display: block; font-size: 0.85rem; color: var(--muted); }
+.aces-recon li.unavailable { opacity: 0.5; }
+/* Complete sortie: an objective that counts takes how many once it is met. */
+/* Complete sortie's Named pilots: a pilot who can be the MVP is picked by their row as well as the checkbox. */
+.aces-mvp-choice > .aces-crew-row { cursor: pointer; }
+.aces-complete-goal .aces-goal-count { display: flex; align-items: center; gap: 0.4rem; }
+.aces-complete-goal .aces-goal-count input { width: 4.5rem; }
 /* A force's units as rows (forcelist.js): an Aces sortie's opposing force, a Classic scenario's OpFors, allies and provided mechs. */
 .force-unit { display: grid; gap: 0.2rem; }
 .force-meta { font: 700 0.72rem var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding-left: 0.2rem; }

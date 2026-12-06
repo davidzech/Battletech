@@ -219,6 +219,8 @@ test('aborts a battle and rolls the campaign back', async ({ page }) => {
 
   // Abort mission is under More options; the choice is its own dialog.
   await dlg.locator('#op-abort summary').click();
+  // It folds open (layout.html's fold script), not at once.
+  expect(await dlg.locator('#op-abort .fold-body').evaluate((b) => b.getAnimations().length)).toBeGreaterThan(0);
   await dlg.locator('#abort-open').click();
   const abort = page.getByRole('dialog', { name: 'Abort the scenario?' });
   await expect(abort).toBeVisible();

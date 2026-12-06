@@ -5,6 +5,7 @@ import (
 	"embed"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/davidzech/Battletech/internal/catalog"
@@ -12,7 +13,8 @@ import (
 )
 
 // A campaign book's path (books/<campaign>.yaml): what a campaign coded on the site (Scouring Sands) plays through, as Classic campaigns play their scenarios.
-// A campaign without a book (Custom, and Snowblind until it is coded) is free-form: its sorties are whatever the players log.
+// A campaign without a book (Custom) is free-form: its sorties are whatever the players log. So is a force of a coded campaign made before its book
+// was (aces_forces.book empty: Snowblind forces from before its book).
 
 // Book is a coded campaign's path.
 type Book struct {
@@ -25,10 +27,37 @@ type Book struct {
 	Sorties          []Sortie  `yaml:"sorties"`  // in the order they are played (increasing IDs)
 }
 
-// Keyword is a story keyword a sortie grants (by ID, lowercase snake_case; players see its name).
+// Keyword is a story keyword a sortie grants (by ID, lowercase snake_case; players see its name). A counted one (Snowblind's JOINER, DENIER, PIRATE-HUNTER,
+// GUARDIAN) is granted with a number, "joiner-2", and the numbers a force gains add up: a branch tests their total, "joiner-5" meaning 5 or more.
 type Keyword struct {
-	ID   string `yaml:"id"`
-	Name string `yaml:"name"`
+	ID      string `yaml:"id"`
+	Name    string `yaml:"name"`
+	Counted bool   `yaml:"counted"`
+}
+
+// KeywordRef splits a keyword as a book names it in a grant or a condition: "joiner-2" is joiner, 2; a plain "safe" is safe, 1.
+func KeywordRef(ref string) (id string, n int) {
+	if i := strings.LastIndexByte(ref, '-'); i > 0 {
+		if v, err := strconv.Atoi(ref[i+1:]); err == nil && v > 0 {
+			return ref[:i], v
+		}
+	}
+	return ref, 1
+}
+
+// Held is the keywords a force holds, by ID, each with its count: 1 for a plain keyword, the sum of what it gained for a counted one.
+type Held map[string]int
+
+// Add records a grant ("safe", "joiner-2").
+func (h Held) Add(grant string) {
+	id, n := KeywordRef(grant)
+	h[id] += n
+}
+
+// Has says whether a condition holds: "safe" is held, "joiner-5" is held 5 or more times.
+func (h Held) Has(cond string) bool {
+	id, n := KeywordRef(cond)
+	return h[id] >= n
 }
 
 // Sortie is one of a book's sorties.
@@ -45,8 +74,80 @@ type Sortie struct {
 	Objectives []Objective `yaml:"objectives"`
 	Branches   []Branch    `yaml:"branches"` // where it can lead
 	// OpFor is the opposing force the book sets for it, built in MekBay as the operation's enemy force when the sortie starts (nil: the players run the
-	// opposition from the book's cards themselves).
-	OpFor *OpFor `yaml:"opfor"`
+	// opposition from the book's cards themselves). OpFor2 is a second opposing force with its own Command deck (Snowblind 05, 18), built into the same enemy
+	// force as groups of its own; Allies a force on the players' side that the Aces deck runs (Snowblind 04's convoy), built as a friendly force of its own.
+	OpFor  *OpFor `yaml:"opfor"`
+	OpFor2 *OpFor `yaml:"opfor2"`
+	Allies *OpFor `yaml:"allies"`
+	// Recon are the Reconnaissance options its intro offers, chosen when it starts; Results are what its outcome text rewards beyond the objectives (a
+	// waypoint's SP, a keyword for a condition), ticked when it is completed.
+	Recon   []Recon  `yaml:"recon"`
+	Results []Result `yaml:"results"`
+}
+
+// Recon is a Reconnaissance option: its SP cost (each time, up to Max times; 1 when not given), the keywords one of which it needs (none: always
+// offered), the waypoint it has the players read, and the keywords it grants when the sortie is completed. Cheaper lowers its cost for a force holding a
+// keyword (Snowblind 14-Z with SAFE).
+type Recon struct {
+	Label    string   `yaml:"label"`
+	SP       int      `yaml:"sp"`
+	Max      int      `yaml:"max"`
+	Requires []string `yaml:"requires"`
+	Read     string   `yaml:"read"`
+	Grants   []string `yaml:"grants"`
+	Cheaper  *struct {
+		With string `yaml:"with"`
+		By   int    `yaml:"by"`
+	} `yaml:"cheaper"`
+}
+
+// Offered says whether the option is open to a force holding these keywords.
+func (r Recon) Offered(held Held) bool {
+	if len(r.Requires) == 0 {
+		return true
+	}
+	return slices.ContainsFunc(r.Requires, held.Has)
+}
+
+// Cost is what the option costs a force holding these keywords, each time.
+func (r Recon) Cost(held Held) int {
+	if r.Cheaper != nil && held.Has(r.Cheaper.With) {
+		return max(0, r.SP-r.Cheaper.By)
+	}
+	return r.SP
+}
+
+// Result is something a sortie's outcome text rewards beyond its objectives, ticked by the players when it happened: SP (the sortie log's other objectives
+// line) and keywords.
+type Result struct {
+	Label  string   `yaml:"label"`
+	SP     int      `yaml:"sp"`
+	Grants []string `yaml:"grants"`
+}
+
+// Primaries are the indexes of its primary objectives: those marked primary (alternatives, of which one is met), else the first.
+func (s Sortie) Primaries() []int {
+	var out []int
+	for i, o := range s.Objectives {
+		if o.Primary {
+			out = append(out, i)
+		}
+	}
+	if out == nil && len(s.Objectives) > 0 {
+		out = []int{0}
+	}
+	return out
+}
+
+// Forces are its OpFor, second OpFor and allies, those it has.
+func (s Sortie) Forces() []*OpFor {
+	var out []*OpFor
+	for _, o := range []*OpFor{s.OpFor, s.OpFor2, s.Allies} {
+		if o != nil {
+			out = append(out, o)
+		}
+	}
+	return out
 }
 
 // OpFor is a sortie's opposing force as its book entry gives it: its name (e.g. "Probe"), the PV the book prints (at the units' Skills), the Aces Command
@@ -70,7 +171,7 @@ type OpForKeyword struct {
 }
 
 // Applies says whether the keyword's units join, for a force holding these keywords.
-func (k OpForKeyword) Applies(held map[string]bool) bool { return held[k.Keyword] == (k.If == "have") }
+func (k OpForKeyword) Applies(held Held) bool { return held.Has(k.Keyword) == (k.If == "have") }
 
 // OpForUnit is one line of a sortie's opposing force: a unit by its MekBay catalog name (data/units.json's name, e.g. BMKoshi_E), the Alpha Strike Skill of
 // its crew (DefaultOpForSkill when not given; 0 is the best), an optional pilot (a named enemy), how many of it (1 when not given), the Aces AI deck it draws
@@ -119,7 +220,7 @@ func (u OpForUnit) DeployOf() string {
 }
 
 // Units are the OpFor's units for a force holding these keywords: its own, plus its keyword's when they apply (who then hold the command if the book says so).
-func (o *OpFor) UnitsFor(held map[string]bool) []OpForUnit {
+func (o *OpFor) UnitsFor(held Held) []OpForUnit {
 	if o == nil {
 		return nil
 	}
@@ -146,11 +247,33 @@ func (u OpForUnit) SkillOrDefault() int {
 	return *u.Skill
 }
 
-// Objective is one of a sortie's objectives: the SP meeting it earns, and the keywords it grants.
+// Objective is one of a sortie's objectives: the SP meeting it earns, and the keywords it grants. Primary marks a primary objective (see
+// Sortie.Primaries). Each adds SP for every one of something the players count ("150 SP for each convoy vehicle with no structure damage", or a negative
+// SP for "minus 100 SP for each destroyed building"); what it earns is never below 0 unless Negative (Snowblind 08's secondary).
 type Objective struct {
-	Label  string   `yaml:"label"`
-	SP     int      `yaml:"sp"`
-	Grants []string `yaml:"grants"`
+	Label    string   `yaml:"label"`
+	SP       int      `yaml:"sp"`
+	Grants   []string `yaml:"grants"`
+	Primary  bool     `yaml:"primary"`
+	Negative bool     `yaml:"negative"`
+	// Hidden: an objective only a waypoint reveals (Snowblind 04-N's Capture the Convoy), left off the sortie's page until it is completed.
+	Hidden bool `yaml:"hidden"`
+	Each   *struct {
+		SP int    `yaml:"sp"`
+		Of string `yaml:"of"`
+	} `yaml:"each"`
+}
+
+// Earned is the SP the objective earns when met, with count of what it counts.
+func (o Objective) Earned(count int) int {
+	sp := o.SP
+	if o.Each != nil {
+		sp += o.Each.SP * count
+	}
+	if sp < 0 && !o.Negative {
+		return 0
+	}
+	return sp
 }
 
 // Branch is a way on: an opening, or what a sortie leads to. It is open only while the force holds Requires (when set) and doesn't hold Forbids (when set).
@@ -162,8 +285,8 @@ type Branch struct {
 }
 
 // Open says whether a branch is open to a force holding these keywords.
-func (b Branch) Open(held map[string]bool) bool {
-	return (b.Requires == "" || held[b.Requires]) && (b.Forbids == "" || !held[b.Forbids])
+func (b Branch) Open(held Held) bool {
+	return (b.Requires == "" || held.Has(b.Requires)) && (b.Forbids == "" || !held.Has(b.Forbids))
 }
 
 //go:embed books/*.yaml
@@ -190,6 +313,16 @@ var books = func() map[string]*Book {
 	return out
 }()
 
+// BookIDs are the coded campaigns, sorted.
+func BookIDs() []string {
+	out := make([]string, 0, len(books))
+	for id := range books {
+		out = append(out, id)
+	}
+	slices.Sort(out)
+	return out
+}
+
 // BookFor is a campaign's book; ok is false for a free-form campaign.
 func BookFor(campaign string) (*Book, bool) {
 	b, ok := books[campaign]
@@ -208,12 +341,24 @@ func parseBook(data []byte) (*Book, error) {
 	if b.ID == "" || len(b.Sorties) == 0 || len(b.Openings) == 0 {
 		return nil, fmt.Errorf("a book needs an id, openings and sorties")
 	}
-	known := map[string]bool{}
+	known := map[string]Keyword{}
 	for _, k := range b.Keywords {
-		if k.ID == "" || k.Name == "" || known[k.ID] {
-			return nil, fmt.Errorf("keyword %q: each needs a unique id and a name", k.ID)
+		if _, dup := known[k.ID]; k.ID == "" || k.Name == "" || dup || strings.Contains(k.ID, "-") {
+			return nil, fmt.Errorf("keyword %q: each needs a unique id (no hyphen) and a name", k.ID)
 		}
-		known[k.ID] = true
+		known[k.ID] = k
+	}
+	// ref checks a grant or condition: a registered keyword, with a number if and only if it is counted ("joiner-2", "safe").
+	ref := func(where, verb, r string) error {
+		id, _ := KeywordRef(r)
+		k, ok := known[id]
+		if !ok {
+			return fmt.Errorf("%s %s %q, which isn't a registered keyword", where, verb, r)
+		}
+		if k.Counted == (id == r) {
+			return fmt.Errorf("%s %s %q: a counted keyword takes a number (%s-2), any other none", where, verb, r, id)
+		}
+		return nil
 	}
 	index := map[string]int{}
 	for i, s := range b.Sorties {
@@ -228,28 +373,36 @@ func parseBook(data []byte) (*Book, error) {
 	granted := map[string]bool{}
 	grant := func(where string, ks []string) error {
 		for _, k := range ks {
-			if !known[k] {
-				return fmt.Errorf("%s grants %q, which isn't a registered keyword", where, k)
+			if err := ref(where, "grants", k); err != nil {
+				return err
 			}
-			granted[k] = true
+			id, _ := KeywordRef(k)
+			granted[id] = true
 		}
 		return nil
 	}
 	tested := map[string]string{}
+	test := func(where string, ks ...string) error {
+		for _, k := range ks {
+			if k == "" {
+				continue
+			}
+			if err := ref(where, "tests", k); err != nil {
+				return err
+			}
+			id, _ := KeywordRef(k)
+			tested[id] = where
+		}
+		return nil
+	}
 	branches := func(where string, after int, bs []Branch) error {
 		for _, br := range bs {
 			j, ok := index[br.To]
 			if !ok || j <= after {
 				return fmt.Errorf("%s leads to %q, which isn't a later sortie", where, br.To)
 			}
-			for _, k := range []string{br.Requires, br.Forbids} {
-				if k == "" {
-					continue
-				}
-				if !known[k] {
-					return fmt.Errorf("%s tests %q, which isn't a registered keyword", where, k)
-				}
-				tested[k] = where
+			if err := test(where, br.Requires, br.Forbids); err != nil {
+				return err
 			}
 		}
 		return nil
@@ -257,7 +410,8 @@ func parseBook(data []byte) (*Book, error) {
 	if err := branches("the openings", -1, b.Openings); err != nil {
 		return nil, err
 	}
-	for i, s := range b.Sorties {
+	for i := range b.Sorties {
+		s := &b.Sorties[i]
 		where := "sortie " + s.ID
 		if err := grant(where, s.Grants); err != nil {
 			return nil, err
@@ -269,44 +423,42 @@ func parseBook(data []byte) (*Book, error) {
 			if err := grant(where+" ("+o.Label+")", o.Grants); err != nil {
 				return nil, err
 			}
+			if o.Label == "" || (o.Each != nil && (o.Each.Of == "" || o.Each.SP == 0)) {
+				return nil, fmt.Errorf("%s: an objective needs a label, and its each an SP and what it counts", where)
+			}
+		}
+		for _, r := range s.Results {
+			if r.Label == "" || (r.SP == 0 && len(r.Grants) == 0) {
+				return nil, fmt.Errorf("%s: a result needs a label and SP or keywords", where)
+			}
+			if err := grant(where+" ("+r.Label+")", r.Grants); err != nil {
+				return nil, err
+			}
+		}
+		for _, r := range s.Recon {
+			if r.Label == "" || r.SP < 0 || r.Max < 0 || (r.Cheaper != nil && r.Cheaper.By <= 0) {
+				return nil, fmt.Errorf("%s: a reconnaissance option needs a label, and its SP and max can't be negative", where)
+			}
+			if err := grant(where+" ("+r.Label+")", r.Grants); err != nil {
+				return nil, err
+			}
+			if err := test(where+" ("+r.Label+")", r.Requires...); err != nil {
+				return nil, err
+			}
+			if r.Cheaper != nil {
+				if err := test(where+" ("+r.Label+")", r.Cheaper.With); err != nil {
+					return nil, err
+				}
+			}
 		}
 		if err := branches(where, i, s.Branches); err != nil {
 			return nil, err
 		}
-		// The OpFor: units the catalog knows (so they can be built in MekBay and shown with their cards), a Skill from 0 to 8, at least one of each, a known
-		// deployment; its keyword registered, and "have" or "lack".
-		if o := b.Sorties[i].OpFor; o != nil {
-			lines := []*OpForUnit{}
-			for k := range o.Units {
-				lines = append(lines, &o.Units[k])
-			}
-			if kw := o.Keyword; kw != nil {
-				if !known[kw.Keyword] || (kw.If != "have" && kw.If != "lack") || len(kw.Units) == 0 {
-					return nil, fmt.Errorf("%s: the OpFor's keyword units need a registered keyword, if have or lack, and units", where)
-				}
-				for k := range kw.Units {
-					lines = append(lines, &kw.Units[k])
-				}
-			}
-			if len(lines) == 0 {
-				return nil, fmt.Errorf("%s: an OpFor needs units", where)
-			}
-			for _, u := range lines {
-				if _, ok := catalog.ByName(u.Unit); !ok {
-					return nil, fmt.Errorf("%s: OpFor unit %q is not in the unit catalog (use its MekBay name)", where, u.Unit)
-				}
-				if sk := u.SkillOrDefault(); sk < 0 || sk > 8 {
-					return nil, fmt.Errorf("%s: OpFor unit %s has Skill %d (0 to 8)", where, u.Unit, sk)
-				}
-				if u.Count < 0 || u.Count > 24 {
-					return nil, fmt.Errorf("%s: OpFor unit %s has count %d", where, u.Unit, u.Count)
-				}
-				if u.Count == 0 {
-					u.Count = 1
-				}
-				if !slices.Contains(OpForDeploys, u.DeployOf()) {
-					return nil, fmt.Errorf("%s: OpFor unit %s deploys %q (shown, enters, reserve or special)", where, u.Unit, u.Deploy)
-				}
+		// An OpFor's keyword must be registered, but need not be granted anywhere yet (Scouring Sands' Early Warning and Sendoff).
+		registered := func(where string, ks ...string) error { return ref(where, "tests", ks[0]) }
+		for _, o := range s.Forces() {
+			if err := checkOpFor(where, o, registered); err != nil {
+				return nil, err
 			}
 		}
 		if !s.Finale && len(s.Branches) == 0 {
@@ -321,6 +473,47 @@ func parseBook(data []byte) (*Book, error) {
 	return &b, nil
 }
 
+// checkOpFor checks one of a sortie's forces: units the catalog knows (so they can be built in MekBay and shown with their cards), a Skill from 0 to 8, at
+// least one of each, a known deployment; its keyword registered, and "have" or "lack". It fills in each line's count.
+func checkOpFor(where string, o *OpFor, test func(string, ...string) error) error {
+	lines := []*OpForUnit{}
+	for k := range o.Units {
+		lines = append(lines, &o.Units[k])
+	}
+	if kw := o.Keyword; kw != nil {
+		if (kw.If != "have" && kw.If != "lack") || len(kw.Units) == 0 {
+			return fmt.Errorf("%s: the OpFor's keyword units need a keyword, if have or lack, and units", where)
+		}
+		if err := test(where+" (OpFor)", kw.Keyword); err != nil {
+			return err
+		}
+		for k := range kw.Units {
+			lines = append(lines, &kw.Units[k])
+		}
+	}
+	if len(lines) == 0 {
+		return fmt.Errorf("%s: an OpFor needs units", where)
+	}
+	for _, u := range lines {
+		if _, ok := catalog.ByName(u.Unit); !ok {
+			return fmt.Errorf("%s: OpFor unit %q is not in the unit catalog (use its MekBay name)", where, u.Unit)
+		}
+		if sk := u.SkillOrDefault(); sk < 0 || sk > 8 {
+			return fmt.Errorf("%s: OpFor unit %s has Skill %d (0 to 8)", where, u.Unit, sk)
+		}
+		if u.Count < 0 || u.Count > 24 {
+			return fmt.Errorf("%s: OpFor unit %s has count %d", where, u.Unit, u.Count)
+		}
+		if u.Count == 0 {
+			u.Count = 1
+		}
+		if !slices.Contains(OpForDeploys, u.DeployOf()) {
+			return fmt.Errorf("%s: OpFor unit %s deploys %q (shown, enters, reserve or special)", where, u.Unit, u.Deploy)
+		}
+	}
+	return nil
+}
+
 // Sortie finds one of the book's sorties by its ID.
 func (b *Book) Sortie(id string) (*Sortie, bool) {
 	for i := range b.Sorties {
@@ -331,20 +524,55 @@ func (b *Book) Sortie(id string) (*Sortie, bool) {
 	return nil, false
 }
 
-// KeywordName is a keyword's name, or its ID for one the book doesn't register.
-func (b *Book) KeywordName(id string) string {
+// KeywordName is a keyword's name as a grant or a condition names it ("Safe"; a counted one with its number, "Joiner-2"), or the reference itself for one
+// the book doesn't register.
+func (b *Book) KeywordName(ref string) string {
+	if k, ok := b.keyword(ref); ok {
+		if k.Counted {
+			_, n := KeywordRef(ref)
+			return k.Name + "-" + strconv.Itoa(n)
+		}
+		return k.Name
+	}
+	return ref
+}
+
+// keyword is the registered keyword a grant or condition names.
+func (b *Book) keyword(ref string) (Keyword, bool) {
+	id, _ := KeywordRef(ref)
 	for _, k := range b.Keywords {
 		if k.ID == id {
-			return k.Name
+			return k, true
 		}
 	}
-	return id
+	return Keyword{}, false
+}
+
+// Counted says whether a grant or condition names a counted keyword.
+func (b *Book) Counted(ref string) bool {
+	k, ok := b.keyword(ref)
+	return ok && k.Counted
+}
+
+// HeldNames are the keywords a force holds as players see them, in the book's order: "Safe", a counted one by its total, "Joiner-3".
+func (b *Book) HeldNames(held Held) []string {
+	var out []string
+	for _, k := range b.Keywords {
+		if n := held[k.ID]; n > 0 {
+			if k.Counted {
+				out = append(out, k.Name+"-"+strconv.Itoa(n))
+			} else {
+				out = append(out, k.Name)
+			}
+		}
+	}
+	return out
 }
 
 // Available says which sorties a force can see and play, as Classic campaigns do (content.Campaign.Available): every completed one, and the open branches of
 // the last completed one only (the highest-numbered: sorties are played in increasing order), or the openings before any is completed. A branch is open by its
 // keyword conditions on the keywords the force holds.
-func (b *Book) Available(completed, held map[string]bool) map[string]bool {
+func (b *Book) Available(completed map[string]bool, held Held) map[string]bool {
 	out := map[string]bool{}
 	var last *Sortie
 	for i := range b.Sorties {
@@ -387,7 +615,7 @@ const (
 )
 
 // Kind says how a branch stands for a force holding these keywords: BranchAlways (no condition), BranchUnlocked (its conditions hold) or BranchLocked.
-func (b Branch) Kind(held map[string]bool) string {
+func (b Branch) Kind(held Held) string {
 	switch {
 	case b.Requires == "" && b.Forbids == "":
 		return BranchAlways
@@ -401,10 +629,19 @@ func (b Branch) Kind(held map[string]bool) string {
 func (b *Book) RequirementText(br Branch) string {
 	var parts []string
 	if br.Requires != "" {
-		parts = append(parts, "needs "+b.KeywordName(br.Requires))
+		parts = append(parts, "needs "+b.CondName(br.Requires))
 	}
 	if br.Forbids != "" {
-		parts = append(parts, "not with "+b.KeywordName(br.Forbids))
+		parts = append(parts, "not with "+b.CondName(br.Forbids))
 	}
 	return strings.Join(parts, ", ")
+}
+
+// CondName names a keyword condition for players: "Recovered", or a counted one's threshold, "Joiner 5+".
+func (b *Book) CondName(ref string) string {
+	if k, ok := b.keyword(ref); ok && k.Counted {
+		_, n := KeywordRef(ref)
+		return k.Name + " " + strconv.Itoa(n) + "+"
+	}
+	return b.KeywordName(ref)
 }

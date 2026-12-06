@@ -1,0 +1,630 @@
+# BattleTech: Aces — Snowblind, its campaign path (book.go), as scouring_sands.yaml: where it is fought, how it opens, and every sortie with its force PV,
+# the most SP a pilot can earn on it, its Reconnaissance options, objectives, the results its outcome text rewards, the keywords it grants, its forces and
+# its branches. Only what the site needs to keep the books: no story, briefings or tactical rules (the players own the box and read the sorties from it).
+# Sorties are played in increasing order; every route ends at 18, 19 or 20 (Epilogues 1-5).
+#
+# From the Snowblind campaign book (The Topps Company / Catalyst Game Labs). The opposing forces were checked against FolkFirebrand's aces-companion
+# (GPL-3.0, src/lib/campaign-books/snowblind.ts; see NOTICE.md).
+#
+# Counted keywords (counted: true): Snowblind grants JOINER, DENIER, PIRATE-HUNTER and GUARDIAN with a number ("Gain JOINER-2"), and what a force gains adds
+# up ("If your JOINER keywords add up to 5 or more"): a grant is written joiner-2, and a condition joiner-5 means 5 or more.
+#
+# A sortie's page shows no keyword an objective or result grants, and no results, until it is completed: the book only reveals them in its waypoints and
+# outcome. An objective only a waypoint reveals is hidden: true (04-N), left off the page until then too.
+#
+# Where the book decides something by what happened (a condition in an outcome, a waypoint read), it is a result: a box the players tick when completing the
+# sortie. A waypoint read only for its effect on the table isn't entered. Reconnaissance options name the waypoint they have the players read; an option the
+# book prints no cost for costs 0, and an option the book lets players buy only after reading another (17-W, 17-X) is entered as that purchase.
+#
+# Emplacements stand as comments: MekBay has no emplacement units, and the players set them up from the book's map and track them on the table.
+# Also left to the book: the OpFor changes waypoints and reconnaissance make (18-W removing a Manticore, ...), 05's sides (05-W and 05-X make one opposing
+# force the players' allies: both are built as enemies), 11's two Joiner 'Mechs (11-M), and claiming the Bearslayer's Kingfisher D as salvage (18-S, 19-S,
+# 20-S).
+id: snowblind
+theater: Thule
+opponent: the pirates, and both sides of the Rasalhague Dominion's split
+starting_warchest: 400
+
+keywords:
+  - {id: delay, name: Delay}
+  - {id: rescue, name: Rescue}
+  - {id: safe, name: Safe}
+  - {id: joiner, name: Joiner, counted: true}
+  - {id: denier, name: Denier, counted: true}
+  - {id: pirate_hunter, name: Pirate-Hunter, counted: true}
+  - {id: guardian, name: Guardian, counted: true}
+  - {id: armed, name: Armed}
+  - {id: loaded, name: Loaded}
+  - {id: stockpile, name: Stockpile}
+  - {id: burned, name: Burned}
+  - {id: disarm, name: Disarm}
+  - {id: scouts, name: Scouts}
+  - {id: plans, name: Plans}
+  - {id: truce, name: Truce}
+
+openings:
+  - {label: Stop the Trial of Refusal, to: "001"}
+  - {label: Root out the stranded pirates, to: "002"}
+  - {label: Find the patrol lost in the storm, to: "003"}
+
+sorties:
+  - id: "001"
+    title: Crashing the Party
+    force_pv: 240
+    pilot_sp_cap: 100
+    recon:
+      - {label: Hold Back and Watch, sp: 0, read: 01-Z, grants: [delay]}
+    opfor:
+      name: Trial of Refusal
+      pv: 191
+      command_deck: MechWarrior, Rasalhague Dominion
+      starting_card: A
+      units: # no commander
+        - {unit: BMRimeOtter_Prime, skill: 3, deck: Brawler}
+        - {unit: BMHankyu_A, skill: 3, deck: Scout}
+        - {unit: BMGrizzly_3, skill: 3, deck: Skirmisher}
+        - {unit: BMGrendel_I, skill: 3, deck: Striker}
+    objectives:
+      - {label: End the Trial, sp: 1200}
+      - {label: Light Touch, sp: 0, each: {sp: 150, of: enemy 'Mech allowed to withdraw}}
+    branches:
+      - {label: Escort the deputy Valdherre, to: "004"}
+      - {label: Secure the supply depot, to: "005"}
+      - {label: Reinforce the locals against the pirates, to: "006"}
+
+  - id: "002"
+    title: The Clean Up Job
+    force_pv: 240
+    pilot_sp_cap: 100
+    grants: [pirate_hunter-1]
+    recon:
+      - {label: Buy time to flank, sp: 200, read: 02-Z}
+    opfor:
+      name: Pirate Remnant
+      pv: 190
+      command_deck: Pirate
+      starting_card: A
+      units:
+        - {unit: BMKingfisher_D, skill: 4, deck: Sniper, commander: true}
+        - {unit: BMHankyu_T, skill: 4, deck: Scout}
+        - {unit: CVManticoreHeavyTank, skill: 4, deck: Brawler, count: 2}
+        - {unit: CVVedetteMediumTank_Armor, skill: 4, deck: Skirmisher, count: 2}
+    objectives:
+      - {label: Clean Up, sp: 1200}
+      - {label: Sweep the Area, sp: 600}
+    branches:
+      - {label: Escort the deputy Valdherre, to: "004"}
+      - {label: Secure the supply depot, to: "005"}
+      - {label: Reinforce the locals against the pirates, to: "006"}
+
+  - id: "003"
+    title: Search & Rescue
+    force_pv: 180
+    pilot_sp_cap: 100
+    grants: [rescue]
+    recon:
+      - {label: Optimize your units for the storm, sp: 200, read: 03-Z}
+    opfor:
+      name: Pirate Recon Lance
+      pv: 141
+      command_deck: Pirate
+      starting_card: A
+      units:
+        - {unit: BMGrendel_I, skill: 4, deck: Striker, commander: true, deploy: reserve}
+        - {unit: BMHankyu_A, skill: 4, deck: Striker, deploy: reserve}
+        - {unit: CVVedetteMediumTank_Armor, skill: 4, deck: Brawler, deploy: reserve, count: 2}
+        - {unit: CIPirate_LadyDeathsPacificationSquads, skill: 4, deck: "Ambusher[Infantry]", deploy: reserve, count: 2}
+    objectives:
+      - {label: Search & Rescue, sp: 900}
+      - {label: "Pirate Hunting: 'Mechs and vehicles", sp: 0, each: {sp: 100, of: enemy 'Mech or vehicle destroyed}}
+      - {label: "Pirate Hunting: infantry", sp: 0, each: {sp: 25, of: enemy infantry unit destroyed}}
+    results:
+      - {label: Read 03-M, sp: 100}
+    branches:
+      - {label: Escort the deputy Valdherre, to: "004"}
+      - {label: Secure the supply depot, to: "005"}
+      - {label: Reinforce the locals against the pirates, to: "006"}
+
+  - id: "004"
+    title: Powder Keg
+    force_pv: 180
+    pilot_sp_cap: 100
+    recon:
+      - {label: Try to contact the Joiner VIP, sp: 60, read: 04-Z}
+    opfor:
+      name: Denier Strike Team
+      pv: 220
+      command_deck: Star Captain, Rasalhague Dominion
+      starting_card: A
+      units:
+        - {unit: BMRimeOtter_D, skill: 3, deck: Scout, commander: true}
+        - {unit: BMHankyu_T, skill: 3, deck: Scout}
+        - {unit: BMDasher_Prime, skill: 3, deck: Striker}
+        # Each Point starts mounted on a Denier OmniMech (Setup - Transports).
+        - {unit: BAElementalIIIBattleArmor_APGaussSqd5, skill: 3, deck: "Ambusher[Infantry]", deploy: special, count: 3}
+    allies: # the Aces deck runs them; all start in Forced Withdrawal
+      name: Joiner Convoy
+      pv: 99
+      command_deck: MechWarrior, Rasalhague Dominion
+      starting_card: E
+      units:
+        - {unit: CVVedetteMediumTank_Armor, skill: 3, deck: Brawler}
+        - {unit: CVManticoreHeavyTank, skill: 3, deck: Brawler, count: 2}
+    objectives:
+      # 04-N turns the sortie around: Capture the Convoy replaces Protect the Convoy as the primary, and the secondary goes.
+      - {label: Protect the Convoy, sp: 900, primary: true, grants: [joiner-1]}
+      - {label: Capture the Convoy (04-N), sp: 1350, primary: true, hidden: true, grants: [denier-1]}
+      - {label: Smooth Ride, sp: 0, each: {sp: 150, of: Joiner convoy vehicle with no structure damage}, grants: [safe]}
+    branches:
+      - {label: Seize the armory, to: "007"}
+      - {label: Provide security for the peaceful protest, to: "008"}
+      - {label: Respond to the pirate blockade, to: "009"}
+
+  - id: "005"
+    title: Safekeeping
+    force_pv: 220
+    pilot_sp_cap: 100
+    recon: # exactly one; it sets the primary objective and its keyword (05-L may change it during the sortie)
+      - {label: Support the Deniers, sp: 0, read: 05-W}
+      - {label: Support the Joiners, sp: 0, read: 05-X}
+      - {label: Claim the supply depot yourselves, sp: 0, read: 05-Y}
+      - {label: Destroy the supplies, sp: 0, read: 05-Z}
+    opfor:
+      name: Joiners
+      pv: 174
+      command_deck: Star Commander, Rasalhague Dominion
+      starting_card: A
+      units:
+        - {unit: BMKingfisher_C, skill: 3, deck: "Juggernaut[Slow]", commander: true}
+        - {unit: BMGrizzly, skill: 3, deck: Skirmisher}
+        - {unit: BMGrendel_A, skill: 3, deck: Missile Boat}
+    opfor2:
+      name: Deniers
+      pv: 175
+      command_deck: MechWarrior, Rasalhague Dominion
+      starting_card: A
+      units:
+        - {unit: BMNovaCat_Prime, skill: 3, deck: Sniper, commander: true}
+        - {unit: BMRimeOtter_Prime, skill: 3, deck: Scout}
+        - {unit: CVManticoreHeavyTank, skill: 3, deck: Brawler, count: 2}
+    objectives:
+      # The primary is the one the reconnaissance chose (or 05-L changed it to); 05-OUTCOME reads 05-M (Armed: Denier-1) or 05-N (Loaded: Joiner-1).
+      - {label: Deny the Joiners (05-W), sp: 0, primary: true, each: {sp: 250, of: supply token you or your Denier allies hold or escape with}, grants: [armed, denier-1]}
+      - {label: Deny the Deniers (05-X), sp: 0, primary: true, each: {sp: 250, of: supply token you or your Joiner allies hold or escape with}, grants: [loaded, joiner-1]}
+      - {label: Seize the Supplies (05-Y), sp: 0, primary: true, each: {sp: 250, of: supply escaped with or carried at the end}, grants: [stockpile]}
+      - {label: Destroy the Supplies (05-Z), sp: 0, primary: true, each: {sp: 120, of: supply token destroyed}, grants: [burned]}
+      - {label: Show of Force, sp: 0, each: {sp: 250, of: opposing force that lost more units than yours}}
+    branches:
+      - {label: Seize the armory, to: "007"}
+      - {label: Provide security for the peaceful protest, to: "008"}
+      - {label: Respond to the pirate blockade, to: "009"}
+
+  - id: "006"
+    title: Surgical Strike
+    force_pv: 200
+    pilot_sp_cap: 100
+    grants: [pirate_hunter-1]
+    recon:
+      - {label: High-Altitude Drop Deployment, sp: 120, read: 06-Z}
+    opfor:
+      name: Pirate Raiding Party
+      pv: 173
+      command_deck: Pirate
+      starting_card: A
+      units:
+        - {unit: CVManticoreHeavyTank, skill: 4, deck: Brawler, commander: true}
+        - {unit: CVSRMCarrier, skill: 4, deck: "Ambusher[Vehicle]"}
+        - {unit: CVLRMCarrier, skill: 4, deck: Missile Boat}
+        - {unit: CVVedetteMediumTank_Armor, skill: 4, deck: Brawler, count: 2}
+        - {unit: CIPirate_LadyDeathsPacificationSquads, skill: 4, deck: "Ambusher[Infantry]", count: 5}
+    objectives:
+      # The sortie fails if 8 or more buildings are destroyed (the solar arrays don't count).
+      - {label: Defend the City, sp: 1200, each: {sp: -100, of: destroyed building}}
+      - {label: Pirate Hunting, sp: 0, each: {sp: 50, of: enemy unit destroyed}}
+    branches:
+      - {label: Seize the armory, to: "007"}
+      - {label: Provide security for the peaceful protest, to: "008"}
+      - {label: Respond to the pirate blockade, to: "009"}
+
+  - id: "007"
+    title: Reappropriations Committee
+    force_pv: 300
+    pilot_sp_cap: 120
+    grants: [joiner-1]
+    recon:
+      - {label: Scout the Armory, sp: 120, read: 07-Y}
+      - {label: Ask the Joiners for Support, sp: 120, read: 07-Z}
+    opfor:
+      name: Denier Garrison
+      pv: 335
+      command_deck: Star Captain, Rasalhague Dominion
+      starting_card: A
+      units:
+        - {unit: BMVikingIIC, skill: 3, deck: "Juggernaut[Slow]", commander: true}
+        - {unit: BMRimeOtter_Prime, skill: 3, deck: Brawler}
+        - {unit: BMGrizzly_3, skill: 3, deck: Skirmisher}
+        - {unit: BAElementalIIIBattleArmor_APGaussSqd5, skill: 3, deck: "Ambusher[Infantry]", count: 3}
+        # 2x Heavy Missile Emplacement (LRM-20), Skill 4: on the table only (see the top)
+        # 2x Medium Emplacement (2x AC/5), Skill 4: on the table only
+    objectives:
+      - {label: Capture the Armory, sp: 1500}
+      - {label: Light Touch, sp: 800, each: {sp: -100, of: damaged building}}
+    branches: # 07-OUTCOME, with 07-M (Joiner-2) and 07-P (Pirate-Hunter-1 or more)
+      - {label: Help the Joiners extract their allies, to: "011", requires: joiner-2}
+      - {label: Locate the pirate base of operations, to: "012", requires: pirate_hunter-1}
+      - {label: Intercept the AWOL Joiners, to: "013"}
+      - {label: Answer the artillery threat for the Valdherre, to: "014"}
+
+  - id: "008"
+    title: Keeping Watch
+    force_pv: 240
+    pilot_sp_cap: 120
+    recon:
+      - {label: Mount additional crowd control gear, sp: 120, read: 08-X}
+      - {label: Establish a larger perimeter, sp: 120, read: 08-Y}
+      - {label: Tap into satellite coverage, sp: 200, read: 08-Z}
+    opfor:
+      name: Joiner Strike Team
+      pv: 149
+      command_deck: Star Captain, Rasalhague Dominion
+      starting_card: A
+      units: # no commander
+        - {unit: BMRimeOtter_D, skill: 3, deck: Striker, deploy: reserve}
+        - {unit: BMHankyu_T, skill: 3, deck: Scout, deploy: reserve}
+        - {unit: BMGrendel_I, skill: 3, deck: Missile Boat, deploy: reserve}
+    objectives:
+      - {label: Protect the Speaker, sp: 1200}
+      - {label: Limit Civilian Casualties, sp: 600, negative: true, each: {sp: -300, of: mob token killed}}
+    results:
+      - {label: No civilian casualties (the full 600 SP), grants: [guardian-1]}
+    branches: # 08-OUTCOME, with 08-M (Denier-2) and 08-N (Pirate-Hunter-1 or more)
+      - {label: Rescue the prominent Denier, to: "010", requires: denier-2}
+      - {label: Locate the pirate base of operations, to: "012", requires: pirate_hunter-1}
+      - {label: Intercept the AWOL Joiners, to: "013"}
+      - {label: Answer the artillery threat for the Valdherre, to: "014"}
+
+  - id: "009"
+    title: Clearing the Road
+    force_pv: 300
+    pilot_sp_cap: 120
+    grants: [pirate_hunter-1]
+    recon:
+      - {label: Request Air Support, sp: 200, read: 09-Z}
+    opfor:
+      name: Pirate Garrison
+      pv: 263
+      command_deck: Pirate
+      starting_card: A
+      units:
+        - {unit: BMKingfisher_D, skill: 4, deck: Sniper, commander: true}
+        - {unit: BMGrendel_I, skill: 4, deck: Striker}
+        - {unit: CVSRMCarrier, skill: 4, deck: "Ambusher[Vehicle]", count: 2}
+        - {unit: CVLRMCarrier, skill: 4, deck: Missile Boat, count: 2}
+        - {unit: CIPirate_LadyDeathsPacificationSquads, skill: 4, deck: "Ambusher[Infantry]", count: 2}
+        # 2x Medium Emplacement (2x AC/5), Skill 4: on the table only
+    objectives:
+      - {label: Ward off the Pirates, sp: 1600}
+      - {label: Survey the Checkpoint, sp: 650}
+    results:
+      - {label: Read 09-D, sp: 100}
+    branches:
+      - {label: Locate the pirate base of operations, to: "012"}
+      - {label: Intercept the AWOL Joiners, to: "013"}
+      - {label: Answer the artillery threat for the Valdherre, to: "014"}
+
+  - id: "010"
+    title: Prayers Answered
+    force_pv: 250
+    pilot_sp_cap: 100
+    grants: [denier-2]
+    recon:
+      - {label: Read 10-Y, sp: 0, requires: [safe], read: 10-Y}
+      - {label: Observe the Compound, sp: 200, read: 10-Z}
+    opfor:
+      name: Joiner Garrison
+      pv: 285
+      command_deck: MechWarrior, Rasalhague Dominion
+      starting_card: A
+      units:
+        - {unit: BMNovaCat_B, skill: 3, deck: Missile Boat, commander: true}
+        - {unit: BMGrendel_A, skill: 3, deck: Missile Boat}
+        - {unit: BMHankyu_T, skill: 3, deck: Scout}
+        - {unit: BMDasher_G, skill: 3, deck: Striker}
+        # 2x Medium Missile Emplacement (2x SRM-6), Skill 4: on the table only
+        # 2x Heavy Missile Emplacement (LRM-20), Skill 4: on the table only
+        # 2x Medium Emplacement (2x AC/5), Skill 4: on the table only
+        # 10-L (Waypoint L, on Turn 4, or Turn 6 with 10-Z) brings these from the west edge, sharing the Skirmisher deck:
+        - {unit: BMGrizzly_3, skill: 3, deck: Skirmisher, deploy: enters}
+        - {unit: BMRimeOtter_Prime, skill: 3, deck: Skirmisher, deploy: enters}
+    objectives:
+      - {label: Rescue the Denier, sp: 1875}
+    branches: # 10-OUTCOME, with 10-O (Pirate-Hunter-2 or more)
+      - {label: "Attack the Joiner leader, Gunhild Bekker", to: "015"}
+      - {label: Quell the riots for the Valdherre, to: "016"}
+      - {label: Take out the pirate landing site, to: "017", requires: pirate_hunter-2}
+
+  - id: "011"
+    title: Scramble!
+    force_pv: 300
+    pilot_sp_cap: 100
+    grants: [joiner-2]
+    recon:
+      - {label: Read 11-X, sp: 0, requires: [safe, rescue, burned], read: 11-X}
+      - {label: Request satellite feed access, sp: 200, read: 11-Y}
+      - {label: Mount additional crowd control gear, sp: 120, read: 11-Z}
+    opfor:
+      name: Denier Battle Star
+      pv: 280
+      command_deck: MechWarrior, Rasalhague Dominion
+      starting_card: A
+      units:
+        - {unit: BMGrizzly, skill: 3, deck: Skirmisher, commander: true, deploy: enters}
+        - {unit: BMNovaCat_B, skill: 3, deck: Sniper, deploy: enters}
+        - {unit: BMKingfisher_C, skill: 3, deck: Brawler, deploy: enters}
+        - {unit: BMGrendel_A, skill: 3, deck: Missile Boat, deploy: enters}
+        - {unit: BMDasher_G, skill: 3, deck: Striker, deploy: enters}
+    objectives:
+      - {label: Cover the Escape, sp: 1750}
+      - {label: Protect the Infrastructure, sp: 500}
+    results:
+      - {label: "Only non-lethal attacks on mobs, and none destroyed otherwise", grants: [guardian-1]}
+    branches: # 11-OUTCOME, with 11-N (Pirate-Hunter-2 or more)
+      - {label: "Attack the Joiner leader, Gunhild Bekker", to: "015"}
+      - {label: Quell the riots for the Valdherre, to: "016"}
+      - {label: Take out the pirate landing site, to: "017", requires: pirate_hunter-2}
+
+  - id: "012"
+    title: Nobody Home
+    force_pv: 240
+    pilot_sp_cap: 100
+    grants: [pirate_hunter-1]
+    recon:
+      - {label: Scout (needs a unit with RCN), sp: 120, read: 12-Z}
+    opfor:
+      name: Pirate Squatters
+      pv: 186
+      command_deck: Pirate
+      starting_card: A
+      units:
+        - {unit: BMHankyu_A, skill: 4, deck: Striker, commander: true, deploy: reserve}
+        - {unit: BMGrendel_I, skill: 4, deck: Scout, deploy: reserve}
+        - {unit: CVSRMCarrier, skill: 4, deck: "Ambusher[Vehicle]", deploy: reserve, count: 2}
+        - {unit: CVLRMCarrier, skill: 4, deck: Missile Boat, deploy: reserve}
+        - {unit: CIPirate_LadyDeathsPacificationSquads, skill: 4, deck: "Ambusher[Infantry]", deploy: reserve, count: 5}
+    objectives:
+      - {label: Investigate the Town, sp: 900}
+      - {label: Capture Supplies, sp: 0, each: {sp: 100, of: supply cache held or carried off the map}}
+      - {label: "Pirate Hunting: 'Mechs and vehicles", sp: 0, each: {sp: 100, of: pirate 'Mech or vehicle destroyed}}
+      - {label: "Pirate Hunting: infantry", sp: 0, each: {sp: 25, of: pirate infantry unit destroyed}}
+    branches: # 12-OUTCOME, with 12-Q (Pirate-Hunter-2 or more)
+      - {label: "Attack the Joiner leader, Gunhild Bekker", to: "015"}
+      - {label: Quell the riots for the Valdherre, to: "016"}
+      - {label: Take out the pirate landing site, to: "017", requires: pirate_hunter-2}
+
+  - id: "013"
+    title: Preemptive Defense
+    force_pv: 360
+    pilot_sp_cap: 100
+    grants: [denier-2]
+    opfor:
+      name: Joiner Heavy Star
+      pv: 326
+      command_deck: MechWarrior, Rasalhague Dominion
+      starting_card: B
+      units:
+        - {unit: BMKingfisher_C, skill: 2, deck: Brawler, commander: true}
+        - {unit: BMNovaCat_B, skill: 3, deck: Missile Boat}
+        - {unit: BMDasher_G, skill: 3, deck: Striker}
+        - {unit: BMRimeOtter_D, skill: 3, deck: Scout}
+        - {unit: BMVikingIIC, skill: 3, deck: "Juggernaut[Slow]"}
+    objectives:
+      - {label: Stop the AWOL Joiners, sp: 1700}
+      - {label: Disarm Not Destroy, sp: 0, each: {sp: 200, of: enemy 'Mech not destroyed}}
+    results:
+      - {label: No enemy 'Mechs destroyed, grants: [disarm]}
+    branches: # 13-OUTCOME, with 13-M (Pirate-Hunter-2 or more)
+      - {label: "Attack the Joiner leader, Gunhild Bekker", to: "015"}
+      - {label: Quell the riots for the Valdherre, to: "016"}
+      - {label: Take out the pirate landing site, to: "017", requires: pirate_hunter-2}
+
+  - id: "014"
+    title: "'Mechs in a Barrel"
+    force_pv: 300
+    pilot_sp_cap: 100
+    grants: [joiner-2]
+    recon:
+      - {label: Negotiate, sp: 120, read: 14-Y}
+      - {label: Request Air Support, sp: 200, read: 14-Z, cheaper: {with: safe, by: 100}} # 14-W
+    opfor:
+      name: Denier Artillery Team
+      pv: 278
+      command_deck: MechWarrior, Rasalhague Dominion
+      starting_card: A
+      units:
+        - {unit: BMGrizzly, skill: 3, deck: Skirmisher, commander: true}
+        - {unit: BMRimeOtter_Prime, skill: 3, deck: Brawler}
+        - {unit: CVMobileLongTomArtillery_LTMOB95, skill: 3, deck: "Missile Boat[Artillery]", count: 2}
+        - {unit: BAElementalIIIBattleArmor_APGaussSqd5, skill: 3, deck: "Ambusher[Infantry]", count: 3}
+    objectives:
+      - {label: Remove the Denier Threat, sp: 1500}
+      - {label: Rescue Civilians, sp: 0, each: {sp: 150, of: civilian rescued or carried at the end}}
+    results:
+      - {label: Rescued or carrying all 5 civilians, grants: [guardian-1]}
+    branches: # 14-OUTCOME, with 14-N (Pirate-Hunter-2 or more)
+      - {label: "Attack the Joiner leader, Gunhild Bekker", to: "015"}
+      - {label: Quell the riots for the Valdherre, to: "016"}
+      - {label: Take out the pirate landing site, to: "017", requires: pirate_hunter-2}
+
+  - id: "015"
+    title: Opportunity Knocks
+    force_pv: 360
+    pilot_sp_cap: 120
+    grants: [denier-5]
+    opfor:
+      name: Joiner Command Star
+      pv: 346
+      command_deck: Star Captain, Rasalhague Dominion
+      starting_card: A
+      units:
+        - {unit: BMVikingIIC, skill: 2, deck: "Juggernaut[Slow]", commander: true}
+        - {unit: BMDasher_G, skill: 2, deck: Striker}
+        - {unit: BMNovaCat_Prime, skill: 2, deck: Sniper}
+        - {unit: BMRimeOtter_Prime, skill: 2, deck: Brawler}
+        - {unit: BMGrendel_A, skill: 2, deck: Skirmisher}
+    objectives:
+      - {label: Assassinate the Joiner Leader, sp: 1800}
+      - {label: Destroy the Honor Guard, sp: 0, each: {sp: 225, of: "enemy 'Mech destroyed, besides the Viking IIC"}}
+    branches:
+      - {label: Continue, to: "018"}
+
+  - id: "016"
+    title: Pacifying Force
+    force_pv: 360
+    pilot_sp_cap: 120
+    grants: [joiner-4]
+    recon:
+      - {label: Read 16-X, sp: 0, requires: [delay], read: 16-X}
+      - {label: Read 16-Y, sp: 0, requires: [guardian-1], read: 16-Y}
+      - {label: Mount additional crowd control gear, sp: 120, read: 16-Z}
+    opfor:
+      name: Denier Recon Team
+      pv: 295
+      command_deck: MechWarrior, Rasalhague Dominion
+      starting_card: A
+      units:
+        - {unit: BMRimeOtter_D, skill: 3, deck: Scout, commander: true, deploy: reserve}
+        - {unit: BMHankyu_T, skill: 3, deck: Scout, deploy: reserve}
+        - {unit: BMGrendel_I, skill: 3, deck: Striker, deploy: reserve}
+        - {unit: BMDasher_Prime, skill: 3, deck: Striker, deploy: reserve}
+        - {unit: BAElementalIIIBattleArmor_APGaussSqd5, skill: 3, deck: "Ambusher[Infantry]", deploy: reserve, count: 4}
+    objectives:
+      - {label: Quell the Riot, sp: 1000}
+      - {label: No Civilian Casualties, sp: 750, each: {sp: -250, of: mob killed}}
+      - {label: Save the City, sp: 500, each: {sp: -100, of: building with a revealed Waypoint}}
+    results:
+      - {label: "Only non-lethal attacks on mobs, and none destroyed otherwise", grants: [guardian-1]}
+    branches:
+      - {label: Your Joiner keywords add up to 5 or more, to: "019", requires: joiner-5}
+      - {label: Otherwise, to: "020", forbids: joiner-5}
+
+  - id: "017"
+    title: Torching the Landing
+    force_pv: 360
+    pilot_sp_cap: 120
+    grants: [pirate_hunter-1]
+    recon:
+      - {label: "Joiner support: Battlefield Support cards (17-W)", sp: 100, requires: [joiner-2], read: 17-W}
+      - {label: "Denier support: two Elemental Points (17-X)", sp: 100, requires: [denier-2], read: 17-X}
+      - {label: Read 17-Y, sp: 0, requires: [pirate_hunter-3], read: 17-Y}
+      - {label: Scout, sp: 120, read: 17-Z, grants: [scouts]}
+    opfor:
+      name: Pirate Command
+      pv: 270
+      command_deck: Pirate
+      starting_card: A
+      units:
+        - {unit: BMGrizzly_3, skill: 4, deck: Skirmisher, commander: true}
+        - {unit: CVLRMCarrier, skill: 4, deck: Missile Boat, count: 2}
+        - {unit: CVSRMCarrier, skill: 4, deck: "Ambusher[Vehicle]"}
+        - {unit: CVVedetteMediumTank_Armor, skill: 4, deck: Brawler, count: 2}
+        - {unit: BMHankyu_A, skill: 4, deck: Striker}
+        - {unit: CVMobileLongTomArtillery_LTMOB95, skill: 4, deck: "Missile Boat[Artillery]", deploy: reserve, count: 2}
+    objectives:
+      - {label: Pirate Hunting, sp: 1800}
+      - {label: Clear the Site, sp: 900}
+    results:
+      - {label: The scouts escaped or survived (17-V), sp: 350, grants: [plans]}
+    branches:
+      - {label: Your Joiner keywords add up to 4 or more, to: "019", requires: joiner-4}
+      - {label: Otherwise, to: "020", forbids: joiner-4}
+
+  - id: "018"
+    title: Dual Tasking
+    force_pv: 400
+    pilot_sp_cap: 160
+    finale: true # Epilogue 1 (Joiners destroyed too) or 2 (Truce)
+    recon:
+      - {label: Read 18-W, sp: 0, requires: [pirate_hunter-2], read: 18-W}
+      - {label: Place an emplacement (18-X), sp: 120, max: 3, requires: [stockpile], read: 18-X}
+      - {label: Read 18-Y, sp: 0, requires: [disarm], read: 18-Y}
+      - {label: Request Additional Forces, sp: 200, read: 18-Z}
+    opfor:
+      name: Pirate Occupation Force
+      pv: 188
+      command_deck: Pirate
+      starting_card: A
+      units:
+        - {unit: BMKingfisher_D, skill: 3, deck: "Juggernaut[Slow]", commander: true}
+        - {unit: CVManticoreHeavyTank, skill: 4, deck: Brawler, count: 2}
+        - {unit: CVSRMCarrier, skill: 4, deck: "Ambusher[Vehicle]"}
+        - {unit: CVLRMCarrier, skill: 4, deck: Missile Boat}
+        - {unit: CVVedetteMediumTank_Armor, skill: 4, deck: Brawler}
+    opfor2:
+      name: Joiner Cavalry Star
+      pv: 257
+      command_deck: MechWarrior, Rasalhague Dominion
+      starting_card: A
+      units:
+        - {unit: BMNovaCat_Prime, skill: 2, deck: Sniper, commander: true}
+        - {unit: BMGrizzly, skill: 3, deck: Skirmisher}
+        - {unit: BMGrendel_A, skill: 3, deck: Missile Boat}
+        - {unit: BMHankyu_T, skill: 3, deck: Scout}
+        - {unit: BMDasher_G, skill: 3, deck: Striker}
+    objectives:
+      - {label: Destroy the Pirates, sp: 1000}
+      - {label: "Destroy the Joiners, too", sp: 800}
+      - {label: Protect the Factory, sp: 1200, each: {sp: -100, of: damaged factory building}}
+    results:
+      - {label: The Joiners stood down (18-Q), grants: [truce]}
+
+  - id: "019"
+    title: Target of Opportunity
+    force_pv: 350
+    pilot_sp_cap: 160
+    finale: true # Epilogue 3 (the factory destroyed) or 4 (kept intact)
+    recon:
+      - {label: Read 19-Y, sp: 0, requires: [pirate_hunter-2], read: 19-Y}
+      - {label: Request Air Support, sp: 200, read: 19-Z}
+      - {label: Two more Battlefield Support cards (19-Z), sp: 100}
+    opfor:
+      name: Pirate Occupation Force
+      pv: 283
+      command_deck: Pirate
+      starting_card: A
+      units:
+        - {unit: BMKingfisher_D, skill: 3, deck: Sniper, commander: true}
+        - {unit: CVManticoreHeavyTank, skill: 4, deck: Brawler, count: 2}
+        - {unit: CVSRMCarrier, skill: 4, deck: "Ambusher[Vehicle]", count: 2}
+        - {unit: BMGrizzly_3, skill: 4, deck: Skirmisher}
+        - {unit: BMVikingIIC, skill: 4, deck: "Juggernaut[Slow]"}
+        # 19-N adds 2x Medium Emplacement (2x AC/5) and 2x Heavy Missile Emplacement (LRM-20), Skill 4: on the table only
+    objectives:
+      - {label: Destroy the Pirates, sp: 1500}
+      - {label: Ruin the Factory, sp: 0, each: {sp: 250, of: factory building with a Waypoint destroyed}}
+
+  - id: "020"
+    title: The Mutual Enemy
+    force_pv: 400
+    pilot_sp_cap: 160
+    finale: true # Epilogue 5
+    recon:
+      - {label: Read 20-W, sp: 0, requires: [plans], read: 20-W}
+      - {label: Read 20-X, sp: 0, requires: [pirate_hunter-3], read: 20-X}
+      - {label: Denier help, sp: 120, requires: [denier-3], read: 20-Y}
+      - {label: Joiner support, sp: 120, requires: [joiner-3], read: 20-Z}
+    opfor:
+      name: Pirate Raiding Force
+      pv: 337
+      command_deck: Pirate
+      starting_card: A
+      units:
+        - {unit: BMKingfisher_D, skill: 3, deck: "Juggernaut[Slow]", commander: true}
+        - {unit: BMGrizzly_3, skill: 4, deck: Skirmisher}
+        - {unit: BMHankyu_A, skill: 4, deck: Scout}
+        - {unit: CVLRMCarrier, skill: 4, deck: Missile Boat, count: 2}
+        - {unit: CVSRMCarrier, skill: 4, deck: "Ambusher[Vehicle]", count: 2}
+        - {unit: CVManticoreHeavyTank, skill: 4, deck: Brawler, count: 2}
+        - {unit: CVVedetteMediumTank_Armor, skill: 4, deck: Brawler, count: 2}
+    objectives:
+      - {label: Destroy the Pirates, sp: 1800}
+      - {label: Protect the Factory, sp: 1200, each: {sp: -100, of: damaged factory building}}

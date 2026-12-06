@@ -158,22 +158,28 @@ func acesBookSortieOf(f storage.AcesForce, number int) (*aces.Book, *aces.Sortie
 func acesExtraKeywords(b *aces.Book, f storage.AcesForce) []acesReportOutcome {
 	_, held := bookProgress(b, f)
 	granted := map[string]bool{}
+	mark := func(ks []string) {
+		for _, k := range ks {
+			id, _ := aces.KeywordRef(k)
+			granted[id] = true
+		}
+	}
 	for _, so := range b.Sorties {
-		for _, k := range so.Grants {
-			granted[k] = true
-		}
+		mark(so.Grants)
+		mark(so.Outcomes)
 		for _, o := range so.Objectives {
-			for _, k := range o.Grants {
-				granted[k] = true
-			}
+			mark(o.Grants)
 		}
-		for _, k := range so.Outcomes {
-			granted[k] = true
+		for _, r := range so.Results {
+			mark(r.Grants)
+		}
+		for _, r := range so.Recon {
+			mark(r.Grants)
 		}
 	}
 	out := []acesReportOutcome{}
 	for _, k := range b.Keywords {
-		if !held[k.ID] && !granted[k.ID] {
+		if held[k.ID] == 0 && !granted[k.ID] {
 			out = append(out, acesReportOutcome{ID: k.ID, Name: k.Name})
 		}
 	}
@@ -202,7 +208,8 @@ type acesReport struct {
 	Outcomes   []acesReportOutcome `json:"outcomes"`
 	PilotSPCap int                 `json:"pilotSPCap"` // the most SP a pilot earns on it (before the MVP's bonus); 0: no cap
 	Recon      int                 `json:"recon"`      // SP spent on reconnaissance, entered when it started
-	Grants     []string            `json:"grants"`     // the keywords completing it grants whatever happens (a book's sortie), by name
+	Grants     []string            `json:"grants"`     // the keywords completing it grants whatever happens (a book's sortie; its reconnaissance's too), by name
+	Results    []acesReportGoal    `json:"results"`    // a book's sortie: what its outcome text rewards beyond the objectives, ticked if it happened
 	// Keywords are the book's keywords no sortie grants by its data and the force doesn't hold: the players add what the book's outcome text gives that the
 	// data doesn't (the Keywords step; acesExtraKeywords).
 	Keywords  []acesReportOutcome `json:"keywords"`
@@ -221,6 +228,13 @@ type acesReportGoal struct {
 	Label  string   `json:"label"`
 	SP     int      `json:"sp"`
 	Grants []string `json:"grants"` // keyword names
+	// Primary: one of the sortie's primary objectives (several are alternatives: one is met). EachSP and Of: SP for each one of something the players count
+	// (an objective that counts; Note says it as its page does); Negative: what it earns can be below 0.
+	Primary  bool   `json:"primary,omitempty"`
+	EachSP   int    `json:"eachSp,omitempty"`
+	Of       string `json:"of,omitempty"`
+	Note     string `json:"note,omitempty"`
+	Negative bool   `json:"negative,omitempty"`
 }
 
 type acesReportOutcome struct {
@@ -286,7 +300,7 @@ func (s *Server) acesSortieReport(w http.ResponseWriter, r *http.Request) {
 	}
 	sp, _ := aces.DifficultyByID(f.SPLevel)
 	rep := acesReport{Number: op.Number, Name: op.Name, Label: acesSortieLabel(op.Number, op.Name), SPPercent: sp.Percent, SPLevel: sp.Name, Recon: op.Recon, Grants: []string{},
-		Warchest: f.Warchest(), Missing: []string{}, Objectives: []acesReportGoal{}, Outcomes: []acesReportOutcome{}, Units: []acesReportUnit{}, Pilots: []acesReportPilot{}, Keywords: []acesReportOutcome{},
+		Warchest: f.Warchest(), Missing: []string{}, Objectives: []acesReportGoal{}, Results: []acesReportGoal{}, Outcomes: []acesReportOutcome{}, Units: []acesReportUnit{}, Pilots: []acesReportPilot{}, Keywords: []acesReportOutcome{},
 		Rates: map[string]int{"rearm": aces.RearmRate, "wounded": aces.WoundedRate, "mvp": aces.MVPBonus, "armor": aces.RepairRate(aces.DamageArmor),
 			"structure": aces.RepairRate(aces.DamageStructure), "crippled": aces.RepairRate(aces.DamageCrippled), "destroyed": aces.RepairRate(aces.DamageDestroyed)}}
 	if b, so := acesBookSortieOf(f, op.Number); so != nil {
@@ -294,12 +308,31 @@ func (s *Server) acesSortieReport(w http.ResponseWriter, r *http.Request) {
 		for _, k := range so.Grants {
 			rep.Grants = append(rep.Grants, b.KeywordName(k))
 		}
-		for _, o := range so.Objectives {
-			g := acesReportGoal{Label: o.Label, SP: o.SP, Grants: []string{}}
+		for i, k := range so.Recon {
+			if op.Plan.Recon[i] > 0 {
+				for _, g := range k.Grants {
+					rep.Grants = append(rep.Grants, b.KeywordName(g))
+				}
+			}
+		}
+		primaries := so.Primaries()
+		for i, o := range so.Objectives {
+			g := acesReportGoal{Label: o.Label, SP: o.SP, Grants: []string{}, Primary: slices.Contains(primaries, i), Negative: o.Negative}
+			if o.Each != nil {
+				g.EachSP, g.Of = o.Each.SP, o.Each.Of
+				_, g.Note = acesObjectiveText(o)
+			}
 			for _, k := range o.Grants {
 				g.Grants = append(g.Grants, b.KeywordName(k))
 			}
 			rep.Objectives = append(rep.Objectives, g)
+		}
+		for _, r := range so.Results {
+			g := acesReportGoal{Label: r.Label, SP: r.SP, Grants: []string{}}
+			for _, k := range r.Grants {
+				g.Grants = append(g.Grants, b.KeywordName(k))
+			}
+			rep.Results = append(rep.Results, g)
 		}
 		for _, k := range so.Outcomes {
 			rep.Outcomes = append(rep.Outcomes, acesReportOutcome{ID: k, Name: b.KeywordName(k)})
@@ -391,15 +424,17 @@ func plural(n int) string {
 func (s *Server) acesSortieComplete(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		forceReq
-		PlayedOn   string   `json:"playedOn"`
-		Objectives []int    `json:"objectives"` // a book's sortie: the objectives met, by index (the first is the primary)
-		Outcome    string   `json:"outcome"`    // a book's sortie with outcomes: the one that happened (a keyword ID)
-		Keywords   []string `json:"keywords"`   // a book's sortie: other keywords its outcome text grants (IDs from acesExtraKeywords)
-		PrimaryMet bool     `json:"primaryMet"` // a free-form force's sortie: its primary objective met, its SP, the other objectives', and the outcome's SP cap
-		Primary    int      `json:"primary"`
-		Other      int      `json:"other"`
-		Cap        int      `json:"cap"`
-		Waypoints  int      `json:"waypoints"`
+		PlayedOn   string      `json:"playedOn"`
+		Objectives []int       `json:"objectives"` // a book's sortie: the objectives met, by index (one of its primaries, aces.Sortie.Primaries)
+		Counts     map[int]int `json:"counts"`     // and, for an objective that counts, how many (by index)
+		Results    []int       `json:"results"`    // and what of its results happened (by index)
+		Outcome    string      `json:"outcome"`    // a book's sortie with outcomes: the one that happened (a keyword ID)
+		Keywords   []string    `json:"keywords"`   // a book's sortie: other keywords its outcome text grants (IDs from acesExtraKeywords)
+		PrimaryMet bool        `json:"primaryMet"` // a free-form force's sortie: its primary objective met, its SP, the other objectives', and the outcome's SP cap
+		Primary    int         `json:"primary"`
+		Other      int         `json:"other"`
+		Cap        int         `json:"cap"`
+		Waypoints  int         `json:"waypoints"`
 		Units      map[string]struct {
 			Damage  string `json:"damage"`
 			Lost    bool   `json:"lost"`    // failed its Salvage Check: truly destroyed
@@ -432,18 +467,46 @@ func (s *Server) acesSortieComplete(w http.ResponseWriter, r *http.Request) {
 				}
 				met[i] = true
 			}
-			details.Win = met[0]
+			primaries := so.Primaries()
+			primaryMet := 0
+			for _, i := range primaries {
+				if met[i] {
+					primaryMet++
+				}
+			}
+			if primaryMet > 1 {
+				return acesProblem("Tick only the primary objective you met.")
+			}
+			details.Win = primaryMet == 1
 			grants := slices.Clone(so.Grants)
+			for i, r := range so.Recon {
+				if op.Plan.Recon[i] > 0 {
+					grants = append(grants, r.Grants...)
+				}
+			}
 			for i, o := range so.Objectives {
 				if !met[i] {
 					continue
 				}
-				if i == 0 {
-					in.log.Primary += o.SP
+				n := req.Counts[i]
+				if n < 0 || n > 999 || (o.Each == nil && n != 0) {
+					return acesProblem("Count what an objective counts as a whole number from 0 up.")
+				}
+				if slices.Contains(primaries, i) {
+					in.log.Primary += o.Earned(n)
 				} else {
-					in.log.Other += o.SP
+					in.log.Other += o.Earned(n)
 				}
 				grants = append(grants, o.Grants...)
+			}
+			done := map[int]bool{}
+			for _, i := range req.Results {
+				if i < 0 || i >= len(so.Results) || done[i] {
+					return acesProblem("Tick each result once.")
+				}
+				done[i] = true
+				in.log.Other += so.Results[i].SP
+				grants = append(grants, so.Results[i].Grants...)
 			}
 			if details.Win && len(so.Outcomes) > 0 {
 				if !slices.Contains(so.Outcomes, req.Outcome) {
@@ -458,8 +521,9 @@ func (s *Server) acesSortieComplete(w http.ResponseWriter, r *http.Request) {
 				}
 				grants = append(grants, k)
 			}
+			// A plain keyword granted twice is held once; a counted one's grants all count.
 			slices.Sort(grants)
-			in.grants = slices.Compact(grants)
+			in.grants = slices.CompactFunc(grants, func(a, c string) bool { return a == c && !b.Counted(a) })
 			names := make([]string, 0, len(in.grants))
 			for _, k := range in.grants {
 				names = append(names, b.KeywordName(k))

@@ -1,0 +1,159 @@
+package site
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+
+	"github.com/davidzech/Battletech/internal/aces"
+)
+
+// A Snowblind force plays its book: a sortie's Reconnaissance options are ticked when it starts (priced by the book, their keywords granted when it is
+// completed), an objective that counts earns by the count, 04's two primaries are alternatives (one met), and its allied convoy is built as a friendly force.
+func TestAcesSnowblindSorties(t *testing.T) {
+	fake := &fakeMekBay{hangar: startingHangar()}
+	srv, _ := newMekBayTestServer(t, fake)
+	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"snowblind2026"}}, nil, "").Cookies()[0]
+	post(t, srv, "/api/account", url.Values{"account": {"Ice Wolves"}}, cookie, srv.URL)
+	units := []string{"BMMadCat_Prime"}
+	for i := 0; i < 7; i++ {
+		units = append(units, "SVSaviorRepairVehicle")
+	}
+	code, text := postJSON(t, srv, "/api/aces/force", map[string]any{"name": "Thule Watch", "campaign": "snowblind", "pvLevel": "standard", "spLevel": "standard",
+		"pilots": []map[string]any{{"callsign": "Steve", "type": "BM", "sp": map[string]int{"skill": 150}}, {"callsign": "Mario", "type": "CV", "sp": map[string]int{"skill": 150}}},
+		"units":  units}, cookie, srv.URL)
+	if code != http.StatusOK {
+		t.Fatalf("create: %d %s", code, text)
+	}
+	var created struct{ ID, URL string }
+	_ = json.Unmarshal([]byte(text), &created)
+	var setup struct{ Units []hangarUnitView }
+	_ = json.Unmarshal([]byte(body(t, srv, "/api/aces/sortie/setup?force="+created.ID, cookie)), &setup)
+	wolfID := setup.Units[0].ID
+
+	// 001's page lists its reconnaissance, its objectives (Light Touch counting 'Mechs) and its opposing force, and gives the Start dialog the option.
+	page := body(t, srv, created.URL+"001/", cookie)
+	for _, want := range []string{`id="sortie-recon"`, "Hold Back and Watch", "(read 01-Z)", "Free", "for each enemy &#39;Mech allowed to withdraw", "150 SP each", "Trial of Refusal",
+		`data-sortie-recon="[{&#34;i&#34;:0,&#34;label&#34;:&#34;Hold Back and Watch&#34;`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("001's page lacks %q", want)
+		}
+	}
+	if strings.Contains(page[strings.Index(page, `id="sortie-recon"`):strings.Index(page, `id="sortie-objectives"`)], "Delay") {
+		t.Error("001's reconnaissance names the keyword 01-Z grants")
+	}
+	start := func(number string, extra url.Values) {
+		t.Helper()
+		form := url.Values{"force": {created.ID}, "sortie_number": {number}, "sortie_name": {"x"}, "book_pv": {"1"}, "players": {"1"}, "p1_units": {wolfID},
+			"p1_assign_unit": {wolfID}, "p1_assign_pilot": {"Steve"}, "recon": {"999"}}
+		for k, v := range extra {
+			form[k] = v
+		}
+		if res := post(t, srv, "/api/aces/sortie/start", form, cookie, srv.URL); res.StatusCode != http.StatusOK {
+			t.Fatalf("launch %s: %d", number, res.StatusCode)
+		}
+	}
+	// An option taken twice, or one the force can't take, is refused.
+	for _, picks := range [][]string{{"0", "0"}, {"0:2"}, {"5"}} {
+		if res := post(t, srv, "/api/aces/sortie/start", url.Values{"force": {created.ID}, "sortie_number": {"1"}, "sortie_name": {"x"}, "book_pv": {"1"}, "players": {"1"},
+			"p1_units": {wolfID}, "p1_assign_unit": {wolfID}, "p1_assign_pilot": {"Steve"}, "recon_pick": picks}, cookie, srv.URL); res.StatusCode != http.StatusBadRequest {
+			t.Errorf("recon %v: %d", picks, res.StatusCode)
+		}
+	}
+	start("1", url.Values{"recon_pick": {"0"}})
+	var rep acesReport
+	_ = json.NewDecoder(get(t, srv, "/api/aces/sortie/report?force="+created.ID, cookie).Body).Decode(&rep)
+	if rep.Recon != 0 || len(rep.Grants) != 1 || rep.Grants[0] != "Delay" || len(rep.Objectives) != 2 || rep.Objectives[1].EachSP != 150 || !rep.Objectives[0].Primary {
+		t.Fatalf("001's report: recon %d, grants %v, objectives %+v", rep.Recon, rep.Grants, rep.Objectives)
+	}
+	steve := ""
+	for _, p := range rep.Pilots {
+		if p.Callsign == "Steve" {
+			steve = p.ID
+		}
+	}
+	complete := func(req map[string]any) (int, string) {
+		req["force"], req["playedOn"], req["mvp"] = created.ID, "2026-12-06", steve
+		req["units"] = map[string]any{wolfID: map[string]string{"damage": ""}}
+		return postJSON(t, srv, "/api/aces/sortie/complete", req, cookie, srv.URL)
+	}
+	// End the Trial (1,200) and Light Touch for two 'Mechs (300). Hold Back and Watch grants Delay.
+	code, text = complete(map[string]any{"objectives": []int{0, 1}, "counts": map[string]int{"1": 2}})
+	if code != http.StatusOK {
+		t.Fatalf("complete 001: %d %s", code, text)
+	}
+	var done acesForceView
+	_ = json.Unmarshal([]byte(text), &done)
+	so := done.Sorties[len(done.Sorties)-1]
+	if so.Log.Primary+so.Log.Other != 1500 || so.Keywords != "Delay" || so.Log.Recon != 0 {
+		t.Errorf("001 completed: %+v", so)
+	}
+
+	// 04: its convoy is listed as the allied force, its primaries as alternatives; it is built as a friendly force of its own.
+	page = body(t, srv, created.URL+"004/", cookie)
+	for _, want := range []string{"Allied force", "Joiner Convoy", "Denier Strike Team", "Primary", "Try to contact the Joiner VIP", "60 SP"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("004's page lacks %q", want)
+		}
+	}
+	// Until it is completed, the page keeps what only its waypoints and outcome reveal: 04-N's objective and the keywords its objectives grant.
+	for _, spoiler := range []string{"Capture the Convoy", "Primary, or", "Joiner-1", "Safe"} {
+		if strings.Contains(page, spoiler) {
+			t.Errorf("004's page shows %q before it is completed", spoiler)
+		}
+	}
+	start("4", url.Values{"recon_pick": {"0"}})
+	battle := fake.battles[len(fake.battles)-1]
+	if a := battle.Allies; a.Name != "Joiner Convoy - Sortie 004: Powder Keg" || len(a.Groups) != 1 || len(a.Groups[0].Units) != 3 || len(battle.OpFor.Draft.Groups) != 2 {
+		t.Errorf("004's allies %+v, OpFor %+v", a, battle.OpFor.Draft.Groups)
+	}
+	_ = json.NewDecoder(get(t, srv, "/api/aces/sortie/report?force="+created.ID, cookie).Body).Decode(&rep)
+	if rep.Recon != 60 {
+		t.Errorf("004's reconnaissance: %d", rep.Recon)
+	}
+	if code, text := complete(map[string]any{"objectives": []int{0, 1}}); code != http.StatusBadRequest || !strings.Contains(text, "primary") {
+		t.Errorf("both primaries met: %d %s", code, text)
+	}
+	if code, text := complete(map[string]any{"objectives": []int{0}, "counts": map[string]int{"0": 2}}); code != http.StatusBadRequest {
+		t.Errorf("a count for an objective that counts nothing: %d %s", code, text)
+	}
+	// Capture the Convoy (1,350) and Smooth Ride for one vehicle (150): Denier-1 and Safe.
+	code, text = complete(map[string]any{"objectives": []int{1, 2}, "counts": map[string]int{"2": 1}})
+	if code != http.StatusOK {
+		t.Fatalf("complete 004: %d %s", code, text)
+	}
+	_ = json.Unmarshal([]byte(text), &done)
+	so = done.Sorties[len(done.Sorties)-1]
+	if so.Log.Primary+so.Log.Other != 1500 || so.Keywords != "Denier-1, Safe" || so.Log.Recon != 60 {
+		t.Errorf("004 completed: %+v", so)
+	}
+	// Completed, its page shows them.
+	page = body(t, srv, created.URL+"004/", cookie)
+	for _, want := range []string{"Capture the Convoy (04-N)", "Primary, or", "Joiner-1", "Denier-1", "Safe"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("004's page, completed, lacks %q", want)
+		}
+	}
+	page = body(t, srv, created.URL, cookie)
+	for _, want := range []string{"Delay", "Denier-1", "Safe", `href="` + created.URL + `007/"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the overview after 004 lacks %q", want)
+		}
+	}
+}
+
+// 18's two opposing forces are built into one enemy force, the second's groups named after it.
+func TestAcesSecondOpForGroups(t *testing.T) {
+	b, _ := aces.BookFor("snowblind")
+	so, _ := b.Sortie("018")
+	d := acesOpForDraft(so, "Sortie 018: Dual Tasking", nil)
+	if len(d.Groups) != 2 || d.Groups[0].Name != "OpFor" || d.Groups[1].Name != "Joiner Cavalry Star" || len(d.Groups[0].Units) != 6 || len(d.Groups[1].Units) != 5 ||
+		!d.Groups[1].Units[0].Commander || !d.Groups[0].Units[0].Commander {
+		t.Errorf("18's OpFor: %+v", d.Groups)
+	}
+	if a := acesAlliesDraft(so, "x", nil); len(a.Groups) != 0 {
+		t.Errorf("18 has no allies: %+v", a)
+	}
+}

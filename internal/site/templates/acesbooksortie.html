@@ -8,18 +8,22 @@
 <div><dt>Status</dt><dd class="sortie-state {{if .InProgress}}in-progress{{else if .Held}}locked{{else}}{{.State}}{{end}}" id="sortie-state">{{if eq .State "completed"}}Completed{{else if .InProgress}}In progress{{else if .Held}}Locked{{else if eq .State "available"}}Available{{else}}Locked{{end}}</dd></div>
 </dl>
 </section>
-<h2>Objectives</h2>
-<ul class="aces-objectives" id="sortie-objectives">{{range .Objective}}<li><span class="aces-objective-label">{{.Label}}</span>{{if .Grants}}<ul class="keyword-list">{{range .Grants}}<li class="keyword-chip">{{.}}</li>{{end}}</ul>{{end}}<b class="aces-objective-sp">{{.SP}}</b></li>{{end}}</ul>
-{{with .OpFor}}<section class="aces-opfor-section" id="sortie-opfor">
-<h2>Opposing force</h2>
-<dl class="aces-sortie-stats aces-opfor-facts">{{if .Name}}<div><dt>Force</dt><dd>{{.Name}}</dd></div>{{end}}{{if .PV}}<div><dt>Book PV</dt><dd>{{.PV}} PV</dd></div>{{end}}{{if .CommandDeck}}<div><dt>Command deck</dt><dd>{{.CommandDeck}}{{if .StartingCard}} <span class="muted">(card {{.StartingCard}})</span>{{end}}</dd></div>{{end}}</dl>
+{{if .ReconView}}<h2>Reconnaissance</h2>
+<ul class="aces-objectives aces-recon" id="sortie-recon">{{range .ReconView}}<li{{if not .Offered}} class="unavailable"{{end}}><span class="aces-objective-label">{{.Label}}{{if .Read}} <span class="muted">(read {{.Read}})</span>{{end}}{{if .Needs}}<span class="aces-objective-note">{{if .Offered}}With{{else}}Needs{{end}} {{.Needs}}</span>{{end}}</span><b class="aces-objective-sp">{{.Cost}}</b></li>{{end}}</ul>
+{{end}}<h2>Objectives</h2>
+<ul class="aces-objectives" id="sortie-objectives">{{range .Objective}}<li><span class="aces-objective-label">{{.Label}}{{if .Alt}} <span class="branch-tag always">Primary, or</span>{{else if .Primary}} <span class="branch-tag always">Primary</span>{{end}}{{if .Note}}<span class="aces-objective-note">{{.Note}}</span>{{end}}</span>{{if .Grants}}<ul class="keyword-list">{{range .Grants}}<li class="keyword-chip">{{.}}</li>{{end}}</ul>{{end}}<b class="aces-objective-sp">{{.SP}}</b></li>{{end}}</ul>
+{{if .ResultView}}<h3 class="aces-opfor-head">Also rewarded</h3>
+<ul class="aces-objectives" id="sortie-results">{{range .ResultView}}<li><span class="aces-objective-label">{{.Label}}</span>{{if .Grants}}<ul class="keyword-list">{{range .Grants}}<li class="keyword-chip">{{.}}</li>{{end}}</ul>{{end}}<b class="aces-objective-sp">{{.SP}}</b></li>{{end}}</ul>
+{{end}}{{if .Forces}}<section class="aces-opfor-section" id="sortie-opfor">
+{{range .Forces}}<h2>{{.Title}}</h2>
+<div class="panel aces-opfor-facts"><dl class="aces-sortie-stats">{{if .Name}}<div><dt>Force</dt><dd>{{.Name}}</dd></div>{{end}}{{if .PV}}<div><dt>Book PV</dt><dd>{{.PV}} PV</dd></div>{{end}}{{if .CommandDeck}}<div><dt>Command deck</dt><dd>{{.CommandDeck}}{{if .StartingCard}} <span class="muted">(card {{.StartingCard}})</span>{{end}}</dd></div>{{end}}</dl></div>
 {{range .Groups}}<h3 class="aces-opfor-head">{{.Title}}</h3>
 <div class="aces-opfor" data-units="{{.Units}}"></div>
 {{end}}{{with .Keyword}}{{/* The units a keyword adds: a fold, open when they join this force, closed when they don't. */}}<details class="fold aces-opfor-cond{{if .Applies}} applies{{end}}"{{if .Applies}} open{{end}}>
 <summary><h3 class="aces-opfor-head aces-opfor-keyword">{{.When}} <span class="keyword-chip">{{.Keyword}}</span>{{if .TakesCommand}} (they take command){{end}}<span class="branch-tag {{if .Applies}}unlocked{{else}}always{{end}}">{{if .Applies}}Joining this force{{else}}Not joining{{end}}</span></h3></summary>
 <div class="fold-body"><div class="aces-opfor" data-units="{{.Units}}"></div></div>
 </details>
-{{end}}</section>
+{{end}}{{end}}</section>
 {{end}}{{if eq .State "available"}}<p class="downloads"><button type="button" class="button{{if .InProgress}} live-pulse{{end}}" id="sortie-launch"{{if $.OtherBattle}} disabled title="{{$.Lock.Mission}} is in progress. Complete or abort it first."{{end}}>{{if .InProgress}}View sortie{{else}}Start sortie{{end}}</button></p>{{end}}
 {{if and .Next (eq .State "completed")}}<section class="next-missions" id="next-missions">
 <h2>{{if ne .State "completed"}}Leads to{{else if eq (len .Next) 1}}Next sortie{{else}}Next sorties{{end}}</h2>

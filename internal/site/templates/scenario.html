@@ -83,7 +83,7 @@
 <div class="op-actions" id="op-actions" hidden>
 {{if and .Scenario.HasOutcome (ne .ScenarioState "locked") (ne .ScenarioState "completed")}}<button type="button" class="button button-outline button-large" id="outcome-open">Complete {{.Term}}</button>
 {{end}}<details class="op-abort" id="op-abort"><summary>More options</summary>
-<button type="button" class="button button-outline button-large danger" id="abort-open">Abort {{.Term}}</button>
+<div class="fold-body"><button type="button" class="button button-outline button-large danger" id="abort-open">Abort {{.Term}}</button></div>
 </details>
 </div>
 <p id="deploy-error" class="form-error" role="alert"></p>

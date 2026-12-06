@@ -411,14 +411,14 @@ func TestAcesImportForce(t *testing.T) {
 	b, _ := aces.BookFor("scouring_sands")
 	for n := 0; ; n++ {
 		f := force(id)
-		completed, held := map[string]bool{}, map[string]bool{}
+		completed, held := map[string]bool{}, aces.Held{}
 		for _, so := range f.Sorties {
 			completed[fmt.Sprintf("%03d", so.Number)] = true
 		}
 		for k := range completed {
 			if s, ok := b.Sortie(k); ok {
 				for _, g := range s.Grants {
-					held[g] = true
+					held.Add(g)
 				}
 			}
 		}

@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/davidzech/Battletech/internal/aces"
 	"github.com/davidzech/Battletech/internal/catalog"
@@ -18,8 +20,8 @@ import (
 
 // A force of a coded Aces campaign (one with an aces.Book: Scouring Sands) is laid out like a Classic campaign's force: its page is the overview (the force at a
 // glance, then the campaign's sorties on the path graph: completed, then the ones open now), /manage/ holds its pilots, roster and campaign log (the free-form
-// force page), and each sortie has a page of its own (its PV, objectives and where it leads), from which it is launched. A free-form force (Custom, Snowblind)
-// keeps its one page.
+// force page), and each sortie has a page of its own (its PV, objectives and where it leads), from which it is launched. A free-form force (Custom, or one made
+// before its campaign was coded) keeps its one page.
 
 // acesBookView is what an Aces overview or sortie page shows of the force and its campaign.
 type acesBookView struct {
@@ -53,21 +55,76 @@ type acesBookSortieView struct {
 	MayField   int    // its force PV at the force's Player Force PV %
 	Grants     []string
 	Objective  []acesObjectiveView
-	OpFor      *acesOpForView // the opposing force the book sets (nil: none)
-	Next       []Card         // where it leads, as the overview's cards (Sub: what a branch needs)
+	Forces     []*acesOpForView // the forces the book sets: its opposing force, a second one, its allies (none: the players run it from the cards)
+	ReconView  []acesReconView
+	ResultView []acesObjectiveView // what the outcome text rewards beyond the objectives (SP and Grants; Note unused)
+	Next       []Card              // where it leads, as the overview's cards (Sub: what a branch needs)
 }
 
-// acesObjectiveView is one of a sortie's objectives: its SP and the keywords meeting it grants, by name.
+// acesObjectiveView is one of a sortie's objectives: its SP ("1,200 SP", "150 SP each"), what that counts ("for each enemy 'Mech destroyed", "minus 100 SP
+// for each destroyed building"), whether it is a primary objective (Alt: one of several, of which one is met), and the keywords meeting it grants, by name.
 type acesObjectiveView struct {
-	Label  string
-	SP     string
-	Grants []string
+	Label, SP, Note string
+	Primary, Alt    bool
+	Grants          []string
+}
+
+// acesReconView is one of a sortie's Reconnaissance options as its page lists it: its cost for this force ("120 SP", "120 SP each, up to 3", "Free"), the
+// waypoint it has the players read, what it needs ("Safe, Rescue or Burned"), and whether this force may take it. Not the keywords it grants: those are in
+// the waypoint the players read (01-Z's Delay), and naming them would spoil it.
+type acesReconView struct {
+	Label, Cost, Read, Needs string
+	Offered                  bool
+}
+
+// acesObjectiveText is an objective's SP and what it counts, as its page and Complete sortie show them.
+func acesObjectiveText(o aces.Objective) (sp, note string) {
+	sp = format.Commas(o.SP) + " SP"
+	if o.Each == nil {
+		return sp, ""
+	}
+	each := format.Commas(abs(o.Each.SP)) + " SP"
+	switch {
+	case o.SP == 0:
+		return each + " each", "for each " + o.Each.Of
+	case o.Each.SP < 0:
+		return sp, "minus " + each + " for each " + o.Each.Of
+	}
+	return sp, "plus " + each + " for each " + o.Each.Of
+}
+
+func abs(n int) int {
+	if n < 0 {
+		return -n
+	}
+	return n
+}
+
+// acesReconViews are a sortie's Reconnaissance options for a force holding these keywords.
+func acesReconViews(b *aces.Book, so *aces.Sortie, held aces.Held) []acesReconView {
+	var out []acesReconView
+	for _, r := range so.Recon {
+		v := acesReconView{Label: r.Label, Read: r.Read, Offered: r.Offered(held), Cost: "Free"}
+		if c := r.Cost(held); c > 0 {
+			v.Cost = format.Commas(c) + " SP"
+			if r.Max > 1 {
+				v.Cost += " each, up to " + strconv.Itoa(r.Max)
+			}
+		}
+		needs := make([]string, 0, len(r.Requires))
+		for _, k := range r.Requires {
+			needs = append(needs, b.CondName(k))
+		}
+		v.Needs = strings.Join(needs, " or ")
+		out = append(out, v)
+	}
+	return out
 }
 
 // bookProgress is a force's progress through its book: the sorties completed (the logged sorties won whose numbers are the book's) and the keywords it holds: what
 // completing each granted (its fixed keywords, the objectives met, its outcome), or, for a sortie logged by hand, its fixed keywords.
-func bookProgress(b *aces.Book, f storage.AcesForce) (completed, held map[string]bool) {
-	completed, held = map[string]bool{}, map[string]bool{}
+func bookProgress(b *aces.Book, f storage.AcesForce) (completed map[string]bool, held aces.Held) {
+	completed, held = map[string]bool{}, aces.Held{}
 	for _, so := range f.Sorties {
 		id := fmt.Sprintf("%03d", so.Number)
 		if s, ok := b.Sortie(id); ok && so.Win { // a failed sortie isn't completed: it must be replayed
@@ -77,7 +134,7 @@ func bookProgress(b *aces.Book, f storage.AcesForce) (completed, held map[string
 				grants = s.Grants
 			}
 			for _, k := range grants {
-				held[k] = true
+				held.Add(k)
 			}
 		}
 	}
@@ -143,11 +200,7 @@ func (s *Server) acesBookPage(w http.ResponseWriter, r *http.Request) (*acesBook
 	uj, _ := json.Marshal(views)
 	v.PilotsJSON, v.UnitsJSON, v.AbilitiesJSON = string(pj), string(uj), pilot.AcesAbilitiesJSON
 	_, held := bookProgress(b, f)
-	for _, k := range b.Keywords {
-		if held[k.ID] {
-			v.Keywords = append(v.Keywords, k.Name)
-		}
-	}
+	v.Keywords = b.HeldNames(held)
 	return v, pilots, true
 }
 
@@ -206,14 +259,47 @@ func (s *Server) acesForceSubpage(w http.ResponseWriter, r *http.Request) {
 	for _, k := range so.Grants {
 		sv.Grants = append(sv.Grants, v.Book.KeywordName(k))
 	}
-	for _, o := range so.Objectives {
-		ov := acesObjectiveView{Label: o.Label, SP: format.Commas(o.SP) + " SP"}
-		for _, k := range o.Grants {
-			ov.Grants = append(ov.Grants, v.Book.KeywordName(k))
+	// Until it is completed, the page keeps what the book only reveals in its waypoints and outcome: the keywords objectives grant, the results, and the
+	// objectives a waypoint reveals (Hidden). Complete sortie offers them all.
+	done := sv.State == "completed"
+	primaries := slices.DeleteFunc(so.Primaries(), func(i int) bool { return !done && so.Objectives[i].Hidden })
+	for i, o := range so.Objectives {
+		if o.Hidden && !done {
+			continue
+		}
+		ov := acesObjectiveView{Label: o.Label, Primary: slices.Contains(primaries, i), Alt: len(primaries) > 1 && slices.Contains(primaries, i)}
+		ov.SP, ov.Note = acesObjectiveText(o)
+		if done {
+			for _, k := range o.Grants {
+				ov.Grants = append(ov.Grants, v.Book.KeywordName(k))
+			}
 		}
 		sv.Objective = append(sv.Objective, ov)
 	}
-	sv.OpFor = acesOpForPage(v.Book, so.OpFor, held)
+	for _, r := range so.Results {
+		if !done {
+			break
+		}
+		rv := acesObjectiveView{Label: r.Label}
+		if r.SP != 0 {
+			rv.SP = format.Commas(r.SP) + " SP"
+		}
+		for _, k := range r.Grants {
+			rv.Grants = append(rv.Grants, v.Book.KeywordName(k))
+		}
+		sv.ResultView = append(sv.ResultView, rv)
+	}
+	sv.ReconView = acesReconViews(v.Book, so, held)
+	for _, f := range []struct {
+		o     *aces.OpFor
+		title string
+		ally  bool
+	}{{so.OpFor, "Opposing force", false}, {so.OpFor2, "Second opposing force", false}, {so.Allies, "Allied force", true}} {
+		if fv := acesOpForPage(v.Book, f.o, held); fv != nil {
+			fv.Title, fv.Allied = f.title, f.ally
+			sv.Forces = append(sv.Forces, fv)
+		}
+	}
 	// Where it leads, grouped by the branches' keyword conditions against the keywords the force holds: always open, unlocked by a keyword, then locked.
 	for _, kind := range []string{aces.BranchAlways, aces.BranchUnlocked, aces.BranchLocked} {
 		for _, br := range so.Branches {
@@ -246,6 +332,26 @@ func (s *Server) acesForceSubpage(w http.ResponseWriter, r *http.Request) {
 	deploy := s.acesDeploy(r, playthroughID(currentSeed(r)), v.Force, v.roster, pilots)
 	number, _ := strconv.Atoi(so.ID)
 	deploy.FixedNumber, deploy.FixedName, deploy.FixedPV = fmt.Sprintf("%03d", number), so.Title, so.ForcePV
+	type reconOption struct {
+		I     int    `json:"i"`
+		Label string `json:"label"`
+		Cost  int    `json:"cost"`
+		Max   int    `json:"max"`
+		Read  string `json:"read,omitempty"`
+	}
+	var options []reconOption
+	for i, r := range so.Recon {
+		if r.Offered(held) {
+			options = append(options, reconOption{I: i, Label: r.Label, Cost: r.Cost(held), Max: max(1, r.Max), Read: r.Read})
+		}
+	}
+	if len(so.Recon) > 0 {
+		rj, _ := json.Marshal(options)
+		deploy.FixedRecon = string(rj)
+		if options == nil {
+			deploy.FixedRecon = "[]"
+		}
+	}
 	s.render(w, r, http.StatusOK, "acesbooksortie", Page{Title: sv.Label + " | " + v.Force.Name, AcesCampaign: v.Campaign, AcesBook: v, AcesDeploy: deploy, GraphLanes: lanes, Lock: lock,
 		Crumbs: []Crumb{{Label: v.Campaign.Name, URL: acesCampaignURL(v.Campaign.ID)}, {Label: v.Force.Name, URL: v.URL}, {Label: sv.Label, URL: v.URL + so.ID + "/"}}})
 }
@@ -265,6 +371,8 @@ func acesOperationURL(f storage.AcesForce) string {
 // acesOpForView is a book sortie's opposing force on its page: its name, printed PV, Command deck and starting card, its units by deployment, and the units
 // a keyword adds (or not) for this force.
 type acesOpForView struct {
+	Title                           string // "Opposing force", "Second opposing force", "Allied force"
+	Allied                          bool
 	Name, CommandDeck, StartingCard string
 	PV                              int
 	Groups                          []acesOpForGroupView
@@ -308,7 +416,7 @@ func acesOpForRows(units []aces.OpForUnit, deploy string) string {
 }
 
 // acesOpForPage is a book sortie's opposing force for its page, for a force holding these keywords (nil when the book sets none).
-func acesOpForPage(b *aces.Book, o *aces.OpFor, held map[string]bool) *acesOpForView {
+func acesOpForPage(b *aces.Book, o *aces.OpFor, held aces.Held) *acesOpForView {
 	if o == nil {
 		return nil
 	}
@@ -337,14 +445,14 @@ func branchTag(b *aces.Book, br aces.Branch, kind string) string {
 		return "Always open"
 	case aces.BranchUnlocked:
 		if br.Requires != "" {
-			return "Unlocked by " + b.KeywordName(br.Requires)
+			return "Unlocked by " + b.CondName(br.Requires)
 		}
-		return "Unlocked: not with " + b.KeywordName(br.Forbids)
+		return "Unlocked: not with " + b.CondName(br.Forbids)
 	}
 	if br.Requires != "" {
-		return "Locked: needs " + b.KeywordName(br.Requires)
+		return "Locked: needs " + b.CondName(br.Requires)
 	}
-	return "Locked by " + b.KeywordName(br.Forbids)
+	return "Locked by " + b.CondName(br.Forbids)
 }
 
 // acesManagePage is GET /aces/<campaign>/<force>/manage/: a coded campaign's force's pilots, roster and campaign log, the page a free-form force has as its own.

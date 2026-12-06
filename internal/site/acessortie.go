@@ -104,6 +104,9 @@ type acesDeployPage struct {
 	// FixedNumber, FixedName and FixedPV: the sortie a coded campaign's sortie page launches (the dialog's first page shows them, not to be changed); "" elsewhere.
 	FixedNumber, FixedName string
 	FixedPV                int
+	// FixedRecon are that sortie's Reconnaissance options the force may take, as JSON ([{i, label, cost, max, read}]); "" when the book gives none (the
+	// players then type what they spent).
+	FixedRecon string
 }
 
 func (s *Server) acesDeploy(r *http.Request, pt string, f storage.AcesForce, units []storage.AcesUnit, pilots []pilot.AcesPilot) *acesDeployPage {
@@ -226,6 +229,7 @@ func (s *Server) acesSortieStart(w http.ResponseWriter, r *http.Request) {
 	if b, so := acesBookSortieOf(f, op.Number); so != nil && so.OpFor != nil {
 		_, held := bookProgress(b, f)
 		req.OpFor.Draft = acesOpForDraft(so, acesSortieLabel(op.Number, op.Name), held)
+		req.Allies = acesAlliesDraft(so, acesSortieLabel(op.Number, op.Name), held)
 	}
 	for i, d := range drafts {
 		req.Players = append(req.Players, mekbay.BattlePlayer{Number: i + 1, Name: d.Name, Draft: d})
@@ -273,11 +277,37 @@ func (s *Server) acesSortieStart(w http.ResponseWriter, r *http.Request) {
 // acesOpForDraft is a book sortie's opposing force as an Alpha Strike force, for a force holding these keywords: a group per deployment, in the book's order
 // (on the map, entering, reserve, special), each line's count that many units with the line's Skill and pilot, its commander marked (MekBay's formation
 // commander). No groups when the book sets none.
-func acesOpForDraft(so *aces.Sortie, label string, held map[string]bool) mekbay.ForceDraft {
+func acesOpForDraft(so *aces.Sortie, label string, held aces.Held) mekbay.ForceDraft {
 	d := mekbay.ForceDraft{Name: "OpFor - " + label, System: mekbay.SystemAS}
-	units := so.OpFor.UnitsFor(held)
+	d.Groups = acesForceGroups(so.OpFor, "", held)
+	// A second opposing force (its own Command deck) is built into the same enemy force, its groups named after it.
+	if so.OpFor2 != nil {
+		d.Groups = append(d.Groups, acesForceGroups(so.OpFor2, so.OpFor2.Name, held)...)
+	}
+	return d
+}
+
+// acesAlliesDraft is a sortie's allied force (the Aces deck runs it), built as a friendly force of its own; no groups when the book sets none.
+func acesAlliesDraft(so *aces.Sortie, label string, held aces.Held) mekbay.ForceDraft {
+	if so.Allies == nil {
+		return mekbay.ForceDraft{}
+	}
+	return mekbay.ForceDraft{Name: so.Allies.Name + " - " + label, System: mekbay.SystemAS, Groups: acesForceGroups(so.Allies, "", held)}
+}
+
+// acesForceGroups are one of a sortie's forces as MekBay groups, one per deployment ("OpFor", "Reserve", ...; prefixed with the force's name when given).
+func acesForceGroups(o *aces.OpFor, prefix string, held aces.Held) []mekbay.GroupDraft {
+	var out []mekbay.GroupDraft
+	units := o.UnitsFor(held)
 	for _, deploy := range aces.OpForDeploys {
-		g := mekbay.GroupDraft{Name: aces.OpForGroup(deploy)}
+		name := aces.OpForGroup(deploy)
+		if prefix != "" {
+			name = prefix
+			if deploy != aces.DeployShown {
+				name += ": " + aces.OpForGroup(deploy)
+			}
+		}
+		g := mekbay.GroupDraft{Name: name}
 		for _, u := range units {
 			if u.DeployOf() != deploy {
 				continue
@@ -288,10 +318,40 @@ func acesOpForDraft(so *aces.Sortie, label string, held map[string]bool) mekbay.
 			}
 		}
 		if len(g.Units) > 0 {
-			d.Groups = append(d.Groups, g)
+			out = append(out, g)
 		}
 	}
-	return d
+	return out
+}
+
+// acesReconPicks reads the Reconnaissance options taken for a book's sortie ("index:count", count 1 when left out) and what they cost a force holding these
+// keywords.
+func acesReconPicks(so *aces.Sortie, held aces.Held, posted []string) (map[int]int, int, error) {
+	picks, sp := map[int]int{}, 0
+	for _, p := range posted {
+		is, cs, hasCount := strings.Cut(p, ":")
+		i, err := strconv.Atoi(is)
+		n := 1
+		if hasCount {
+			n, err = strconv.Atoi(cs)
+		}
+		if err != nil || i < 0 || i >= len(so.Recon) || n < 1 || picks[i] > 0 {
+			return nil, 0, fmt.Errorf("choose each reconnaissance option once")
+		}
+		r := so.Recon[i]
+		if !r.Offered(held) {
+			return nil, 0, fmt.Errorf("%s isn't open to your force", r.Label)
+		}
+		if n > max(1, r.Max) {
+			return nil, 0, fmt.Errorf("%s can be taken at most %d times", r.Label, max(1, r.Max))
+		}
+		picks[i] = n
+		sp += r.Cost(held) * n
+	}
+	if len(picks) == 0 {
+		return nil, 0, nil
+	}
+	return picks, sp, nil
 }
 
 // parseAcesSortie checks a sortie's plan against the force: 1 to 4 players, each with units of the force's roster (not lost, each taken once) and named pilots
@@ -346,6 +406,15 @@ func parseAcesSortie(form url.Values, f storage.AcesForce, units []storage.AcesU
 			return fail("Sortie %s isn't one your force can play now.", id)
 		}
 		name, book = so.Title, so.ForcePV
+		// A sortie with Reconnaissance options in the book: the options taken (recon_pick "index:count"), each one the force may take and at most its max
+		// times, priced by the book; their SP replaces any typed in.
+		if len(so.Recon) > 0 {
+			picks, sp, err := acesReconPicks(so, held, form["recon_pick"])
+			if err != nil {
+				return fail("%s", err.Error())
+			}
+			plan.Recon, recon = picks, sp
+		}
 	}
 	level, _ := aces.DifficultyByID(f.PVLevel)
 	op = storage.AcesOperation{Number: number, Name: name, BookPV: book, PVLimit: aces.Percent(book, level.Percent), Recon: recon}
