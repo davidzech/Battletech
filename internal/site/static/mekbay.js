@@ -741,12 +741,13 @@
     sortieBox.appendChild(who);
     sortieBox.appendChild(el('p', 'muted deploy-sortie-intro', 'How many of you are playing, and which sortie of the campaign book. Each player then takes their units and pilots from the force.'));
     field('deploy-sortie-name', 'Sortie name', 'text', 'name', { maxlength: '60', placeholder: 'e.g. Tunnel Raid' }).parentNode.classList.add('wide');
-    // The book numbers its sorties with three digits (000, 001...): a number box (its arrows step it), shown padded after each change (leaving it, or a step).
-    var numberBox = field('deploy-sortie-number', 'Sortie number', 'number', 'number', { min: '0', max: '999', step: '1', placeholder: 'e.g. 004' });
+    // The books number their sorties with two digits (01, 02...): a number box (its arrows step it), shown padded after each change (leaving it, or a step).
+    var numberBox = field('deploy-sortie-number', 'Sortie number', 'number', 'number', { min: '0', max: '999', step: '1', placeholder: 'e.g. 04' });
     Dom.capDigits(numberBox, 3);
     numberBox.addEventListener('change', function () {
       var n = parseInt(numberBox.value, 10);
-      numberBox.value = isNaN(n) ? '' : ('00' + Math.max(0, Math.min(999, n))).slice(-3);
+      n = isNaN(n) ? -1 : Math.max(0, Math.min(999, n));
+      numberBox.value = n < 0 ? '' : n < 10 ? '0' + n : String(n);
       sortie.number = numberBox.value;
       saveState();
     });

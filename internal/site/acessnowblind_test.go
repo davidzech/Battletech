@@ -36,16 +36,20 @@ func TestAcesSnowblindSorties(t *testing.T) {
 	_ = json.Unmarshal([]byte(body(t, srv, "/api/aces/sortie/setup?force="+created.ID, cookie)), &setup)
 	wolfID := setup.Units[0].ID
 
-	// 001's page lists its reconnaissance, its objectives (Light Touch counting 'Mechs) and its opposing force, and gives the Start dialog the option.
-	page := body(t, srv, created.URL+"001/", cookie)
+	// 01's page lists its reconnaissance, its objectives (Light Touch counting 'Mechs) and its opposing force, and gives the Start dialog the option.
+	page := body(t, srv, created.URL+"01/", cookie)
 	for _, want := range []string{`id="sortie-recon"`, "Hold Back and Watch", "(read 01-Z)", "Free", "for each enemy &#39;Mech allowed to withdraw", "150 SP each", "Trial of Refusal",
 		`data-sortie-recon="[{&#34;i&#34;:0,&#34;label&#34;:&#34;Hold Back and Watch&#34;`} {
 		if !strings.Contains(page, want) {
-			t.Errorf("001's page lacks %q", want)
+			t.Errorf("01's page lacks %q", want)
 		}
 	}
 	if strings.Contains(page[strings.Index(page, `id="sortie-recon"`):strings.Index(page, `id="sortie-objectives"`)], "Delay") {
-		t.Error("001's reconnaissance names the keyword 01-Z grants")
+		t.Error("01's reconnaissance names the keyword 01-Z grants")
+	}
+	// A link from before sorties had two digits leads to the same sortie's page.
+	if res := get(t, srv, created.URL+"001/", cookie); res.StatusCode != http.StatusOK || res.Request.URL.Path != created.URL+"01/" {
+		t.Errorf("the old link: %d at %s", res.StatusCode, res.Request.URL.Path)
 	}
 	start := func(number string, extra url.Values) {
 		t.Helper()
@@ -69,7 +73,7 @@ func TestAcesSnowblindSorties(t *testing.T) {
 	var rep acesReport
 	_ = json.NewDecoder(get(t, srv, "/api/aces/sortie/report?force="+created.ID, cookie).Body).Decode(&rep)
 	if rep.Recon != 0 || len(rep.Grants) != 1 || rep.Grants[0] != "Delay" || len(rep.Objectives) != 2 || rep.Objectives[1].EachSP != 150 || !rep.Objectives[0].Primary {
-		t.Fatalf("001's report: recon %d, grants %v, objectives %+v", rep.Recon, rep.Grants, rep.Objectives)
+		t.Fatalf("01's report: recon %d, grants %v, objectives %+v", rep.Recon, rep.Grants, rep.Objectives)
 	}
 	steve := ""
 	for _, p := range rep.Pilots {
@@ -85,36 +89,36 @@ func TestAcesSnowblindSorties(t *testing.T) {
 	// End the Trial (1,200) and Light Touch for two 'Mechs (300). Hold Back and Watch grants Delay.
 	code, text = complete(map[string]any{"objectives": []int{0, 1}, "counts": map[string]int{"1": 2}})
 	if code != http.StatusOK {
-		t.Fatalf("complete 001: %d %s", code, text)
+		t.Fatalf("complete 01: %d %s", code, text)
 	}
 	var done acesForceView
 	_ = json.Unmarshal([]byte(text), &done)
 	so := done.Sorties[len(done.Sorties)-1]
 	if so.Log.Primary+so.Log.Other != 1500 || so.Keywords != "Delay" || so.Log.Recon != 0 {
-		t.Errorf("001 completed: %+v", so)
+		t.Errorf("01 completed: %+v", so)
 	}
 
 	// 04: its convoy is listed as the allied force, its primaries as alternatives; it is built as a friendly force of its own.
-	page = body(t, srv, created.URL+"004/", cookie)
+	page = body(t, srv, created.URL+"04/", cookie)
 	for _, want := range []string{"Allied force", "Joiner Convoy", "Denier Strike Team", "Primary", "Try to contact the Joiner VIP", "60 SP"} {
 		if !strings.Contains(page, want) {
-			t.Errorf("004's page lacks %q", want)
+			t.Errorf("04's page lacks %q", want)
 		}
 	}
 	// Until it is completed, the page keeps what only its waypoints and outcome reveal: 04-N's objective and the keywords its objectives grant.
 	for _, spoiler := range []string{"Capture the Convoy", "Primary, or", "Joiner-1", "Safe"} {
 		if strings.Contains(page, spoiler) {
-			t.Errorf("004's page shows %q before it is completed", spoiler)
+			t.Errorf("04's page shows %q before it is completed", spoiler)
 		}
 	}
 	start("4", url.Values{"recon_pick": {"0"}})
 	battle := fake.battles[len(fake.battles)-1]
-	if a := battle.Allies; a.Name != "Joiner Convoy - Sortie 004: Powder Keg" || len(a.Groups) != 1 || len(a.Groups[0].Units) != 3 || len(battle.OpFor.Draft.Groups) != 2 {
-		t.Errorf("004's allies %+v, OpFor %+v", a, battle.OpFor.Draft.Groups)
+	if a := battle.Allies; a.Name != "Joiner Convoy - Sortie 04: Powder Keg" || len(a.Groups) != 1 || len(a.Groups[0].Units) != 3 || len(battle.OpFor.Draft.Groups) != 2 {
+		t.Errorf("04's allies %+v, OpFor %+v", a, battle.OpFor.Draft.Groups)
 	}
 	_ = json.NewDecoder(get(t, srv, "/api/aces/sortie/report?force="+created.ID, cookie).Body).Decode(&rep)
 	if rep.Recon != 60 {
-		t.Errorf("004's reconnaissance: %d", rep.Recon)
+		t.Errorf("04's reconnaissance: %d", rep.Recon)
 	}
 	if code, text := complete(map[string]any{"objectives": []int{0, 1}}); code != http.StatusBadRequest || !strings.Contains(text, "primary") {
 		t.Errorf("both primaries met: %d %s", code, text)
@@ -125,24 +129,24 @@ func TestAcesSnowblindSorties(t *testing.T) {
 	// Capture the Convoy (1,350) and Smooth Ride for one vehicle (150): Denier-1 and Safe.
 	code, text = complete(map[string]any{"objectives": []int{1, 2}, "counts": map[string]int{"2": 1}})
 	if code != http.StatusOK {
-		t.Fatalf("complete 004: %d %s", code, text)
+		t.Fatalf("complete 04: %d %s", code, text)
 	}
 	_ = json.Unmarshal([]byte(text), &done)
 	so = done.Sorties[len(done.Sorties)-1]
 	if so.Log.Primary+so.Log.Other != 1500 || so.Keywords != "Denier-1, Safe" || so.Log.Recon != 60 {
-		t.Errorf("004 completed: %+v", so)
+		t.Errorf("04 completed: %+v", so)
 	}
 	// Completed, its page shows them.
-	page = body(t, srv, created.URL+"004/", cookie)
+	page = body(t, srv, created.URL+"04/", cookie)
 	for _, want := range []string{"Capture the Convoy (04-N)", "Primary, or", "Joiner-1", "Denier-1", "Safe"} {
 		if !strings.Contains(page, want) {
-			t.Errorf("004's page, completed, lacks %q", want)
+			t.Errorf("04's page, completed, lacks %q", want)
 		}
 	}
 	page = body(t, srv, created.URL, cookie)
-	for _, want := range []string{"Delay", "Denier-1", "Safe", `href="` + created.URL + `007/"`} {
+	for _, want := range []string{"Delay", "Denier-1", "Safe", `href="` + created.URL + `07/"`} {
 		if !strings.Contains(page, want) {
-			t.Errorf("the overview after 004 lacks %q", want)
+			t.Errorf("the overview after 04 lacks %q", want)
 		}
 	}
 }
@@ -150,8 +154,8 @@ func TestAcesSnowblindSorties(t *testing.T) {
 // 18's two opposing forces are built into one enemy force, the second's groups named after it.
 func TestAcesSecondOpForGroups(t *testing.T) {
 	b, _ := aces.BookFor("snowblind")
-	so, _ := b.Sortie("018")
-	d := acesOpForDraft(so, "Sortie 018: Dual Tasking", nil)
+	so, _ := b.Sortie("18")
+	d := acesOpForDraft(so, "Sortie 18: Dual Tasking", nil)
 	if len(d.Groups) != 2 || d.Groups[0].Name != "OpFor" || d.Groups[1].Name != "Joiner Cavalry Star" || len(d.Groups[0].Units) != 6 || len(d.Groups[1].Units) != 5 ||
 		!d.Groups[1].Units[0].Commander || !d.Groups[0].Units[0].Commander {
 		t.Errorf("18's OpFor: %+v", d.Groups)

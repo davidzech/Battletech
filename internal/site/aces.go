@@ -160,7 +160,7 @@ func acesSetupJSON(campaign string) string {
 type acesForceCard struct {
 	URL, Name, Campaign string
 	Difficulty          []string
-	Status              string // "Sortie 004: Tunnel Raid" in progress, "Next: 004 Tunnel Raid or 005 Wells of Plenty", or "Last: Sortie 004: Tunnel Raid"
+	Status              string // "Sortie 04: Tunnel Raid" in progress, "Next: 04 Tunnel Raid or 05 Wells of Plenty", or "Last: Sortie 04: Tunnel Raid"
 	InProgress          bool
 	Sorties, Units      int
 	Pilots              int

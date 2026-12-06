@@ -36,7 +36,7 @@ func TestBrowser(t *testing.T) {
 	}
 	t.Cleanup(func() { store.Close() })
 	// Scouring Sands' book lists no opposing forces yet: 002 gets one here, for the suite to see a sortie page with one.
-	withBookOpFor(t, "002", &aces.OpFor{Name: "Probe", PV: 213, CommandDeck: "MechWarrior", StartingCard: "A", Units: []aces.OpForUnit{{Unit: "BMMadCat_Prime", Skill: ptr(3), Pilot: "Star Commander Maya", Count: 1, Commander: true, Deck: "Skirmisher[JMPS]"}, {Unit: "SVSaviorRepairVehicle", Count: 2, Deploy: aces.DeployReserve}}})
+	withBookOpFor(t, "02", &aces.OpFor{Name: "Probe", PV: 213, CommandDeck: "MechWarrior", StartingCard: "A", Units: []aces.OpForUnit{{Unit: "BMMadCat_Prime", Skill: ptr(3), Pilot: "Star Commander Maya", Count: 1, Commander: true, Deck: "Skirmisher[JMPS]"}, {Unit: "SVSaviorRepairVehicle", Count: 2, Deploy: aces.DeployReserve}}})
 	fake := &fakeMekBay{hangar: startingHangar()}
 
 	mux := http.NewServeMux()

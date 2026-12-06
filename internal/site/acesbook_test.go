@@ -34,51 +34,51 @@ func TestAcesBookPages(t *testing.T) {
 	force := create("scouring_sands")
 	page := body(t, srv, force, cookie)
 	for _, want := range []string{`id="force-overview"`, "<h1 class=\"bt-title\">Scouring Sands</h1>", "On Apolakkia, against the Eighteenth Falcon Regulars", "8 units", "89 PV", `href="` + force + `manage/"`,
-		`<a class="card available" href="` + force + `001/">`, `<a class="card available" href="` + force + `003/">`, `<a class="card locked" href="` + force + `004/">`, "Show all Sorties"} {
+		`<a class="card available" href="` + force + `01/">`, `<a class="card available" href="` + force + `03/">`, `<a class="card locked" href="` + force + `04/">`, "Show all Sorties"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the overview is missing %q", want)
 		}
 	}
-	// A sortie page: 004 at 90% of 240 PV and its objectives. What it grants, its pilot SP cap and where it leads belong to completing it, so a sortie not
+	// A sortie page: 04 at 90% of 240 PV and its objectives. What it grants, its pilot SP cap and where it leads belong to completing it, so a sortie not
 	// completed doesn't show them.
-	page = body(t, srv, force+"004/", cookie)
+	page = body(t, srv, force+"04/", cookie)
 	for _, want := range []string{"Tunnel Raid", "216 PV", "Recover Supplies", "900 SP"} {
 		if !strings.Contains(page, want) {
-			t.Errorf("sortie 004's page is missing %q", want)
+			t.Errorf("sortie 04's page is missing %q", want)
 		}
 	}
 	for _, not := range []string{"Pilot SP cap", "Completing it grants", "Hidden Raid", `id="next-missions"`, "Supply Lines"} {
 		if strings.Contains(page, not) {
-			t.Errorf("sortie 004's page, not completed, shows %q", not)
+			t.Errorf("sortie 04's page, not completed, shows %q", not)
 		}
 	}
 	if strings.Contains(page, `id="sortie-launch"`) {
 		t.Error("a locked sortie can't be launched")
 	}
-	page = body(t, srv, force+"001/", cookie)
-	if !strings.Contains(page, `id="sortie-launch"`) || !strings.Contains(page, `data-sortie-name="Meeting the Locals"`) || !strings.Contains(page, `data-sortie-pv="180"`) || !strings.Contains(page, `data-sortie-number="001"`) {
+	page = body(t, srv, force+"01/", cookie)
+	if !strings.Contains(page, `id="sortie-launch"`) || !strings.Contains(page, `data-sortie-name="Meeting the Locals"`) || !strings.Contains(page, `data-sortie-pv="180"`) || !strings.Contains(page, `data-sortie-number="01"`) {
 		t.Error("an open sortie launches itself")
 	}
 	if page := body(t, srv, force+"manage/", cookie); !strings.Contains(page, `id="aces-force"`) || !strings.Contains(page, `&#34;book&#34;:&#34;scouring_sands&#34;`) {
 		t.Error("the Manage page is the force's own page, which knows it follows a book")
 	}
-	for _, path := range []string{force + "099/", force + "nope/"} {
+	for _, path := range []string{force + "99/", force + "nope/"} {
 		if res := get(t, srv, path, cookie); res.StatusCode != http.StatusNotFound {
 			t.Errorf("%s: %d", path, res.StatusCode)
 		}
 	}
-	// Completed (logged as sortie 4), 004 shows where it leads, grouped by the branches' keyword conditions: 008 always open, 007 locked without Recovered.
+	// Completed (logged as sortie 4), 04 shows where it leads, grouped by the branches' keyword conditions: 08 always open, 07 locked without Recovered.
 	id := strings.Split(strings.TrimSuffix(force, "/"), "/")[3]
 	if code, text := postJSON(t, srv, "/api/aces/sorties", map[string]any{"force": id, "playedOn": "2026-11-30", "number": 4, "name": "Tunnel Raid", "win": true, "primary": 900}, cookie, srv.URL); code != http.StatusOK {
 		t.Fatalf("log sortie 4: %d %s", code, text)
 	}
-	page = body(t, srv, force+"004/", cookie)
+	page = body(t, srv, force+"04/", cookie)
 	always, locked := strings.Index(page, `<span class="branch-tag always">Always open</span>`), strings.Index(page, `<span class="branch-tag locked">Locked: needs Recovered</span>`)
 	if !strings.Contains(page, `id="next-missions"`) || always < 0 || locked < always || !strings.Contains(page, "Attack the reconnaissance post") {
-		t.Errorf("a completed 004 leads on, the open branch first: always %d, locked %d", always, locked)
+		t.Errorf("a completed 04 leads on, the open branch first: always %d, locked %d", always, locked)
 	}
-	if page := body(t, srv, force+"010/", cookie); strings.Contains(page, "Outcome:") || strings.Contains(page, "Duel") {
-		t.Error("010's outcomes aren't listed as objectives")
+	if page := body(t, srv, force+"10/", cookie); strings.Contains(page, "Outcome:") || strings.Contains(page, "Duel") {
+		t.Error("10's outcomes aren't listed as objectives")
 	}
 	// A Custom force: its one page, and no sortie pages or Manage page.
 	custom := create("custom")

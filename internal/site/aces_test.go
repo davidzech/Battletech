@@ -306,10 +306,10 @@ func TestAcesForceStatus(t *testing.T) {
 		want string
 		live bool
 	}{
-		{"new book force", storage.AcesForce{Book: "scouring_sands"}, "Next: 001, 002 or 003", false},
-		{"after 001", storage.AcesForce{Book: "scouring_sands", Sorties: []storage.AcesSortie{won(1, "Meeting the Locals")}}, "Next: 004 Tunnel Raid or 005 Not One Step More", false},
-		{"in progress", storage.AcesForce{Book: "scouring_sands", Operation: &storage.AcesOperation{Number: 2, Name: "Putting Down Roots"}}, "Sortie 002: Putting Down Roots", true},
-		{"free-form", storage.AcesForce{Sorties: []storage.AcesSortie{won(3, "Coming in Hot")}}, "Last: Sortie 003: Coming in Hot", false},
+		{"new book force", storage.AcesForce{Book: "scouring_sands"}, "Next: 01, 02 or 03", false},
+		{"after 01", storage.AcesForce{Book: "scouring_sands", Sorties: []storage.AcesSortie{won(1, "Meeting the Locals")}}, "Next: 04 Tunnel Raid or 05 Not One Step More", false},
+		{"in progress", storage.AcesForce{Book: "scouring_sands", Operation: &storage.AcesOperation{Number: 2, Name: "Putting Down Roots"}}, "Sortie 02: Putting Down Roots", true},
+		{"free-form", storage.AcesForce{Sorties: []storage.AcesSortie{won(3, "Coming in Hot")}}, "Last: Sortie 03: Coming in Hot", false},
 		{"free-form, new", storage.AcesForce{}, "", false},
 	} {
 		if got, live := acesForceStatus(c.f); got != c.want || live != c.live {
@@ -413,7 +413,7 @@ func TestAcesImportForce(t *testing.T) {
 		f := force(id)
 		completed, held := map[string]bool{}, aces.Held{}
 		for _, so := range f.Sorties {
-			completed[fmt.Sprintf("%03d", so.Number)] = true
+			completed[fmt.Sprintf("%02d", so.Number)] = true
 		}
 		for k := range completed {
 			if s, ok := b.Sortie(k); ok {

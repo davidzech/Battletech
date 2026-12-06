@@ -62,7 +62,7 @@ func (h Held) Has(cond string) bool {
 
 // Sortie is one of a book's sorties.
 type Sortie struct {
-	ID         string   `yaml:"id"` // its number in the book, three digits as the site writes every sortie's ("004")
+	ID         string   `yaml:"id"` // its number in the book, two digits as the books print it ("04")
 	Title      string   `yaml:"title"`
 	ForcePV    int      `yaml:"force_pv"`     // the force the book lets the players field, before their Player Force PV %
 	PilotSPCap int      `yaml:"pilot_sp_cap"` // the most SP a named pilot can earn on it
@@ -604,7 +604,7 @@ func (b *Book) Offers(from string) []Branch {
 	return nil
 }
 
-// SortieLabel names a sortie as the site shows it: "Sortie 004: Tunnel Raid".
+// SortieLabel names a sortie as the site shows it: "Sortie 04: Tunnel Raid".
 func SortieLabel(s Sortie) string { return "Sortie " + s.ID + ": " + s.Title }
 
 // Branch kinds, by their keyword conditions against the keywords a force holds: open to every force, opened by what it holds, or closed by it.

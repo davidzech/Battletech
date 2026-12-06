@@ -65,7 +65,7 @@ func TestAcesHistoryAndRollback(t *testing.T) {
 	}
 	// A logged sortie: its line, then its rollback point.
 	f = do("/api/aces/sorties", map[string]any{"playedOn": "2026-11-30", "number": 1, "name": "Meeting the Locals", "win": true, "primary": 900})
-	if h := f.History[0]; h.Kind != "mission" || !strings.HasPrefix(h.Text, "Logged Sortie 001: Meeting the Locals: won") || h.CheckpointLabel != "Sortie 001: Meeting the Locals" {
+	if h := f.History[0]; h.Kind != "mission" || !strings.HasPrefix(h.Text, "Logged Sortie 01: Meeting the Locals: won") || h.CheckpointLabel != "Sortie 01: Meeting the Locals" {
 		t.Fatalf("the sortie's line: %+v", h)
 	}
 	afterSortie := f.Warchest
@@ -79,7 +79,7 @@ func TestAcesHistoryAndRollback(t *testing.T) {
 	if f.Warchest != afterSortie || len(f.Units) != 10 || len(f.Sorties) != 1 {
 		t.Fatalf("after the rollback: warchest %d (want %d), %d units, %d sorties", f.Warchest, afterSortie, len(f.Units), len(f.Sorties))
 	}
-	if h := f.History; h[0].Text != "Rolled back to “Sortie 001: Meeting the Locals”." || !strings.HasPrefix(h[1].Text, "Logged Sortie 001") {
+	if h := f.History; h[0].Text != "Rolled back to “Sortie 01: Meeting the Locals”." || !strings.HasPrefix(h[1].Text, "Logged Sortie 01") {
 		t.Fatalf("the history after the rollback: %+v", h[:2])
 	}
 	// Back to the start: the recruit and the sortie are gone too.
@@ -94,7 +94,7 @@ func TestAcesHistoryAndRollback(t *testing.T) {
 		t.Fatalf("launch: %d", res.StatusCode)
 	}
 	f = read()
-	if !strings.HasPrefix(f.History[0].Text, "Launched Sortie 001: Meeting the Locals: Timber Wolf Prime (Steve)") {
+	if !strings.HasPrefix(f.History[0].Text, "Launched Sortie 01: Meeting the Locals: Timber Wolf Prime (Steve)") {
 		t.Errorf("the launch's line: %q", f.History[0].Text)
 	}
 	if code, _ := postJSON(t, srv, "/api/aces/rollback", map[string]any{"force": created.ID, "checkpoint": f.History[len(f.History)-1].Checkpoint}, cookie, srv.URL); code != http.StatusConflict {

@@ -141,7 +141,7 @@ var acesHistoryLabels = map[string]string{
 
 // acesSortieLabel names a sortie: "Sortie 004: Tunnel Raid".
 func acesSortieLabel(number int, name string) string {
-	return fmt.Sprintf("Sortie %03d: %s", number, name)
+	return fmt.Sprintf("Sortie %02d: %s", number, name)
 }
 
 // acesSortieHistory describes a logged sortie: its result, earnings, what each pilot earned (the MVP marked), wounds and losses, units truly destroyed.
