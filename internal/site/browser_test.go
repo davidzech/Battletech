@@ -1,9 +1,11 @@
 package site
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"strings"
@@ -40,7 +42,8 @@ func TestBrowser(t *testing.T) {
 	fake := &fakeMekBay{hangar: startingHangar()}
 
 	mux := http.NewServeMux()
-	mux.Handle("/", NewHandler(browserCampaigns(t), store, WithMekBay(fake)))
+	site := NewHandler(browserCampaigns(t), store, WithMekBay(fake))
+	mux.Handle("/", site)
 	mux.HandleFunc("POST /__test/hangar", func(w http.ResponseWriter, r *http.Request) {
 		var h struct {
 			mekbay.HangarForce
@@ -110,6 +113,24 @@ func TestBrowser(t *testing.T) {
 		fake.status = s
 		fake.mu.Unlock()
 		w.WriteHeader(http.StatusNoContent)
+	})
+	// POST /__test/crit ({url, unit, kind}: the sortie's MekBay link, as its status answers it) reports a critical hit as the link's page does from MekBay's
+	// crit-roll dialog (critbridge.js): POST /__bt/crit on the link's host, from its own origin, through the real proxy.
+	mux.HandleFunc("POST /__test/crit", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ URL, Unit, Kind string }
+		if err := strictJSON(r, &in); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		link, err := url.Parse(in.URL)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		b, _ := json.Marshal(map[string]string{"operation": link.Query().Get("operation"), "unit": in.Unit, "kind": in.Kind})
+		req := httptest.NewRequest(http.MethodPost, "http://"+link.Host+"/__bt/crit", bytes.NewReader(b))
+		req.Header.Set("Origin", "http://"+link.Host)
+		site.ServeHTTP(w, req)
 	})
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)

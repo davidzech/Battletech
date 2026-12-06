@@ -711,7 +711,7 @@ test('asks why a unit was removed in MekBay, then its Salvage and Crew Checks', 
   // Damage: the Savior's chip; the Timber Wolf apart, its reason to choose before going on.
   await expect(dlg.locator('.aces-damage-list .mech-row', { hasText: 'Savior' }).locator('.mr-chip.cond-destroyed')).toBeVisible();
   const removed = dlg.locator('.aces-removed');
-  await expect(removed).toContainText('Removed in MekBay');
+  await expect(removed).toContainText('Out of play by a critical hit');
   await expect(removed.locator('.mech-row')).toContainText('Timber Wolf');
   await expect(dlg.locator('#aces-complete-next')).toBeDisabled();
   await removed.locator('select').selectOption('crew-crit');
@@ -1080,4 +1080,41 @@ test('colors the campaign chip by the campaign', async ({ page }) => {
     await page.goto(url + 'manage/');
     await expect(page.locator('.aces-campaign-tag')).toHaveCSS('color', rgb);
   }
+});
+
+test('critical hits reported from MekBay\u2019s dialog: listed, withdrawn, and filled in when completing', async ({ page }) => {
+  await makeForce(page);
+  const force = page.url().match(/\/aces\/custom\/([^/]+)\//)[1];
+  const setup = await (await page.request.get('/api/aces/sortie/setup?force=' + force)).json();
+  const wolf = setup.units.find((u) => u.unit === 'BMMadCat_Prime').id;
+  const savior = setup.units.find((u) => u.unit === 'SVSaviorRepairVehicle').id;
+  const form = new URLSearchParams({ force: force, sortie_number: '4', sortie_name: 'Tunnel Raid', book_pv: '300', players: '1', commander: 'Steve' });
+  form.append('p1_units', wolf); form.append('p1_units', savior);
+  form.append('p1_assign_unit', wolf); form.append('p1_assign_pilot', 'Steve');
+  expect((await page.request.post('/api/aces/sortie/start', { headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, data: form.toString() })).ok()).toBeTruthy();
+  // Both units still in the battle; the Timber Wolf's Unit Destroyed and the Savior's Crew Stunned reported from MekBay's dialog.
+  expect((await page.request.post('/__test/battle-units', { data: { [wolf]: { id: wolf }, [savior]: { id: savior } } })).ok()).toBeTruthy();
+  const status = await (await page.request.get('/api/aces/sortie/status?force=' + force)).json();
+  for (const [unit, kind] of [[wolf, 'unit-destroyed'], [savior, 'crew-stunned']]) {
+    expect((await page.request.post('/__test/crit', { data: { url: status.url, unit: unit, kind: kind } })).status()).toBe(204);
+  }
+  await page.reload();
+  await page.locator('#battle-lock').getByRole('button', { name: 'View sortie' }).click();
+  // The Operation view lists them; the Timber Wolf is destroyed. The Savior's Crew Stunned is withdrawn.
+  const op = page.locator('#deploy-dialog');
+  await expect(op.locator('.op-crit')).toHaveText([/Unit Destroyed: Timber Wolf/, /Crew Stunned: Savior Repair Vehicle/]);
+  await op.getByRole('button', { name: 'Withdraw the Crew Stunned of Savior Repair Vehicle' }).click();
+  await expect(op.locator('.op-crit')).toHaveText([/Unit Destroyed: Timber Wolf/]);
+  // Completing: the Timber Wolf is out of play, its reason chosen, so Next is open at once; then its crew is killed with no roll.
+  await page.locator('#aces-complete-open').click();
+  const dlg = page.locator('#aces-complete-dialog');
+  await dlg.getByText('Primary objective met').waitFor();
+  await dlg.locator('#aces-complete-next').click();
+  const removed = dlg.locator('.aces-removed');
+  await expect(removed.locator('.mech-row')).toContainText('Timber Wolf');
+  await expect(removed.locator('select')).toHaveValue('crew-crit');
+  await expect(dlg.locator('#aces-complete-next')).toBeEnabled();
+  await dlg.locator('#aces-complete-next').click();
+  await expect(dlg.locator('#aces-complete-step')).toHaveText('Salvage Checks');
+  await expect(dlg.locator('.aces-complete-unit .mr-name')).toHaveText(['Timber Wolf']);
 });

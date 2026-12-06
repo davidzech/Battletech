@@ -249,6 +249,16 @@ type battleStatusResponse struct {
 	// Missing are the deployed units the players deleted from the battle in MekBay, by name: they count as destroyed when it is completed. Units added
 	// there are ignored (shown, but never written back).
 	Missing []string `json:"missing,omitempty"`
+	// Crits are the critical hits an Aces sortie's players reported from MekBay's crit-roll dialog (the proxy's APPLY), oldest first.
+	Crits []statusCrit `json:"crits,omitempty"`
+}
+
+// statusCrit is one reported critical hit, as the Operation view lists it (with a button to withdraw it).
+type statusCrit struct {
+	Unit  string `json:"unit"`  // roster ID
+	Name  string `json:"name"`  // the unit's name
+	Kind  string `json:"kind"`  // aces.CritKinds
+	Label string `json:"label"` // as MekBay's dialog names it
 }
 
 // missingUnits are the deployed units not in the battle any more (present says whether a unit ID still is), by name.

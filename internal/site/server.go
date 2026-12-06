@@ -314,6 +314,7 @@ func NewHandler(contentRoot string, store *storage.Store, opts ...Option) http.H
 	mux.HandleFunc("GET /api/aces/sortie/setup", s.acesSortieSetup)
 	mux.HandleFunc("POST /api/aces/sortie/start", s.acesSortieStart)
 	mux.HandleFunc("POST /api/aces/sortie/abort", s.acesSortieAbort)
+	mux.HandleFunc("POST /api/aces/sortie/crit/withdraw", s.acesCritWithdraw)
 	mux.HandleFunc("GET /api/aces/sortie/report", s.acesSortieReport)
 	mux.HandleFunc("GET /api/aces/sortie/status", s.acesSortieStatus)
 	mux.HandleFunc("POST /api/aces/sortie/complete", s.acesSortieComplete)

@@ -661,7 +661,11 @@ func TestMekBayProxyAcesCritTable(t *testing.T) {
 		!strings.Contains(page, "ASVehiclesCriticalHitTable = 'scouringSands'") || !strings.Contains(page, "indexedDB.open('mekbay')") {
 		t.Errorf("an Aces link's page: %s", page)
 	}
-	if _, page := p.get(t, p.link(t, "player-1", testAccount), "/"); !strings.Contains(page, `<script src="main-1.js" type="module"></script>`) || strings.Contains(page, "scouringSands") {
+	// It also carries the crit-roll dialog's APPLY (critbridge.js).
+	if !strings.Contains(page, "'CRITICAL HIT ROLL'") || !strings.Contains(page, "/__bt/crit") {
+		t.Errorf("an Aces link's page reports critical hits: %s", page)
+	}
+	if _, page := p.get(t, p.link(t, "player-1", testAccount), "/"); !strings.Contains(page, `<script src="main-1.js" type="module"></script>`) || strings.Contains(page, "scouringSands") || strings.Contains(page, "/__bt/crit") {
 		t.Errorf("a Classic link's page is MekBay's: %s", page)
 	}
 }

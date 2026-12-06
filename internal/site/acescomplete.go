@@ -272,9 +272,13 @@ type acesReportUnit struct {
 	Missing  bool   `json:"missing"`  // removed from the battle in MekBay: destroyed, and the players say why (Removal)
 	// Removal are the reasons a removed unit can have been removed for, by its type (aces.RemovalReasons); the players must choose one.
 	Removal []aces.RemovalReason `json:"removal,omitempty"`
-	ASType  string               `json:"asType"`  // its Alpha Strike type, for its Salvage Check (aces.SalvageTarget)
-	Salvage int                  `json:"salvage"` // the 2D6 roll its Salvage Check needs
-	Pilot   string               `json:"pilot"`   // the named pilot in it (a pilot ID), "" for an unnamed crew
+	// Reported is the removal reason a critical hit reported from MekBay's dialog means (aces.CritRemoval: Unit Destroyed, Crew Killed, an Ammo or Fuel
+	// hit), chosen to begin with; ReportedCrit names the hit ("Unit Destroyed"). The unit is destroyed, whether or not it was deleted in MekBay.
+	Reported     string `json:"reported,omitempty"`
+	ReportedCrit string `json:"reportedCrit,omitempty"`
+	ASType       string `json:"asType"`  // its Alpha Strike type, for its Salvage Check (aces.SalvageTarget)
+	Salvage      int    `json:"salvage"` // the 2D6 roll its Salvage Check needs
+	Pilot        string `json:"pilot"`   // the named pilot in it (a pilot ID), "" for an unnamed crew
 	// Crew is its crew's fate as its critical hits decide it, with no roll (rulebook p.33): a second crew hit kills the crew (and destroys the unit), one
 	// wounds it (as Crew Stunned); "" when the crits don't decide it.
 	Crew string `json:"crew"`
@@ -384,6 +388,12 @@ func (s *Server) acesSortieReport(w http.ResponseWriter, r *http.Request) {
 	}
 	unitNames := map[string]string{}
 	matched := acesMatchBattle(battle, op, func(id string) string { return byUnit[id].Unit })
+	// The critical hits the players reported from MekBay's crit-roll dialog during this battle.
+	reports, err := s.store.AcesCritReports(r.Context(), f.ID, op.OperationID)
+	if err != nil {
+		log.Printf("Aces sortie report: the critical hits reported: %v", err)
+		reports = nil // the players say why, as for a unit deleted in MekBay
+	}
 	for _, id := range deployed {
 		u, ok := byUnit[id]
 		if !ok || u.Lost {
@@ -411,6 +421,24 @@ func (s *Server) acesSortieReport(w http.ResponseWriter, r *http.Request) {
 		} else if read { // read, and not in it: removed there, for a critical hit MekBay doesn't record (the players say which)
 			ru.Damage, ru.Detail, ru.Missing, ru.Removal = string(aces.DamageDestroyed), acesMissingNote, true, aces.RemovalReasons(cu)
 			rep.Missing = append(rep.Missing, ru.Name)
+		}
+		// The critical hits reported from MekBay's dialog: the first that takes the unit out of play destroys it, its reason chosen; a Crew Stunned wounds
+		// the crew of a unit that stays in play (two crew hits, or a destroyed unit's Crew Check, decide otherwise).
+		stunned := false
+		for _, cr := range reports {
+			if cr.Unit != id {
+				continue
+			}
+			if why := aces.CritRemoval(cr.Kind); why != "" && ru.Reported == "" {
+				ru.Reported, ru.ReportedCrit, ru.Damage, ru.Removal = why, aces.CritLabel(cr.Kind), string(aces.DamageDestroyed), aces.RemovalReasons(cu)
+				ru.Detail = aces.CritLabel(cr.Kind) + ", reported from MekBay"
+			} else if cr.Kind == aces.CritCrewStunned {
+				stunned = true
+			}
+		}
+		if stunned && ru.Damage != string(aces.DamageDestroyed) && ru.Crew == "" {
+			ru.Crew = aces.CrewWounded
+			ru.Detail = strings.TrimPrefix(ru.Detail+"; Crew Stunned, reported from MekBay", "; ")
 		}
 		unitNames[id] = ru.Name
 		rep.Units = append(rep.Units, ru)
@@ -741,8 +769,24 @@ func (s *Server) acesSortieStatus(w http.ResponseWriter, r *http.Request) {
 		design[u.ID] = u.Unit
 	}
 	matched := acesMatchBattle(battle, op, func(id string) string { return design[id] })
+	reports, err := s.store.AcesCritReports(r.Context(), f.ID, op.OperationID)
+	if err != nil {
+		log.Printf("Aces sortie status: the critical hits reported: %v", err)
+	}
+	outBy := map[string]string{} // unit → the reported critical hit that took it out of play
+	for _, cr := range reports {
+		if aces.CritRemoval(cr.Kind) != "" && outBy[cr.Unit] == "" {
+			outBy[cr.Unit] = aces.CritLabel(cr.Kind)
+		}
+	}
 	for _, sf := range out.Forces {
 		for k, v := range sf.Units {
+			if crit := outBy[v.ID]; crit != "" {
+				// Out of play by a reported critical hit, whether or not it was deleted in MekBay: destroyed, the reason already known.
+				v.Condition, v.Damaged, v.Destroyed, v.ConditionNote = string(aces.DamageDestroyed), true, true, crit+": reported from MekBay"
+				sf.Units[k] = v
+				continue
+			}
 			bu, ok := matched[v.ID]
 			if !ok {
 				// Deleted from the battle in MekBay: it counts as destroyed. (Units added there are left out: only the sortie's own are shown.)
@@ -758,9 +802,46 @@ func (s *Server) acesSortieStatus(w http.ResponseWriter, r *http.Request) {
 			sf.Units[k] = v
 		}
 	}
+	for _, cr := range reports {
+		out.Crits = append(out.Crits, statusCrit{Unit: cr.Unit, Name: acesUnitNameOf(design[cr.Unit]), Kind: cr.Kind, Label: aces.CritLabel(cr.Kind)})
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	_ = json.NewEncoder(w).Encode(out)
+}
+
+// acesCritWithdraw is POST /api/aces/sortie/crit/withdraw (form: force, unit, kind): a critical hit reported from MekBay's dialog by mistake taken back,
+// from the sortie in progress.
+func (s *Server) acesCritWithdraw(w http.ResponseWriter, r *http.Request) {
+	pt, ok := s.acesFormRequest(w, r)
+	if !ok {
+		return
+	}
+	unit, kind := r.PostFormValue("unit"), r.PostFormValue("kind")
+	var name string
+	err := s.store.EditAcesForce(r.Context(), pt.ID, r.PostFormValue("force"), func(e *storage.AcesEdit) error {
+		if e.Force.Operation == nil {
+			return errNoAcesSortie
+		}
+		if u, ok := e.Unit(unit); ok {
+			name = acesUnitNameOf(u.Unit)
+		}
+		if err := e.WithdrawCritReport(unit, kind); err != nil {
+			return err
+		}
+		return e.Log(storage.HistoryMission, "Withdrew the "+aces.CritLabel(kind)+" reported from MekBay for "+name+".", 0)
+	})
+	switch {
+	case errors.Is(err, storage.ErrAcesForceNotFound):
+		http.Error(w, "That force is not yours, or no longer exists.", http.StatusNotFound)
+	case errors.Is(err, errNoAcesSortie):
+		http.Error(w, "There is no sortie in progress.", http.StatusConflict)
+	case err != nil:
+		log.Printf("withdraw a reported critical hit: %v", err)
+		http.Error(w, "could not withdraw the critical hit", http.StatusInternalServerError)
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
 }
 
 // acesMatchBattle pairs a sortie's units (roster IDs) with their units in its battle (ReadBattleUnits' units): by roster ID, which every unit is launched
@@ -873,4 +954,12 @@ func asDamageNote(d mekbay.ASDamage) string {
 		note += fmt.Sprintf(" (%d to the crew)", d.CrewHits)
 	}
 	return note
+}
+
+// acesUnitNameOf names a roster unit by its MekBay name (its design, or the name itself when the catalog has no such unit).
+func acesUnitNameOf(name string) string {
+	if cu, ok := catalog.ByName(name); ok {
+		return acesUnitName(cu)
+	}
+	return name
 }

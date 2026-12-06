@@ -378,3 +378,70 @@ func RemovalReasons(u catalog.Unit) []RemovalReason {
 	}
 	return append(out, RemovalReason{RemovedOther, "Other"})
 }
+
+// The critical hits MekBay's Alpha Strike crit-roll dialog rolls but can't mark (no pip on the card), as the players report them from it (the proxy's injected
+// APPLY button): the site's own names, not MekBay's text.
+const (
+	CritUnitDestroyed = "unit-destroyed" // a 'Mech's Unit Destroyed: the "head shot" (the crew killed, the unit salvageable)
+	CritCrewKilled    = "crew-killed"    // a vehicle's Crew Killed
+	CritCrewStunned   = "crew-stunned"   // a vehicle's Crew Stunned: the unit stays in play, its crew is wounded
+	CritAmmo          = "ammo"           // an Ammo hit without CASE (MekBay offers nothing with CASE, and no effect with CASE II or ENE)
+	CritFuel          = "fuel"           // a VTOL's Fuel Hit: it crashes
+)
+
+// CritKinds are the reported critical hits, in the order a unit's are told apart (Crit).
+var CritKinds = []string{CritUnitDestroyed, CritCrewKilled, CritCrewStunned, CritAmmo, CritFuel}
+
+// CritFits says whether a unit can take a reported critical hit: Unit Destroyed a 'Mech, Crew Killed and Crew Stunned a vehicle, an Ammo hit either, a Fuel
+// Hit a VTOL. Battle armor and infantry take no critical hits.
+func CritFits(u catalog.Unit, kind string) bool {
+	mech, vehicle := false, false
+	switch u.ASType {
+	case "BM", "IM", "PM":
+		mech = true
+	case "CV", "SV":
+		vehicle = true
+	}
+	switch kind {
+	case CritUnitDestroyed:
+		return mech
+	case CritCrewKilled, CritCrewStunned:
+		return vehicle
+	case CritAmmo:
+		return mech || vehicle
+	case CritFuel:
+		return vehicle && strings.Contains(u.ASMove, "v")
+	}
+	return false
+}
+
+// CritRemoval is the removal reason a reported critical hit means (RemovalReasons: it destroys the unit), or "" for one that leaves it in play (Crew
+// Stunned).
+func CritRemoval(kind string) string {
+	switch kind {
+	case CritUnitDestroyed, CritCrewKilled:
+		return RemovedCrewCrit
+	case CritAmmo:
+		return RemovedAmmo
+	case CritFuel:
+		return RemovedCrash
+	}
+	return ""
+}
+
+// CritLabel names a reported critical hit as MekBay's dialog does.
+func CritLabel(kind string) string {
+	switch kind {
+	case CritUnitDestroyed:
+		return "Unit Destroyed"
+	case CritCrewKilled:
+		return "Crew Killed"
+	case CritCrewStunned:
+		return "Crew Stunned"
+	case CritAmmo:
+		return "Ammo Hit"
+	case CritFuel:
+		return "Fuel Hit"
+	}
+	return kind
+}

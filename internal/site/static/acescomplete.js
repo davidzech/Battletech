@@ -84,7 +84,7 @@
   // The destroyed units in the order the Damage step shows them: those still in the battle, then those removed in MekBay. The checks list them so too.
   function destroyed() {
     var gone = rep.units.filter(function (u) { return state.units[u.id].damage === 'destroyed'; });
-    return gone.filter(function (u) { return !u.missing; }).concat(gone.filter(function (u) { return u.missing; }));
+    return gone.filter(function (u) { return !out(u); }).concat(gone.filter(out));
   }
   function pilotOf(unitID) { return rep.pilots.filter(function (p) { return p.unitId === unitID; })[0]; }
   function crewOf(p) { return p.unitId ? fateOf(state.units[p.unitId]) : 'fine'; } // a named pilot's fate: their unit's crew's
@@ -98,6 +98,8 @@
   // What a destroyed unit's removal reason decides, which its rolls then can't: a crew-killing critical hit kills the crew; an Ammo hit without CASE or a
   // crash destroys the unit truly (no Salvage Check).
   function crewFixed(st) { return st.removed === 'crew-crit'; }
+  // A unit out of play by a critical hit MekBay can't mark: deleted from the battle there (missing), or reported from its crit-roll dialog (reported).
+  function out(u) { return !!(u.missing || u.reported); }
   function trulyFixed(st) { return st.removed === 'ammo' || st.removed === 'crash'; }
   function settle(st) {
     if (st.damage !== 'destroyed') { st.lost = false; st.crew = 'fine'; st.salvageRoll = st.crewRoll = ''; return; }
@@ -162,7 +164,7 @@
     { id: 'failed', title: 'Sortie failed', draw: drawFailed, only: function () { return !primaryMet(); } },
     { id: 'keywords', title: 'Keywords', draw: drawKeywords, success: true, only: function () { return rep.book && primaryMet(); } },
     { id: 'damage', title: 'Damage', draw: drawDamage, success: true, problem: function () {
-      var u = rep.units.filter(function (x) { return x.missing && !state.units[x.id].removed; })[0];
+      var u = rep.units.filter(function (x) { return out(x) && !state.units[x.id].removed; })[0];
       return u ? 'Provide a reason why ' + u.name + ' was removed from MekBay.' : '';
     } },
     { id: 'salvage', title: 'Salvage Checks', draw: drawSalvage, success: true, only: function () { return primaryMet() && destroyed().length > 0; }, problem: function () {
@@ -366,13 +368,13 @@
     Object.keys(u.view).forEach(function (k) { v[k] = u.view[k]; });
     var d = state.units[u.id].damage;
     v.condition = d || 'pristine'; // undamaged, said so
-    v.conditionNote = u.missing ? 'Removed from the battle in MekBay' : d ? u.detail || '' : 'Came through the sortie without damage: nothing to repair.';
+    v.conditionNote = u.reported ? u.reportedCrit + ': reported from MekBay' : u.missing ? 'Removed from the battle in MekBay' : d ? u.detail || '' : 'Came through the sortie without damage: nothing to repair.';
     v.destroyed = d === 'destroyed';
     return v;
   }
   function drawDamage() {
     var box = el('div', 'outcome-mission aces-complete-section');
-    var kept = rep.units.filter(function (u) { return !u.missing; }), removed = rep.units.filter(function (u) { return u.missing; });
+    var kept = rep.units.filter(function (u) { return !out(u); }), removed = rep.units.filter(out);
     var list = el('ul', 'mech-list aces-damage-list');
     kept.forEach(function (u) {
       var li = el('li');
@@ -387,8 +389,10 @@
     body.appendChild(box);
     if (!removed.length) return;
     var gone = el('div', 'outcome-mission aces-complete-section aces-removed');
-    gone.appendChild(el('h3', 'alloc-head', 'Removed in MekBay'));
-    gone.appendChild(el('p', 'muted', 'Destroyed by a critical hit MekBay doesn\u2019t record. Provide the reason for each.'));
+    gone.appendChild(el('h3', 'alloc-head', 'Out of play by a critical hit'));
+    gone.appendChild(el('p', 'muted', removed.some(function (u) { return u.reported; })
+      ? 'Destroyed by a critical hit MekBay doesn\u2019t record on the card. Those reported from MekBay\u2019s dialog have their reason chosen; provide it for the others.'
+      : 'Destroyed by a critical hit MekBay doesn\u2019t record. Provide the reason for each.'));
     var goneList = el('ul', 'mech-list aces-damage-list');
     removed.forEach(function (u) {
       var st = state.units[u.id];
@@ -750,7 +754,7 @@
   }
   function fresh() {
     var st = { objectives: {}, counts: {}, results: {}, outcome: '', keywords: [], primaryMet: true, primary: 0, other: 0, cap: 0, waypoints: null, units: {}, mvp: '' };
-    rep.units.forEach(function (u) { st.units[u.id] = { damage: u.damage || '', lost: false, crew: u.crew || 'fine', removed: '', salvageRoll: '', crewRoll: '' }; });
+    rep.units.forEach(function (u) { st.units[u.id] = { damage: u.damage || '', lost: false, crew: u.crew || 'fine', removed: u.reported || '', salvageRoll: '', crewRoll: '' }; if (u.reported) settle(st.units[u.id]); });
     (rep.preset || []).forEach(function (i) { st.objectives[i] = true; }); // the primary the Reconnaissance chose (05)
     return st;
   }
