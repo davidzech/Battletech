@@ -47,7 +47,7 @@
     if (!a) { card.appendChild(el('p', 'skill-rule', 'Choose an ability to read what it does.')); return; }
     var head = el('div', 'skill-card-head');
     head.appendChild(el('span', 'skill-name', a.name));
-    head.appendChild(el('span', 'skill-cat', a.category));
+    head.appendChild(el('span', 'skill-cat', a.category + (a.only && a.only.length ? ' \u00b7 ' + a.only.join(' / ') + ' only' : ''))); // an Aces card's type limit
     card.appendChild(head);
     var rule = el('p', 'skill-rule');
     var parts = splitTrigger(a.text);

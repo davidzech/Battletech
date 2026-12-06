@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -484,8 +485,8 @@ func (n acesNewPilot) withAbilities(np storage.NewAcesPilot, total int, campaign
 	}
 	seen := map[string]bool{}
 	for _, a := range n.Abilities {
-		if !pilot.ValidAcesAbility(campaign, a) || seen[a] {
-			return np, acesProblem("Choose each Edge ability once, from the list.")
+		if !pilot.ValidAcesAbility(campaign, np.Type, a) || seen[a] {
+			return np, acesProblem("Choose each Edge ability once, from the list (some are for BattleMech or combat vehicle pilots only).")
 		}
 		seen[a] = true
 	}
@@ -964,10 +965,13 @@ func (s *Server) acesSavePilot(w http.ResponseWriter, r *http.Request) {
 		p.Callsign, p.Portrait, p.TotalSP, p.SP, p.MVPs, p.Sorties, p.Wounded, p.Fallen = callsign, req.Portrait, req.Total, req.SP, req.MVPs, req.Sorties,
 			req.Wounded && !req.Fallen, req.Fallen
 		seen := map[string]bool{}
+		had := p.Abilities
 		p.Abilities = nil
 		for _, a := range req.Abilities {
-			if !pilot.ValidAcesAbility(e.Force.Campaign, a) || seen[a] {
-				return acesProblem("Choose each Edge ability once, from the list.")
+			// A newly learned ability must be one the campaign offers this pilot's type; one already learned stays (learned before a limit applied).
+			_, known := pilot.AcesAbilityByID(a)
+			if seen[a] || (!slices.Contains(had, a) && !pilot.ValidAcesAbility(e.Force.Campaign, p.Type, a)) || !known {
+				return acesProblem("Choose each Edge ability once, from the list (some are for BattleMech or combat vehicle pilots only).")
 			}
 			seen[a] = true
 			p.Abilities = append(p.Abilities, a)

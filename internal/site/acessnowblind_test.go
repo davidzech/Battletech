@@ -180,6 +180,13 @@ func TestAcesSnowblindAbilities(t *testing.T) {
 	if code, text := create("scouring_sands", "finisher"); code != http.StatusBadRequest || !strings.Contains(text, "Edge ability") {
 		t.Errorf("a Scouring Sands pilot with Finisher: %d %s", code, text)
 	}
+	// Coolant Flush is for BattleMech pilots only: Mario, a combat vehicle pilot, can't start with it.
+	if code, text := postJSON(t, srv, "/api/aces/force", map[string]any{"name": "Thule Watch", "campaign": "snowblind", "pvLevel": "standard", "spLevel": "standard",
+		"pilots": []map[string]any{{"callsign": "Steve", "type": "BM", "sp": map[string]int{"skill": 150}},
+			{"callsign": "Mario", "type": "CV", "sp": map[string]int{"skill": 90, "edge_abilities": 60}, "abilities": []string{"coolant_flush"}}},
+		"units": units}, cookie, srv.URL); code != http.StatusBadRequest || !strings.Contains(text, "BattleMech") {
+		t.Errorf("a combat vehicle pilot with Coolant Flush: %d %s", code, text)
+	}
 	code, text := create("snowblind", "finisher")
 	if code != http.StatusOK {
 		t.Fatalf("a Snowblind pilot with Finisher: %d %s", code, text)

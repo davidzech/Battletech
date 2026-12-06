@@ -119,19 +119,25 @@
   if (typeof AbilityCard !== 'undefined') AbilityCard.setCatalog(setup.abilities || []);
   // The Edge abilities this campaign's pilots may learn (Scouring Sands' box's; Snowblind adds its own): every Aces ability has its card, but a picker offers
   // only these.
-  function pickable() {
+  // With a pilot type, only the cards that type may learn (a card's "BM ONLY").
+  function pickable(type) {
     var ids = setup.pickable;
-    return (setup.abilities || []).filter(function (a) { return !ids || ids.indexOf(a.id) >= 0; });
+    return (setup.abilities || []).filter(function (a) {
+      return (!ids || ids.indexOf(a.id) >= 0) && (!type || !a.only || a.only.indexOf(type) >= 0);
+    });
   }
 
   // The Edge ability slots, as the Classic start wizard has them (campaign.js): one combo box per ability the pilot's level pays for, each with the
   // ability's card under it, and an ability chosen in one slot disabled in the others. chosen is the pilot's list, kept n long ('' for a slot not yet
   // chosen; the last slots go first when the level drops); onChange runs after each choice. Draws into box, and does nothing while n is what it last drew.
-  function abilitySlots(box, n, chosen, intro, onChange) {
+  // type is the pilot's (BM, CV, BA): the slots offer only the cards it may learn, and a type changed drops a choice it no longer may.
+  function abilitySlots(box, n, chosen, intro, onChange, type) {
     if (chosen.length > n) chosen.length = n;
     while (chosen.length < n) chosen.push('');
-    if (box.shownSlots === n) return;
-    box.shownSlots = n;
+    var offered = pickable(type);
+    chosen.forEach(function (c, i) { if (c && !offered.some(function (a) { return a.id === c; })) chosen[i] = ''; });
+    if (box.shownSlots === n + '|' + type) return;
+    box.shownSlots = n + '|' + type;
     box.textContent = '';
     if (!n) return;
     box.appendChild(el('h3', 'alloc-head', n === 1 ? 'Choose an Edge ability' : 'Choose ' + n + ' Edge abilities'));
@@ -146,7 +152,7 @@
     for (var k = 0; k < n; k++) (function (k) {
       var slot = el('div', 'skill-slot');
       var label = el('label', null, 'Edge ability' + (n > 1 ? ' ' + (k + 1) : ''));
-      var sel = AbilityCard.select('aces-ability-' + k, pickable());
+      var sel = AbilityCard.select('aces-ability-' + k, offered);
       label.setAttribute('for', sel.id);
       sel.value = chosen[k] || '';
       sel.addEventListener('change', function () { chosen[k] = sel.value; sync(); onChange(); });
@@ -400,7 +406,7 @@
       typeLabel.setAttribute('for', 'wiz-type');
       var typeSel = select((setup.types || []).map(function (t) { return { value: t.code, label: t.name }; }), p.type);
       typeSel.id = 'wiz-type';
-      typeSel.addEventListener('change', function () { p.type = typeSel.value; });
+      typeSel.addEventListener('change', function () { p.type = typeSel.value; renderAbilities(); updateNext(); }); // its Edge abilities follow the type
       nameBlock.appendChild(nameLabel);
       nameBlock.appendChild(nameInput);
       nameBlock.appendChild(typeLabel);
@@ -424,8 +430,8 @@
       top.appendChild(boxes);
       body.appendChild(top);
 
-      // The starting SP, allocated with the shared sliders (allocator.js), every point of it; then the Edge abilities that buys, by name (their Aces
-      // effects are still to be written up).
+      // The starting SP, allocated with the shared sliders (allocator.js), every point of it; then the Edge abilities that buys (the campaign's cards
+      // that the pilot's type may learn).
       var remaining = el('p', 'alloc-remaining');
       var rows = ladders.map(function (l) {
         return SPAllocator.row(p, l, { ladders: ladders, budget: budget(), free: state.imported, step: 10, refresh: refresh, onEdit: function () { error.textContent = ''; } });
@@ -435,7 +441,7 @@
       function renderAbilities() {
         abilitySlots(abilityBox, slots(), p.abilities, function (n) {
           return 'Your Edge abilities level lets this pilot start with ' + (n === 1 ? 'an Edge ability' : n + ' Edge abilities') + '. Lowering the Edge abilities SP above removes the choices that no longer fit.';
-        }, function () { error.textContent = ''; updateNext(); });
+        }, function () { error.textContent = ''; updateNext(); }, p.type);
       }
       function refresh() {
         rows.forEach(function (r) { r.show(); });
@@ -1103,7 +1109,7 @@
     var m = modal('Choose Edge abilities');
     var chosen = [];
     var box = el('div', 'wiz-abilities');
-    abilitySlots(box, p.pending, chosen, null, function () { save.disabled = openSlots(chosen) > 0; m.error(''); });
+    abilitySlots(box, p.pending, chosen, null, function () { save.disabled = openSlots(chosen) > 0; m.error(''); }, p.type);
     m.body.appendChild(el('p', 'muted', p.name + '’s Edge abilities level has earned ' + (p.pending === 1 ? 'a new Edge ability' : p.pending + ' new Edge abilities') + '.'));
     m.body.appendChild(box);
     var save = button('Learn', 'button');
@@ -1281,6 +1287,7 @@
     who.appendChild(faceBtn);
     who.appendChild(field('Callsign', cs));
     who.appendChild(field('Type', ty, 'Set once: a pilot’s type never changes.'));
+    ty.addEventListener('change', function () { if (!sp.hidden) refresh(); }); // the Edge abilities offered follow the type
     who.appendChild(el('p', 'muted', 'A new or replacement pilot starts with ' + force.campaign.startingPilotSP + ' SP, all of it allocated, and costs ' + rules.newPilot + ' SP on the next sortie log.'));
     m.body.appendChild(who);
 
@@ -1320,7 +1327,7 @@
       remaining.classList.toggle('done', left() === 0);
       abilitySlots(abilityBox, slots(), np.abilities, function (n) {
         return 'The Edge abilities level lets this pilot start with ' + (n === 1 ? 'an Edge ability' : n + ' Edge abilities') + '.';
-      }, function () { m.error(''); refreshAdd(); });
+      }, function () { m.error(''); refreshAdd(); }, ty.value);
       refreshAdd();
     }
     function refreshAdd() {
