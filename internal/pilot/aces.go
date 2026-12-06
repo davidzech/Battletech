@@ -99,8 +99,8 @@ type AcesPilot struct {
 	Sorties  int  // sorties played
 	Wounded  bool // must sit out the next sortie
 	Fallen   bool // killed in action: kept, on the Memorial
-	// Abilities are the IDs of the Edge abilities learned, in order (AbilityCatalog's: Aces shares Hot Spots' abilities by name, with effects of its own
-	// still to be written up, so the pages show only their names).
+	// Abilities are the IDs of the Edge abilities learned, in order (AcesAbilityCatalog's, its effects still to be written up, so the pages show only
+	// their names).
 	Abilities []string
 }
 
@@ -174,7 +174,7 @@ func (p AcesPilot) View() AcesPilotView {
 	}
 	learned := []AcesAbility{}
 	for _, id := range p.Abilities {
-		if a, ok := edgeAbilityByIDMap[id]; ok {
+		if a, ok := AcesAbilityByID(id); ok {
 			learned = append(learned, AcesAbility{a.ID, a.Name})
 		}
 	}
@@ -205,10 +205,72 @@ type acesAbilityEntry struct {
 // AcesEffectTBD is what an Aces Edge ability's card says until its Alpha Strike effect is written up.
 const AcesEffectTBD = "Its effect in Alpha Strike (BattleTech Aces) is still to be written up here."
 
-// AcesAbilitiesJSON is every Edge ability's ID and name, for the Aces ability picker.
+// The Aces boxes' Edge Ability cards. Scouring Sands' twelve are Hot Spots: Draconis Reach's (which took them from it), so they are AbilityCatalog's;
+// Snowblind adds twelve cards of its own. Their effects aren't written up yet: the pages show names only.
+var snowblindAbilities = []EdgeAbility{
+	{ID: "local_observer", Name: "Local Observer"},
+	{ID: "finisher", Name: "Finisher"},
+	{ID: "lone_wolf", Name: "Lone Wolf"},
+	{ID: "sniper", Name: "Sniper"},
+	{ID: "inspiring", Name: "Inspiring"},
+	{ID: "ghost", Name: "Ghost"},
+	{ID: "low_profile", Name: "Low-Profile"},
+	{ID: "cool_your_heels", Name: "Cool Your Heels"},
+	{ID: "saturation_salvo", Name: "Saturation Salvo"},
+	{ID: "knifefighter", Name: "Knifefighter"},
+	{ID: "eager", Name: "Eager"},
+	{ID: "high_flyer", Name: "High Flyer"},
+}
+
+// AcesAbilityCatalog is every Aces Edge ability: Scouring Sands', then Snowblind's.
+var AcesAbilityCatalog = append(append([]EdgeAbility{}, AbilityCatalog...), snowblindAbilities...)
+
+var acesAbilityByID = func() map[string]EdgeAbility {
+	m := map[string]EdgeAbility{}
+	for _, a := range AcesAbilityCatalog {
+		m[a.ID] = a
+	}
+	return m
+}()
+
+// AcesAbilityByID looks an Aces Edge ability up by its ID.
+func AcesAbilityByID(id string) (EdgeAbility, bool) {
+	a, ok := acesAbilityByID[id]
+	return a, ok
+}
+
+// AcesAbilities are the Edge abilities a pilot of an Aces campaign may learn: Scouring Sands' pilots its box's twelve; Snowblind's (and a Custom force's)
+// those and Snowblind's twelve, its box adding them to the game (a force imported from Scouring Sands keeps what its pilots learned).
+func AcesAbilities(campaign string) []EdgeAbility {
+	if campaign == "scouring_sands" {
+		return AbilityCatalog
+	}
+	return AcesAbilityCatalog
+}
+
+// ValidAcesAbility reports whether a pilot of an Aces campaign may learn an Edge ability.
+func ValidAcesAbility(campaign, id string) bool {
+	for _, a := range AcesAbilities(campaign) {
+		if a.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
+// AcesAbilityIDs are the IDs of AcesAbilities(campaign), for the pickers.
+func AcesAbilityIDs(campaign string) []string {
+	var out []string
+	for _, a := range AcesAbilities(campaign) {
+		out = append(out, a.ID)
+	}
+	return out
+}
+
+// AcesAbilitiesJSON is every Aces Edge ability's ID and name, for the Aces ability cards and pickers (each picker offers its campaign's, AcesAbilityIDs).
 var AcesAbilitiesJSON = func() string {
 	var list []acesAbilityEntry
-	for _, a := range AbilityCatalog {
+	for _, a := range AcesAbilityCatalog {
 		list = append(list, acesAbilityEntry{a.ID, a.Name, a.Category, AcesEffectTBD})
 	}
 	b, err := json.Marshal(list)
@@ -217,9 +279,3 @@ var AcesAbilitiesJSON = func() string {
 	}
 	return string(b)
 }()
-
-// ValidAbility reports whether id is one of the Edge abilities.
-func ValidAbility(id string) bool {
-	_, ok := edgeAbilityByIDMap[id]
-	return ok
-}

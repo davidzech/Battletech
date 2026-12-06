@@ -2,8 +2,11 @@ package site
 
 import (
 	"encoding/json"
+	"html"
 	"net/http"
 	"net/url"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -155,5 +158,47 @@ func TestAcesSecondOpForGroups(t *testing.T) {
 	}
 	if a := acesAlliesDraft(so, "x", nil); len(a.Groups) != 0 {
 		t.Errorf("18 has no allies: %+v", a)
+	}
+}
+
+// A Snowblind pilot may start with one of Snowblind's Edge abilities; a Scouring Sands pilot may not. Each campaign's page offers its own list.
+func TestAcesSnowblindAbilities(t *testing.T) {
+	fake := &fakeMekBay{hangar: startingHangar()}
+	srv, _ := newMekBayTestServer(t, fake)
+	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"snowabilities26"}}, nil, "").Cookies()[0]
+	post(t, srv, "/api/account", url.Values{"account": {"Ice Wolves"}}, cookie, srv.URL)
+	units := []string{"BMMadCat_Prime"}
+	for i := 0; i < 7; i++ {
+		units = append(units, "SVSaviorRepairVehicle")
+	}
+	create := func(campaign, ability string) (int, string) {
+		return postJSON(t, srv, "/api/aces/force", map[string]any{"name": "Thule Watch", "campaign": campaign, "pvLevel": "standard", "spLevel": "standard",
+			"pilots": []map[string]any{{"callsign": "Steve", "type": "BM", "sp": map[string]int{"skill": 90, "edge_abilities": 60}, "abilities": []string{ability}},
+				{"callsign": "Mario", "type": "CV", "sp": map[string]int{"skill": 150}}},
+			"units": units}, cookie, srv.URL)
+	}
+	if code, text := create("scouring_sands", "finisher"); code != http.StatusBadRequest || !strings.Contains(text, "Edge ability") {
+		t.Errorf("a Scouring Sands pilot with Finisher: %d %s", code, text)
+	}
+	code, text := create("snowblind", "finisher")
+	if code != http.StatusOK {
+		t.Fatalf("a Snowblind pilot with Finisher: %d %s", code, text)
+	}
+	var created struct{ URL string }
+	_ = json.Unmarshal([]byte(text), &created)
+	if page := body(t, srv, created.URL+"manage/", cookie); !strings.Contains(page, "Finisher") {
+		t.Error("the force's page doesn't name Steve's Finisher")
+	}
+	for campaign, want := range map[string]bool{"snowblind": true, "scouring_sands": false} {
+		page := body(t, srv, "/aces/"+campaign+"/", cookie)
+		m := regexp.MustCompile(`data-setup="([^"]*)"`).FindStringSubmatch(page)
+		if m == nil {
+			t.Fatalf("%s's page has no setup", campaign)
+		}
+		var setup struct{ Pickable []string }
+		_ = json.Unmarshal([]byte(html.UnescapeString(m[1])), &setup)
+		if got := slices.Contains(setup.Pickable, "finisher"); got != want || !slices.Contains(setup.Pickable, "nimble") {
+			t.Errorf("%s's page offers %v", campaign, setup.Pickable)
+		}
 	}
 }

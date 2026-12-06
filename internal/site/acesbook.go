@@ -483,5 +483,5 @@ func (s *Server) renderAcesForce(w http.ResponseWriter, r *http.Request, seed st
 		crumbs = append(crumbs, Crumb{Label: "Manage", URL: acesForceURL(f.Campaign, f.ID) + "manage/"})
 	}
 	s.render(w, r, http.StatusOK, "acesforce", Page{AcesCampaign: campaign, Title: f.Name + " | Aces", Crumbs: crumbs, Lock: acesLock(f, acesOperationURL(f)),
-		AcesSetup: acesSetupJSON(), AcesForce: string(b), AcesDeploy: s.acesDeploy(r, playthroughID(seed), f, units, pilots)})
+		AcesSetup: acesSetupJSON(f.Campaign), AcesForce: string(b), AcesDeploy: s.acesDeploy(r, playthroughID(seed), f, units, pilots)})
 }
