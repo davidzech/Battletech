@@ -17,10 +17,11 @@
 # book prints no cost for costs 0, and an option the book lets players buy only after reading another (17-W, 17-X) is entered as that purchase.
 #
 # Emplacements stand as comments: MekBay has no emplacement units, and the players set them up from the book's map and track them on the table.
-# Also left to the book: the OpFor changes waypoints make (19-N's emplacements, 10-L aside), the starting damage some sorties and options deal (02's Battered
-# Forces, 17-Y, 18-Y, 20-X: marked in MekBay by the players), 20-X's two vehicles returned to the box at Pirate-Hunter 5 (the players choose them), 05's
-# sides (05-W and 05-X make one opposing force the players' allies: both are built as enemies), and the crowd-control weapons 08, 11 and 16 have the
-# players choose before deploying.
+# Reconnaissance that changes the battle is built into it: 05-W/05-X's side (sides_with: that force built on the players' side), 18-W/19-Y's removals,
+# 18-Y's starting damage (damages), and 17-X/18-Z/20-Y's reinforcements (units).
+# Also left to the book: the OpFor changes waypoints make (19-N's emplacements, 10-L aside), the starting damage the players choose or roll for (02's
+# Battered Forces, 17-Y, 20-X: marked in MekBay), 20-X's two vehicles returned to the box at Pirate-Hunter 5 (the players choose them), and the
+# crowd-control weapons 08, 11 and 16 have the players choose before deploying.
 id: snowblind
 theater: Thule
 opponent: the pirates, and both sides of the Rasalhague Dominion's split
@@ -167,8 +168,8 @@ sorties:
     pilot_sp_cap: 100
     recon_one: true # "Perform only one": it sets the primary objective and its keyword (05-L may change it during the sortie)
     recon:
-      - {label: Support the Deniers, sp: 0, read: 05-W, primary: Deny the Joiners (05-W)}
-      - {label: Support the Joiners, sp: 0, read: 05-X, primary: Deny the Deniers (05-X)}
+      - {label: Support the Deniers, sp: 0, read: 05-W, primary: Deny the Joiners (05-W), sides_with: opfor2} # the Deniers: built on the players' side
+      - {label: Support the Joiners, sp: 0, read: 05-X, primary: Deny the Deniers (05-X), sides_with: opfor}
       - {label: Claim the supply depot yourselves, sp: 0, read: 05-Y, primary: Seize the Supplies (05-Y)}
       - {label: Destroy the supplies, sp: 0, read: 05-Z, primary: Destroy the Supplies (05-Z)}
     opfor:
@@ -566,7 +567,11 @@ sorties:
         removes: [{unit: CVManticoreHeavyTank}]
         with: {keyword: pirate_hunter-3, removes: [{unit: CVLRMCarrier}]}
       - {label: Place an emplacement (18-X), sp: 120, max: 3, requires: [stockpile], read: 18-X}
-      - {label: Read 18-Y, sp: 0, requires: [disarm], read: 18-Y}
+      - label: Read 18-Y
+        sp: 0
+        requires: [disarm]
+        read: 18-Y
+        damages: [{unit: BMDasher_G, crits: [weapons]}, {unit: BMNovaCat_Prime, armor_lost: 2}]
       - label: Request Additional Forces
         sp: 200
         read: 18-Z

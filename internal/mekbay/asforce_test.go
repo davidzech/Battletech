@@ -2,6 +2,7 @@ package mekbay
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 	"time"
 )
@@ -114,5 +115,37 @@ func TestBattleASCrewHits(t *testing.T) {
 	engine := map[string]any{v2Marker: true, "state": map[string]any{"r": []any{[]any{"engine", 1.0}, []any{"engine", 2.0}}}}
 	if d := BattleASDamage(engine); !d.Destroyed {
 		t.Errorf("two engine hits destroy it: %+v", d)
+	}
+}
+
+// A unit built with starting damage (Snowblind 18-Y) reads back with it, in either version: armor lost and its critical hits taken.
+func TestBuildASStartingDamage(t *testing.T) {
+	d := ForceDraft{System: SystemAS, Groups: []GroupDraft{{Units: []UnitDraft{{Unit: "BMNovaCat_Prime", ArmorLost: 2}, {Unit: "BMDasher_G", Crits: []string{"weapons"}}}}}}
+	roundTrip := func(u any) map[string]any {
+		b, _ := json.Marshal(u)
+		var m map[string]any
+		_ = json.Unmarshal(b, &m)
+		return m
+	}
+	v1 := buildASForce("i", time.Now(), d)["groups"].([]any)[0].(map[string]any)["units"].([]any)
+	if got := BattleASDamage(roundTrip(v1[0])); got.Armor != 2 || got.Crits != 0 {
+		t.Errorf("version 1, the Nova Cat: %+v", got)
+	}
+	if got := BattleASDamage(roundTrip(v1[1])); got.Armor != 0 || got.Crits != 1 {
+		t.Errorf("version 1, the Fire Moth: %+v", got)
+	}
+	f, err := buildASForceV2("i", time.Now(), d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for k, want := range []ASDamage{{Armor: 2}, {Crits: 1}} {
+		u := roundTrip(f["units"].([]any)[k])
+		u[v2Marker] = true
+		if got := BattleASDamage(u); got.Armor != want.Armor || got.Crits != want.Crits {
+			t.Errorf("version 2, unit %d: %+v", k, got)
+		}
+		if st, _ := u["state"].(map[string]any); st["m"] != 1.0 {
+			t.Errorf("version 2, unit %d is marked modified: %v", k, st)
+		}
 	}
 }

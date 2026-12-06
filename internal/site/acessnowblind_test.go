@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/davidzech/Battletech/internal/aces"
+	"github.com/davidzech/Battletech/internal/mekbay"
 )
 
 // A Snowblind force plays its book: a sortie's Reconnaissance options are ticked when it starts (priced by the book, their keywords granted when it is
@@ -162,6 +163,27 @@ func TestAcesSecondOpForGroups(t *testing.T) {
 	}
 	if a := acesAlliesDraft(so, "x", nil, nil); len(a.Groups) != 0 {
 		t.Errorf("18 has no allies: %+v", a)
+	}
+	// 18-Y (DISARM): the Fire Moth G starts with a Weapon Hit, the Nova Cat Prime with 2 armor lost.
+	d = acesOpForDraft(so, "x", aces.Held{"disarm": 1}, map[int]int{2: 1})
+	damaged := map[string]mekbay.UnitDraft{}
+	for _, u := range d.Groups[1].Units {
+		if u.ArmorLost > 0 || len(u.Crits) > 0 {
+			damaged[u.Unit] = u
+		}
+	}
+	if len(damaged) != 2 || damaged["BMNovaCat_Prime"].ArmorLost != 2 || !damaged["BMNovaCat_Prime"].Commander || len(damaged["BMDasher_G"].Crits) != 1 {
+		t.Errorf("18-Y's starting damage: %+v", d.Groups[1].Units)
+	}
+	// 05-W: the players side with the Deniers, built on their side; the Joiners alone oppose them.
+	s05, _ := b.Sortie("05")
+	opfor, allies := acesOpForDraft(s05, "x", nil, map[int]int{0: 1}), acesAlliesDraft(s05, "x", nil, map[int]int{0: 1})
+	if len(opfor.Groups) != 1 || len(opfor.Groups[0].Units) != 3 || len(allies.Groups) != 1 || allies.Groups[0].Name != "Deniers" || len(allies.Groups[0].Units) != 4 {
+		t.Errorf("05-W: OpFor %+v, allies %+v", opfor.Groups, allies.Groups)
+	}
+	// 05-Y: both oppose them.
+	if opfor := acesOpForDraft(s05, "x", nil, map[int]int{2: 1}); len(opfor.Groups) != 2 {
+		t.Errorf("05-Y: %+v", opfor.Groups)
 	}
 }
 
