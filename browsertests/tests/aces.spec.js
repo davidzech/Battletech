@@ -47,7 +47,9 @@ async function makeForce(page) {
       // As in the Classic wizard: a combo box per ability the level pays for, with the chosen ability's card under it.
       await dlg.getByRole('combobox', { name: 'Edge ability' }).selectOption('nimble');
       await expect(dlg.locator('.skill-card .skill-name')).toHaveText('Nimble');
-      await expect(dlg.locator('.skill-card')).toContainText('still to be written up');
+      // The Aces card's own rule (not Hot Spots'), and a combat vehicle pilot isn't offered a 'Mech-only card.
+      await expect(dlg.locator('.skill-card')).toContainText('If your printed TMM is 3 or more, this ability costs 2 Edge.');
+      await expect(dlg.getByRole('combobox', { name: 'Edge ability' }).locator('option', { hasText: 'Coolant Flush' })).toHaveCount(0);
     } else {
       await dlg.getByRole('spinbutton', { name: 'Skill' }).fill('150');
     }

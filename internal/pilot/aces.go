@@ -3,6 +3,7 @@ package pilot
 import (
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -99,8 +100,7 @@ type AcesPilot struct {
 	Sorties  int  // sorties played
 	Wounded  bool // must sit out the next sortie
 	Fallen   bool // killed in action: kept, on the Memorial
-	// Abilities are the IDs of the Edge abilities learned, in order (AcesAbilityCatalog's, its effects still to be written up, so the pages show only
-	// their names).
+	// Abilities are the IDs of the Edge abilities learned, in order (AcesAbilityCatalog's).
 	Abilities []string
 }
 
@@ -193,42 +193,64 @@ type AcesAbility struct {
 	Name string `json:"name"`
 }
 
-// acesAbilityEntry is an Edge ability as the Aces pickers list it (abilitycard.js): the shared name and category, and in place of the Hot Spots rule a note
-// that its Alpha Strike effect is still to be written up.
+// acesAbilityEntry is an Aces Edge Ability card as the pickers and cards list it (abilitycard.js).
 type acesAbilityEntry struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	Category string `json:"category"`
-	Text     string `json:"text"`
+	ID       string   `json:"id"`
+	Name     string   `json:"name"`
+	Category string   `json:"category"`
+	Text     string   `json:"text"`
+	Only     []string `json:"only,omitempty"` // the pilot types it is limited to
 }
 
-// AcesEffectTBD is what an Aces Edge ability's card says until its Alpha Strike effect is written up.
-const AcesEffectTBD = "Its effect in Alpha Strike (BattleTech Aces) is still to be written up here."
-
-// The Aces boxes' Edge Ability cards. Scouring Sands' twelve are Hot Spots: Draconis Reach's (which took them from it), so they are AbilityCatalog's;
-// Snowblind adds twelve cards of its own. Their effects aren't written up yet: the pages show names only.
-var snowblindAbilities = []EdgeAbility{
-	{ID: "local_observer", Name: "Local Observer"},
-	{ID: "finisher", Name: "Finisher"},
-	{ID: "lone_wolf", Name: "Lone Wolf"},
-	{ID: "sniper", Name: "Sniper"},
-	{ID: "inspiring", Name: "Inspiring"},
-	{ID: "ghost", Name: "Ghost"},
-	{ID: "low_profile", Name: "Low-Profile"},
-	{ID: "cool_your_heels", Name: "Cool Your Heels"},
-	{ID: "saturation_salvo", Name: "Saturation Salvo"},
-	{ID: "knifefighter", Name: "Knifefighter"},
-	{ID: "eager", Name: "Eager"},
-	{ID: "high_flyer", Name: "High Flyer"},
+// AcesEdgeAbility is one of the Aces boxes' Edge Ability cards: its name, category and rule as the card prints them (its own text: Scouring Sands' cards share
+// Hot Spots' names, AbilityCatalog, whose Classic rules differ), the box it comes in, and the pilot types it is limited to (the card's "BM / CV ONLY";
+// none: any).
+type AcesEdgeAbility struct {
+	EdgeAbility
+	Box  string   // the campaign whose box has the card
+	Only []string // AcesTypes codes
 }
 
-// AcesAbilityCatalog is every Aces Edge ability: Scouring Sands', then Snowblind's.
-var AcesAbilityCatalog = append(append([]EdgeAbility{}, AbilityCatalog...), snowblindAbilities...)
+// AcesAbilityCatalog is every Aces Edge Ability card: Scouring Sands' twelve (by the IDs its pilots have always stored, Hot Spots' names), then Snowblind's.
+// Snowblind prints two categories of its own, filed with the closest of the others: Local Observer's Support under Indirect Fire (it rerolls artillery and
+// Battlefield Support), Inspiring's Command under Defense (beside Protector).
+var AcesAbilityCatalog = []AcesEdgeAbility{
+	{EdgeAbility{"assassin", "Assassin", "Attack", `Before rolling to attack a target in its rear arc: Spend 1 Edge to increase your damage rating by 1 (in addition to the bonus 1 damage for attacking the target in the rear).`}, "scouring_sands", nil},
+	{EdgeAbility{"forward_observer", "Forward Observer", "Indirect Fire", `When spotting: Spend 1 Edge to also attack this Combat Phase without incurring the +1 penalty to the Target Number for you or any ally benefitting from your spotting.`}, "scouring_sands", nil},
+	{EdgeAbility{"marksman", "Marksman", "Attack", `After rolling for an attack: Spend 1 Edge to cause one attack roll of 11 that hits to also inflict a critical hit.`}, "scouring_sands", nil},
+	{EdgeAbility{"jumping_jack", "Jumping Jack", "Attack", `When attacking a target at Short range, if you used jumping movement this turn: Spend 1 Edge to reduce your Target Number penalty for jumping to +1 (not +2).`}, "scouring_sands", []string{"BM", "CV"}},
+	{EdgeAbility{"patient", "Patient", "Attack", `After rolling for an attack, if you used standstill movement this turn: Spend 1 Edge to reroll all of your dice.`}, "scouring_sands", nil},
+	{EdgeAbility{"cautious", "Cautious", "Defense", `At the start of the Combat Phase: Spend 1 Edge to change your facing to any direction.`}, "scouring_sands", []string{"BM", "CV"}},
+	{EdgeAbility{"protector", "Protector", "Defense", `When a friendly unit within 2" takes damage, if it is a smaller size than you: Spend 1 Edge to prevent 1 damage to that unit.`}, "scouring_sands", nil},
+	{EdgeAbility{"coolant_flush", "Coolant Flush", "Heat", `During the End Phase: Spend up to 2 Edge to reduce your heat by the same amount.`}, "scouring_sands", []string{"BM"}},
+	{EdgeAbility{"bulwark", "Bulwark", "Melee", `When you take damage from a Physical Attack (including self-inflicted damage from a DFA or Charge): Spend 1 Edge to reduce the damage you receive by 1.`}, "scouring_sands", []string{"BM", "CV"}},
+	{EdgeAbility{"melee_specialist", "Melee Specialist", "Melee", `After rolling for a Physical or MEL attack: Spend 1 Edge to reroll.`}, "scouring_sands", nil},
+	{EdgeAbility{"nimble", "Nimble", "Movement", `When using ground or sprint movement: Spend 1 Edge to gain +1 TMM, and you may move through enemy units this Movement Phase. If your printed TMM is 3 or more, this ability costs 2 Edge.`}, "scouring_sands", nil},
+	{EdgeAbility{"speed_demon", "Speed Demon", "Movement", `When using ground (or sprint) movement: Spend 1 Edge to gain +2" (or +4") movement this turn.`}, "scouring_sands", nil},
+
+	{EdgeAbility{"local_observer", "Local Observer", "Indirect Fire", `When a friendly Artillery attack or Battlefield Support card is used against a target within 12" of you and misses: Spend 1 Edge to reroll the attack. If it still misses, you choose the scatter direction.`}, "snowblind", nil},
+	{EdgeAbility{"finisher", "Finisher", "Attack", `After rolling to attack a target with no armor: Spend any amount of Edge. Reroll 1 attack for each Edge spent.`}, "snowblind", nil},
+	{EdgeAbility{"lone_wolf", "Lone Wolf", "Attack", `Before rolling to attack, if there are no friendly units within 12": Spend 2 Edge to reduce the Target Number by 1.`}, "snowblind", nil},
+	{EdgeAbility{"sniper", "Sniper", "Attack", `Before rolling to attack a target at Long range: Spend 2 Edge to reduce the Target Number by 2.`}, "snowblind", nil},
+	{EdgeAbility{"inspiring", "Inspiring", "Defense", `Allies within 6" can use your Edge tokens as their own (even if they are not named pilots).`}, "snowblind", nil},
+	{EdgeAbility{"ghost", "Ghost", "Defense", `When you are attacked: Spend 1 Edge to subtract 1 pip from an enemy attack roll. If your current TMM is 4 or more, this ability costs 2 Edge.`}, "snowblind", nil},
+	{EdgeAbility{"low_profile", "Low-Profile", "Defense", `At the start of the Combat Phase, if you did not Sprint this turn: Spend 1 Edge. For the rest of the Turn, your miniature counts as if it were 1" tall when determining Line of Sight (for both attacking and being attacked).`}, "snowblind", []string{"BM"}},
+	{EdgeAbility{"cool_your_heels", "Cool Your Heels", "Heat", `During the End Phase, if you used Standstill movement this turn: Spend 1 Edge to reduce your Heat by 2.`}, "snowblind", []string{"BM"}},
+	{EdgeAbility{"saturation_salvo", "Saturation Salvo", "Indirect Fire", `After rolling to attack using your indirect fire (IF) value: Spend 1 Edge to reroll up to 3 attacks that missed.`}, "snowblind", nil},
+	{EdgeAbility{"knifefighter", "Knifefighter", "Defense", `When you are attacked from a range of 6" or less, before dice are rolled: Spend up to 4 Edge to increase the attacker's Target Number by the same amount, to a maximum of 12.`}, "snowblind", nil},
+	{EdgeAbility{"eager", "Eager", "Movement", `Before the first Movement Phase of the sortie (only): Spend 2 Edge to make a Ground movement up to your MV or 10", whichever is less. This does not count as your movement for the first turn.`}, "snowblind", nil},
+	{EdgeAbility{"high_flyer", "High Flyer", "Movement", `When using Jump movement, if you have no Heat: Spend 1 Edge to gain +4" movement this turn.`}, "snowblind", []string{"BM"}},
+}
+
+// For reports whether a pilot of this type may learn the ability (the card's type limit).
+func (a AcesEdgeAbility) For(pilotType string) bool {
+	return len(a.Only) == 0 || slices.Contains(a.Only, pilotType)
+}
 
 var acesAbilityByID = func() map[string]EdgeAbility {
 	m := map[string]EdgeAbility{}
 	for _, a := range AcesAbilityCatalog {
-		m[a.ID] = a
+		m[a.ID] = a.EdgeAbility
 	}
 	return m
 }()
@@ -239,20 +261,26 @@ func AcesAbilityByID(id string) (EdgeAbility, bool) {
 	return a, ok
 }
 
-// AcesAbilities are the Edge abilities a pilot of an Aces campaign may learn: Scouring Sands' pilots its box's twelve; Snowblind's (and a Custom force's)
-// those and Snowblind's twelve, its box adding them to the game (a force imported from Scouring Sands keeps what its pilots learned).
-func AcesAbilities(campaign string) []EdgeAbility {
+// AcesAbilities are the Edge Ability cards a pilot of an Aces campaign may learn: Scouring Sands' pilots its box's twelve; Snowblind's (and a Custom
+// force's) those and Snowblind's twelve, its box adding them to the game (a force imported from Scouring Sands keeps what its pilots learned).
+func AcesAbilities(campaign string) []AcesEdgeAbility {
 	if campaign == "scouring_sands" {
-		return AbilityCatalog
+		var out []AcesEdgeAbility
+		for _, a := range AcesAbilityCatalog {
+			if a.Box == "scouring_sands" {
+				out = append(out, a)
+			}
+		}
+		return out
 	}
 	return AcesAbilityCatalog
 }
 
-// ValidAcesAbility reports whether a pilot of an Aces campaign may learn an Edge ability.
-func ValidAcesAbility(campaign, id string) bool {
+// ValidAcesAbility reports whether a pilot of this type, in an Aces campaign, may learn an Edge ability.
+func ValidAcesAbility(campaign, pilotType, id string) bool {
 	for _, a := range AcesAbilities(campaign) {
 		if a.ID == id {
-			return true
+			return a.For(pilotType)
 		}
 	}
 	return false
@@ -267,11 +295,12 @@ func AcesAbilityIDs(campaign string) []string {
 	return out
 }
 
-// AcesAbilitiesJSON is every Aces Edge ability's ID and name, for the Aces ability cards and pickers (each picker offers its campaign's, AcesAbilityIDs).
+// AcesAbilitiesJSON is every Aces Edge Ability card (its rule as printed, and the pilot types it is limited to), for the Aces ability cards and pickers
+// (each picker offers its campaign's, AcesAbilityIDs, that its pilot's type may learn).
 var AcesAbilitiesJSON = func() string {
 	var list []acesAbilityEntry
 	for _, a := range AcesAbilityCatalog {
-		list = append(list, acesAbilityEntry{a.ID, a.Name, a.Category, AcesEffectTBD})
+		list = append(list, acesAbilityEntry{a.ID, a.Name, a.Category, a.Text, a.Only})
 	}
 	b, err := json.Marshal(list)
 	if err != nil {
