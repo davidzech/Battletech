@@ -28,13 +28,14 @@ type Campaign struct {
 	MinPlayers int    `json:"minPlayers"`
 	MaxPlayers int    `json:"maxPlayers"`
 	Era        string `json:"era"`
-	Icon       string `json:"icon"` // its box art, a square file in the site's static/ (the home page's campaign row)
+	Icon       string `json:"icon"`             // its box art, a square file in the site's static/ (the home page's campaign row)
+	Banner     string `json:"banner,omitempty"` // a 3:1 crop of its box art's 'Mechs, no text, in static/ (its campaign page's header)
 }
 
 // Campaigns are the Aces campaigns, in the order they came out.
 var Campaigns = []Campaign{
-	{ID: "scouring_sands", Name: "Scouring Sands", StartingPV: 400, MinStartingUnits: 8, StartingWarchest: 400, StartingPilotSP: 150, MinPilots: 2, MaxStartingPilots: 6, MinPlayers: 1, MaxPlayers: 6, Era: "ilClan", Icon: "aces-scouring-sands.jpg"},
-	{ID: "snowblind", Name: "Snowblind", StartingPV: 400, MinStartingUnits: 8, StartingWarchest: 400, StartingPilotSP: 150, MinPilots: 2, MaxStartingPilots: 6, MinPlayers: 1, MaxPlayers: 6, Era: "ilClan", Icon: "aces-snowblind.jpg"}, // the same start as Scouring Sands
+	{ID: "scouring_sands", Name: "Scouring Sands", StartingPV: 400, MinStartingUnits: 8, StartingWarchest: 400, StartingPilotSP: 150, MinPilots: 2, MaxStartingPilots: 6, MinPlayers: 1, MaxPlayers: 6, Era: "ilClan", Icon: "aces-scouring-sands.jpg", Banner: "aces-scouring-sands-banner.jpg"},
+	{ID: "snowblind", Name: "Snowblind", StartingPV: 400, MinStartingUnits: 8, StartingWarchest: 400, StartingPilotSP: 150, MinPilots: 2, MaxStartingPilots: 6, MinPlayers: 1, MaxPlayers: 6, Era: "ilClan", Icon: "aces-snowblind.jpg", Banner: "aces-snowblind-banner.jpg"}, // the same start as Scouring Sands
 	// Custom: a force for a campaign the site doesn't code (the players' own, or one not added yet), free-form: its sorties are
 	// whatever the players log, at the book's PV they enter.
 	{ID: "custom", Name: "Custom", StartingPV: 400, MinStartingUnits: 8, StartingWarchest: 400, StartingPilotSP: 150, MinPilots: 2, MaxStartingPilots: 6, MinPlayers: 1, MaxPlayers: 6},

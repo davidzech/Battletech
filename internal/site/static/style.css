@@ -869,7 +869,7 @@ h1.bt-title {
 /* The campaign page's title block: the campaign's emblem as a large crest on the empty right of the kicker and title, faded towards the text so it reads as an
    insignia behind the heading rather than an icon beside it. The text keeps its place at the left edge. Narrow pages, where it would sit under the title, drop it. */
 .page-head { position: relative; }
-.page-head > :not(.page-crest) { position: relative; }
+.page-head > :not(.page-crest, .page-banner) { position: relative; }
 .page-crest {
   position: absolute;
   right: 0;
@@ -887,6 +887,32 @@ h1.bt-title {
 }
 @media (max-width: 40rem) {
   .page-crest { display: none; }
+}
+/* An Aces campaign's pages (its campaign page, a force's pages, a sortie's): its box art's 'Mechs (a 3:1 crop) in place of the round crest, at the top right and larger, fading out towards the title on the left
+   and into the page below it. */
+/* Room for the art under a head holding its title; the Manage page's head holds only the kicker, its force name (drawn by aces.js) runs over the art. */
+.page-head:has(> .page-banner):has(> .bt-title) { min-height: 11.5rem; } /* the art's height (13rem from 1.5rem above): what follows starts below it */
+/* A long title runs over the art: a dark halo keeps it readable on a bright sky. */
+.page-head:has(> .page-banner) .bt-title, .page-head:has(> .page-banner) .kicker, .page-head:has(> .page-banner) + * .bt-title { text-shadow: 0 0 6px rgb(0 0 0 / 0.9), 0 2px 18px rgb(0 0 0 / 0.85); }
+.page-banner {
+  position: absolute;
+  top: -1.5rem;
+  right: 0;
+  height: 13rem;
+  aspect-ratio: 3;
+  max-width: 75%;
+  object-fit: cover;
+  object-position: center;
+  -webkit-mask-image: linear-gradient(to left, #000 45%, transparent), linear-gradient(to top, transparent, #000 40%);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(to left, #000 45%, transparent), linear-gradient(to top, transparent, #000 40%);
+  mask-composite: intersect;
+  pointer-events: none;
+  user-select: none;
+  z-index: -1; /* behind whatever the page draws over it (a title, the Manage page's force name) */
+}
+@media (max-width: 40rem) {
+  .page-banner { max-width: 100%; opacity: 0.45; }
 }
 
 /* The emblem's box is always square, whatever the image's shape: the image is fitted inside it whole, never cropped or stretched. */
