@@ -503,9 +503,9 @@ test('follows the Scouring Sands path from the overview to a sortie launch', asy
   await expect(opfor.first().locator('.mr-chip.crew')).toHaveText('3');
   // Under its AI deck; the commander marked with MekBay's chevron after the name, and "Commander" in yellow under the row.
   await expect(groups.nth(0).locator('.aces-opfor-deck')).toHaveText('Deck: Skirmisher[JMPS]');
-  await expect(opfor.first().locator('.mr-name .aces-commander-mark')).toBeVisible();
-  await expect(groups.nth(0).locator('.aces-opfor-meta')).toHaveText('Commander · Star Commander Maya');
-  await expect(groups.nth(0).locator('.aces-opfor-commander')).toHaveText('Commander');
+  await expect(opfor.first().locator('.mr-name .commander-mark')).toBeVisible();
+  await expect(groups.nth(0).locator('.force-meta')).toHaveText('Commander · Star Commander Maya');
+  await expect(groups.nth(0).locator('.force-commander')).toHaveText('Commander');
   await expect(groups.nth(1).locator('.mech-row')).toHaveCount(2);
   await opfor.first().hover();
   await expect(page.locator('.as-card').first()).toBeVisible();

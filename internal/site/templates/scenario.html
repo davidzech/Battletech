@@ -3,6 +3,7 @@
 <script src="/static/pilotcard.js" defer></script>
 <script src="/static/unitcard.js" defer></script>
 <script src="/static/unitlinks.js" defer></script>
+<script src="/static/forcelist.js" defer></script>
 <div class="page-head">{{template "crest" .}}<p class="kicker">{{.Campaign.MissionNumber .Scenario}}{{if .Scenario.Planet}} &middot; {{.Scenario.Planet}}{{end}}{{if .Scenario.Map}} &middot; {{.Scenario.Map}}{{end}}</p>
 <h1 class="bt-title">{{.Scenario.Title}}</h1></div>
 {{template "battlelock" .}}

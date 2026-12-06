@@ -538,7 +538,7 @@ func (l Library) load(name string) (*Campaign, bool) {
 			Branches:          lowerAll(outcome.Branches),
 			branchesListed:    outcome.Branches != nil,
 			BriefingHTML:      renderBriefing(briefing),
-			SetupHTML:         RenderMarkdown(setupBody, false),
+			SetupHTML:         forceUnitLists(RenderMarkdown(setupBody, false)),
 			OutcomeHTML:       RenderMarkdown(outcomeBody, true),
 			AftermathHTML:     renderBriefing(aftermath),
 			Aftermath:         outcome.Aftermath,
