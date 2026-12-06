@@ -494,6 +494,8 @@ test('follows the Scouring Sands path from the overview to a sortie launch', asy
   await dlg.locator('#deploy-cancel').click();
   // A sortie with an opposing force in its book (002 on the test server: a Timber Wolf with Star Commander Maya, and two Saviors in reserve) lists it,
   // the main force and its reserve apart, each a unit row with its Skill and its Alpha Strike card on hover.
+  // A card goes away when the page scrolls, as hovering a row out of view would make it: a tall window keeps the rows in view.
+  await page.setViewportSize({ width: 1280, height: 2400 });
   await page.goto(url + '002/');
   await expect(page.locator('#sortie-opfor')).toContainText('Probe');
   const groups = page.locator('#sortie-opfor .aces-opfor');
@@ -907,4 +909,58 @@ test('imports another of the account\u2019s forces', async ({ page }) => {
   await expect(page).toHaveURL(/\/aces\/custom\/[^/]+\/$/);
   await expect(page.locator('#aces-force-name')).toHaveText("Wolf's Dragoons");
   await expect(page.locator('#aces-pilots')).toContainText('Natasha');
+});
+
+// A Snowblind sortie's Reconnaissance options are ticked in the Start wizard, priced by the book; Complete sortie counts what an objective counts, and the
+// results its outcome text rewards are ticked.
+test('ticks a Snowblind sortie’s reconnaissance and counts its objectives', async ({ page }) => {
+  await newAccount(page, 'Ice Wolves');
+  const r = await page.request.post('/api/aces/force', { data: { name: 'Thule Watch', campaign: 'snowblind', pvLevel: 'standard', spLevel: 'standard',
+    pilots: [{ callsign: 'Steve', type: 'BM', sp: { skill: 150 } }, { callsign: 'Mario', type: 'CV', sp: { skill: 150 } }], units: ['BMMadCat_Prime'].concat(Array(7).fill('SVSaviorRepairVehicle')) } });
+  const { url, id } = await r.json();
+  await page.goto(url + '002/');
+  await expect(page.locator('#sortie-recon')).toContainText('Buy time to flank');
+  await page.locator('#sortie-launch').click();
+  const dlg = page.locator('#deploy-dialog');
+  // The options instead of a number to type: ticking one adds its price.
+  await expect(dlg.locator('#deploy-sortie-recon')).toHaveCount(0);
+  await expect(dlg.locator('.deploy-recon-total')).toHaveText('Reconnaissance: 0 SP');
+  await dlg.getByText('Buy time to flank (read 02-Z)').click();
+  await expect(dlg.locator('.deploy-recon-total')).toHaveText('Reconnaissance: 200 SP');
+  await dlg.locator('#deploy-cancel').click();
+
+  // 03 started with its storm option (200 SP).
+  const setup = await (await page.request.get('/api/aces/sortie/setup?force=' + id)).json();
+  const wolf = setup.units.find((u) => u.unit === 'BMMadCat_Prime').id;
+  const savior = setup.units.find((u) => u.unit === 'SVSaviorRepairVehicle').id;
+  const form = new URLSearchParams({ force: id, sortie_number: '3', sortie_name: 'x', book_pv: '1', players: '1', commander: 'Steve', recon_pick: '0' });
+  for (const [unit, pilot] of [[wolf, 'Steve'], [savior, 'Mario']]) {
+    form.append('p1_units', unit); form.append('p1_assign_unit', unit); form.append('p1_assign_pilot', pilot);
+  }
+  const res = await page.request.post('/api/aces/sortie/start', { headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, data: form.toString() });
+  expect(res.ok()).toBeTruthy();
+  // MekBay's record sheets: both came back undamaged.
+  const none = { armor: [0, 0], internal: [0, 0] };
+  expect((await page.request.post('/__test/battle-units', { data: { [wolf]: { id: wolf, state: none }, [savior]: { id: savior, state: none } } })).ok()).toBeTruthy();
+  await page.goto(url + '003/');
+  await page.locator('#sortie-launch').click();
+  await page.locator('#aces-complete-open').click();
+  const done = page.locator('#aces-complete-dialog');
+  await expect(done.locator('#aces-complete-step')).toHaveText('Outcome');
+  await done.getByText('Search & Rescue (primary)').click();
+  // Pirate Hunting counts the 'Mechs and vehicles destroyed: three, 300 SP.
+  await done.getByText('Pirate Hunting: \'Mechs and vehicles').click();
+  await done.getByRole('spinbutton', { name: 'How many: enemy \'Mech or vehicle destroyed' }).fill('3');
+  await expect(done.locator('.aces-complete-goal', { hasText: 'Pirate Hunting: \'Mechs and vehicles' }).locator('.aces-objective-sp')).toHaveText('300 SP');
+  // 03-M's 100 SP, ticked as a result: income 900 + 300 + 100, less the reconnaissance (200) and rearming the Timber Wolf (20).
+  await done.getByText('Read 03-M').click();
+  // Income 900 + 300 + 100, less the reconnaissance (200) and rearming the Timber Wolf (20; the Savior has no ammunition).
+  await expect(done.locator('#aces-complete-earnings')).toContainText('1,080');
+  // On Named pilots, either pilot can be the MVP: their row picks them as well as the checkbox.
+  for (let i = 0; i < 6 && (await done.locator('#aces-complete-step').textContent()) !== 'Named pilots'; i++) await done.locator('#aces-complete-next').click();
+  await expect(done.locator('#aces-complete-step')).toHaveText('Named pilots');
+  const mario = done.locator('.aces-pilot-line', { hasText: 'Mario' });
+  await mario.locator('.aces-crew-row').click();
+  await expect(mario.getByRole('checkbox', { name: 'MVP' })).toBeChecked();
+  await expect(done.locator('.aces-pilot-line', { hasText: 'Steve' }).getByRole('checkbox', { name: 'MVP' })).not.toBeChecked();
 });

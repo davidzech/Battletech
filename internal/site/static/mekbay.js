@@ -80,6 +80,16 @@
   // A coded campaign's sortie page launches that sortie: its number, name and book PV come with the dialog (data-sortie-*) and can't be changed.
   var sortieFixed = aces && !!dialog.dataset.sortieName;
   var sortie = sortieFixed ? { number: dialog.dataset.sortieNumber || '', name: dialog.dataset.sortieName, bookPV: dialog.dataset.sortiePv || '', recon: '' } : { number: '', name: '', bookPV: '', recon: '' };
+  // A book sortie's Reconnaissance options the force may take (data-sortie-recon: [{i, label, cost, max, read}]), ticked instead of typing what was spent;
+  // null when the book gives none. reconPicks: option index -> how many times taken.
+  var reconOptions = null;
+  try { if (dialog.dataset.sortieRecon) reconOptions = JSON.parse(dialog.dataset.sortieRecon); } catch (e) { reconOptions = null; }
+  var reconPicks = {};
+  function reconTotal() {
+    var t = 0;
+    (reconOptions || []).forEach(function (o) { t += (reconPicks[o.i] || 0) * o.cost; });
+    return t;
+  }
   function sortieLimit() { var n = parseInt(sortie.bookPV, 10); return n > 0 ? Math.round(n * pvPercent / 100) : 0; }
   function sortieProblem() {
     if (!aces) return '';
@@ -742,9 +752,42 @@
     });
     field('deploy-sortie-pv', 'Force PV', 'number', 'bookPV', { min: '1', max: '9999', placeholder: 'e.g. 300' });
     sortieBox.appendChild(el('div', 'sortie-calc deploy-sortie-limit', ''));
-    // What the players spent on Reconnaissance before the sortie (Sortie Setup step 3): the Sortie Log's Reconnaissance line when it is completed.
-    field('deploy-sortie-recon', 'Reconnaissance SP', 'number', 'recon', { min: '0', step: '1', placeholder: '0' }).parentNode.classList.add('wide');
+    // What the players spent on Reconnaissance before the sortie (Sortie Setup step 3): the Sortie Log's Reconnaissance line when it is completed. A book
+    // sortie with options lists them to tick (a count for one taken several times), priced by the book.
+    if (reconOptions) renderRecon();
+    else field('deploy-sortie-recon', 'Reconnaissance SP', 'number', 'recon', { min: '0', step: '1', placeholder: '0' }).parentNode.classList.add('wide');
     showSortieLimit();
+  }
+  function renderRecon() {
+    var box = el('div', 'deploy-sortie-row wide deploy-recon');
+    box.appendChild(el('span', 'deploy-sortie-label', 'Reconnaissance'));
+    if (!reconOptions.length) box.appendChild(el('p', 'muted', 'None of this sortie\u2019s options is open to your force.'));
+    var total = el('p', 'deploy-recon-total', '');
+    function showTotal() { total.textContent = 'Reconnaissance: ' + fmt(reconTotal()) + ' SP'; }
+    reconOptions.forEach(function (o) {
+      var row = el('label', 'outcome-field check themed-check deploy-recon-option');
+      var input = document.createElement('input');
+      if (o.max > 1) {
+        input.type = 'number'; input.min = '0'; input.max = String(o.max); input.step = '1'; input.className = 'deploy-recon-count';
+        input.value = String(reconPicks[o.i] || 0);
+        input.addEventListener('input', function () {
+          var n = parseInt(input.value, 10);
+          reconPicks[o.i] = isNaN(n) ? 0 : Math.max(0, Math.min(o.max, n));
+          showTotal(); saveState();
+        });
+      } else {
+        input.type = 'checkbox'; input.className = 'themed-box';
+        input.checked = !!reconPicks[o.i];
+        input.addEventListener('change', function () { reconPicks[o.i] = input.checked ? 1 : 0; showTotal(); saveState(); });
+      }
+      row.appendChild(input);
+      row.appendChild(el('span', null, o.label + (o.read ? ' (read ' + o.read + ')' : '')));
+      row.appendChild(el('b', 'deploy-recon-cost', o.cost ? fmt(o.cost) + ' SP' + (o.max > 1 ? ' each, up to ' + o.max : '') : 'Free'));
+      box.appendChild(row);
+    });
+    box.appendChild(total);
+    showTotal();
+    sortieBox.appendChild(box);
   }
   function showSortieLimit() {
     var note = sortieBox && sortieBox.querySelector('.deploy-sortie-limit');
@@ -1224,7 +1267,7 @@
       p.push({ u: ids, c: crew });
     }
     var o = { v: 1, n: playerCount, s: step, p: p, r: variants, k: commander };
-    if (aces) o.o = [sortie.number, sortie.name, sortie.bookPV, sortie.recon]; // the Aces sortie's number, name, book PV and reconnaissance SP
+    if (aces) o.o = [sortie.number, sortie.name, sortie.bookPV, sortie.recon, reconPicks]; // the Aces sortie's number, name, book PV, reconnaissance SP and options
     var json = JSON.stringify(o);
     return btoa(unescape(encodeURIComponent(json))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   }
@@ -1265,6 +1308,11 @@
     commander = typeof d.k === 'string' ? d.k : '';
     if (aces && Array.isArray(d.o)) {
       var recon = String(d.o[3] || '').slice(0, 6);
+      reconPicks = {};
+      if (reconOptions && d.o[4] && typeof d.o[4] === 'object') reconOptions.forEach(function (o) {
+        var n = parseInt(d.o[4][o.i], 10);
+        if (n > 0) reconPicks[o.i] = Math.min(o.max, n);
+      });
       sortie = sortieFixed ? { number: sortie.number, name: sortie.name, bookPV: sortie.bookPV, recon: recon }
         : { number: String(d.o[0] || '').slice(0, 3), name: String(d.o[1] || '').slice(0, 60), bookPV: String(d.o[2] || '').slice(0, 4), recon: recon };
       sortieBuilt = false;
@@ -1541,6 +1589,7 @@
     var cmd = effectiveCommander();
     if (cmd) body += '&commander=' + encodeURIComponent(cmd);
     if (aces) body += '&sortie_number=' + encodeURIComponent(sortie.number) + '&sortie_name=' + encodeURIComponent(sortie.name) + '&book_pv=' + encodeURIComponent(sortie.bookPV) + '&recon=' + encodeURIComponent(sortie.recon || '0');
+    if (aces && reconOptions) (reconOptions).forEach(function (o) { if (reconPicks[o.i] > 0) body += '&recon_pick=' + encodeURIComponent(o.i + ':' + reconPicks[o.i]); });
     fetch(startUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },

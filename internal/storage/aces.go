@@ -538,6 +538,9 @@ type AcesOperation struct {
 type AcesPlan struct {
 	Players   []AcesPlayerPlan `json:"players"`
 	Commander string           `json:"commander,omitempty"` // a pilot ID
+	// Recon are the book's Reconnaissance options taken (a coded campaign's sortie): how many times each, by its index in the sortie's options. Its SP is in
+	// AcesOperation.Recon; the keywords it grants are given when the sortie is completed.
+	Recon map[int]int `json:"recon,omitempty"`
 }
 
 // AcesPlayerPlan is one player's share of a sortie.
@@ -611,6 +614,14 @@ func (s *Store) migrateAces() error {
 		}
 		if err := tx.Commit(); err != nil {
 			return err
+		}
+	}
+	// A campaign coded since a force of it was made (Snowblind): the force follows its book from now on if nothing was played yet (no sortie logged or
+	// in progress); one with sorties logged by hand stays free-form, its log read as it was written.
+	for _, id := range aces.BookIDs() {
+		if _, err := s.db.Exec(s.q(`UPDATE aces_forces SET book = ? WHERE campaign = ? AND book = ''
+			AND id NOT IN (SELECT force_id FROM aces_sorties) AND id NOT IN (SELECT force_id FROM aces_operations)`), id, id); err != nil {
+			return fmt.Errorf("put the unplayed %s forces on its book: %w", id, err)
 		}
 	}
 	old, err := s.columnExists("aces_forces", "difficulty")

@@ -66,7 +66,18 @@
     return row;
   }
 
-  function primaryMet() { return rep.book ? !!state.objectives[0] : state.primaryMet; }
+  // A book's primary objectives: those marked primary (alternatives: one is met), else the first.
+  function primaries() {
+    var out = [];
+    rep.objectives.forEach(function (o, i) { if (o.primary) out.push(i); });
+    return out.length || !rep.objectives.length ? out : [0];
+  }
+  function primaryMet() { return rep.book ? primaries().some(function (i) { return !!state.objectives[i]; }) : state.primaryMet; }
+  // What a book's objective earns when met: its SP, and its SP for each one counted (never below 0 unless it may be).
+  function earned(o, i) {
+    var sp = o.sp + (o.eachSp ? o.eachSp * (state.counts[i] || 0) : 0);
+    return sp < 0 && !o.negative ? 0 : sp;
+  }
   // The destroyed units in the order the Damage step shows them: those still in the battle, then those removed in MekBay. The checks list them so too.
   function destroyed() {
     var gone = rep.units.filter(function (u) { return state.units[u.id].damage === 'destroyed'; });
@@ -95,10 +106,16 @@
   function compute() {
     var c = { primary: 0, other: 0, rearm: 0, wounded: 0, sizes: { destroyed: 0, crippled: 0, structure: 0, armor: 0 }, grants: rep.grants.slice() };
     if (rep.book) {
+      var prim = primaries();
       rep.objectives.forEach(function (o, i) {
         if (!state.objectives[i]) return;
-        if (i === 0) c.primary += o.sp; else c.other += o.sp;
+        if (prim.indexOf(i) >= 0) c.primary += earned(o, i); else c.other += earned(o, i);
         c.grants = c.grants.concat(o.grants);
+      });
+      (rep.results || []).forEach(function (r, i) {
+        if (!state.results[i]) return;
+        c.other += r.sp;
+        c.grants = c.grants.concat(r.grants);
       });
       rep.outcomes.forEach(function (o) { if (o.id === state.outcome) c.grants.push(o.name); });
       rep.keywords.forEach(function (k) { if (state.keywords.indexOf(k.id) >= 0) c.grants.push(k.name); }); // ticked on the Keywords step
@@ -246,17 +263,52 @@
   function drawOutcome() {
     var goals = el('div', 'outcome-mission aces-complete-section');
     if (rep.book) {
+      // Several primaries are alternatives: ticking one unticks the others.
+      var prim = primaries();
       rep.objectives.forEach(function (o, i) {
         var row = el('div', 'aces-complete-goal');
-        row.appendChild(check(o.label + (i === 0 ? ' (primary)' : ''), state.objectives[i], function (on) { state.objectives[i] = on; render(); }));
+        var isPrimary = prim.indexOf(i) >= 0;
+        var box = check(o.label + (isPrimary ? (prim.length > 1 ? ' (primary, or)' : ' (primary)') : ''), state.objectives[i], function (on) {
+          if (on && isPrimary) prim.forEach(function (j) { if (j !== i) state.objectives[j] = false; });
+          state.objectives[i] = on; render();
+        });
+        // What it counts, under its name until it is ticked (then the count asks for it).
+        if (o.note && !(o.eachSp && state.objectives[i])) box.lastChild.appendChild(el('span', 'aces-objective-note', o.note));
+        row.appendChild(box);
         if (o.grants.length) {
           var chips = el('ul', 'keyword-list');
           o.grants.forEach(function (k) { chips.appendChild(el('li', 'keyword-chip', k)); });
           row.appendChild(chips);
         }
-        row.appendChild(el('b', 'aces-objective-sp', commas(o.sp) + ' SP'));
+        // An objective that counts: how many, once it is met, its SP following the count.
+        var sp = el('b', 'aces-objective-sp', commas(state.objectives[i] ? earned(o, i) : (o.eachSp && !o.sp ? o.eachSp : o.sp)) + ' SP' + (o.eachSp && !o.sp && !state.objectives[i] ? ' each' : ''));
+        if (o.eachSp && state.objectives[i]) {
+          var count = number('How many: ' + o.of, state.counts[i], function (n) {
+            state.counts[i] = Math.min(999, n);
+            sp.textContent = commas(earned(o, i)) + ' SP';
+            changed();
+          });
+          count.classList.add('aces-goal-count');
+          row.appendChild(count);
+        }
+        row.appendChild(sp);
         goals.appendChild(row);
       });
+      // What the outcome text rewards beyond the objectives, ticked when it happened.
+      if ((rep.results || []).length && primaryMet()) {
+        goals.appendChild(el('span', 'outcome-label', 'Also rewarded'));
+        rep.results.forEach(function (r, i) {
+          var row = el('div', 'aces-complete-goal');
+          row.appendChild(check(r.label, state.results[i], function (on) { state.results[i] = on; render(); }));
+          if (r.grants.length) {
+            var chips = el('ul', 'keyword-list');
+            r.grants.forEach(function (k) { chips.appendChild(el('li', 'keyword-chip', k)); });
+            row.appendChild(chips);
+          }
+          if (r.sp) row.appendChild(el('b', 'aces-objective-sp', commas(r.sp) + ' SP'));
+          goals.appendChild(row);
+        });
+      }
       if (rep.outcomes.length && primaryMet()) {
         var how = el('div', 'aces-complete-outcomes');
         how.setAttribute('role', 'radiogroup');
@@ -631,6 +683,12 @@
         box.dataset.mvp = p.id;
         if (!state.mvp) box.classList.add('needs-input'); // the MVP is required: every eligible box pulses until one is picked
         side.appendChild(mvp);
+        // The pilot's row picks them too (the checkbox alone can untick).
+        line.classList.add('aces-mvp-choice');
+        row.addEventListener('click', function () {
+          if (state.mvp === p.id) return;
+          state.mvp = p.id; drawPilotCards(); changed();
+        });
       }
       line.appendChild(side);
       cards.appendChild(line);
@@ -684,7 +742,7 @@
     if (location.hash.indexOf(HASH) === 0 && window.history && history.replaceState) history.replaceState(history.state, '', location.pathname + location.search);
   }
   function fresh() {
-    var st = { objectives: {}, outcome: '', keywords: [], primaryMet: true, primary: 0, other: 0, cap: 0, waypoints: null, units: {}, mvp: '' };
+    var st = { objectives: {}, counts: {}, results: {}, outcome: '', keywords: [], primaryMet: true, primary: 0, other: 0, cap: 0, waypoints: null, units: {}, mvp: '' };
     rep.units.forEach(function (u) { st.units[u.id] = { damage: u.damage || '', lost: false, crew: u.crew || 'fine', removed: '', salvageRoll: '', crewRoll: '' }; });
     return st;
   }
@@ -695,6 +753,11 @@
     if (typeof saved.primaryMet === 'boolean') st.primaryMet = saved.primaryMet;
     ['primary', 'other', 'cap', 'waypoints'].forEach(function (k) { if (typeof saved[k] === 'number' && saved[k] >= 0) st[k] = Math.floor(saved[k]); });
     if (saved.objectives && typeof saved.objectives === 'object') Object.keys(saved.objectives).forEach(function (i) { if (rep.objectives[i]) st.objectives[i] = !!saved.objectives[i]; });
+    if (saved.counts && typeof saved.counts === 'object') Object.keys(saved.counts).forEach(function (i) {
+      var n = parseInt(saved.counts[i], 10);
+      if (rep.objectives[i] && rep.objectives[i].eachSp && n >= 0) st.counts[i] = Math.min(999, n);
+    });
+    if (saved.results && typeof saved.results === 'object') Object.keys(saved.results).forEach(function (i) { if ((rep.results || [])[i]) st.results[i] = !!saved.results[i]; });
     if (rep.outcomes.some(function (o) { return o.id === saved.outcome; })) st.outcome = saved.outcome;
     if (rep.pilots.some(function (p) { return p.id === saved.mvp; })) st.mvp = saved.mvp;
     if (Array.isArray(saved.keywords)) st.keywords = saved.keywords.filter(function (id) { return rep.keywords.some(function (k) { return k.id === id; }); });
@@ -715,12 +778,17 @@
   }
 
   function request() {
-    var objectives = [];
-    Object.keys(state.objectives).forEach(function (i) { if (state.objectives[i]) objectives.push(parseInt(i, 10)); });
+    var objectives = [], counts = {}, results = [];
+    Object.keys(state.objectives).forEach(function (i) {
+      if (!state.objectives[i]) return;
+      objectives.push(parseInt(i, 10));
+      if (rep.objectives[i] && rep.objectives[i].eachSp) counts[i] = state.counts[i] || 0;
+    });
+    Object.keys(state.results).forEach(function (i) { if (state.results[i] && primaryMet()) results.push(parseInt(i, 10)); });
     var units = {};
     Object.keys(state.units).forEach(function (id) { var u = state.units[id]; units[id] = { damage: u.damage, lost: u.lost, crew: u.crew, removed: u.removed }; });
     return {
-      force: dialog.dataset.force, playedOn: today(), objectives: objectives, outcome: state.outcome,
+      force: dialog.dataset.force, playedOn: today(), objectives: objectives, counts: counts, results: results, outcome: state.outcome,
       primaryMet: state.primaryMet, primary: state.primary, other: state.other, cap: state.cap,
       waypoints: state.waypoints || 0, units: units, mvp: state.mvp, keywords: rep.book ? state.keywords : []
     };

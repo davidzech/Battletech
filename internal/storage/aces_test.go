@@ -259,3 +259,46 @@ func TestAcesOperationRecon(t *testing.T) {
 		t.Errorf("after the migration: %+v", f.Operation)
 	}
 }
+
+// A campaign coded after a force of it was made (Snowblind): reopened, the force follows the book if nothing was played yet; one with a sortie logged by
+// hand stays free-form.
+func TestAcesUnplayedForcesJoinTheirBook(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "books.db")
+	s, err := OpenSQLite(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if _, err := s.EnsurePlaythrough(ctx, testAccount); err != nil {
+		t.Fatal(err)
+	}
+	newForce := func() string {
+		id, err := s.CreateAcesForce(ctx, testAccount, NewAcesForce{Name: "F", Campaign: "snowblind", PVLevel: "standard", SPLevel: "standard", StartingWarchest: 400,
+			Pilots: []NewAcesPilot{{Callsign: "Steve", Type: "BM"}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	unplayed, played := newForce(), newForce()
+	if err := s.EditAcesForce(ctx, testAccount, played, func(e *AcesEdit) error {
+		_, err := e.LogSortie(NewAcesSortie{PlayedOn: "2026-12-01", Number: 1, Name: "Crashing the Party", Win: true})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(`UPDATE aces_forces SET book = ''`); err != nil { // made while Snowblind was free-form
+		t.Fatal(err)
+	}
+	s.Close()
+	if s, err = OpenSQLite(path); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if f, _, _, _ := s.AcesForce(ctx, testAccount, unplayed); f.Book != "snowblind" {
+		t.Errorf("the unplayed force: book %q", f.Book)
+	}
+	if f, _, _, _ := s.AcesForce(ctx, testAccount, played); f.Book != "" {
+		t.Errorf("the force with a sortie logged by hand: book %q", f.Book)
+	}
+}

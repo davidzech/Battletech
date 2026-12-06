@@ -56,9 +56,10 @@
 </dialog>
 <footer>Unofficial fan project. BattleTech and MechWarrior are trademarks of their respective owners. Unit icons by <a href="https://github.com/MegaMek/mm-data" target="_blank" rel="noopener noreferrer">MegaMek Data</a>, <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>. <a href="https://github.com/davidzech/Battletech" target="_blank" rel="noopener noreferrer">Source</a> (<a href="https://github.com/davidzech/Battletech/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">GPL-3.0</a>; <a href="https://github.com/davidzech/Battletech/blob/main/NOTICE.md" target="_blank" rel="noopener noreferrer">notices</a>).<span class="build">Build <code>{{.Commit}}</code></span></footer>
 <script>
-// Animated open/close for <details class="fold"> (and the Manage page's Danger zone, <details class="danger-details">). Without this script (or without the Web
+// Animated open/close for <details class="fold"> (and the Manage page's Danger zone, <details class="danger-details">, and the Operation view's More options,
+// <details class="op-abort">). Without this script (or without the Web
 // Animations API) the browser's plain toggle still works.
-document.querySelectorAll('details.fold, details.danger-details').forEach(function(d){
+document.querySelectorAll('details.fold, details.danger-details, details.op-abort').forEach(function(d){
   var s=d.querySelector('summary'),b=d.querySelector('.fold-body'),a=null;
   if(!s||!b||!b.animate)return;
   var reduce=window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -120,7 +121,7 @@ document.querySelectorAll('.waypoint').forEach(function(w){
 {{define "crest"}}{{if .Campaign}}{{with .Campaign.IconURL}}<img class="page-crest" src="{{.}}" alt="">{{end}}{{else if .AcesCampaign.Icon}}<img class="page-crest round" src="/static/{{.AcesCampaign.Icon}}" alt="">{{end}}{{end}}
 {{/* The Start sortie dialog of an Aces force (mekbay.js in its Aces mode), on its force page and, for a coded campaign, its sortie pages (with the sortie fixed). */}}
 {{define "acesdeploy"}}<button type="button" id="deploy-open" hidden>{{if .InProgress}}View sortie{{else}}Start sortie{{end}}</button>
-<dialog id="deploy-dialog" class="deploy" aria-labelledby="deploy-title" data-mode="aces" data-term="sortie" data-force="{{.Force}}" data-load-url="/api/aces/sortie/setup?force={{.Force}}" data-start-url="/api/aces/sortie/start" data-abort-url="/api/aces/sortie/abort" data-pv-percent="{{.PVPercent}}" data-pv-level="{{.PVLevel}}" data-in-progress="{{if .InProgress}}1{{end}}" data-operation-url="{{.OperationURL}}"{{if .BattleCache}} data-cached-status="{{.BattleCache}}"{{end}} data-sortie-title="{{.Title}}"{{if .FixedName}} data-sortie-number="{{.FixedNumber}}" data-sortie-name="{{.FixedName}}" data-sortie-pv="{{.FixedPV}}"{{end}} data-commander="1" data-default-players="{{.MinPlayers}}" data-min-players="{{.MinPlayers}}" data-max-players="{{.MaxPlayers}}" data-pilots="{{.Pilots}}">
+<dialog id="deploy-dialog" class="deploy" aria-labelledby="deploy-title" data-mode="aces" data-term="sortie" data-force="{{.Force}}" data-load-url="/api/aces/sortie/setup?force={{.Force}}" data-start-url="/api/aces/sortie/start" data-abort-url="/api/aces/sortie/abort" data-pv-percent="{{.PVPercent}}" data-pv-level="{{.PVLevel}}" data-in-progress="{{if .InProgress}}1{{end}}" data-operation-url="{{.OperationURL}}"{{if .BattleCache}} data-cached-status="{{.BattleCache}}"{{end}} data-sortie-title="{{.Title}}"{{if .FixedName}} data-sortie-number="{{.FixedNumber}}" data-sortie-name="{{.FixedName}}" data-sortie-pv="{{.FixedPV}}"{{end}}{{if .FixedRecon}} data-sortie-recon="{{.FixedRecon}}"{{end}} data-commander="1" data-default-players="{{.MinPlayers}}" data-min-players="{{.MinPlayers}}" data-max-players="{{.MaxPlayers}}" data-pilots="{{.Pilots}}">
 <div class="deploy-head">
 <h2 id="deploy-title" tabindex="-1" autofocus>Start sortie</h2>
 <div class="deploy-players" id="deploy-players" hidden>
@@ -145,7 +146,7 @@ document.querySelectorAll('.waypoint').forEach(function(w){
 <div class="op-actions" id="op-actions" hidden>
 <button type="button" class="button button-outline button-large" id="aces-complete-open">Complete sortie</button>
 <details class="op-abort" id="op-abort"><summary>More options</summary>
-<button type="button" class="button button-outline button-large danger" id="abort-open">Abort sortie</button>
+<div class="fold-body"><button type="button" class="button button-outline button-large danger" id="abort-open">Abort sortie</button></div>
 </details>
 </div>
 <p id="deploy-error" class="form-error" role="alert"></p>

@@ -9,7 +9,8 @@
 #
 # The opposing forces are from FolkFirebrand's aces-companion (GPL-3.0, src/lib/campaign-books/scouring-sands.ts; see NOTICE.md): units, Skill, AI deck and
 # deployment only. Its book quirks are kept: 014 prints no unit 3 (six units), 003 says "5-9" for its four reserve units, and 004 numbers its emplacements
-# 5, 7, 9, 11. The emplacements aren't in the unit catalog yet, so they stand as comments.
+# 5, 7, 9, 11. Emplacements stand as comments: MekBay has no emplacement units, and the players set them up from the book's map and track them on the
+# table (a die), so the site never builds or lists them.
 #
 # A sortie's opposing force (opfor:) is built in MekBay as the operation's enemy force when the sortie starts: its name, the PV the book prints, the Aces
 # Command deck and starting card, and its units: each a unit by its MekBay name (data/units.json's name; checked against the catalog) with skill (Alpha
@@ -96,7 +97,7 @@ sorties:
       command_deck: MechWarrior
       starting_card: A
       units:
-        # 2x Heavy Emplacement (AC/20), Skill 4: not in the unit catalog yet (its MekBay name to come)
+        # 2x Heavy Emplacement (AC/20), Skill 4: on the table only (see the top)
         - {unit: BMBaboon_6, skill: 3, deck: "Scout"}
         - {unit: BMKraken_5, skill: 3, deck: "Juggernaut"}
         - {unit: BMLocustIIC_4, skill: 3, deck: "Striker", deploy: reserve}
@@ -123,7 +124,7 @@ sorties:
         - {unit: BAElementalBattleArmor_APGaussSqd5, skill: 3, deck: "Ambusher[Infantry]", count: 2}
         - {unit: BMRifleman_C3, skill: 3, deck: "Sniper"}
         - {unit: BMThor_A, skill: 3, deck: "Sniper", commander: true}
-        # 4x Medium Emplacement (2x AC/5), Skill 4: not in the unit catalog yet (its MekBay name to come)
+        # 4x Medium Emplacement (2x AC/5), Skill 4: on the table only (see the top)
     objectives:
       - {label: Recover Supplies, sp: 0, grants: [recovered]}
       - {label: Destroy the Supplies, sp: 900}
@@ -216,7 +217,7 @@ sorties:
       command_deck: MechWarrior
       starting_card: A
       units:
-        # 2x Medium Emplacement (2x AC/5), Skill 4: not in the unit catalog yet (its MekBay name to come)
+        # 2x Medium Emplacement (2x AC/5), Skill 4: on the table only (see the top)
         - {unit: BAElementalBattleArmor_APGaussSqd5, skill: 3, deck: "Ambusher[Infantry]", commander: true}
         - {unit: BAElementalBattleArmor_APGaussSqd5, skill: 3, deck: "Ambusher[Infantry]", count: 2}
         - {unit: BMThor_A, skill: 3, deck: "Sniper", deploy: reserve}
@@ -239,8 +240,8 @@ sorties:
       command_deck: Star Captain
       starting_card: B
       units:
-        # 2x Heavy Emplacement (AC/20), Skill 4: not in the unit catalog yet (its MekBay name to come)
-        # 2x Medium Emplacement (2x AC/5), Skill 4: not in the unit catalog yet (its MekBay name to come)
+        # 2x Heavy Emplacement (AC/20), Skill 4: on the table only (see the top)
+        # 2x Medium Emplacement (2x AC/5), Skill 4: on the table only (see the top)
         - {unit: BMThunderboltIIC, skill: 3, deck: "Brawler"}
         - {unit: BMKraken_3, skill: 3, deck: "Missile Boat", commander: true}
         - {unit: BMMarauderIIC_6, skill: 3, deck: "Skirmisher"}
@@ -286,7 +287,7 @@ sorties:
       command_deck: Star Captain
       starting_card: A
       units:
-        # 4x Medium Emplacement (2x AC/5), Skill 4: not in the unit catalog yet (its MekBay name to come)
+        # 4x Medium Emplacement (2x AC/5), Skill 4: on the table only (see the top)
         - {unit: BMThor_A, skill: 3, deck: "Brawler", commander: true}
         - {unit: BMMarauderIIC_6, skill: 3, deck: "Skirmisher[JMPS]"}
         - {unit: BMRifleman_C3, skill: 3, deck: "Sniper"}
@@ -424,7 +425,7 @@ sorties:
       command_deck: Star Captain
       starting_card: A
       units:
-        # 4x Medium Emplacement (2x AC/5), Skill 4: not in the unit catalog yet (its MekBay name to come)
+        # 4x Medium Emplacement (2x AC/5), Skill 4: on the table only (see the top)
         - {unit: BMThunderboltIIC, skill: 2, deck: "Brawler", commander: true, deploy: reserve}
         - {unit: BMThor_H, skill: 3, deck: "Skirmisher", deploy: reserve}
         - {unit: BAElementalBattleArmor_APGaussSqd5, skill: 3, deck: "Ambusher[Infantry]", deploy: reserve, count: 4}

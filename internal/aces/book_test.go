@@ -1,6 +1,7 @@
 package aces
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -52,27 +53,18 @@ func TestScouringSandsBook(t *testing.T) {
 // What a force can play: the openings, then the open branches of its last completed sortie, by the keywords it holds.
 func TestBookAvailable(t *testing.T) {
 	b, _ := BookFor("scouring_sands")
-	keys := func(m map[string]bool) string {
-		var out []string
-		for _, s := range b.Sorties {
-			if m[s.ID] {
-				out = append(out, s.ID)
-			}
-		}
-		return strings.Join(out, ",")
-	}
 	if got := keys(b.Available(nil, nil)); got != "001,002,003" {
 		t.Errorf("at the start: %s", got)
 	}
 	done := map[string]bool{"001": true, "004": true}
-	if got := keys(b.Available(done, map[string]bool{"hidden_raid": true})); got != "001,004,008" {
+	if got := keys(b.Available(done, Held{"hidden_raid": 1})); got != "001,004,008" {
 		t.Errorf("after 04 without the supplies: %s", got)
 	}
-	if got := keys(b.Available(done, map[string]bool{"recovered": true})); got != "001,004,007,008" {
+	if got := keys(b.Available(done, Held{"recovered": 1})); got != "001,004,007,008" {
 		t.Errorf("after 04 with them: %s", got)
 	}
 	done = map[string]bool{"003": true, "006": true, "007": true, "010": true, "012": true, "015": true}
-	if got := keys(b.Available(done, map[string]bool{"artillery": true})); got != "003,006,007,010,012,015,018" {
+	if got := keys(b.Available(done, Held{"artillery": 1})); got != "003,006,007,010,012,015,018" {
 		t.Errorf("after 15 with artillery: %s", got)
 	}
 	if got := keys(b.Available(done, nil)); got != "003,006,007,010,012,015,019" {
@@ -84,12 +76,17 @@ func TestBookAvailable(t *testing.T) {
 func TestParseBookRefusesBrokenBooks(t *testing.T) {
 	base := "id: x\nkeywords: [{id: k, name: K}]\nopenings: [{label: Go, to: \"01\"}]\nsorties:\n"
 	for name, body := range map[string]string{
-		"unknown field":         "  - {id: \"01\", title: A, force_pv: 100, finale: true, colour: red}\n",
-		"branch to nowhere":     "  - {id: \"01\", title: A, force_pv: 100, branches: [{label: On, to: \"09\"}]}\n",
-		"branch backwards":      "  - {id: \"01\", title: A, force_pv: 100, branches: [{label: On, to: \"02\"}]}\n  - {id: \"02\", title: B, force_pv: 100, branches: [{label: Back, to: \"01\"}]}\n",
-		"unregistered keyword":  "  - {id: \"01\", title: A, force_pv: 100, finale: true, grants: [nope]}\n",
-		"tested, never granted": "  - {id: \"01\", title: A, force_pv: 100, branches: [{label: On, to: \"02\", requires: k}]}\n  - {id: \"02\", title: B, force_pv: 100, finale: true}\n",
-		"leads nowhere":         "  - {id: \"01\", title: A, force_pv: 100}\n",
+		"unknown field":          "  - {id: \"01\", title: A, force_pv: 100, finale: true, colour: red}\n",
+		"branch to nowhere":      "  - {id: \"01\", title: A, force_pv: 100, branches: [{label: On, to: \"09\"}]}\n",
+		"branch backwards":       "  - {id: \"01\", title: A, force_pv: 100, branches: [{label: On, to: \"02\"}]}\n  - {id: \"02\", title: B, force_pv: 100, branches: [{label: Back, to: \"01\"}]}\n",
+		"unregistered keyword":   "  - {id: \"01\", title: A, force_pv: 100, finale: true, grants: [nope]}\n",
+		"tested, never granted":  "  - {id: \"01\", title: A, force_pv: 100, branches: [{label: On, to: \"02\", requires: k}]}\n  - {id: \"02\", title: B, force_pv: 100, finale: true}\n",
+		"leads nowhere":          "  - {id: \"01\", title: A, force_pv: 100}\n",
+		"plain keyword counted":  "  - {id: \"01\", title: A, force_pv: 100, finale: true, grants: [k-2]}\n",
+		"each counting nothing":  "  - {id: \"01\", title: A, force_pv: 100, finale: true, objectives: [{label: O, sp: 0, each: {sp: 100}}]}\n",
+		"recon with negative SP": "  - {id: \"01\", title: A, force_pv: 100, finale: true, recon: [{label: R, sp: -5}]}\n",
+		"recon needs unknown":    "  - {id: \"01\", title: A, force_pv: 100, finale: true, recon: [{label: R, sp: 5, requires: [nope]}]}\n",
+		"empty result":           "  - {id: \"01\", title: A, force_pv: 100, finale: true, results: [{label: R}]}\n",
 	} {
 		if _, err := parseBook([]byte(base + body)); err == nil {
 			t.Errorf("%s: accepted", name)
@@ -102,11 +99,11 @@ func TestParseBookRefusesBrokenBooks(t *testing.T) {
 func TestBranchKind(t *testing.T) {
 	b, _ := BookFor("scouring_sands")
 	s4, _ := b.Sortie("004")
-	if s4.Branches[0].Kind(nil) != BranchLocked || s4.Branches[0].Kind(map[string]bool{"recovered": true}) != BranchUnlocked || s4.Branches[1].Kind(nil) != BranchAlways {
-		t.Errorf("004's branches: %v %v %v", s4.Branches[0].Kind(nil), s4.Branches[0].Kind(map[string]bool{"recovered": true}), s4.Branches[1].Kind(nil))
+	if s4.Branches[0].Kind(nil) != BranchLocked || s4.Branches[0].Kind(Held{"recovered": 1}) != BranchUnlocked || s4.Branches[1].Kind(nil) != BranchAlways {
+		t.Errorf("004's branches: %v %v %v", s4.Branches[0].Kind(nil), s4.Branches[0].Kind(Held{"recovered": 1}), s4.Branches[1].Kind(nil))
 	}
 	s15, _ := b.Sortie("015")
-	if s15.Branches[1].Kind(nil) != BranchUnlocked || s15.Branches[1].Kind(map[string]bool{"artillery": true}) != BranchLocked {
+	if s15.Branches[1].Kind(nil) != BranchUnlocked || s15.Branches[1].Kind(Held{"artillery": 1}) != BranchLocked {
 		t.Error("015's Defend Rhodes is open without Artillery, locked with it")
 	}
 	s10, _ := b.Sortie("010")
@@ -145,7 +142,7 @@ func TestBookOpFor(t *testing.T) {
 	if u := o.UnitsFor(nil); len(u) != 3 || u[0].Commander || !u[2].Commander {
 		t.Errorf("lacking k: %+v", u)
 	}
-	if u := o.UnitsFor(map[string]bool{"k": true}); len(u) != 2 || !u[0].Commander {
+	if u := o.UnitsFor(Held{"k": 1}); len(u) != 2 || !u[0].Commander {
 		t.Errorf("holding k: %+v", u)
 	}
 	for name, units := range map[string]string{
@@ -169,7 +166,7 @@ func TestBookOpFor(t *testing.T) {
 		t.Errorf("001's OpFor: %+v", s1.OpFor)
 	}
 	s11, _ := ss.Sortie("011")
-	if len(s11.OpFor.UnitsFor(nil)) != len(s11.OpFor.UnitsFor(map[string]bool{"hidden_raid": true}))+1 {
+	if len(s11.OpFor.UnitsFor(nil)) != len(s11.OpFor.UnitsFor(Held{"hidden_raid": 1}))+1 {
 		t.Error("011 adds a Bane without Hidden Raid")
 	}
 	for _, so := range ss.Sorties {
@@ -177,4 +174,121 @@ func TestBookOpFor(t *testing.T) {
 			t.Errorf("sortie %s has no OpFor", so.ID)
 		}
 	}
+}
+
+// Snowblind's book loads and checks out: 20 sorties from three openings, every route ending at 18, 19 or 20; its counted keywords add up, and the branches
+// test their totals after the sortie's own grants.
+func TestSnowblindBook(t *testing.T) {
+	b, ok := BookFor("snowblind")
+	if !ok {
+		t.Fatal("no Snowblind book")
+	}
+	if len(b.Sorties) != 20 || len(b.Openings) != 3 || b.Theater != "Thule" || b.StartingWarchest != 400 {
+		t.Fatalf("the book: %d sorties, %d openings, %q, %d SP", len(b.Sorties), len(b.Openings), b.Theater, b.StartingWarchest)
+	}
+	var walk func(id string, path []string)
+	ends := map[string]bool{}
+	walk = func(id string, path []string) {
+		s, ok := b.Sortie(id)
+		if !ok {
+			t.Fatalf("no sortie %s on %v", id, path)
+		}
+		if s.Finale {
+			ends[id] = true
+			return
+		}
+		for _, br := range s.Branches {
+			walk(br.To, append(path, id))
+		}
+	}
+	for _, o := range b.Openings {
+		walk(o.To, nil)
+	}
+	if len(ends) != 3 || !ends["018"] || !ends["019"] || !ends["020"] {
+		t.Errorf("the finales reached: %v", ends)
+	}
+
+	// Joiner keywords add up: 07's Joiner-1 and 11's Joiner-2 and 16's Joiner-4 make 7, enough for 19; 14's Joiner-2 and 16's alone, 6.
+	held := Held{}
+	for _, g := range []string{"joiner-1", "safe", "joiner-2"} {
+		held.Add(g)
+	}
+	if held["joiner"] != 3 || !held.Has("joiner-2") || !held.Has("joiner-3") || held.Has("joiner-4") || !held.Has("safe") || held.Has("rescue") {
+		t.Errorf("held: %v", held)
+	}
+	s16, _ := b.Sortie("016")
+	held.Add("joiner-4")
+	if !s16.Branches[0].Open(held) || s16.Branches[1].Open(held) {
+		t.Errorf("16 with Joiner-7: %v", held)
+	}
+	if few := (Held{"joiner": 4}); s16.Branches[0].Open(few) || !s16.Branches[1].Open(few) {
+		t.Error("16 with Joiner-4 goes to 20")
+	}
+	if b.KeywordName("joiner-2") != "Joiner-2" || b.CondName("joiner-5") != "Joiner 5+" || b.CondName("safe") != "Safe" || b.RequirementText(s16.Branches[1]) != "not with Joiner 5+" {
+		t.Errorf("names: %q %q %q", b.KeywordName("joiner-2"), b.CondName("joiner-5"), b.RequirementText(s16.Branches[1]))
+	}
+	if got := strings.Join(b.HeldNames(Held{"safe": 1, "joiner": 3, "pirate_hunter": 2}), ", "); got != "Safe, Joiner-3, Pirate-Hunter-2" {
+		t.Errorf("held names: %q", got)
+	}
+
+	// 07 offers 11 only with Joiner-2 and 12 only with Pirate-Hunter-1 or more.
+	done := map[string]bool{"001": true, "004": true, "007": true}
+	if got := keys(b.Available(done, Held{"joiner": 1})); got != "001,004,007,013,014" {
+		t.Errorf("after 07 with Joiner-1: %s", got)
+	}
+	if got := keys(b.Available(done, Held{"joiner": 2, "pirate_hunter": 1})); got != "001,004,007,011,012,013,014" {
+		t.Errorf("after 07 with Joiner-2 and Pirate-Hunter-1: %s", got)
+	}
+
+	// Reconnaissance: 14's air support costs 100 less with Safe; 11-X needs Safe, Rescue or Burned; 18's emplacements are bought up to three times.
+	s14, _ := b.Sortie("014")
+	if air := s14.Recon[1]; air.Cost(nil) != 200 || air.Cost(Held{"safe": 1}) != 100 {
+		t.Errorf("14's air support: %d, %d with Safe", air.Cost(nil), air.Cost(Held{"safe": 1}))
+	}
+	s11, _ := b.Sortie("011")
+	if x := s11.Recon[0]; x.Offered(nil) || !x.Offered(Held{"burned": 1}) || !s11.Recon[1].Offered(nil) {
+		t.Error("11-X is offered with Safe, Rescue or Burned only")
+	}
+	s18, _ := b.Sortie("018")
+	if e := s18.Recon[1]; e.Max != 3 || e.SP != 120 || e.Offered(nil) || !e.Offered(Held{"stockpile": 1}) {
+		t.Errorf("18's emplacements: %+v", e)
+	}
+	if s18.OpFor2 == nil || s18.OpFor2.Name != "Joiner Cavalry Star" || len(s18.Forces()) != 2 {
+		t.Errorf("18 fields two opposing forces: %+v", s18.OpFor2)
+	}
+	s04, _ := b.Sortie("004")
+	if s04.Allies == nil || s04.Allies.StartingCard != "E" || len(s04.Forces()) != 2 {
+		t.Errorf("04 has the Joiner convoy as allies: %+v", s04.Allies)
+	}
+
+	// Objectives: 04's two primaries are alternatives, its secondary counts vehicles; 08's secondary can go below 0, 06's primary can't.
+	if p := s04.Primaries(); len(p) != 2 || p[0] != 0 || p[1] != 1 {
+		t.Errorf("04's primaries: %v", p)
+	}
+	if s := s04.Objectives[2]; s.Earned(0) != 0 || s.Earned(3) != 450 {
+		t.Errorf("04's Smooth Ride: %d, %d", s.Earned(0), s.Earned(3))
+	}
+	s08, _ := b.Sortie("008")
+	if s := s08.Objectives[1]; s.Earned(0) != 600 || s.Earned(3) != -300 {
+		t.Errorf("08's casualties: %d, %d", s.Earned(0), s.Earned(3))
+	}
+	s06, _ := b.Sortie("006")
+	if d := s06.Objectives[0]; d.Earned(3) != 900 || d.Earned(13) != 0 {
+		t.Errorf("06's city: %d, %d", d.Earned(3), d.Earned(13))
+	}
+	if p := s06.Primaries(); len(p) != 1 || p[0] != 0 {
+		t.Errorf("06's primary is its first: %v", p)
+	}
+}
+
+// keys lists a set of sortie IDs in order.
+func keys(m map[string]bool) string {
+	var out []string
+	for id, ok := range m {
+		if ok {
+			out = append(out, id)
+		}
+	}
+	slices.Sort(out)
+	return strings.Join(out, ",")
 }

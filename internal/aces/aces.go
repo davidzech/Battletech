@@ -34,8 +34,8 @@ type Campaign struct {
 // Campaigns are the Aces campaigns, in the order they came out.
 var Campaigns = []Campaign{
 	{ID: "scouring_sands", Name: "Scouring Sands", StartingPV: 400, MinStartingUnits: 8, StartingWarchest: 400, StartingPilotSP: 150, MinPilots: 2, MaxStartingPilots: 6, MinPlayers: 1, MaxPlayers: 6, Era: "ilClan", Icon: "aces-scouring-sands.jpg"},
-	{ID: "snowblind", Name: "Snowblind", StartingPV: 400, MinStartingUnits: 8, StartingWarchest: 400, StartingPilotSP: 150, MinPilots: 2, MaxStartingPilots: 6, MinPlayers: 1, MaxPlayers: 6, Era: "ilClan", Icon: "aces-snowblind.jpg"}, // assumed like Scouring Sands
-	// Custom: a force for a campaign the site doesn't code (the players' own, or one not added yet), free-form like Snowblind until it is coded: its sorties are
+	{ID: "snowblind", Name: "Snowblind", StartingPV: 400, MinStartingUnits: 8, StartingWarchest: 400, StartingPilotSP: 150, MinPilots: 2, MaxStartingPilots: 6, MinPlayers: 1, MaxPlayers: 6, Era: "ilClan", Icon: "aces-snowblind.jpg"}, // the same start as Scouring Sands
+	// Custom: a force for a campaign the site doesn't code (the players' own, or one not added yet), free-form: its sorties are
 	// whatever the players log, at the book's PV they enter.
 	{ID: "custom", Name: "Custom", StartingPV: 400, MinStartingUnits: 8, StartingWarchest: 400, StartingPilotSP: 150, MinPilots: 2, MaxStartingPilots: 6, MinPlayers: 1, MaxPlayers: 6},
 }

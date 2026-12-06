@@ -117,6 +117,12 @@
   function typeName(code) { var t = (setup.types || []).filter(function (x) { return x.code === code; })[0]; return t ? t.name : code; }
   function portraitURL(file) { return '/portraits/' + encodeURIComponent(file); }
   if (typeof AbilityCard !== 'undefined') AbilityCard.setCatalog(setup.abilities || []);
+  // The Edge abilities this campaign's pilots may learn (Scouring Sands' box's; Snowblind adds its own): every Aces ability has its card, but a picker offers
+  // only these.
+  function pickable() {
+    var ids = setup.pickable;
+    return (setup.abilities || []).filter(function (a) { return !ids || ids.indexOf(a.id) >= 0; });
+  }
 
   // The Edge ability slots, as the Classic start wizard has them (campaign.js): one combo box per ability the pilot's level pays for, each with the
   // ability's card under it, and an ability chosen in one slot disabled in the others. chosen is the pilot's list, kept n long ('' for a slot not yet
@@ -140,7 +146,7 @@
     for (var k = 0; k < n; k++) (function (k) {
       var slot = el('div', 'skill-slot');
       var label = el('label', null, 'Edge ability' + (n > 1 ? ' ' + (k + 1) : ''));
-      var sel = AbilityCard.select('aces-ability-' + k, setup.abilities || []);
+      var sel = AbilityCard.select('aces-ability-' + k, pickable());
       label.setAttribute('for', sel.id);
       sel.value = chosen[k] || '';
       sel.addEventListener('change', function () { chosen[k] = sel.value; sync(); onChange(); });
@@ -662,7 +668,7 @@
       var exists = {}, claimed = {}, types = {}, abilities = {};
       portraits.forEach(function (q) { exists[q.file] = true; });
       (setup.types || []).forEach(function (t) { types[t.code] = true; });
-      (setup.abilities || []).forEach(function (a) { abilities[a.id] = true; });
+      pickable().forEach(function (a) { abilities[a.id] = true; }); // a restored choice must be one this campaign offers
       for (var i = 0; i < pilotCount(); i++) {
         var sv = saved[i] && typeof saved[i] === 'object' ? saved[i] : {};
         var p = { name: str(sv.n, 30), type: types[sv.t] ? sv.t : 'BM', portrait: '', sp: { skill: 0, edge_tokens: 0, edge_abilities: 0 }, abilities: [], mvps: Math.min(posInt(sv.m), 999) };

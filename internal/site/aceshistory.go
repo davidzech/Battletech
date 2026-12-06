@@ -96,7 +96,7 @@ func acesPilotHistory(before, after pilot.AcesPilot) (kind, text string) {
 	var learned []string
 	for _, a := range after.Abilities {
 		if !slices.Contains(before.Abilities, a) {
-			if ab, ok := pilot.AbilityByID(a); ok {
+			if ab, ok := pilot.AcesAbilityByID(a); ok {
 				learned = append(learned, ab.Name)
 			}
 		}

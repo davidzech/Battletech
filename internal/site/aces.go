@@ -132,16 +132,17 @@ type acesSetup struct {
 	Difficulties []aces.Difficulty `json:"difficulties"`
 	Types        json.RawMessage   `json:"types"`
 	Ladders      json.RawMessage   `json:"ladders"`
-	Abilities    json.RawMessage   `json:"abilities"`
+	Abilities    json.RawMessage   `json:"abilities"` // every Aces Edge ability, for their cards
+	Pickable     []string          `json:"pickable"`  // the ones this campaign's pilots may learn (pilot.AcesAbilities)
 	Portraits    json.RawMessage   `json:"portraits"`
 	Rules        map[string]int    `json:"rules"`
 	Default      string            `json:"defaultDifficulty"`
 }
 
-func acesSetupJSON() string {
+func acesSetupJSON(campaign string) string {
 	b, err := json.Marshal(acesSetup{
 		Campaigns: aces.Campaigns, Difficulties: aces.Difficulties, Default: aces.DefaultDifficulty, Types: json.RawMessage(pilot.AcesTypesJSON), Ladders: json.RawMessage(pilot.AcesLaddersJSON),
-		Abilities: json.RawMessage(pilot.AcesAbilitiesJSON), Portraits: json.RawMessage(pilot.PortraitsJSON()),
+		Abilities: json.RawMessage(pilot.AcesAbilitiesJSON), Pickable: pilot.AcesAbilityIDs(campaign), Portraits: json.RawMessage(pilot.PortraitsJSON()),
 		Rules: map[string]int{"spPerPV": aces.SPPerPV, "sellPerPV": aces.SellPerPV, "mvpBonus": aces.MVPBonus, "maxPilots": aces.MaxPilots,
 			"maxUnits": aces.MaxUnits, "rearm": aces.RearmRate, "wounded": aces.WoundedRate, "newPilot": aces.NewPilotRate,
 			"armor": aces.RepairRate(aces.DamageArmor), "structure": aces.RepairRate(aces.DamageStructure), "crippled": aces.RepairRate(aces.DamageCrippled),
@@ -242,7 +243,7 @@ func (s *Server) acesCampaignPage(w http.ResponseWriter, r *http.Request) {
 		s.notFound(w, r)
 		return
 	}
-	p := Page{Title: c.Name + " | Aces", Crumbs: []Crumb{{Label: c.Name, URL: acesCampaignURL(c.ID)}}, AcesSetup: acesSetupJSON(), AcesCampaign: c}
+	p := Page{Title: c.Name + " | Aces", Crumbs: []Crumb{{Label: c.Name, URL: acesCampaignURL(c.ID)}}, AcesSetup: acesSetupJSON(c.ID), AcesCampaign: c}
 	if seed := currentSeed(r); seed != "" {
 		list, err := s.store.AcesForces(r.Context(), playthroughID(seed))
 		if err != nil {
@@ -455,7 +456,7 @@ func (n acesNewPilot) parse(living []pilot.AcesPilot) (storage.NewAcesPilot, err
 
 // withImportedSP gives an imported pilot the SP they bring from paper log sheets: any amount, every point allocated (each column up to its ladder's top), and
 // the Edge abilities it buys chosen.
-func (n acesNewPilot) withImportedSP(np storage.NewAcesPilot) (storage.NewAcesPilot, error) {
+func (n acesNewPilot) withImportedSP(np storage.NewAcesPilot, campaign string) (storage.NewAcesPilot, error) {
 	if !n.SP.Valid() || !n.SP.WithinLadders() {
 		return np, acesProblem(fmt.Sprintf("%s's SP: each column from 0 up to its ladder's top.", np.Callsign))
 	}
@@ -463,7 +464,7 @@ func (n acesNewPilot) withImportedSP(np storage.NewAcesPilot) (storage.NewAcesPi
 		return np, acesProblem(fmt.Sprintf("%s's MVP count: a whole number from 0.", np.Callsign))
 	}
 	np.MVPs = n.MVPs
-	return n.withAbilities(np, n.SP.Total())
+	return n.withAbilities(np, n.SP.Total(), campaign)
 }
 
 // withStartingSP gives a new pilot (a starting one, or one recruited) the campaign's starting SP: every point allocated, and the Edge abilities that buys
@@ -472,18 +473,18 @@ func (n acesNewPilot) withStartingSP(np storage.NewAcesPilot, c aces.Campaign) (
 	if !n.SP.Valid() || n.SP.Total() != c.StartingPilotSP {
 		return np, acesProblem(fmt.Sprintf("Allocate all %d starting SP of %s.", c.StartingPilotSP, np.Callsign))
 	}
-	return n.withAbilities(np, c.StartingPilotSP)
+	return n.withAbilities(np, c.StartingPilotSP, c.ID)
 }
 
 // withAbilities gives a new pilot their allocation (totalling total SP) and the Edge abilities it buys, each chosen once from the list.
-func (n acesNewPilot) withAbilities(np storage.NewAcesPilot, total int) (storage.NewAcesPilot, error) {
+func (n acesNewPilot) withAbilities(np storage.NewAcesPilot, total int, campaign string) (storage.NewAcesPilot, error) {
 	card := pilot.AcesPilot{Callsign: np.Callsign, SP: n.SP}
 	if len(n.Abilities) != card.EdgeAbilities() {
 		return np, acesProblem(fmt.Sprintf("Choose %s's %d Edge abilities.", np.Callsign, card.EdgeAbilities()))
 	}
 	seen := map[string]bool{}
 	for _, a := range n.Abilities {
-		if !pilot.ValidAbility(a) || seen[a] {
+		if !pilot.ValidAcesAbility(campaign, a) || seen[a] {
 			return np, acesProblem("Choose each Edge ability once, from the list.")
 		}
 		seen[a] = true
@@ -659,7 +660,7 @@ func parsePilots(nf *storage.NewAcesForce, c aces.Campaign, pilots []acesNewPilo
 			return err
 		}
 		if imported {
-			np, err = p.withImportedSP(np)
+			np, err = p.withImportedSP(np, c.ID)
 		} else {
 			np, err = p.withStartingSP(np, c)
 		}
@@ -965,7 +966,7 @@ func (s *Server) acesSavePilot(w http.ResponseWriter, r *http.Request) {
 		seen := map[string]bool{}
 		p.Abilities = nil
 		for _, a := range req.Abilities {
-			if !pilot.ValidAbility(a) || seen[a] {
+			if !pilot.ValidAcesAbility(e.Force.Campaign, a) || seen[a] {
 				return acesProblem("Choose each Edge ability once, from the list.")
 			}
 			seen[a] = true
