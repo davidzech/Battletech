@@ -966,3 +966,22 @@ test('ticks a Snowblind sortie’s reconnaissance and counts its objectives', as
   await expect(mario.getByRole('checkbox', { name: 'MVP' })).toBeChecked();
   await expect(done.locator('.aces-pilot-line', { hasText: 'Steve' }).getByRole('checkbox', { name: 'MVP' })).not.toBeChecked();
 });
+
+// A sortie that has the players take exactly one Reconnaissance option (Snowblind 05) shows them as radio buttons, and the wizard waits for one.
+test('makes a Snowblind sortie take exactly one reconnaissance option', async ({ page }) => {
+  await newAccount(page, 'Ice Wolves');
+  const r = await page.request.post('/api/aces/force', { data: { name: 'Thule Watch', campaign: 'snowblind', pvLevel: 'standard', spLevel: 'standard',
+    pilots: [{ callsign: 'Steve', type: 'BM', sp: { skill: 150 } }, { callsign: 'Mario', type: 'CV', sp: { skill: 150 } }], units: ['BMMadCat_Prime'].concat(Array(7).fill('SVSaviorRepairVehicle')) } });
+  const { url, id } = await r.json();
+  expect((await page.request.post('/api/aces/sorties', { data: { force: id, playedOn: '2026-12-06', number: 1, name: 'x', win: true, primary: 1000 } })).ok()).toBeTruthy();
+  await page.goto(url + '05/');
+  await page.locator('#sortie-launch').click();
+  const dlg = page.locator('#deploy-dialog');
+  await expect(dlg.locator('.deploy-recon input[type=radio]')).toHaveCount(4);
+  await expect(dlg.locator('#deploy-next')).toBeDisabled();
+  await dlg.getByText('Destroy the supplies (read 05-Z)').click();
+  await expect(dlg.locator('#deploy-next')).toBeEnabled();
+  // Another choice replaces it: still one.
+  await dlg.getByText('Support the Joiners (read 05-X)').click();
+  await expect(dlg.locator('.deploy-recon input[type=radio]:checked')).toHaveCount(1);
+});

@@ -83,6 +83,8 @@ type Sortie struct {
 	// waypoint's SP, a keyword for a condition), ticked when it is completed.
 	Recon   []Recon  `yaml:"recon"`
 	Results []Result `yaml:"results"`
+	// ReconOne: exactly one Reconnaissance option must be taken (Snowblind 05: "Perform only one").
+	ReconOne bool `yaml:"recon_one"`
 }
 
 // Recon is a Reconnaissance option: its SP cost (each time, up to Max times; 1 when not given), the keywords one of which it needs (none: always
@@ -99,6 +101,19 @@ type Recon struct {
 		With string `yaml:"with"`
 		By   int    `yaml:"by"`
 	} `yaml:"cheaper"`
+	// Primary is the objective (by label) taking the option makes the primary (Snowblind 05-W..Z): Complete sortie starts with it ticked.
+	Primary string `yaml:"primary"`
+	// Units are units it gives the players for the sortie, under their control and outside their PV (Snowblind 17-X's Elementals): built with the
+	// sortie's allies in MekBay. Removes are opposing units it takes out of the battle (18-W's Manticore): left out of the MekBay OpFor.
+	Units   []OpForUnit `yaml:"units"`
+	Removes []OpForUnit `yaml:"removes"`
+	// With removes more for a force holding a keyword (18-W: the LRM Carrier too with Pirate-Hunter 3 or more).
+	With *struct {
+		Keyword string      `yaml:"keyword"`
+		Removes []OpForUnit `yaml:"removes"`
+	} `yaml:"with"`
+	// NeedsSpecial is an Alpha Strike special a unit the players deploy must have when the option is taken (Snowblind 12-Z: RCN).
+	NeedsSpecial string `yaml:"needs_special"`
 }
 
 // Offered says whether the option is open to a force holding these keywords.
@@ -123,6 +138,9 @@ type Result struct {
 	Label  string   `yaml:"label"`
 	SP     int      `yaml:"sp"`
 	Grants []string `yaml:"grants"`
+	// Salvage is a unit (its MekBay name) the players may claim (Snowblind 18-S: the Bearslayer's Kingfisher D, if its Check Casualties roll leaves it):
+	// it joins the roster, and its repairs as a destroyed unit are paid on the sortie's log.
+	Salvage string `yaml:"salvage"`
 }
 
 // Primaries are the indexes of its primary objectives: those marked primary (alternatives, of which one is met), else the first.
@@ -258,7 +276,11 @@ type Objective struct {
 	Negative bool     `yaml:"negative"`
 	// Hidden: an objective only a waypoint reveals (Snowblind 04-N's Capture the Convoy), left off the sortie's page until it is completed.
 	Hidden bool `yaml:"hidden"`
-	Each   *struct {
+	// FailsAt: with that many of what it counts, the sortie fails (Snowblind 06: 8 destroyed buildings). FailNote says how else it fails, for the players
+	// (15: "The sortie is a failure if the Viking IIC escapes").
+	FailsAt  int    `yaml:"fails_at"`
+	FailNote string `yaml:"fail_note"`
+	Each     *struct {
 		SP int    `yaml:"sp"`
 		Of string `yaml:"of"`
 	} `yaml:"each"`
@@ -427,8 +449,18 @@ func parseBook(data []byte) (*Book, error) {
 				return nil, fmt.Errorf("%s: an objective needs a label, and its each an SP and what it counts", where)
 			}
 		}
+		for _, o := range s.Objectives {
+			if o.FailsAt < 0 || (o.FailsAt > 0 && o.Each == nil) {
+				return nil, fmt.Errorf("%s: %s fails at a count, so it needs each", where, o.Label)
+			}
+		}
 		for _, r := range s.Results {
-			if r.Label == "" || (r.SP == 0 && len(r.Grants) == 0) {
+			if r.Salvage != "" {
+				if _, ok := catalog.ByName(r.Salvage); !ok {
+					return nil, fmt.Errorf("%s: salvage %q is not in the unit catalog", where, r.Salvage)
+				}
+			}
+			if r.Label == "" || (r.SP == 0 && len(r.Grants) == 0 && r.Salvage == "") {
 				return nil, fmt.Errorf("%s: a result needs a label and SP or keywords", where)
 			}
 			if err := grant(where+" ("+r.Label+")", r.Grants); err != nil {
@@ -450,6 +482,41 @@ func parseBook(data []byte) (*Book, error) {
 					return nil, err
 				}
 			}
+			if r.Primary != "" && !slices.ContainsFunc(s.Objectives, func(o Objective) bool { return o.Label == r.Primary && o.Primary }) {
+				return nil, fmt.Errorf("%s: %s makes %q the primary, which isn't one of its primary objectives", where, r.Label, r.Primary)
+			}
+			if len(r.Units) > 0 {
+				// The units' counts are filled in place: the slice is the book's.
+				if err := checkOpFor(where+" ("+r.Label+")", &OpFor{Units: r.Units}, nil); err != nil {
+					return nil, err
+				}
+			}
+			removes := r.Removes
+			if r.With != nil {
+				if err := test(where+" ("+r.Label+")", r.With.Keyword); err != nil {
+					return nil, err
+				}
+				removes = append(slices.Clone(removes), r.With.Removes...)
+			}
+			for _, u := range removes {
+				have := 0
+				for _, o := range []*OpFor{s.OpFor, s.OpFor2} {
+					if o == nil {
+						continue
+					}
+					for _, ou := range o.Units {
+						if ou.Unit == u.Unit {
+							have += max(1, ou.Count)
+						}
+					}
+				}
+				if have < max(1, u.Count) {
+					return nil, fmt.Errorf("%s: %s removes %s, which the OpFor doesn't field that many of", where, r.Label, u.Unit)
+				}
+			}
+		}
+		if s.ReconOne && len(s.Recon) < 2 {
+			return nil, fmt.Errorf("%s: recon_one needs options to choose from", where)
 		}
 		if err := branches(where, i, s.Branches); err != nil {
 			return nil, err
@@ -644,4 +711,42 @@ func (b *Book) CondName(ref string) string {
 		return k.Name + " " + strconv.Itoa(n) + "+"
 	}
 	return b.KeywordName(ref)
+}
+
+// UnitsAfter are an opposing force's units with what the Reconnaissance options taken (picks: option index → times) remove, each removal taking that many of
+// the unit from the first lines that field it.
+func (s Sortie) UnitsAfter(o *OpFor, held Held, picks map[int]int) []OpForUnit {
+	units := slices.Clone(o.UnitsFor(held))
+	for i, r := range s.Recon {
+		if picks[i] == 0 {
+			continue
+		}
+		removes := r.Removes
+		if r.With != nil && held.Has(r.With.Keyword) {
+			removes = append(slices.Clone(removes), r.With.Removes...)
+		}
+		for _, rm := range removes {
+			left := max(1, rm.Count)
+			for k := range units {
+				if units[k].Unit != rm.Unit || left == 0 {
+					continue
+				}
+				take := min(left, units[k].Count)
+				units[k].Count -= take
+				left -= take
+			}
+		}
+	}
+	return slices.DeleteFunc(units, func(u OpForUnit) bool { return u.Count <= 0 })
+}
+
+// ReconUnits are the units the Reconnaissance options taken give the players (picks: option index → times).
+func (s Sortie) ReconUnits(picks map[int]int) []OpForUnit {
+	var out []OpForUnit
+	for i, r := range s.Recon {
+		if picks[i] > 0 {
+			out = append(out, r.Units...)
+		}
+	}
+	return out
 }

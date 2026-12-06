@@ -65,6 +65,7 @@ type acesBookSortieView struct {
 // for each destroyed building"), whether it is a primary objective (Alt: one of several, of which one is met), and the keywords meeting it grants, by name.
 type acesObjectiveView struct {
 	Label, SP, Note string
+	FailNote        string // how else it fails the sortie (the setup page's rule)
 	Primary, Alt    bool
 	Grants          []string
 }
@@ -274,7 +275,7 @@ func (s *Server) acesForceSubpage(w http.ResponseWriter, r *http.Request) {
 		if o.Hidden && !done {
 			continue
 		}
-		ov := acesObjectiveView{Label: o.Label, Primary: slices.Contains(primaries, i), Alt: len(primaries) > 1 && slices.Contains(primaries, i)}
+		ov := acesObjectiveView{Label: o.Label, Primary: slices.Contains(primaries, i), Alt: len(primaries) > 1 && slices.Contains(primaries, i), FailNote: o.FailNote}
 		ov.SP, ov.Note = acesObjectiveText(o)
 		if done {
 			for _, k := range o.Grants {
@@ -352,6 +353,7 @@ func (s *Server) acesForceSubpage(w http.ResponseWriter, r *http.Request) {
 			options = append(options, reconOption{I: i, Label: r.Label, Cost: r.Cost(held), Max: max(1, r.Max), Read: r.Read})
 		}
 	}
+	deploy.FixedReconOne = so.ReconOne
 	if len(so.Recon) > 0 {
 		rj, _ := json.Marshal(options)
 		deploy.FixedRecon = string(rj)

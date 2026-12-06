@@ -106,7 +106,8 @@ type acesDeployPage struct {
 	FixedPV                int
 	// FixedRecon are that sortie's Reconnaissance options the force may take, as JSON ([{i, label, cost, max, read}]); "" when the book gives none (the
 	// players then type what they spent).
-	FixedRecon string
+	FixedRecon    string
+	FixedReconOne bool // that sortie has the players take exactly one option (05)
 }
 
 func (s *Server) acesDeploy(r *http.Request, pt string, f storage.AcesForce, units []storage.AcesUnit, pilots []pilot.AcesPilot) *acesDeployPage {
@@ -228,8 +229,8 @@ func (s *Server) acesSortieStart(w http.ResponseWriter, r *http.Request) {
 	// A coded campaign's sortie with an opposing force in its book: built as the operation's enemy force (none otherwise: the players run it from the cards).
 	if b, so := acesBookSortieOf(f, op.Number); so != nil && so.OpFor != nil {
 		_, held := bookProgress(b, f)
-		req.OpFor.Draft = acesOpForDraft(so, acesSortieLabel(op.Number, op.Name), held)
-		req.Allies = acesAlliesDraft(so, acesSortieLabel(op.Number, op.Name), held)
+		req.OpFor.Draft = acesOpForDraft(so, acesSortieLabel(op.Number, op.Name), held, plan.Recon)
+		req.Allies = acesAlliesDraft(so, acesSortieLabel(op.Number, op.Name), held, plan.Recon)
 	}
 	for i, d := range drafts {
 		req.Players = append(req.Players, mekbay.BattlePlayer{Number: i + 1, Name: d.Name, Draft: d})
@@ -277,28 +278,35 @@ func (s *Server) acesSortieStart(w http.ResponseWriter, r *http.Request) {
 // acesOpForDraft is a book sortie's opposing force as an Alpha Strike force, for a force holding these keywords: a group per deployment, in the book's order
 // (on the map, entering, reserve, special), each line's count that many units with the line's Skill and pilot, its commander marked (MekBay's formation
 // commander). No groups when the book sets none.
-func acesOpForDraft(so *aces.Sortie, label string, held aces.Held) mekbay.ForceDraft {
+func acesOpForDraft(so *aces.Sortie, label string, held aces.Held, picks map[int]int) mekbay.ForceDraft {
 	d := mekbay.ForceDraft{Name: "OpFor - " + label, System: mekbay.SystemAS}
-	d.Groups = acesForceGroups(so.OpFor, "", held)
+	// What the Reconnaissance options taken remove (18-W's Manticore) is left out.
+	d.Groups = acesForceGroups(so.UnitsAfter(so.OpFor, held, picks), "")
 	// A second opposing force (its own Command deck) is built into the same enemy force, its groups named after it.
 	if so.OpFor2 != nil {
-		d.Groups = append(d.Groups, acesForceGroups(so.OpFor2, so.OpFor2.Name, held)...)
+		d.Groups = append(d.Groups, acesForceGroups(so.UnitsAfter(so.OpFor2, held, picks), so.OpFor2.Name)...)
 	}
 	return d
 }
 
-// acesAlliesDraft is a sortie's allied force (the Aces deck runs it), built as a friendly force of its own; no groups when the book sets none.
-func acesAlliesDraft(so *aces.Sortie, label string, held aces.Held) mekbay.ForceDraft {
-	if so.Allies == nil {
-		return mekbay.ForceDraft{}
+// acesAlliesDraft is the players' side of a sortie beyond their own force, built as a friendly force of its own: the book's allies (the Aces deck's, or units
+// the players control, like 08's Speaker's tank), and the units the Reconnaissance options taken give them (17-X's Elementals), as a group of their own
+// ("Reinforcements"). No groups when there are none.
+func acesAlliesDraft(so *aces.Sortie, label string, held aces.Held, picks map[int]int) mekbay.ForceDraft {
+	d := mekbay.ForceDraft{Name: "Allies - " + label, System: mekbay.SystemAS}
+	if so.Allies != nil {
+		d.Name = so.Allies.Name + " - " + label
+		d.Groups = acesForceGroups(so.Allies.UnitsFor(held), "")
 	}
-	return mekbay.ForceDraft{Name: so.Allies.Name + " - " + label, System: mekbay.SystemAS, Groups: acesForceGroups(so.Allies, "", held)}
+	if extra := so.ReconUnits(picks); len(extra) > 0 {
+		d.Groups = append(d.Groups, acesForceGroups(extra, "Reinforcements")...)
+	}
+	return d
 }
 
 // acesForceGroups are one of a sortie's forces as MekBay groups, one per deployment ("OpFor", "Reserve", ...; prefixed with the force's name when given).
-func acesForceGroups(o *aces.OpFor, prefix string, held aces.Held) []mekbay.GroupDraft {
+func acesForceGroups(units []aces.OpForUnit, prefix string) []mekbay.GroupDraft {
 	var out []mekbay.GroupDraft
-	units := o.UnitsFor(held)
 	for _, deploy := range aces.OpForDeploys {
 		name := aces.OpForGroup(deploy)
 		if prefix != "" {
@@ -412,6 +420,9 @@ func parseAcesSortie(form url.Values, f storage.AcesForce, units []storage.AcesU
 			picks, sp, err := acesReconPicks(so, held, form["recon_pick"])
 			if err != nil {
 				return fail("%s", err.Error())
+			}
+			if so.ReconOne && (len(picks) != 1 || sumPicks(picks) != 1) {
+				return fail("Choose one of this sortie's Reconnaissance options: the book has you take exactly one.")
 			}
 			plan.Recon, recon = picks, sp
 		}
@@ -564,7 +575,46 @@ func parseAcesSortie(form url.Values, f storage.AcesForce, units []storage.AcesU
 			}
 		}
 	}
+	// An option taken that needs a unit with an Alpha Strike special in the force (12-Z: RCN).
+	if b, ok := aces.BookFor(f.Book); ok {
+		if so, ok := b.Sortie(fmt.Sprintf("%02d", number)); ok {
+			for i, r := range so.Recon {
+				if plan.Recon[i] == 0 || r.NeedsSpecial == "" {
+					continue
+				}
+				if !draftsHaveSpecial(drafts, r.NeedsSpecial) {
+					return fail("%s needs a unit with the %s special in your force.", r.Label, r.NeedsSpecial)
+				}
+			}
+		}
+	}
 	return plan, drafts, op, swaps, nil
+}
+
+// sumPicks is how many Reconnaissance options were taken, counting each time.
+func sumPicks(picks map[int]int) int {
+	n := 0
+	for _, c := range picks {
+		n += c
+	}
+	return n
+}
+
+// draftsHaveSpecial says whether a unit of the players' forces has an Alpha Strike special ("RCN"; one with a value, "IF2", counts by its name).
+func draftsHaveSpecial(drafts []mekbay.ForceDraft, special string) bool {
+	for _, d := range drafts {
+		for _, g := range d.Groups {
+			for _, u := range g.Units {
+				cu, _ := catalog.ByName(u.Unit)
+				for _, sp := range cu.ASSpecials {
+					if sp == special || strings.HasPrefix(sp, special) && len(sp) > len(special) && (sp[len(special)] >= '0' && sp[len(special)] <= '9' || sp[len(special)] == '-') {
+						return true
+					}
+				}
+			}
+		}
+	}
+	return false
 }
 
 // acesSwap is one OMNI reconfiguration a sortie's launch pays for and makes: the roster unit, from and to which variant, at what price.

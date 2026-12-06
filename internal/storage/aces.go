@@ -151,6 +151,8 @@ type AcesSortieEffects struct {
 	// Grants are the keywords (a coded campaign's keyword IDs) completing the sortie along its book's path granted: its fixed ones, its objectives met and
 	// its outcome. Empty for a sortie logged by hand.
 	Grants []string `json:"grants,omitempty"`
+	// Added are the units the sortie added to the roster (salvage claimed: Snowblind's Kingfisher D), by roster ID: undoing it removes them.
+	Added []string `json:"added,omitempty"`
 }
 
 // NewAcesSortie is a sortie to log: the campaign log's line and what it did to the pilots and units.
@@ -164,6 +166,7 @@ type NewAcesSortie struct {
 	Awards   []AcesPilotAward
 	Lost     []string // unit IDs
 	Grants   []string // keyword IDs, for a sortie completed along a book's path (see AcesSortieEffects)
+	Added    []string // units (MekBay names) it adds to the roster: salvage claimed
 }
 
 // ErrAcesForceNotFound is returned for a force that doesn't exist or isn't the account's.
@@ -643,6 +646,15 @@ func (s *Store) migrateAces() error {
 // column), a sortie played if they took part, the MVP's mark, and their Wounded box and death as they came out; lost units go to the Memorial.
 func (e *AcesEdit) LogSortie(n NewAcesSortie) (AcesSortie, error) {
 	eff := AcesSortieEffects{Awards: n.Awards, WasWounded: map[string]bool{}, Lost: n.Lost, Grants: n.Grants}
+	if len(n.Added) > 0 {
+		before := len(e.Units)
+		if err := e.AddUnits(n.Added); err != nil {
+			return AcesSortie{}, err
+		}
+		for _, u := range e.Units[before:] {
+			eff.Added = append(eff.Added, u.ID)
+		}
+	}
 	pilotsSP := 0
 	for _, a := range n.Awards {
 		p, ok := e.Pilot(a.PilotID)
@@ -749,6 +761,13 @@ func (e *AcesEdit) UndoLatestSortie() (AcesSortie, error) {
 	for _, id := range so.Effects.Lost {
 		if err := e.SetUnitLost(id, false); err != nil {
 			return so, err
+		}
+	}
+	for _, id := range so.Effects.Added {
+		if _, ok := e.Unit(id); ok {
+			if err := e.RemoveUnit(id); err != nil {
+				return so, err
+			}
 		}
 	}
 	if err := e.exec(`DELETE FROM aces_sorties WHERE force_id = ? AND seq = ?`, e.Force.ID, so.Seq); err != nil {

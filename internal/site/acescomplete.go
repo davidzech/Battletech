@@ -47,6 +47,8 @@ type acesSortieInput struct {
 	awardsFor func(earnings int) ([]acesAward, error)
 	// failed: the primary objective wasn't met (rulebook p.32, Failing a Sortie): only the loss is recorded, and the sortie must be replayed.
 	failed bool
+	// salvage are units (MekBay names) claimed as salvage: they join the roster, their repairs as destroyed units paid on the log.
+	salvage []string
 }
 
 // applyAcesSortie logs a sortie: the repairs are worked out from each unit's damage (its size counted in full for a 'Mech, half for anything else), each
@@ -57,6 +59,15 @@ func applyAcesSortie(e *storage.AcesEdit, in acesSortieInput) (string, error) {
 	l := in.log
 	l.SPPercent = d.Percent
 	l.Armor, l.Structure, l.Crippled, l.Destroyed = 0, 0, 0, 0
+	// Salvage claimed is repaired as a destroyed unit of the force (Snowblind 20-S: "the cost for a size-4 destroyed 'Mech, and no additional cost for a
+	// replacement crew").
+	for _, name := range in.salvage {
+		cu, ok := catalog.ByName(name)
+		if !ok {
+			return "", acesProblem("Salvage must be a unit of the catalog.")
+		}
+		l.Destroyed += aces.HalfSize(cu)
+	}
 	destroyed := map[string]bool{}
 	lost := map[string]bool{}
 	for _, id := range in.lost {
@@ -128,7 +139,7 @@ func applyAcesSortie(e *storage.AcesEdit, in acesSortieInput) (string, error) {
 		return "", acesProblem("Choose one MVP.")
 	}
 	so, err := e.LogSortie(storage.NewAcesSortie{PlayedOn: in.details.PlayedOn, Number: in.details.Number, Name: in.details.Name, Win: in.details.Win,
-		Keywords: in.details.Keywords, Log: l, Awards: awards, Lost: in.lost, Grants: in.grants})
+		Keywords: in.details.Keywords, Log: l, Awards: awards, Lost: in.lost, Grants: in.grants, Added: in.salvage})
 	if err != nil {
 		return "", err
 	}
@@ -210,6 +221,7 @@ type acesReport struct {
 	Recon      int                 `json:"recon"`      // SP spent on reconnaissance, entered when it started
 	Grants     []string            `json:"grants"`     // the keywords completing it grants whatever happens (a book's sortie; its reconnaissance's too), by name
 	Results    []acesReportGoal    `json:"results"`    // a book's sortie: what its outcome text rewards beyond the objectives, ticked if it happened
+	Preset     []int               `json:"preset"`     // a book's sortie: the primary objective its Reconnaissance chose (05-W..Z), ticked to begin with
 	// Keywords are the book's keywords no sortie grants by its data and the force doesn't hold: the players add what the book's outcome text gives that the
 	// data doesn't (the Keywords step; acesExtraKeywords).
 	Keywords  []acesReportOutcome `json:"keywords"`
@@ -235,6 +247,12 @@ type acesReportGoal struct {
 	Of       string `json:"of,omitempty"`
 	Note     string `json:"note,omitempty"`
 	Negative bool   `json:"negative,omitempty"`
+	// FailsAt: with that many counted, the sortie fails; FailNote says how else it fails. Salvage: a result that adds this unit (its name) to the roster.
+	FailsAt  int    `json:"failsAt,omitempty"`
+	FailNote string `json:"failNote,omitempty"`
+	Salvage  string `json:"salvage,omitempty"`
+	// SalvageHalf is the salvage's size on the Repairs lines, in half points (its repairs as a destroyed unit).
+	SalvageHalf int `json:"salvageHalf,omitempty"`
 }
 
 type acesReportOutcome struct {
@@ -300,7 +318,7 @@ func (s *Server) acesSortieReport(w http.ResponseWriter, r *http.Request) {
 	}
 	sp, _ := aces.DifficultyByID(f.SPLevel)
 	rep := acesReport{Number: op.Number, Name: op.Name, Label: acesSortieLabel(op.Number, op.Name), SPPercent: sp.Percent, SPLevel: sp.Name, Recon: op.Recon, Grants: []string{},
-		Warchest: f.Warchest(), Missing: []string{}, Objectives: []acesReportGoal{}, Results: []acesReportGoal{}, Outcomes: []acesReportOutcome{}, Units: []acesReportUnit{}, Pilots: []acesReportPilot{}, Keywords: []acesReportOutcome{},
+		Warchest: f.Warchest(), Missing: []string{}, Objectives: []acesReportGoal{}, Results: []acesReportGoal{}, Preset: []int{}, Outcomes: []acesReportOutcome{}, Units: []acesReportUnit{}, Pilots: []acesReportPilot{}, Keywords: []acesReportOutcome{},
 		Rates: map[string]int{"rearm": aces.RearmRate, "wounded": aces.WoundedRate, "mvp": aces.MVPBonus, "armor": aces.RepairRate(aces.DamageArmor),
 			"structure": aces.RepairRate(aces.DamageStructure), "crippled": aces.RepairRate(aces.DamageCrippled), "destroyed": aces.RepairRate(aces.DamageDestroyed)}}
 	if b, so := acesBookSortieOf(f, op.Number); so != nil {
@@ -317,7 +335,12 @@ func (s *Server) acesSortieReport(w http.ResponseWriter, r *http.Request) {
 		}
 		primaries := so.Primaries()
 		for i, o := range so.Objectives {
-			g := acesReportGoal{Label: o.Label, SP: o.SP, Grants: []string{}, Primary: slices.Contains(primaries, i), Negative: o.Negative}
+			g := acesReportGoal{Label: o.Label, SP: o.SP, Grants: []string{}, Primary: slices.Contains(primaries, i), Negative: o.Negative, FailsAt: o.FailsAt, FailNote: o.FailNote}
+			for k, r := range so.Recon {
+				if op.Plan.Recon[k] > 0 && r.Primary == o.Label {
+					rep.Preset = append(rep.Preset, i)
+				}
+			}
 			if o.Each != nil {
 				g.EachSP, g.Of = o.Each.SP, o.Each.Of
 				_, g.Note = acesObjectiveText(o)
@@ -328,7 +351,10 @@ func (s *Server) acesSortieReport(w http.ResponseWriter, r *http.Request) {
 			rep.Objectives = append(rep.Objectives, g)
 		}
 		for _, r := range so.Results {
-			g := acesReportGoal{Label: r.Label, SP: r.SP, Grants: []string{}}
+			g := acesReportGoal{Label: r.Label, SP: r.SP, Grants: []string{}, Salvage: r.Salvage}
+			if cu, ok := catalog.ByName(r.Salvage); ok {
+				g.Salvage, g.SalvageHalf = catalog.DisplayName(cu), aces.HalfSize(cu)
+			}
 			for _, k := range r.Grants {
 				g.Grants = append(g.Grants, b.KeywordName(k))
 			}
@@ -467,6 +493,12 @@ func (s *Server) acesSortieComplete(w http.ResponseWriter, r *http.Request) {
 				}
 				met[i] = true
 			}
+			// An objective met but past its failing count (06: 8 destroyed buildings) isn't met: the sortie fails.
+			for i := range met {
+				if f := so.Objectives[i].FailsAt; f > 0 && req.Counts[i] >= f {
+					delete(met, i)
+				}
+			}
 			primaries := so.Primaries()
 			primaryMet := 0
 			for _, i := range primaries {
@@ -507,6 +539,9 @@ func (s *Server) acesSortieComplete(w http.ResponseWriter, r *http.Request) {
 				done[i] = true
 				in.log.Other += so.Results[i].SP
 				grants = append(grants, so.Results[i].Grants...)
+				if so.Results[i].Salvage != "" {
+					in.salvage = append(in.salvage, so.Results[i].Salvage)
+				}
 			}
 			if details.Win && len(so.Outcomes) > 0 {
 				if !slices.Contains(so.Outcomes, req.Outcome) {
@@ -542,7 +577,7 @@ func (s *Server) acesSortieComplete(w http.ResponseWriter, r *http.Request) {
 		in.details = details
 		// Failed: only the loss is recorded, as if the sortie never happened.
 		if !details.Win {
-			in.failed, in.log, in.grants, in.details.Keywords = true, aces.SortieLog{}, nil, ""
+			in.failed, in.log, in.grants, in.details.Keywords, in.salvage = true, aces.SortieLog{}, nil, "", nil
 			label, err = applyAcesSortie(e, in)
 			return err
 		}

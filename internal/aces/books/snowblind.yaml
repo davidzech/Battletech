@@ -17,9 +17,10 @@
 # book prints no cost for costs 0, and an option the book lets players buy only after reading another (17-W, 17-X) is entered as that purchase.
 #
 # Emplacements stand as comments: MekBay has no emplacement units, and the players set them up from the book's map and track them on the table.
-# Also left to the book: the OpFor changes waypoints and reconnaissance make (18-W removing a Manticore, ...), 05's sides (05-W and 05-X make one opposing
-# force the players' allies: both are built as enemies), 11's two Joiner 'Mechs (11-M), and claiming the Bearslayer's Kingfisher D as salvage (18-S, 19-S,
-# 20-S).
+# Also left to the book: the OpFor changes waypoints make (19-N's emplacements, 10-L aside), the starting damage some sorties and options deal (02's Battered
+# Forces, 17-Y, 18-Y, 20-X: marked in MekBay by the players), 20-X's two vehicles returned to the box at Pirate-Hunter 5 (the players choose them), 05's
+# sides (05-W and 05-X make one opposing force the players' allies: both are built as enemies), and the crowd-control weapons 08, 11 and 16 have the
+# players choose before deploying.
 id: snowblind
 theater: Thule
 opponent: the pirates, and both sides of the Rasalhague Dominion's split
@@ -164,11 +165,12 @@ sorties:
     title: Safekeeping
     force_pv: 220
     pilot_sp_cap: 100
-    recon: # exactly one; it sets the primary objective and its keyword (05-L may change it during the sortie)
-      - {label: Support the Deniers, sp: 0, read: 05-W}
-      - {label: Support the Joiners, sp: 0, read: 05-X}
-      - {label: Claim the supply depot yourselves, sp: 0, read: 05-Y}
-      - {label: Destroy the supplies, sp: 0, read: 05-Z}
+    recon_one: true # "Perform only one": it sets the primary objective and its keyword (05-L may change it during the sortie)
+    recon:
+      - {label: Support the Deniers, sp: 0, read: 05-W, primary: Deny the Joiners (05-W)}
+      - {label: Support the Joiners, sp: 0, read: 05-X, primary: Deny the Deniers (05-X)}
+      - {label: Claim the supply depot yourselves, sp: 0, read: 05-Y, primary: Seize the Supplies (05-Y)}
+      - {label: Destroy the supplies, sp: 0, read: 05-Z, primary: Destroy the Supplies (05-Z)}
     opfor:
       name: Joiners
       pv: 174
@@ -219,7 +221,7 @@ sorties:
         - {unit: CIPirate_LadyDeathsPacificationSquads, skill: 4, deck: "Ambusher[Infantry]", count: 5}
     objectives:
       # The sortie fails if 8 or more buildings are destroyed (the solar arrays don't count).
-      - {label: Defend the City, sp: 1200, each: {sp: -100, of: destroyed building}}
+      - {label: Defend the City, sp: 1200, each: {sp: -100, of: destroyed building}, fails_at: 8, fail_note: The sortie fails if 8 or more buildings are destroyed.}
       - {label: Pirate Hunting, sp: 0, each: {sp: 50, of: enemy unit destroyed}}
     branches:
       - {label: Seize the armory, to: "07"}
@@ -263,6 +265,10 @@ sorties:
       - {label: Mount additional crowd control gear, sp: 120, read: 08-X}
       - {label: Establish a larger perimeter, sp: 120, read: 08-Y}
       - {label: Tap into satellite coverage, sp: 200, read: 08-Z}
+    allies: # the Speaker's tank: the players control it (Skill 4, attacks as normal), beside their force and outside its PV
+      name: The Speaker's tank
+      units:
+        - {unit: CVVedetteMediumTank_Armor, skill: 4}
     opfor:
       name: Joiner Strike Team
       pv: 149
@@ -352,6 +358,11 @@ sorties:
       - {label: Read 11-X, sp: 0, requires: [safe, rescue, burned], read: 11-X}
       - {label: Request satellite feed access, sp: 200, read: 11-Y}
       - {label: Mount additional crowd control gear, sp: 120, read: 11-Z}
+    allies: # the two Joiner 'Mechs being evacuated: in reserve beside the table, each starting with an MP Hit (11-M gives them to the players). The book prints no Skill.
+      name: Joiner 'Mechs
+      units:
+        - {unit: BMRimeOtter_Prime, deploy: reserve}
+        - {unit: BMHankyu_T, deploy: reserve}
     opfor:
       name: Denier Battle Star
       pv: 280
@@ -364,7 +375,7 @@ sorties:
         - {unit: BMGrendel_A, skill: 3, deck: Missile Boat, deploy: enters}
         - {unit: BMDasher_G, skill: 3, deck: Striker, deploy: enters}
     objectives:
-      - {label: Cover the Escape, sp: 1750}
+      - {label: Cover the Escape, sp: 1750, fail_note: "The sortie fails if the 'Mech bay is destroyed before the Joiners deploy."}
       - {label: Protect the Infrastructure, sp: 500}
     results:
       - {label: "Only non-lethal attacks on mobs, and none destroyed otherwise", grants: [guardian-1]}
@@ -379,7 +390,7 @@ sorties:
     pilot_sp_cap: 100
     grants: [pirate_hunter-1]
     recon:
-      - {label: Scout (needs a unit with RCN), sp: 120, read: 12-Z}
+      - {label: Scout (needs a unit with RCN), sp: 120, read: 12-Z, needs_special: RCN}
     opfor:
       name: Pirate Squatters
       pv: 186
@@ -472,7 +483,7 @@ sorties:
         - {unit: BMRimeOtter_Prime, skill: 2, deck: Brawler}
         - {unit: BMGrendel_A, skill: 2, deck: Skirmisher}
     objectives:
-      - {label: Assassinate the Joiner Leader, sp: 1800}
+      - {label: Assassinate the Joiner Leader, sp: 1800, fail_note: The sortie fails if the Viking IIC escapes.}
       - {label: Destroy the Honor Guard, sp: 0, each: {sp: 225, of: "enemy 'Mech destroyed, besides the Viking IIC"}}
     branches:
       - {label: Continue, to: "18"}
@@ -514,7 +525,11 @@ sorties:
     grants: [pirate_hunter-1]
     recon:
       - {label: "Joiner support: Battlefield Support cards (17-W)", sp: 100, requires: [joiner-2], read: 17-W}
-      - {label: "Denier support: two Elemental Points (17-X)", sp: 100, requires: [denier-2], read: 17-X}
+      - label: "Denier support: two Elemental Points (17-X)"
+        sp: 100
+        requires: [denier-2]
+        read: 17-X
+        units: [{unit: BAElementalIIIBattleArmor_APGaussSqd5, skill: 3, count: 2}]
       - {label: Read 17-Y, sp: 0, requires: [pirate_hunter-3], read: 17-Y}
       - {label: Scout, sp: 120, read: 17-Z, grants: [scouts]}
     opfor:
@@ -544,10 +559,18 @@ sorties:
     pilot_sp_cap: 160
     finale: true # Epilogue 1 (Joiners destroyed too) or 2 (Truce)
     recon:
-      - {label: Read 18-W, sp: 0, requires: [pirate_hunter-2], read: 18-W}
+      - label: Read 18-W
+        sp: 0
+        requires: [pirate_hunter-2]
+        read: 18-W
+        removes: [{unit: CVManticoreHeavyTank}]
+        with: {keyword: pirate_hunter-3, removes: [{unit: CVLRMCarrier}]}
       - {label: Place an emplacement (18-X), sp: 120, max: 3, requires: [stockpile], read: 18-X}
       - {label: Read 18-Y, sp: 0, requires: [disarm], read: 18-Y}
-      - {label: Request Additional Forces, sp: 200, read: 18-Z}
+      - label: Request Additional Forces
+        sp: 200
+        read: 18-Z
+        units: [{unit: BAElementalIIIBattleArmor_APGaussSqd5, skill: 3, count: 2}, {unit: BMRimeOtter_Prime, skill: 3}]
     opfor:
       name: Pirate Occupation Force
       pv: 188
@@ -576,6 +599,7 @@ sorties:
       - {label: Protect the Factory, sp: 1200, each: {sp: -100, of: damaged factory building}}
     results:
       - {label: The Joiners stood down (18-Q), grants: [truce]}
+      - {label: "Claimed the Bearslayer's Kingfisher D (18-S): it isn't truly destroyed", salvage: BMKingfisher_D}
 
   - id: "19"
     title: Target of Opportunity
@@ -583,7 +607,12 @@ sorties:
     pilot_sp_cap: 160
     finale: true # Epilogue 3 (the factory destroyed) or 4 (kept intact)
     recon:
-      - {label: Read 19-Y, sp: 0, requires: [pirate_hunter-2], read: 19-Y}
+      - label: Read 19-Y
+        sp: 0
+        requires: [pirate_hunter-2]
+        read: 19-Y
+        removes: [{unit: CVManticoreHeavyTank}]
+        with: {keyword: pirate_hunter-3, removes: [{unit: BMGrizzly_3}]}
       - {label: Request Air Support, sp: 200, read: 19-Z}
       - {label: Two more Battlefield Support cards (19-Z), sp: 100}
     opfor:
@@ -601,6 +630,8 @@ sorties:
     objectives:
       - {label: Destroy the Pirates, sp: 1500}
       - {label: Ruin the Factory, sp: 0, each: {sp: 250, of: factory building with a Waypoint destroyed}}
+    results:
+      - {label: "Claimed the Bearslayer's Kingfisher D (19-S): it isn't truly destroyed", salvage: BMKingfisher_D}
 
   - id: "20"
     title: The Mutual Enemy
@@ -610,7 +641,11 @@ sorties:
     recon:
       - {label: Read 20-W, sp: 0, requires: [plans], read: 20-W}
       - {label: Read 20-X, sp: 0, requires: [pirate_hunter-3], read: 20-X}
-      - {label: Denier help, sp: 120, requires: [denier-3], read: 20-Y}
+      - label: Denier help
+        sp: 120
+        requires: [denier-3]
+        read: 20-Y
+        units: [{unit: BAElementalIIIBattleArmor_APGaussSqd5, skill: 3, count: 2}]
       - {label: Joiner support, sp: 120, requires: [joiner-3], read: 20-Z}
     opfor:
       name: Pirate Raiding Force
@@ -628,3 +663,5 @@ sorties:
     objectives:
       - {label: Destroy the Pirates, sp: 1800}
       - {label: Protect the Factory, sp: 1200, each: {sp: -100, of: damaged factory building}}
+    results:
+      - {label: "Claimed the Bearslayer's Kingfisher D (20-S): it isn't truly destroyed", salvage: BMKingfisher_D}

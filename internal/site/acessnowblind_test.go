@@ -155,12 +155,12 @@ func TestAcesSnowblindSorties(t *testing.T) {
 func TestAcesSecondOpForGroups(t *testing.T) {
 	b, _ := aces.BookFor("snowblind")
 	so, _ := b.Sortie("18")
-	d := acesOpForDraft(so, "Sortie 18: Dual Tasking", nil)
+	d := acesOpForDraft(so, "Sortie 18: Dual Tasking", nil, nil)
 	if len(d.Groups) != 2 || d.Groups[0].Name != "OpFor" || d.Groups[1].Name != "Joiner Cavalry Star" || len(d.Groups[0].Units) != 6 || len(d.Groups[1].Units) != 5 ||
 		!d.Groups[1].Units[0].Commander || !d.Groups[0].Units[0].Commander {
 		t.Errorf("18's OpFor: %+v", d.Groups)
 	}
-	if a := acesAlliesDraft(so, "x", nil); len(a.Groups) != 0 {
+	if a := acesAlliesDraft(so, "x", nil, nil); len(a.Groups) != 0 {
 		t.Errorf("18 has no allies: %+v", a)
 	}
 }
@@ -211,5 +211,161 @@ func TestAcesSnowblindAbilities(t *testing.T) {
 		if got := slices.Contains(setup.Pickable, "finisher"); got != want || !slices.Contains(setup.Pickable, "nimble") {
 			t.Errorf("%s's page offers %v", campaign, setup.Pickable)
 		}
+	}
+}
+
+// Snowblind's start rules, played through the API: 05 must take exactly one Reconnaissance option, which ticks its primary to begin with; 18-Z's
+// reinforcements are built on the players' side; the Bearslayer's Kingfisher D claimed as salvage joins the roster, its repairs on the log, and leaves it if
+// the sortie is undone; 06 fails at 8 destroyed buildings; 12's Scout needs a unit with RCN.
+func TestAcesSnowblindStartRules(t *testing.T) {
+	fake := &fakeMekBay{hangar: startingHangar()}
+	srv, _ := newMekBayTestServer(t, fake)
+	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"snowrules2026"}}, nil, "").Cookies()[0]
+	post(t, srv, "/api/account", url.Values{"account": {"Ice Wolves"}}, cookie, srv.URL)
+	newForce := func() (string, string, string) {
+		units := []string{"BMMadCat_Prime"}
+		for i := 0; i < 7; i++ {
+			units = append(units, "SVSaviorRepairVehicle")
+		}
+		code, text := postJSON(t, srv, "/api/aces/force", map[string]any{"name": "Thule Watch", "campaign": "snowblind", "pvLevel": "standard", "spLevel": "standard",
+			"pilots": []map[string]any{{"callsign": "Steve", "type": "BM", "sp": map[string]int{"skill": 150}}, {"callsign": "Mario", "type": "CV", "sp": map[string]int{"skill": 150}}},
+			"units":  units}, cookie, srv.URL)
+		if code != http.StatusOK {
+			t.Fatalf("create: %d %s", code, text)
+		}
+		var created struct{ ID, URL string }
+		_ = json.Unmarshal([]byte(text), &created)
+		var setup struct{ Units []hangarUnitView }
+		_ = json.Unmarshal([]byte(body(t, srv, "/api/aces/sortie/setup?force="+created.ID, cookie)), &setup)
+		return created.ID, created.URL, setup.Units[0].ID
+	}
+	logByHand := func(id string, number int) {
+		t.Helper()
+		if code, text := postJSON(t, srv, "/api/aces/sorties", map[string]any{"force": id, "playedOn": "2026-12-06", "number": number, "name": "Sortie", "win": true, "primary": 1000}, cookie, srv.URL); code != http.StatusOK {
+			t.Fatalf("log %02d: %d %s", number, code, text)
+		}
+	}
+	start := func(id, wolf, number string, picks ...string) int {
+		t.Helper()
+		form := url.Values{"force": {id}, "sortie_number": {number}, "sortie_name": {"x"}, "book_pv": {"1"}, "players": {"1"}, "p1_units": {wolf},
+			"p1_assign_unit": {wolf}, "p1_assign_pilot": {"Steve"}, "recon_pick": picks}
+		return post(t, srv, "/api/aces/sortie/start", form, cookie, srv.URL).StatusCode
+	}
+	report := func(id string) acesReport {
+		var rep acesReport
+		_ = json.NewDecoder(get(t, srv, "/api/aces/sortie/report?force="+id, cookie).Body).Decode(&rep)
+		return rep
+	}
+	complete := func(id, wolf string, req map[string]any) (int, acesForceView) {
+		t.Helper()
+		rep := report(id)
+		steve := ""
+		for _, p := range rep.Pilots {
+			if p.Callsign == "Steve" {
+				steve = p.ID
+			}
+		}
+		req["force"], req["playedOn"], req["mvp"] = id, "2026-12-06", steve
+		req["units"] = map[string]any{wolf: map[string]string{"damage": ""}}
+		code, text := postJSON(t, srv, "/api/aces/sortie/complete", req, cookie, srv.URL)
+		var f acesForceView
+		_ = json.Unmarshal([]byte(text), &f)
+		if code != http.StatusOK {
+			t.Logf("complete: %s", text)
+		}
+		return code, f
+	}
+
+	a, aURL, wolf := newForce()
+	fake.battleUnits = map[string]map[string]any{wolf: {"id": wolf, "state": map[string]any{"armor": []any{0.0, 0.0}}}}
+	logByHand(a, 1)
+	if page := body(t, srv, aURL+"05/", cookie); !strings.Contains(page, "Take exactly one of these.") || !strings.Contains(page, `data-sortie-recon-one="1"`) {
+		t.Error("05's page and dialog say to take exactly one option")
+	}
+	if code := start(a, wolf, "5"); code != http.StatusBadRequest {
+		t.Errorf("05 with no option: %d", code)
+	}
+	if code := start(a, wolf, "5", "0", "1"); code != http.StatusBadRequest {
+		t.Errorf("05 with two options: %d", code)
+	}
+	if code := start(a, wolf, "5", "2"); code != http.StatusOK {
+		t.Fatalf("05 claiming the depot: %d", code)
+	}
+	if rep := report(a); len(rep.Preset) != 1 || rep.Objectives[rep.Preset[0]].Label != "Seize the Supplies (05-Y)" {
+		t.Errorf("05's preset primary: %v", rep.Preset)
+	}
+	if code, f := complete(a, wolf, map[string]any{"objectives": []int{2}, "counts": map[string]int{"2": 3}}); code != http.StatusOK || f.Sorties[len(f.Sorties)-1].Keywords != "Stockpile" {
+		t.Fatalf("05 completed: %d %+v", code, f.Sorties)
+	}
+	for _, n := range []int{7, 13, 15} {
+		logByHand(a, n)
+	}
+	// 18 with Request Additional Forces (18-Z): two Elemental Points and a Rime Otter on the players' side.
+	if code := start(a, wolf, "18", "3"); code != http.StatusOK {
+		t.Fatalf("18: %d", code)
+	}
+	battle := fake.battles[len(fake.battles)-1]
+	if g := battle.Allies.Groups; len(g) != 1 || g[0].Name != "Reinforcements" || len(g[0].Units) != 3 {
+		t.Errorf("18's reinforcements: %+v", battle.Allies)
+	}
+	if g := battle.OpFor.Draft.Groups; len(g) != 2 || g[1].Name != "Joiner Cavalry Star" {
+		t.Errorf("18's two opposing forces: %+v", g)
+	}
+	rep := report(a)
+	if len(rep.Results) != 2 || rep.Results[1].Salvage != "Kingfisher D" || rep.Results[1].SalvageHalf != 8 {
+		t.Fatalf("18's results: %+v", rep.Results)
+	}
+	before := len(body(t, srv, "/api/aces/sortie/setup?force="+a, cookie))
+	code, f := complete(a, wolf, map[string]any{"objectives": []int{0}, "results": []int{1}})
+	if code != http.StatusOK {
+		t.Fatalf("18 completed: %d", code)
+	}
+	if so := f.Sorties[len(f.Sorties)-1]; so.Log.Destroyed != 8 {
+		t.Errorf("18's log repairs the Kingfisher as destroyed (size 4): %+v", so.Log)
+	}
+	kingfishers := func(f acesForceView) int {
+		n := 0
+		for _, u := range f.Units {
+			if u.Unit == "BMKingfisher_D" && !u.Lost {
+				n++
+			}
+		}
+		return n
+	}
+	if kingfishers(f) != 1 {
+		t.Errorf("the Kingfisher joins the roster: %d", kingfishers(f))
+	}
+	if code, text := postJSON(t, srv, "/api/aces/sorties/undo", map[string]any{"force": a}, cookie, srv.URL); code != http.StatusOK {
+		t.Fatalf("undo: %d %s", code, text)
+	} else {
+		_ = json.Unmarshal([]byte(text), &f)
+	}
+	if kingfishers(f) != 0 || len(body(t, srv, "/api/aces/sortie/setup?force="+a, cookie)) != before {
+		t.Errorf("undone, the Kingfisher leaves the roster: %d", kingfishers(f))
+	}
+
+	b, _, wolfB := newForce()
+	fake.battleUnits = map[string]map[string]any{wolfB: {"id": wolfB, "state": map[string]any{"armor": []any{0.0, 0.0}}}}
+	logByHand(b, 1)
+	if code := start(b, wolfB, "6"); code != http.StatusOK {
+		t.Fatalf("06: %d", code)
+	}
+	// 8 destroyed buildings fail the sortie, whatever the box says.
+	if code, f := complete(b, wolfB, map[string]any{"objectives": []int{0}, "counts": map[string]int{"0": 8}}); code != http.StatusOK || f.Sorties[len(f.Sorties)-1].Win {
+		t.Errorf("06 with 8 buildings destroyed: %d %+v", code, f.Sorties[len(f.Sorties)-1])
+	}
+	if code := start(b, wolfB, "6"); code != http.StatusOK {
+		t.Fatalf("06 replayed: %d", code)
+	}
+	if code, f := complete(b, wolfB, map[string]any{"objectives": []int{0}, "counts": map[string]int{"0": 2}}); code != http.StatusOK || !f.Sorties[len(f.Sorties)-1].Win {
+		t.Fatalf("06 with 2 buildings destroyed: %d", code)
+	}
+	logByHand(b, 9)
+	// 12's Scout needs a unit with RCN: the Timber Wolf has none.
+	if code := start(b, wolfB, "12", "0"); code != http.StatusBadRequest {
+		t.Errorf("12's Scout without an RCN unit: %d", code)
+	}
+	if code := start(b, wolfB, "12"); code != http.StatusOK {
+		t.Errorf("12 without the Scout: %d", code)
 	}
 }
