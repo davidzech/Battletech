@@ -67,7 +67,7 @@ Field any force up to 11,000 BV.
 **Deployment:** as under Map. They are on the players' side, but no player controls them (see Special Rules). Start battle adds them to the operation for free, as a force of their own after the players' (Allies.mul).
 
 - [Mist Lynx C](https://mekbay.com/?gs=cbt&shareUnit=BMKoshi_C&tab=General) (3/2) Striker: MechWarrior Vesna, in the downed C5, hex 1611, with the pre-existing damage below
-- [Savior Repair Vehicle](https://mekbay.com/?gs=cbt&shareUnit=SVSaviorRepairVehicle&tab=General): the easternmost road hex
+- [Savior Repair Vehicle](https://mekbay.com/?gs=cbt&shareUnit=SVSaviorRepairVehicle&tab=General) (4/5): Savior crew, the easternmost road hex
 
 **The Mist Lynx's pre-existing damage:** its armor is intact.
 

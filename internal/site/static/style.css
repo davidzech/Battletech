@@ -2105,7 +2105,7 @@ dialog.aces-complete { width: min(60rem, calc(100vw - 2rem)); }
 .downloads:has(> .button.live-pulse) { width: fit-content; animation: live-pulse 1.6s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .downloads:has(> .button.live-pulse) { animation: none; filter: drop-shadow(0 0 2px var(--accent)) drop-shadow(0 0 10px rgb(242 184 0 / 0.7)); } }
 /* A book sortie's opposing force and its reserve, as unit rows under its objectives. */
-.aces-opfor-list { list-style: none; padding: 0; margin: 0.6rem 0 1rem; }
+.force-list { list-style: none; padding: 0; margin: 0.6rem 0 1rem; }
 .aces-opfor-head { margin: 1rem 0 0; font: 700 0.85rem var(--display); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
 /* Units deleted from the battle in MekBay: they count as destroyed (the Operation view and the Complete dialogs say so). */
 .deploy-note.op-missing { border-left-color: #e5594f; }
@@ -2120,8 +2120,13 @@ dialog.aces-complete { width: min(60rem, calc(100vw - 2rem)); }
 .aces-complete .outcome-took.outcome-bad { color: #e5594f; }
 @media (max-width: 560px) { .aces-complete-unit { grid-template-columns: minmax(0, 1fr); } }
 .aces-opfor-facts { margin: 0.4rem 0 0.6rem; }
-.aces-opfor-unit { display: grid; gap: 0.2rem; }
-.aces-opfor-meta { font: 700 0.72rem var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding-left: 0.2rem; }
+/* A force's units as rows (forcelist.js): an Aces sortie's opposing force, a Classic scenario's OpFors, allies and provided mechs. */
+.force-unit { display: grid; gap: 0.2rem; }
+.force-meta { font: 700 0.72rem var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding-left: 0.2rem; }
+.force-note { text-transform: none; letter-spacing: 0.02em; font-weight: 400; font-family: inherit; }
+.panel .listed-units ul.force-list { margin: 0.6rem 0 1rem; padding: 0; }
+/* The Markdown list a box of rows starts from stays hidden while the script draws it (shown only without scripts). */
+.js .listed-units > ul:not(.force-list) { visibility: hidden; }
 .aces-opfor-keyword { display: flex; align-items: center; gap: 0.6rem; margin: 0; }
 .aces-opfor-keyword .branch-tag { margin: 0; }
 details.aces-opfor-cond { margin-top: 0.6rem; }
@@ -2251,10 +2256,10 @@ dialog .aces-log-field input.aces-log-input, dialog .aces-log-field input.aces-l
 .keyword-pick.on::before { -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M1.5 6.5l3 3 6-7' fill='none' stroke='black' stroke-width='2' stroke-linecap='square' stroke-linejoin='miter'/%3E%3C/svg%3E"); mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M1.5 6.5l3 3 6-7' fill='none' stroke='black' stroke-width='2' stroke-linecap='square' stroke-linejoin='miter'/%3E%3C/svg%3E"); }
 /* A book sortie's opposing force: its units under their AI deck; the commander marked with MekBay's chevron after the name, and "Commander" in yellow. */
 .aces-opfor-deck { margin: 0.7rem 0 0; font: 700 0.75rem var(--display); letter-spacing: 0.12em; text-transform: uppercase; color: var(--text); }
-.aces-opfor-deck + .aces-opfor-list { margin-top: 0.35rem; }
-.aces-commander-mark { display: inline-flex; vertical-align: -0.1em; margin-left: 0.4rem; color: var(--accent); }
-.aces-commander-icon { width: 0.85em; height: 1.05em; }
-.aces-opfor-commander { color: var(--accent); }
+.aces-opfor-deck + .force-list { margin-top: 0.35rem; }
+.commander-mark { display: inline-flex; vertical-align: -0.1em; margin-left: 0.4rem; color: var(--accent); }
+.commander-icon { width: 0.85em; height: 1.05em; }
+.force-commander { color: var(--accent); }
 /* A wounded pilot in the Deploy / Start sortie tray: shown, greyed, not to be assigned; the wounded cross on the portrait. */
 .deploy-pilot.wounded { opacity: 0.55; cursor: not-allowed; }
 .deploy-pilot.wounded .deploy-pilot-text small { color: #ff9c8f; }
