@@ -135,7 +135,9 @@ test('deploys two pilots, reconfigures a mech, starts the battle and completes t
 
   // The Operation in progress view: the table's link and the battle as MekBay has it, with Katarina dead on her record sheet.
   await expect(dlg.locator('#deploy-title')).toHaveText('Scenario in progress');
-  // The link's QR code and Copy buttons are two icon buttons of one size.
+  // The link's QR code and Copy buttons are two icon buttons of one size (measured once drawn: boundingBox doesn't wait).
+  await expect(dlg.locator('.op-qr').first()).toBeVisible();
+  await expect(dlg.getByRole('button', { name: 'Copy the link' }).first()).toBeVisible();
   const qrBox = await dlg.locator('.op-qr').first().boundingBox();
   const copyBox = await dlg.getByRole('button', { name: 'Copy the link' }).first().boundingBox();
   expect(Math.round(copyBox.height)).toBe(Math.round(qrBox.height));
