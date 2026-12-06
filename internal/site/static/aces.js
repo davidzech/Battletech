@@ -821,7 +821,9 @@
     head.appendChild(h1);
     // The campaign and its two modifiers, as a tag and two readouts (the percentage large, its level under it) rather than one dense line.
     var terms = el('div', 'aces-terms');
-    terms.appendChild(el('span', 'aces-campaign-tag', force.campaign.name));
+    var tag = el('span', 'aces-campaign-tag', force.campaign.name);
+    if (force.campaign.color) tag.style.setProperty('--tag', force.campaign.color); // the campaign's theme color (aces.Campaign.Color)
+    terms.appendChild(tag);
     [['Player Force PV', force.pvLevel], ['SP Earned', force.spLevel]].forEach(function (t) {
       var term = el('span', 'aces-term');
       term.appendChild(el('span', 'aces-term-label', t[0]));

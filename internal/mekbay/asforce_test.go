@@ -149,3 +149,20 @@ func TestBuildASStartingDamage(t *testing.T) {
 		}
 	}
 }
+
+// A Classic force draft keeps the unit IDs it is given (a provided mech's, so the battle's crews can be read by unit), in either version; a unit without
+// one gets a new ID.
+func TestBuildForceKeepsUnitIDs(t *testing.T) {
+	d := ForceDraft{Name: "P1", Groups: []GroupDraft{{Name: "Deployed", Units: []UnitDraft{{ID: "019f583e-0000-7000-8000-000000000001", Unit: "BMMadCat_Prime"}, {Unit: "BMGrizzly"}}}}}
+	v1 := BuildForce("i", time.Now(), d)
+	if u := v1.Groups[0].Units; u[0].ID != "019f583e-0000-7000-8000-000000000001" || u[1].ID == "" {
+		t.Errorf("version 1: %q %q", u[0].ID, u[1].ID)
+	}
+	f, err := BuildForceV2("i", time.Now(), d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := f["units"].([]any)[0].(map[string]any)["id"]; got != packOpaqueID("019f583e-0000-7000-8000-000000000001") {
+		t.Errorf("version 2: %v", got)
+	}
+}

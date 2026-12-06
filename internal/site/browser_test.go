@@ -66,6 +66,28 @@ func TestBrowser(t *testing.T) {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
+	// GET /__test/battle-ids answers the unit IDs the latest battle was started with, by player: a fake battle then names its units as the real one would
+	// (a provided mech gets a new ID, which the battle's crews are kept by).
+	mux.HandleFunc("GET /__test/battle-ids", func(w http.ResponseWriter, r *http.Request) {
+		fake.mu.Lock()
+		defer fake.mu.Unlock()
+		out := [][]string{}
+		if n := len(fake.battles); n > 0 {
+			for _, p := range fake.battles[n-1].Players {
+				ids := append([]string{}, p.Units...)
+				if fake.battles[n-1].Provided {
+					ids = nil
+					for _, g := range p.Draft.Groups {
+						for _, u := range g.Units {
+							ids = append(ids, u.ID)
+						}
+					}
+				}
+				out = append(out, ids)
+			}
+		}
+		_ = json.NewEncoder(w).Encode(out)
+	})
 	// POST /__test/battle-units (the battle's units by ID, as MekBay holds them) sets what reading the battle back answers: an Aces sortie's damage.
 	mux.HandleFunc("POST /__test/battle-units", func(w http.ResponseWriter, r *http.Request) {
 		var units map[string]map[string]any

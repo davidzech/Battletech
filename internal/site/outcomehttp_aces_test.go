@@ -131,9 +131,10 @@ Rest, then raid again.
 		t.Fatalf("a commit without the MVP: %d", got)
 	}
 	// With a battle in progress, the battle's units are written back into the hangar before the mission is completed: if that fails, nothing is completed.
-	// It deployed the Mist Lynx (ua) and the Kit Fox (ub); the players then deleted the Kit Fox from the battle in MekBay, so it counts as destroyed.
+	// It deployed the Mist Lynx (ua) and the Kit Fox (ub); the players then deleted the Kit Fox from the battle in MekBay, so it counts as destroyed. Alrek
+	// flew the Mist Lynx (the battle's crews, by unit).
 	if err := store.SaveMekBayOperation(ctx, id, "refusalwar", "scenario_000", storage.MekBayOperation{OpForInstance: "opfor", OperationID: "op-1",
-		Deployed: []storage.DeployedUnit{{ID: "ua", Name: "Mist Lynx"}, {ID: "ub", Name: "Kit Fox"}}}); err != nil {
+		Deployed: []storage.DeployedUnit{{ID: "ua", Name: "Mist Lynx"}, {ID: "ub", Name: "Kit Fox"}}, Crew: map[string]string{"ua": "Alrek"}}); err != nil {
 		t.Fatal(err)
 	}
 	fake.mu.Lock()
@@ -147,7 +148,8 @@ Rest, then raid again.
 	}
 	// The battle's damage goes into the hangar in the transaction that completes the mission, with the crew reset to an unnamed 4/5.
 	fought := hangarOf("BMKoshi_E")
-	fought.Units[0].Locations, fought.Units[0].Damaged, fought.Units[0].Pilot, fought.Units[0].Gunnery = map[string]mekbay.LocationLoss{"CT": {Armor: 7}}, true, "Alrek", 3
+	// The players edited the pilot's name in MekBay to another pilot's: the hits are still Alrek's, read by his unit.
+	fought.Units[0].Locations, fought.Units[0].Damaged, fought.Units[0].Pilot, fought.Units[0].Gunnery = map[string]mekbay.LocationLoss{"CT": {Armor: 7}}, true, "Jarek", 3
 	fought.Units[0].CrewHits = 2 // Alrek took two hits: wounded
 	fake.mu.Lock()
 	fake.unitsErr, fake.battleUnits = nil, battleUnitsOf(fought)

@@ -2005,7 +2005,7 @@ dialog button.deploy-more.over { color: var(--accent); }
 .as-card .as-special-chips { display: flex; flex-wrap: wrap; gap: 0.3rem; }
 /* An Aces force's campaign and modifiers under its name (aces.js draw): the campaign as a tag, then each modifier as a small readout, label over value. */
 .aces-terms { display: flex; flex-wrap: wrap; align-items: center; gap: 0.8rem 1.6rem; margin: 0.4rem 0 1.4rem; }
-.aces-campaign-tag { padding: 0.35rem 0.8rem 0.3rem; font: 700 0.95rem var(--display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent); border: 1px solid var(--accent); border-left-width: 4px; background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.aces-campaign-tag { --tag: var(--accent); padding: 0.35rem 0.8rem 0.3rem; font: 700 0.95rem var(--display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--tag); border: 1px solid var(--tag); border-left-width: 4px; background: color-mix(in srgb, var(--tag) 8%, transparent); } /* --tag: the campaign's theme color (aces.js), else yellow */
 .aces-term { display: grid; gap: 0.1rem; padding-left: 1.6rem; border-left: 1px solid var(--line); }
 .aces-term-label { font: 700 0.68rem var(--display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
 .aces-term-value { display: flex; align-items: baseline; gap: 0.45rem; }

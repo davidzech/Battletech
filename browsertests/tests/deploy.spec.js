@@ -5,15 +5,18 @@ const { test, expect, newAccount, startCampaign, setBattle, setHangar, setWarche
 
 const SCENARIO = '/classic/refusalwar/1/scenario_000/';
 
-// The battle the fake MekBay reports: Alrek and Katarina each crew a mech, and Katarina's record sheet shows her dead.
+// The battle the fake MekBay reports: Alrek and Katarina each crew a mech, and Katarina's record sheet shows her dead. Its units have the IDs the battle
+// was started with (the site reads who crews what by unit, whatever the record sheets name).
 async function battleWithLosses(page) {
+  const ids = await (await page.request.get('/__test/battle-ids')).json();
+  const [b1, b2] = ids[0] || ['b1', 'b2'];
   await setBattle(page, {
     Forces: [{
       InstanceID: 'p1', Alignment: 'friendly',
       Force: {
         Name: 'Player 1', Units: [
-          { ID: 'b1', Unit: 'BMBlackHawk_Prime', Group: 'Deployed', Pilot: 'Alrek', Gunnery: 3, Piloting: 5 },
-          { ID: 'b2', Unit: 'BMRyoken_Prime', Group: 'Deployed', Pilot: 'Katarina', Gunnery: 3, Piloting: 5, CrewDead: true, Damaged: true }
+          { ID: b1, Unit: 'BMBlackHawk_Prime', Group: 'Deployed', Pilot: 'Alrek', Gunnery: 3, Piloting: 5 },
+          { ID: b2, Unit: 'BMRyoken_Prime', Group: 'Deployed', Pilot: 'Katarina', Gunnery: 3, Piloting: 5, CrewDead: true, Damaged: true }
         ]
       }
     }]
@@ -133,7 +136,12 @@ test('deploys two pilots, reconfigures a mech, starts the battle and completes t
   await expect(dlg.locator('#deploy-go')).toBeEnabled();
   await dlg.locator('#deploy-go').click();
 
-  // The Operation in progress view: the table's link and the battle as MekBay has it, with Katarina dead on her record sheet.
+  // The Operation in progress view: the table's link and the battle as MekBay has it, with Katarina dead on her record sheet. The fake battle takes the
+  // IDs the battle was started with (the site reads who crews what by unit), and the view is read again (a reload reopens it: #operation).
+  await expect(dlg.locator('#deploy-title')).toHaveText('Scenario in progress');
+  await battleWithLosses(page);
+  await expect(page).toHaveURL(/#operation$/);
+  await page.reload();
   await expect(dlg.locator('#deploy-title')).toHaveText('Scenario in progress');
   // The link's QR code and Copy buttons are two icon buttons of one size (measured once drawn: boundingBox doesn't wait).
   await expect(dlg.locator('.op-qr').first()).toBeVisible();

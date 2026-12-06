@@ -231,6 +231,11 @@ func TestBattleCrewHits(t *testing.T) {
 	if len(got) != 3 || got["alrek"] != 2 || got["dan"] != 6 || got["katarina"] != 3 {
 		t.Errorf("BattleCrewHits = %v", got)
 	}
+	// By unit, whatever (or whoever) the record sheet names: the unnamed crew's hits too.
+	byUnit := BattleCrewHitsByUnit(battle)
+	if len(byUnit) != 4 || byUnit["u1"] != 2 || byUnit["u2"] != 6 || byUnit["u3"] != 4 || byUnit["u4"] != 3 {
+		t.Errorf("BattleCrewHitsByUnit = %v", byUnit)
+	}
 }
 
 // A unit deleted from its battle counts as destroyed: MarkDestroyed sets it in either version.

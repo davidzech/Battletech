@@ -107,19 +107,29 @@ func (s *Server) commitOutcome(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	// Wounds: a named pilot whose crew took 1 to 5 hits in the battle is wounded (6 kill, which the player reports as killed).
+	// The battle being completed, if there is one: once the mission is, nothing refers to it any more, so it is deleted in MekBay.
+	op, hadBattle, err := s.store.MekBayOperation(r.Context(), pt.ID, c.Key, sc.ID)
+	if err != nil {
+		log.Printf("load the battle to delete after completing %s: %v", sc.Slug, err)
+	}
+	// Wounds: a named pilot whose crew took 1 to 5 hits in the battle is wounded (6 kill, which the player reports as killed). Their hits are read by the
+	// unit the battle deployed them in (op.Crew), whatever their name became in MekBay; a battle started before crews were kept reads them by name.
 	if battle != nil {
-		hits := mekbay.BattleCrewHits(battle)
+		hits := map[string]int{}
+		if op.Crew != nil {
+			byUnit := mekbay.BattleCrewHitsByUnit(battle)
+			for unit, name := range op.Crew {
+				k := strings.ToLower(strings.TrimSpace(name))
+				hits[k] = max(hits[k], byUnit[unit])
+			}
+		} else {
+			hits = mekbay.BattleCrewHits(battle)
+		}
 		for i, p := range res.Pilots {
 			if h := hits[strings.ToLower(strings.TrimSpace(p.Name))]; h > 0 && h < 6 && !p.KIA {
 				res.Pilots[i].Wounded = true
 			}
 		}
-	}
-	// The battle being completed, if there is one: once the mission is, nothing refers to it any more, so it is deleted in MekBay.
-	op, hadBattle, err := s.store.MekBayOperation(r.Context(), pt.ID, c.Key, sc.ID)
-	if err != nil {
-		log.Printf("load the battle to delete after completing %s: %v", sc.Slug, err)
 	}
 	label := "Completed " + c.MissionName(*sc)
 	switch err := s.store.CompleteWithOutcome(r.Context(), pt.ID, c.Key, sc.Slug, res, writeBack); {

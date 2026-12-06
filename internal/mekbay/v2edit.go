@@ -207,7 +207,7 @@ func BuildForceV2(instanceID string, now time.Time, d ForceDraft) (map[string]an
 			if u.Pilot != "" {
 				setEdge(pilot, u.Edge)
 			}
-			row, err := v2UnitRow(NewID(), design, pilot)
+			row, err := v2UnitRow(unitID(u), design, pilot)
 			if err != nil {
 				return nil, err
 			}

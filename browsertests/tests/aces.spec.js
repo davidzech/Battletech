@@ -1069,3 +1069,15 @@ test('opens a pilot’s service record from their More menu', async ({ page }) =
   await expect(dlg.locator('.aces-service-line')).toContainText('MVP');
   await expect(dlg.locator('.aces-service-line')).toContainText('+120 SP');
 });
+
+// A force's campaign chip takes its campaign's theme color: Scouring Sands' Jade Falcon green, Snowblind's Ghost Bear blue.
+test('colors the campaign chip by the campaign', async ({ page }) => {
+  await newAccount(page, 'Ice Wolves');
+  for (const [campaign, rgb] of [['scouring_sands', 'rgb(63, 174, 122)'], ['snowblind', 'rgb(127, 182, 230)']]) {
+    const r = await page.request.post('/api/aces/force', { data: { name: 'Thule Watch', campaign: campaign, pvLevel: 'standard', spLevel: 'standard',
+      pilots: [{ callsign: 'Steve', type: 'BM', sp: { skill: 150 } }, { callsign: 'Mario', type: 'CV', sp: { skill: 150 } }], units: ['BMMadCat_Prime'].concat(Array(7).fill('SVSaviorRepairVehicle')) } });
+    const { url } = await r.json();
+    await page.goto(url + 'manage/');
+    await expect(page.locator('.aces-campaign-tag')).toHaveCSS('color', rgb);
+  }
+});
