@@ -1886,6 +1886,7 @@ fieldset.battle-lock-scope:disabled button:not(.button) { opacity: 0.45; cursor:
 .aces-card-tags { display: flex; flex-wrap: wrap; gap: 0.35rem; }
 .aces-card-tag { padding: 0.1rem 0.45rem; font: 700 0.62rem var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--line); }
 .aces-card-status { font: 700 0.75rem var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.aces-card-status.complete { color: #5fc47e; } /* a force that played its campaign's path to the end: green, like the site's other successes (Salvaged, Pristine) */
 .aces-card-live { color: var(--accent); }
 .aces-card.in-progress { border-color: var(--accent); }
 .aces-card-stats { display: flex; gap: 0.4rem; }
