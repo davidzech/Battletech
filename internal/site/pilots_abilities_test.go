@@ -13,7 +13,7 @@ import (
 func TestEdgeAbilitiesThroughThePages(t *testing.T) {
 	srv, store, cookie := startedCompany(t)
 	ctx := context.Background()
-	id := playthroughID("wolfpack2026")
+	id := playthroughID("wolfpack2026xxxx")
 	ps, _ := store.Pilots(ctx, id, "refusalwar")
 	pl := ps[0]
 	learn := func(pilotID string, ids ...string) int {
@@ -142,7 +142,7 @@ func TestEdgeAbilitiesThroughThePages(t *testing.T) {
 func TestSPResetForgetsEdgeAbilities(t *testing.T) {
 	srv, store, cookie := startedCompany(t)
 	ctx := context.Background()
-	id := playthroughID("wolfpack2026")
+	id := playthroughID("wolfpack2026xxxx")
 	ps, _ := store.Pilots(ctx, id, "refusalwar")
 	pl := ps[0]
 	form := func(kv ...string) url.Values {

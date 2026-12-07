@@ -23,7 +23,7 @@ func TestStartImportsTheHangar(t *testing.T) {
 	fake := &fakeMekBay{hangar: linked}
 	srv, store := newMekBayTestServer(t, fake)
 	ctx := context.Background()
-	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026"}}, nil, "").Cookies()[0]
+	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026xxxx"}}, nil, "").Cookies()[0]
 	post(t, srv, "/api/account", url.Values{"account": {"Wolf Pack"}}, cookie, srv.URL)
 	if r := post(t, srv, "/api/campaign/start", startForm(goodHangar+"&sel=abc", "Alrek", "Katarina"), cookie, srv.URL); r.StatusCode != http.StatusNoContent {
 		t.Fatalf("start: %d", r.StatusCode)
@@ -31,7 +31,7 @@ func TestStartImportsTheHangar(t *testing.T) {
 	if !slices.Equal(fake.reads, []string{goodInstance}) {
 		t.Errorf("the link's force is read once: %v", fake.reads)
 	}
-	h := runHangar(t, store, "wolfpack2026", "refusalwar")
+	h := runHangar(t, store, "wolfpack2026xxxx", "refusalwar")
 	if len(h.Units) != 5 || h.Units[0].ID != "ua" || h.Units[0].Unit != "BMKoshi_E" || h.Name != "Test Hangar" {
 		t.Fatalf("the hangar keeps the linked force's units and IDs: %+v", h)
 	}
@@ -42,7 +42,7 @@ func TestStartImportsTheHangar(t *testing.T) {
 	}
 	// The player never sees the account that owns the site's MekBay forces.
 	for _, path := range []string{"/classic/refusalwar/1/", "/classic/refusalwar/1/manage/", "/classic/refusalwar/1/scenario_001/"} {
-		if p := body(t, srv, path, cookie); strings.Contains(p, mekbay.MekBayUID("wolfpack2026", mekbay.SlotHangar)) {
+		if p := body(t, srv, path, cookie); strings.Contains(p, mekbay.MekBayUID("wolfpack2026xxxx", mekbay.SlotHangar)) {
 			t.Errorf("%s leaks the site's MekBay account", path)
 		}
 	}
@@ -52,12 +52,12 @@ func TestStartImportsTheHangar(t *testing.T) {
 	// A link MekBay can't read starts nothing.
 	fake2 := &fakeMekBay{hangar: startingHangar(), err: context.DeadlineExceeded}
 	srv2, store2 := newMekBayTestServer(t, fake2)
-	cookie2 := post(t, srv2, "/api/seed", url.Values{"seed": {"wolfpack2027"}}, nil, "").Cookies()[0]
+	cookie2 := post(t, srv2, "/api/seed", url.Values{"seed": {"wolfpack2027xxxx"}}, nil, "").Cookies()[0]
 	post(t, srv2, "/api/account", url.Values{"account": {"Wolf Pack"}}, cookie2, srv2.URL)
 	if r := post(t, srv2, "/api/campaign/start", startForm(goodHangar, "Alrek", "Katarina"), cookie2, srv2.URL); r.StatusCode != http.StatusBadGateway {
 		t.Errorf("a link that can't be read: %d", r.StatusCode)
 	}
-	if _, ok, _ := store2.Run(ctx, playthroughID("wolfpack2027"), "refusalwar"); ok {
+	if _, ok, _ := store2.Run(ctx, playthroughID("wolfpack2027xxxx"), "refusalwar"); ok {
 		t.Error("a link that can't be read must not start the campaign")
 	}
 }
@@ -66,7 +66,7 @@ func TestStartImportsTheHangar(t *testing.T) {
 func TestTwoStartsAtOnceMakeTwoForces(t *testing.T) {
 	fake := &fakeMekBay{hangar: startingHangar()}
 	srv, store := newMekBayTestServer(t, fake)
-	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026"}}, nil, "").Cookies()[0]
+	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026xxxx"}}, nil, "").Cookies()[0]
 	post(t, srv, "/api/account", url.Values{"account": {"Wolf Pack"}}, cookie, srv.URL)
 	codes := make([]int, 2)
 	var wg sync.WaitGroup
@@ -93,12 +93,12 @@ func TestTwoStartsAtOnceMakeTwoForces(t *testing.T) {
 		t.Fatalf("both starts go through, as two forces: %v", codes)
 	}
 	// Two forces, each with its own number and its own two pilots: neither start took over the other's run.
-	runs, _ := store.Runs(context.Background(), playthroughID("wolfpack2026"), "refusalwar")
+	runs, _ := store.Runs(context.Background(), playthroughID("wolfpack2026xxxx"), "refusalwar")
 	if len(runs) != 2 || runs[0].RunID == runs[1].RunID {
 		t.Fatalf("two forces: %+v", runs)
 	}
 	for _, run := range runs {
-		if ps, _ := store.Pilots(context.Background(), playthroughID("wolfpack2026"), run.Campaign); len(ps) != 2 {
+		if ps, _ := store.Pilots(context.Background(), playthroughID("wolfpack2026xxxx"), run.Campaign); len(ps) != 2 {
 			t.Errorf("%s's pilots: %+v", run.Campaign, ps)
 		}
 	}
@@ -109,7 +109,7 @@ func TestStartChoosesEdgeAbilities(t *testing.T) {
 	fake := &fakeMekBay{hangar: startingHangar()}
 	srv, store := newMekBayTestServer(t, fake)
 	ctx := context.Background()
-	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026"}}, nil, "").Cookies()[0]
+	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026xxxx"}}, nil, "").Cookies()[0]
 	post(t, srv, "/api/account", url.Values{"account": {"Wolf Pack"}}, cookie, srv.URL)
 	form := func(abilities ...string) url.Values {
 		v := startForm(goodHangar, "Alrek", "Katarina")
@@ -129,13 +129,13 @@ func TestStartChoosesEdgeAbilities(t *testing.T) {
 			t.Errorf("%s: %d", name, r.StatusCode)
 		}
 	}
-	if _, ok, _ := store.Run(ctx, playthroughID("wolfpack2026"), "refusalwar"); ok {
+	if _, ok, _ := store.Run(ctx, playthroughID("wolfpack2026xxxx"), "refusalwar"); ok {
 		t.Fatal("a refused start must not start the campaign")
 	}
 	if r := post(t, srv, "/api/campaign/start", form(good), cookie, srv.URL); r.StatusCode != http.StatusNoContent {
 		t.Fatalf("a good start: %d", r.StatusCode)
 	}
-	pilots, _ := store.Pilots(ctx, playthroughID("wolfpack2026"), "refusalwar")
+	pilots, _ := store.Pilots(ctx, playthroughID("wolfpack2026xxxx"), "refusalwar")
 	for _, p := range pilots {
 		if p.Name == "Alrek" && (len(p.Learned) != 1 || p.Learned[0] != good || p.PendingAbilities() != 0) {
 			t.Errorf("Alrek should start with %s and nothing pending: %+v", good, p.Learned)

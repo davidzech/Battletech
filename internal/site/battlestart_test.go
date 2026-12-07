@@ -36,7 +36,7 @@ func readBattle(t *testing.T, res *http.Response) battleResponse {
 var battleURL = regexp.MustCompile(`^http://mekbay-([a-z2-7]{32})\.([^/]+)/\?operation=([0-9a-f-]{36})$`)
 
 func TestStartBattleEndpoint(t *testing.T) {
-	const seed = "wolfpack2026"
+	const seed = "wolfpack2026xxxx"
 	fake := &fakeMekBay{hangar: startingHangar()} // ua Koshi, ub Uller, uc Dasher, ud Grizzly
 	srv, store := newMekBayTestServer(t, fake)
 	ctx := context.Background()
@@ -242,7 +242,7 @@ func TestStartBattleEndpoint(t *testing.T) {
 
 // A scenario that provides its own mechs has none in MekBay to copy: each player's force is built from the units they took.
 func TestStartBattleWithProvidedMechs(t *testing.T) {
-	const seed = "wolfpack2026"
+	const seed = "wolfpack2026xxxx"
 	fake := &fakeMekBay{hangar: startingHangar()}
 	srv, store := newMekBayTestServer(t, fake)
 	ctx := context.Background()
@@ -287,7 +287,7 @@ func TestStartBattleWithProvidedMechs(t *testing.T) {
 
 // A battle built in MekBay that then can't be recorded here is deleted there again (nothing would remember it), and the mission can be started again.
 func TestABattleThatCantBeRecordedIsDeleted(t *testing.T) {
-	const seed = "wolfpack2026"
+	const seed = "wolfpack2026xxxx"
 	fake := &fakeMekBay{hangar: startingHangar()}
 	srv, store := newMekBayTestServer(t, fake)
 	ctx := context.Background()
@@ -328,7 +328,7 @@ func TestABattleThatCantBeRecordedIsDeleted(t *testing.T) {
 
 // A battle in progress is read back from MekBay: every force with each mech's live condition, the link, and a way to give the battle up.
 func TestBattleStatusAndAbort(t *testing.T) {
-	const seed = "wolfpack2026"
+	const seed = "wolfpack2026xxxx"
 	fake := &fakeMekBay{hangar: startingHangar()}
 	srv, store := newMekBayTestServer(t, fake)
 	ctx := context.Background()
@@ -470,7 +470,7 @@ func TestBattleStatusAndAbort(t *testing.T) {
 func TestCompletingTheMissionEndsTheBattle(t *testing.T) {
 	_, store, _ := startedCompany(t)
 	ctx := context.Background()
-	id := playthroughID("wolfpack2026")
+	id := playthroughID("wolfpack2026xxxx")
 	op := storage.MekBayOperation{OpForInstance: "of", OperationID: "op"}
 	for name, complete := range map[string]func(scenario string) error{
 		"marked completed": func(sc string) error {
@@ -531,7 +531,7 @@ func TestCrewIsDead(t *testing.T) {
 
 // A provided omnimech reconfigured on the Deploy wizard's Configure step goes into battle as its chosen variant; a variant Clan Wolf doesn't field is refused.
 func TestStartBattleWithReconfiguredMechs(t *testing.T) {
-	const seed = "wolfpack2026"
+	const seed = "wolfpack2026xxxx"
 	fake := &fakeMekBay{hangar: startingHangar()}
 	srv, _ := newMekBayTestServer(t, fake)
 	cookie := post(t, srv, "/api/seed", url.Values{"seed": {seed}}, nil, "").Cookies()[0]
@@ -565,7 +565,7 @@ func TestStartBattleWithReconfiguredMechs(t *testing.T) {
 func TestBattleLockIgnoresLeftoversAndHonoursClaims(t *testing.T) {
 	srv, store, cookie := startedCompany(t)
 	ctx := context.Background()
-	id := playthroughID("wolfpack2026")
+	id := playthroughID("wolfpack2026xxxx")
 	ps, _ := store.Pilots(ctx, id, "refusalwar")
 	rename := func(name string) int {
 		return post(t, srv, "/api/pilots/rename", url.Values{"campaign": {"refusalwar"}, "pilot": {ps[0].ID}, "name": {name}}, cookie, srv.URL).StatusCode
@@ -624,7 +624,7 @@ func TestBattleLockIgnoresLeftoversAndHonoursClaims(t *testing.T) {
 func TestAbortBattleGuards(t *testing.T) {
 	srv, store, cookie := startedCompany(t)
 	ctx := context.Background()
-	id := playthroughID("wolfpack2026")
+	id := playthroughID("wolfpack2026xxxx")
 	if err := store.SaveMekBayOperation(ctx, id, "refusalwar", "scenario_001", storage.MekBayOperation{OperationID: "op-1"}); err != nil {
 		t.Fatal(err)
 	}
@@ -672,7 +672,7 @@ func TestFailedAbortKeepsTheBattleInMekBay(t *testing.T) {
 	fake := &fakeMekBay{hangar: startingHangar()}
 	srv, store := newMekBayTestServer(t, fake)
 	ctx := context.Background()
-	const seed = "wolfpack2026"
+	const seed = "wolfpack2026xxxx"
 	cookie := post(t, srv, "/api/seed", url.Values{"seed": {seed}}, nil, "").Cookies()[0]
 	post(t, srv, "/api/account", url.Values{"account": {"Wolf Pack"}}, cookie, srv.URL)
 	if r := post(t, srv, "/api/campaign/start", startForm(goodHangar, "Alrek", "Katarina"), cookie, srv.URL); r.StatusCode != http.StatusNoContent {

@@ -14,7 +14,7 @@ import (
 // Temper Edge gives the players allies of its own, the downed Mist Lynx and the Savior sent to repair it: Start battle builds them as a force after the players'
 // on the friendly side, for free; the status marks that force as the allies; and completing the mission never writes its units into the hangar.
 func TestScenarioAlliesJoinTheBattle(t *testing.T) {
-	const seed = "wolfpack2026"
+	const seed = "wolfpack2026xxxx"
 	fake := &fakeMekBay{hangar: startingHangar()}
 	srv, store := newMekBayTestServer(t, fake)
 	ctx := context.Background()

@@ -12,7 +12,7 @@ import (
 func TestRecruitingCostsSP(t *testing.T) {
 	srv, store, cookie := startedCompany(t)
 	ctx := context.Background()
-	id := playthroughID("wolfpack2026")
+	id := playthroughID("wolfpack2026xxxx")
 	c := refusalWar(t)
 	if c.PilotLimit() != 4 || c.RecruitCost != 300 {
 		t.Fatalf("Refusal War: at most 4 named pilots, 300 SP to recruit: %d %d", c.PilotLimit(), c.RecruitCost)

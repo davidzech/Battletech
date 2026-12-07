@@ -83,8 +83,8 @@ Rest, then raid again.
 	t.Cleanup(func() { store.DB().Close() })
 	srv := newTestServerAt(t, root, store, fake)
 	ctx := context.Background()
-	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026"}}, nil, "").Cookies()[0]
-	id := playthroughID("wolfpack2026")
+	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026xxxx"}}, nil, "").Cookies()[0]
+	id := playthroughID("wolfpack2026xxxx")
 	post(t, srv, "/api/account", url.Values{"account": {"Wolf Pack"}}, cookie, srv.URL)
 	if r := post(t, srv, "/api/campaign/start", startForm(goodHangar, "Alrek", "Katarina"), cookie, srv.URL); r.StatusCode != http.StatusNoContent {
 		t.Fatalf("start: %d", r.StatusCode)
@@ -157,10 +157,10 @@ Rest, then raid again.
 	if got := post(t, srv, "/api/campaign/scenario-outcome/commit", report(true, true, entries...), cookie, srv.URL).StatusCode; got != http.StatusNoContent {
 		t.Fatalf("commit: %d", got)
 	}
-	if u, _ := runUnit(t, store, "wolfpack2026", "refusalwar", "ua"); !u.Damaged || u.Locations["CT"].Armor != 7 || u.Pilot != "" || u.Gunnery != 4 {
+	if u, _ := runUnit(t, store, "wolfpack2026xxxx", "refusalwar", "ua"); !u.Damaged || u.Locations["CT"].Armor != 7 || u.Pilot != "" || u.Gunnery != 4 {
 		t.Errorf("the battle's damage is in the hangar, and the crew is reset: %+v", u)
 	}
-	if u, _ := runUnit(t, store, "wolfpack2026", "refusalwar", "ub"); !u.Destroyed {
+	if u, _ := runUnit(t, store, "wolfpack2026xxxx", "refusalwar", "ub"); !u.Destroyed {
 		t.Errorf("a mech deleted from the battle in MekBay is destroyed: %+v", u)
 	}
 	if hist, _ := store.History(ctx, id, "refusalwar"); len(hist) == 0 || !strings.Contains(hist[len(hist)-1].Text+hist[0].Text, "Removed from the battle in MekBay, so destroyed: Kit Fox.") {

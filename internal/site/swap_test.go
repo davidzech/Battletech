@@ -14,7 +14,7 @@ func TestSwapUnitEndpoint(t *testing.T) {
 	fake := &fakeMekBay{hangar: startingHangar()}
 	srv, store := newMekBayTestServer(t, fake)
 	ctx := context.Background()
-	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026"}}, nil, "").Cookies()[0]
+	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026xxxx"}}, nil, "").Cookies()[0]
 	post(t, srv, "/api/account", url.Values{"account": {"Wolf Pack"}}, cookie, srv.URL)
 	if r := post(t, srv, "/api/campaign/start", startForm(goodHangar, "Alrek", "Katarina"), cookie, srv.URL); r.StatusCode != http.StatusNoContent {
 		t.Fatalf("start: %d", r.StatusCode)
@@ -23,7 +23,7 @@ func TestSwapUnitEndpoint(t *testing.T) {
 	if _, err := store.DB().Exec(`UPDATE campaign_runs SET warchest = 4500`); err != nil {
 		t.Fatal(err)
 	}
-	id := playthroughID("wolfpack2026")
+	id := playthroughID("wolfpack2026xxxx")
 	prime, _ := catalog.ByName("BMDasher_Prime")
 	var up hangar.SwapOption
 	for _, o := range hangar.SwapOptions(prime) {
@@ -34,8 +34,8 @@ func TestSwapUnitEndpoint(t *testing.T) {
 	// ua: a clean Fire Moth Prime, ub: a Grizzly (not an omnimech), uc: a Fire Moth with spent ammo.
 	h := hangarOf("BMDasher_Prime", "BMGrizzly", "BMDasher_Prime")
 	h.Units[2].Damaged, h.Units[2].AmmoBins, h.Units[2].AmmoUsed = true, 1, 3
-	setRunHangar(t, store, "wolfpack2026", "refusalwar", h)
-	design := func(id string) string { u, _ := runUnit(t, store, "wolfpack2026", "refusalwar", id); return u.Unit }
+	setRunHangar(t, store, "wolfpack2026xxxx", "refusalwar", h)
+	design := func(id string) string { u, _ := runUnit(t, store, "wolfpack2026xxxx", "refusalwar", id); return u.Unit }
 	funds := func() int { r, _, _ := store.Run(ctx, id, "refusalwar"); return r.Warchest }
 	swap := func(unit, to string) int {
 		return post(t, srv, "/api/hangar/swap", url.Values{"campaign": {"refusalwar"}, "unit": {unit}, "to": {to}}, cookie, srv.URL).StatusCode
@@ -73,7 +73,7 @@ func TestSwapUnitEndpoint(t *testing.T) {
 		t.Errorf("the unit is reconfigured: %s", design("ua"))
 	}
 	// Too little in the warchest refuses, and changes nothing.
-	setRunHangar(t, store, "wolfpack2026", "refusalwar", h)
+	setRunHangar(t, store, "wolfpack2026xxxx", "refusalwar", h)
 	if err := store.SetWarchest(ctx, id, "refusalwar", up.Cost-1); err != nil {
 		t.Fatal(err)
 	}

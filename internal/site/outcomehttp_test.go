@@ -33,7 +33,7 @@ func entry(id string, took bool, kills int, killed bool) content.OutcomeEntry {
 func TestMissionOutcomeEndToEnd(t *testing.T) {
 	srv, store, cookie := startedCompany(t) // Alrek and Katarina, 150 SP each, warchest 5,000
 	ctx := context.Background()
-	id := playthroughID("wolfpack2026")
+	id := playthroughID("wolfpack2026xxxx")
 	pilots, _ := store.Pilots(ctx, id, "refusalwar")
 	pid := map[string]string{}
 	for _, p := range pilots {
@@ -184,7 +184,7 @@ func TestMissionOutcomeEndToEnd(t *testing.T) {
 func TestFreeRecruitIsRestoredOnFailure(t *testing.T) {
 	srv, store, cookie := startedCompany(t)
 	ctx := context.Background()
-	id := playthroughID("wolfpack2026")
+	id := playthroughID("wolfpack2026xxxx")
 	if _, err := store.DB().Exec(`UPDATE campaign_runs SET free_recruits = 1`); err != nil {
 		t.Fatal(err)
 	}
@@ -237,7 +237,7 @@ func TestScenario000MVP(t *testing.T) {
 func TestScenario000PromotesOnCommit(t *testing.T) {
 	srv, store, cookie := startedCompany(t) // Alrek and Katarina, cadets
 	ctx := context.Background()
-	id := playthroughID("wolfpack2026")
+	id := playthroughID("wolfpack2026xxxx")
 	pid := map[string]string{}
 	ps, _ := store.Pilots(ctx, id, "refusalwar")
 	for _, p := range ps {
@@ -302,8 +302,8 @@ func TestCompletingWithoutAHangarSkipsTheWriteBack(t *testing.T) {
 	t.Cleanup(func() { store.DB().Close() })
 	srv := newTestServerAt(t, root, store, fake)
 	ctx := context.Background()
-	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026"}}, nil, "").Cookies()[0]
-	id := playthroughID("wolfpack2026")
+	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026xxxx"}}, nil, "").Cookies()[0]
+	id := playthroughID("wolfpack2026xxxx")
 	post(t, srv, "/api/account", url.Values{"account": {"Wolf Pack"}}, cookie, srv.URL)
 	if r := post(t, srv, "/api/campaign/start", startForm(goodHangar, "Alrek", "Katarina"), cookie, srv.URL); r.StatusCode != http.StatusNoContent {
 		t.Fatalf("start: %d", r.StatusCode)

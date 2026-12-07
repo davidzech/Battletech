@@ -14,10 +14,17 @@ test('a new seed is a password a password manager can save, named for its accoun
   await expect(dlg.locator('#seed-user')).toHaveAttribute('autocomplete', 'username');
   await expect(dlg.locator('#seed-user')).toHaveValue('BattleTech seed');
 
-  // A random seed is shown, so it can be noted; Show and Hide toggle it.
+  // A short new seed is refused by the server: a new one must be 16 or more, so it can't be guessed.
+  await seed.fill('wolfpack2026');
+  await dlg.getByRole('button', { name: 'Use this seed' }).click();
+  await expect(dlg.locator('#seed-error')).toContainText('at least 16');
+  await expect(dlg.locator('#seed-form')).toBeVisible();
+
+  // A random seed (two words, then 12 random letters and digits) is shown, so it can be noted; Show and Hide toggle it.
   await dlg.getByRole('button', { name: 'Random' }).click();
   await expect(seed).toHaveAttribute('type', 'text');
-  await expect(seed).toHaveValue(/^[a-z]+\d{3}$/);
+  await expect(seed).toHaveValue(/^[a-z0-9]{18,32}$/);
+  await expect(dlg.locator('#seed-error')).toHaveText('');
   const show = dlg.locator('#seed-show');
   await expect(show).toHaveText('Hide');
   await show.click();

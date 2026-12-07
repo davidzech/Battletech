@@ -42,7 +42,7 @@ func TestBrowser(t *testing.T) {
 	fake := &fakeMekBay{hangar: startingHangar()}
 
 	mux := http.NewServeMux()
-	site := NewHandler(browserCampaigns(t), store, WithMekBay(fake))
+	site := NewHandler(browserCampaigns(t), store, WithMekBay(fake), withoutSeedLimit) // every test is a new seed, all from this machine
 	mux.Handle("/", site)
 	mux.HandleFunc("POST /__test/hangar", func(w http.ResponseWriter, r *http.Request) {
 		var h struct {

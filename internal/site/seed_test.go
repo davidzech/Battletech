@@ -134,8 +134,33 @@ func TestSeedAndCampaignFlow(t *testing.T) {
 		t.Fatalf("bad seed: got %d", res.StatusCode)
 	}
 
+	// A new seed must be long enough not to be guessed (16 or more): a shorter one is refused, even through a cookie set by hand.
+	if res := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026"}}, nil, ""); res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("a short new seed: got %d", res.StatusCode)
+	}
+	short := &http.Cookie{Name: "seed", Value: "wolfpack2026"}
+	if res := post(t, srv, "/api/account", url.Values{"account": {"Wolf Pack"}}, short, srv.URL); res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("naming an account for a short new seed: got %d", res.StatusCode)
+	}
+	if _, found, _ := store.Playthrough(ctx, playthroughID("wolfpack2026")); found {
+		t.Fatal("a short new seed made an account")
+	}
+	// An account made before the rule keeps its shorter seed: it signs in, and can be renamed.
+	if _, err := store.EnsurePlaythrough(ctx, playthroughID("oldwolves")); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetAccountName(ctx, playthroughID("oldwolves"), "Old Wolves"); err != nil {
+		t.Fatal(err)
+	}
+	if res := post(t, srv, "/api/seed", url.Values{"seed": {"oldwolves"}}, nil, ""); res.StatusCode != http.StatusOK {
+		t.Fatalf("an existing account's short seed: got %d", res.StatusCode)
+	}
+	if res := post(t, srv, "/api/account", url.Values{"account": {"Older Wolves"}}, &http.Cookie{Name: "seed", Value: "oldwolves"}, srv.URL); res.StatusCode != http.StatusNoContent {
+		t.Fatalf("renaming an existing account with a short seed: got %d", res.StatusCode)
+	}
+
 	// A good seed sets an HttpOnly cookie and reports it as not yet configured.
-	res := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026"}}, nil, "")
+	res := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026xxxx"}}, nil, "")
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("good seed: got %d", res.StatusCode)
 	}
@@ -145,13 +170,13 @@ func TestSeedAndCampaignFlow(t *testing.T) {
 			cookie = c
 		}
 	}
-	if cookie == nil || cookie.Value != "wolfpack2026" || !cookie.HttpOnly || cookie.MaxAge <= 0 {
+	if cookie == nil || cookie.Value != "wolfpack2026xxxx" || !cookie.HttpOnly || cookie.MaxAge <= 0 {
 		t.Fatalf("bad seed cookie: %+v", cookie)
 	}
-	id := playthroughID("wolfpack2026")
+	id := playthroughID("wolfpack2026xxxx")
 
 	// With the cookie, the page now asks to finish setup.
-	if page := body(t, srv, "/", cookie); !strings.Contains(page, `data-seed="wolfpack2026"`) || !strings.Contains(page, "Finish setup") {
+	if page := body(t, srv, "/", cookie); !strings.Contains(page, `data-seed="wolfpack2026xxxx"`) || !strings.Contains(page, "Finish setup") {
 		t.Fatal("seeded but unconfigured page should say Finish setup")
 	} else if strings.Contains(page, `id="hangar-link"`) {
 		t.Fatal("no hangar link before setup")
@@ -163,7 +188,7 @@ func TestSeedAndCampaignFlow(t *testing.T) {
 		body(t, srv, path, &http.Cookie{Name: "seed", Value: "madeupseed" + strconv.Itoa(len(path))})
 	}
 	var rows int
-	if err := store.DB().QueryRow(`SELECT COUNT(*) FROM playthroughs`).Scan(&rows); err != nil || rows != 0 {
+	if err := store.DB().QueryRow(`SELECT COUNT(*) FROM playthroughs WHERE id <> ?`, playthroughID("oldwolves")).Scan(&rows); err != nil || rows != 0 { // but the account made by hand above
 		t.Fatalf("a seed with no named account has no row: %d rows (%v)", rows, err)
 	}
 
@@ -202,7 +227,7 @@ func TestSeedAndCampaignFlow(t *testing.T) {
 	}
 
 	// Entering the same seed again (say, on another device) finds the named company.
-	res = post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026"}}, nil, "")
+	res = post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026xxxx"}}, nil, "")
 	var out strings.Builder
 	buf := make([]byte, 256)
 	n, _ := res.Body.Read(buf)
@@ -257,7 +282,7 @@ func TestSeedAndCampaignFlow(t *testing.T) {
 	if !ok || !run.Started() || run.Campaign != "refusalwar" {
 		t.Fatalf("campaign not started correctly: %+v (started=%v)", run, ok)
 	}
-	if h := runHangar(t, store, "wolfpack2026", "refusalwar"); len(h.Units) != 5 {
+	if h := runHangar(t, store, "wolfpack2026xxxx", "refusalwar"); len(h.Units) != 5 {
 		t.Fatalf("the campaign's own hangar: %+v", h)
 	}
 	if _, ok, _ := store.Run(ctx, id, "another-campaign"); ok {
@@ -293,7 +318,7 @@ func TestSeedAndCampaignFlow(t *testing.T) {
 // The account settings ask for a name and nothing else: no player ever enters a MekBay user ID, and posting one changes nothing.
 func TestAccountSettingsAskForNoMekBayIDs(t *testing.T) {
 	srv, store := newTestServer(t)
-	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026"}}, nil, "").Cookies()[0]
+	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026xxxx"}}, nil, "").Cookies()[0]
 	page := body(t, srv, "/", cookie)
 	for _, gone := range []string{"uid_p1", "mekbay-id", "MekBay user ID", "clear_uid"} {
 		if strings.Contains(page, gone) {

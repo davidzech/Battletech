@@ -18,11 +18,11 @@ func TestPagesEmbedTheHangar(t *testing.T) {
 	fake := &fakeMekBay{hangar: startingHangar()}
 	srv, store := newMekBayTestServer(t, fake)
 	ctx := context.Background()
-	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026"}}, nil, "").Cookies()[0]
+	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026xxxx"}}, nil, "").Cookies()[0]
 	if r := post(t, srv, "/api/account", url.Values{"account": {"Wolf's Dragoons"}}, cookie, srv.URL); r.StatusCode != http.StatusNoContent {
 		t.Fatalf("company: %d", r.StatusCode)
 	}
-	id := playthroughID("wolfpack2026")
+	id := playthroughID("wolfpack2026xxxx")
 	cachedAttr := func(page string) string {
 		const key = `data-hangar="`
 		i := strings.Index(page, key)
@@ -62,7 +62,7 @@ func TestPagesEmbedTheHangar(t *testing.T) {
 	}
 
 	// A change to the hangar shows on the next page, and the overview's endpoint answers it too.
-	setRunHangar(t, store, "wolfpack2026", "refusalwar", hangarOf("BMMadCat_H"))
+	setRunHangar(t, store, "wolfpack2026xxxx", "refusalwar", hangarOf("BMMadCat_H"))
 	if attr := cachedAttr(body(t, srv, "/classic/refusalwar/1/", cookie)); !strings.Contains(attr, "Timber Wolf") || strings.Contains(attr, "Mist Lynx") {
 		t.Errorf("the page shows the hangar as it is now: %.300s", attr)
 	}
@@ -75,7 +75,7 @@ func TestPagesEmbedTheHangar(t *testing.T) {
 	}
 
 	// The scenario page's deploy popup gets the hangar too, in its own shape (limit, swaps), and its endpoint answers the same.
-	setRunHangar(t, store, "wolfpack2026", "refusalwar", startingHangar())
+	setRunHangar(t, store, "wolfpack2026xxxx", "refusalwar", startingHangar())
 	if r := get(t, srv, "/api/mekbay/hangar?campaign=refusalwar&scenario=scenario_001", cookie); r.StatusCode != http.StatusOK {
 		t.Fatalf("deploy popup read: %d", r.StatusCode)
 	}

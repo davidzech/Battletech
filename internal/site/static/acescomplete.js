@@ -274,7 +274,7 @@
       rep.objectives.forEach(function (o, i) {
         var row = el('div', 'aces-complete-goal');
         var isPrimary = prim.indexOf(i) >= 0;
-        var box = check(o.label + (isPrimary ? (prim.length > 1 ? ' (primary, or)' : ' (primary)') : ''), state.objectives[i], function (on) {
+        var box = check(o.label + (isPrimary ? (prim.length > 1 ? ' (primary, choose one)' : ' (primary)') : ''), state.objectives[i], function (on) {
           if (on && isPrimary) prim.forEach(function (j) { if (j !== i) state.objectives[j] = false; });
           state.objectives[i] = on; render();
         });

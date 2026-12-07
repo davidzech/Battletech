@@ -37,8 +37,8 @@ func TestStartNeedsAForceNameAndItCanBeRenamed(t *testing.T) {
 	fake := &fakeMekBay{hangar: startingHangar()}
 	srv, store := newMekBayTestServer(t, fake)
 	ctx := context.Background()
-	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026"}}, nil, "").Cookies()[0]
-	id := playthroughID("wolfpack2026")
+	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026xxxx"}}, nil, "").Cookies()[0]
+	id := playthroughID("wolfpack2026xxxx")
 	post(t, srv, "/api/account", url.Values{"account": {"My account"}}, cookie, srv.URL)
 	start := func(forceName string) int {
 		v := startForm(goodHangar, "Alrek", "Katarina")

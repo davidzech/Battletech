@@ -13,7 +13,7 @@ import (
 // where it leads, and Launch sortie with the sortie fixed). A Custom force keeps its one page, with no sortie pages.
 func TestAcesBookPages(t *testing.T) {
 	srv, _ := newTestServer(t)
-	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"acesbook2026"}}, nil, "").Cookies()[0]
+	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"acesbook2026xxxx"}}, nil, "").Cookies()[0]
 	post(t, srv, "/api/account", url.Values{"account": {"Sand Foxes"}}, cookie, srv.URL)
 	units := []string{"BMMadCat_Prime"}
 	for i := 0; i < 7; i++ {

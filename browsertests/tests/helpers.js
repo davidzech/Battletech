@@ -19,7 +19,8 @@ const HANGAR_LINK = 'https://mekbay.com/?instance=01a12f9e-188f-7158-ad67-3fc970
 let seq = 0;
 function freshSeed() {
   seq++;
-  return ('bt' + Date.now().toString(36) + seq.toString(36) + Math.random().toString(36).slice(2, 8)).slice(0, 32);
+  // A new seed is at least 16 characters (newSeedMin): padded, so a short random part never makes it shorter.
+  return ('bt' + Date.now().toString(36) + seq.toString(36) + Math.random().toString(36).slice(2, 8) + 'x'.repeat(16)).slice(0, 24);
 }
 
 async function ok(res, what) {

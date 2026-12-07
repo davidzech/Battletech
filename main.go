@@ -35,6 +35,7 @@ func main() {
 	pgURL := flag.String("postgres", os.Getenv("DATABASE_URL"), "PostgreSQL connection URL; defaults to $DATABASE_URL, and when set it is used instead of -db")
 	devReload := flag.Bool("dev-reload", false, "reload open pages when the server restarts (for air; never in production)")
 	next := flag.Bool("mekbay-next", os.Getenv("MEKBAY_NEXT") == "1", "serve MekBay's next release (next.mekbay.com) through the MekBay proxy instead of mekbay.com; defaults to $MEKBAY_NEXT=1 (for development)")
+	clientIP := flag.String("client-ip-header", os.Getenv("CLIENT_IP_HEADER"), "header the proxy in front of the site puts the visitor's address in (e.g. DO-Connecting-IP on DigitalOcean App Platform), for limiting seed guesses; defaults to $CLIENT_IP_HEADER; empty uses the connection's address")
 	flag.Parse()
 
 	var (
@@ -80,6 +81,10 @@ func main() {
 
 	log.Printf("serving %q on %s (database: %s)", *content, *addr, desc)
 	var opts []site.Option
+	if *clientIP != "" {
+		opts = append(opts, site.WithClientIPHeader(*clientIP))
+		log.Printf("seed guesses limited by the visitor's address in %s", *clientIP)
+	}
 	if *devReload {
 		opts = append(opts, site.WithDevReload())
 		log.Printf("live reload on: open pages reload when the server restarts")

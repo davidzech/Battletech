@@ -16,7 +16,7 @@ import (
 func TestEditKeywords(t *testing.T) {
 	srv, store, cookie := startedCompany(t)
 	ctx := context.Background()
-	id := playthroughID("wolfpack2026")
+	id := playthroughID("wolfpack2026xxxx")
 	if err := store.CompleteWithOutcome(ctx, id, "refusalwar", "scenario_000", content.OutcomeResult{Pilots: []content.PilotOutcome{}, Keywords: []string{"scorched_earth", "sigint"}}, nil); err != nil {
 		t.Fatal(err)
 	}

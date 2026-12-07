@@ -16,15 +16,26 @@ const (
 	seedCookie = "seed"
 	seedMin    = 8
 	seedMax    = 32
+	// newSeedMin is the shortest seed a new account may start with: 16 of 36 characters is over 80 bits, too many to guess by trying seeds against the
+	// site. Seeds of accounts made before it (8 or more) keep working.
+	newSeedMin = 16
 )
 
 var seedPattern = regexp.MustCompile(`^[a-z0-9]{8,32}$`)
 
 func validSeed(s string) bool { return seedPattern.MatchString(s) }
 
+// newSeedProblem is why a seed can't start a new account (too short), or "".
+func newSeedProblem(seed string) string {
+	if len(seed) < newSeedMin {
+		return "A new seed must be at least 16 letters and digits, so it can't be guessed. Press Random for one."
+	}
+	return ""
+}
+
 // playthroughID expands a seed into the opaque ID used as the database key, so the seed itself is
-// never stored. The seed is the credential, so pick a long one; the random generator makes 12
-// characters (about 62 bits).
+// never stored. The seed is the credential, so pick a long one (newSeedMin); the random generator (seed.js) makes two words and 12 random letters and
+// digits (about 85 bits).
 func playthroughID(seed string) string {
 	sum := sha256.Sum256([]byte("battletech-playthrough-v1:" + seed))
 	return hex.EncodeToString(sum[:])

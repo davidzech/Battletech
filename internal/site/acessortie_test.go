@@ -16,7 +16,7 @@ import (
 func TestAcesSortieLaunch(t *testing.T) {
 	fake := &fakeMekBay{hangar: startingHangar()}
 	srv, _ := newMekBayTestServer(t, fake)
-	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"acessortie2026"}}, nil, "").Cookies()[0]
+	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"acessortie2026xx"}}, nil, "").Cookies()[0]
 	post(t, srv, "/api/account", url.Values{"account": {"Sand Foxes"}}, cookie, srv.URL)
 	wolf, savior := mustUnit(t, "BMMadCat_Prime"), mustUnit(t, "SVSaviorRepairVehicle")
 	units := []string{wolf.Name}
@@ -282,7 +282,7 @@ func acesForceFrom(t *testing.T, srv *httptest.Server, cookie *http.Cookie, id s
 func TestAcesSortieReconfigure(t *testing.T) {
 	fake := &fakeMekBay{hangar: startingHangar()}
 	srv, _ := newMekBayTestServer(t, fake)
-	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"acesswap2026"}}, nil, "").Cookies()[0]
+	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"acesswap2026xxxx"}}, nil, "").Cookies()[0]
 	post(t, srv, "/api/account", url.Values{"account": {"Sand Foxes"}}, cookie, srv.URL)
 	wolf, savior := mustUnit(t, "BMMadCat_Prime"), mustUnit(t, "SVSaviorRepairVehicle")
 	units := []string{wolf.Name}

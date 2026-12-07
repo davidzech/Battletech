@@ -21,7 +21,7 @@ func TestConcurrentHangarEdits(t *testing.T) {
 	fake := &fakeMekBay{hangar: startingHangar()}
 	srv, store := newMekBayTestServer(t, fake)
 	ctx := context.Background()
-	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026"}}, nil, "").Cookies()[0]
+	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026xxxx"}}, nil, "").Cookies()[0]
 	post(t, srv, "/api/account", url.Values{"account": {"Wolf Pack"}}, cookie, srv.URL)
 	if r := post(t, srv, "/api/campaign/start", startForm(goodHangar, "Alrek", "Katarina"), cookie, srv.URL); r.StatusCode != http.StatusNoContent {
 		t.Fatalf("start: %d", r.StatusCode)
@@ -29,7 +29,7 @@ func TestConcurrentHangarEdits(t *testing.T) {
 	if _, err := store.DB().Exec(`UPDATE campaign_runs SET warchest = 4500`); err != nil {
 		t.Fatal(err)
 	}
-	id := playthroughID("wolfpack2026")
+	id := playthroughID("wolfpack2026xxxx")
 	funds := func() int { r, _, _ := store.Run(ctx, id, "refusalwar"); return r.Warchest }
 	damaged := func() mekbay.HangarForce {
 		h := hangarOf("BMUller_J", "BMDasher_Prime", "BMGrizzly")
@@ -81,7 +81,7 @@ func TestConcurrentHangarEdits(t *testing.T) {
 	dasherCost := hangar.RepairCost(mekbay.RepairStructure, dasher.Tons, dasher.TechBase)
 
 	// The same repair twice at once (a double click, or two players at the table): made once, charged once, in the history once.
-	setRunHangar(t, store, "wolfpack2026", "refusalwar", damaged())
+	setRunHangar(t, store, "wolfpack2026xxxx", "refusalwar", damaged())
 	got := repairs("ua", "ua")
 	slices.Sort(got)
 	if !slices.Equal(got, []int{http.StatusOK, http.StatusConflict}) {
@@ -92,12 +92,12 @@ func TestConcurrentHangarEdits(t *testing.T) {
 	}
 
 	// Two mechs repaired at once: both repairs are kept and both paid for.
-	setRunHangar(t, store, "wolfpack2026", "refusalwar", damaged())
+	setRunHangar(t, store, "wolfpack2026xxxx", "refusalwar", damaged())
 	before := funds()
 	if got := repairs("ua", "ub"); !slices.Equal(got, []int{http.StatusOK, http.StatusOK}) {
 		t.Errorf("two mechs repaired at once: %v", got)
 	}
-	h := runHangar(t, store, "wolfpack2026", "refusalwar")
+	h := runHangar(t, store, "wolfpack2026xxxx", "refusalwar")
 	if len(h.Units[0].Locations) != 0 || len(h.Units[1].Locations) != 0 {
 		t.Errorf("one repair undid the other: %+v / %+v", h.Units[0].Locations, h.Units[1].Locations)
 	}
@@ -112,7 +112,7 @@ func TestConcurrentHangarEditsAcrossServers(t *testing.T) {
 	srvA, store := newMekBayTestServer(t, fake)
 	srvB := httptest.NewServer(NewHandler(plainScenario001Root(t), store, WithMekBay(fake)))
 	t.Cleanup(srvB.Close)
-	cookie := post(t, srvA, "/api/seed", url.Values{"seed": {"wolfpack2026"}}, nil, "").Cookies()[0]
+	cookie := post(t, srvA, "/api/seed", url.Values{"seed": {"wolfpack2026xxxx"}}, nil, "").Cookies()[0]
 	post(t, srvA, "/api/account", url.Values{"account": {"Wolf Pack"}}, cookie, srvA.URL)
 	if r := post(t, srvA, "/api/campaign/start", startForm(goodHangar, "Alrek", "Katarina"), cookie, srvA.URL); r.StatusCode != http.StatusNoContent {
 		t.Fatalf("start: %d", r.StatusCode)
@@ -123,7 +123,7 @@ func TestConcurrentHangarEditsAcrossServers(t *testing.T) {
 	h := hangarOf("BMUller_J", "BMDasher_Prime", "BMGrizzly")
 	h.Units[0].Locations, h.Units[0].Damaged = map[string]mekbay.LocationLoss{"LA": {Armor: 3, Internal: 1}}, true
 	h.Units[1].Locations, h.Units[1].Damaged = map[string]mekbay.LocationLoss{"RA": {Armor: 2, Internal: 1}}, true
-	setRunHangar(t, store, "wolfpack2026", "refusalwar", h)
+	setRunHangar(t, store, "wolfpack2026xxxx", "refusalwar", h)
 
 	var wg sync.WaitGroup
 	got := make([]int, 2)
@@ -138,7 +138,7 @@ func TestConcurrentHangarEditsAcrossServers(t *testing.T) {
 	if !slices.Equal(got, []int{http.StatusOK, http.StatusOK}) {
 		t.Errorf("two mechs repaired at once on two servers: %v", got)
 	}
-	after := runHangar(t, store, "wolfpack2026", "refusalwar")
+	after := runHangar(t, store, "wolfpack2026xxxx", "refusalwar")
 	if len(after.Units[0].Locations) != 0 || len(after.Units[1].Locations) != 0 {
 		t.Errorf("one server's repair undid the other's: %+v / %+v", after.Units[0].Locations, after.Units[1].Locations)
 	}

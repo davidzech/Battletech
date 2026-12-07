@@ -43,6 +43,16 @@ func (s *Server) setAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := playthroughID(seed)
+	// Naming the account makes it, when it is new: the same check as choosing the seed (a cookie set by hand must not get round it).
+	_, found, err := s.store.Playthrough(r.Context(), id)
+	if err != nil {
+		http.Error(w, "could not load playthrough", http.StatusInternalServerError)
+		return
+	}
+	if msg := newSeedProblem(seed); !found && msg != "" {
+		http.Error(w, msg, http.StatusBadRequest)
+		return
+	}
 	if _, err := s.store.EnsurePlaythrough(r.Context(), id); err != nil {
 		http.Error(w, "could not save account", http.StatusInternalServerError)
 		return
@@ -239,9 +249,17 @@ func (s *Server) setSeed(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "A seed is 8 to 32 lowercase letters and digits.", http.StatusBadRequest)
 		return
 	}
-	pt, _, err := s.store.Playthrough(r.Context(), playthroughID(seed))
+	if !s.limitSeeds(w, r, seed) {
+		return
+	}
+	pt, found, err := s.store.Playthrough(r.Context(), playthroughID(seed))
 	if err != nil {
 		http.Error(w, "could not load playthrough", http.StatusInternalServerError)
+		return
+	}
+	// A seed no account has yet would start a new one: it must be long enough not to be guessed. An existing account's shorter seed still signs in.
+	if msg := newSeedProblem(seed); !found && msg != "" {
+		http.Error(w, msg, http.StatusBadRequest)
 		return
 	}
 	setSeedCookie(w, r, seed)

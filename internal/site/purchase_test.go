@@ -15,7 +15,7 @@ func TestPurchaseEndpoint(t *testing.T) {
 	fake := &fakeMekBay{hangar: startingHangar()}
 	srv, store := newMekBayTestServer(t, fake)
 	ctx := context.Background()
-	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026"}}, nil, "").Cookies()[0]
+	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026xxxx"}}, nil, "").Cookies()[0]
 	post(t, srv, "/api/account", url.Values{"account": {"Wolf Pack"}}, cookie, srv.URL)
 	if r := post(t, srv, "/api/campaign/start", startForm(goodHangar, "Alrek", "Katarina"), cookie, srv.URL); r.StatusCode != http.StatusNoContent {
 		t.Fatalf("start: %d", r.StatusCode)
@@ -24,7 +24,7 @@ func TestPurchaseEndpoint(t *testing.T) {
 	if _, err := store.DB().Exec(`UPDATE campaign_runs SET warchest = 4500`); err != nil {
 		t.Fatal(err)
 	}
-	id := playthroughID("wolfpack2026")
+	id := playthroughID("wolfpack2026xxxx")
 	funds := func() int { r, _, _ := store.Run(ctx, id, "refusalwar"); return r.Warchest }
 	buy := func(units ...string) int {
 		v := url.Values{"campaign": {"refusalwar"}, "unit": units}
@@ -41,7 +41,7 @@ func TestPurchaseEndpoint(t *testing.T) {
 	if got := buy("BMMadCat_H", "BMKoshi_E"); got != http.StatusOK || funds() != 4500-want {
 		t.Fatalf("buy: %d, funds %d (want %d)", got, funds(), 4500-want)
 	}
-	h := runHangar(t, store, "wolfpack2026", "refusalwar")
+	h := runHangar(t, store, "wolfpack2026xxxx", "refusalwar")
 	var bought []string
 	for _, u := range h.Units[5:] {
 		bought = append(bought, u.Unit)
@@ -62,7 +62,7 @@ func TestPurchaseEndpoint(t *testing.T) {
 	if err := store.SetWarchest(ctx, id, "refusalwar", madCat.BV-1); err != nil {
 		t.Fatal(err)
 	}
-	if got := buy("BMMadCat_H"); got != http.StatusConflict || funds() != madCat.BV-1 || len(runHangar(t, store, "wolfpack2026", "refusalwar").Units) != 7 {
+	if got := buy("BMMadCat_H"); got != http.StatusConflict || funds() != madCat.BV-1 || len(runHangar(t, store, "wolfpack2026xxxx", "refusalwar").Units) != 7 {
 		t.Errorf("too poor: %d, funds %d", got, funds())
 	}
 }

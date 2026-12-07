@@ -16,7 +16,7 @@ import (
 // The Deploy wizard can reconfigure hangar omnimechs on its review, typically to bring the force under the mission's BV limit: the plan counts the variants,
 // costs what the Manage page's Reconfigure costs, and Start battle pays for the swaps and makes them in the hangar before it builds the battle.
 func TestStartBattleReconfiguresHangarMechs(t *testing.T) {
-	const seed = "wolfpack2026"
+	const seed = "wolfpack2026xxxx"
 	fake := &fakeMekBay{hangar: startingHangar()}
 	srv, store := newMekBayTestServer(t, fake)
 	ctx := context.Background()
