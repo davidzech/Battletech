@@ -345,7 +345,8 @@ dialog fieldset { border: 0; padding: 0; margin: 0; }
 
 .seed-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.4rem; }
 .seed-row input { flex: 1 1 12rem; min-width: 0; }
-dialog input[type="text"], dialog input[type="url"], dialog input[type="number"] {
+#seed-show { min-width: 5.2em; } /* Show and Hide take the same room, so the seed box keeps its width */
+dialog input[type="text"], dialog input[type="password"], dialog input[type="url"], dialog input[type="number"] {
   padding: 0.55rem 0.7rem;
   font: 1.05rem ui-monospace, "Cascadia Mono", Consolas, monospace;
   letter-spacing: 0.04em;

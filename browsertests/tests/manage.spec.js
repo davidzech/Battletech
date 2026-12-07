@@ -70,7 +70,14 @@ test('repairs a damaged mech, and refuses a repair the warchest cannot pay', asy
   // Nor a purchase.
   await page.locator('#purchase-open').click();
   const shop = page.locator('#purchase-dialog');
-  await shop.locator('#purchase-search').fill('Grizzly');
+  // The search box offers no autofill, remembered entries or autocorrect (unitsearch.js).
+  const search = shop.locator('#purchase-search');
+  await expect(search).toHaveAttribute('autocomplete', 'off');
+  await expect(search).toHaveAttribute('autocorrect', 'off');
+  await expect(search).toHaveAttribute('autocapitalize', 'off');
+  await expect(search).toHaveAttribute('spellcheck', 'false');
+  await expect(search).toHaveAttribute('data-1p-ignore', '');
+  await search.fill('Grizzly');
   await shop.locator('.purchase-found .mech-row', { hasText: 'Grizzly' }).first().click();
   await expect(shop.locator('#purchase-warchest')).toHaveText('Warchest: 1 SP');
   await expect(shop.locator('#purchase-cost')).toHaveText(/^Total cost: [\d,]+ SP$/);
