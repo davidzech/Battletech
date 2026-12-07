@@ -233,7 +233,7 @@ func (s *Store) init() error {
 			return fmt.Errorf("drop the old links table: %w", err)
 		}
 	}
-	for _, stmt := range append(s.schemaStatements(), s.acesSchema()...) {
+	for _, stmt := range append(append(s.schemaStatements(), s.acesSchema()...), discordLinksTable) {
 		if _, err := s.db.Exec(stmt); err != nil {
 			return fmt.Errorf("apply schema: %w", err)
 		}

@@ -182,6 +182,24 @@
       }, function () { setupError.textContent = 'Could not reach the server.'; });
   });
 
+  // Discord sign-in and linking come back to this page: the link carries where it is.
+  Array.prototype.forEach.call(document.querySelectorAll('a[data-discord]'), function (a) {
+    a.addEventListener('click', function () {
+      var u = new URL(a.href, location.href);
+      u.searchParams.set('return', location.pathname + location.search);
+      a.href = u.pathname + u.search;
+    });
+  });
+  var unlink = document.getElementById('discord-unlink');
+  if (unlink) unlink.addEventListener('click', function () {
+    unlink.disabled = true;
+    post('/api/discord/unlink', '').then(function (res) {
+      if (res.ok) { location.reload(); return; }
+      unlink.disabled = false;
+      return res.text().then(function (t) { setupError.textContent = t.trim() || 'Could not unlink Discord.'; });
+    }, function () { unlink.disabled = false; setupError.textContent = 'Could not reach the server.'; });
+  });
+
   document.getElementById('seed-cancel').addEventListener('click', close);
   document.getElementById('setup-cancel').addEventListener('click', close);
   document.getElementById('setup-back').addEventListener('click', function () { showStep('seed'); });

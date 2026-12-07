@@ -42,7 +42,8 @@ func TestBrowser(t *testing.T) {
 	fake := &fakeMekBay{hangar: startingHangar()}
 
 	mux := http.NewServeMux()
-	site := NewHandler(browserCampaigns(t), store, WithMekBay(fake), withoutSeedLimit) // every test is a new seed, all from this machine
+	discord := fakeDiscord(t, map[string]discordUser{"wolf": {ID: "100", Username: "wolfpack", GlobalName: "Wolf Pack"}}) // Discord sign-in, as the user "wolf"
+	site := NewHandler(browserCampaigns(t), store, WithMekBay(fake), withoutSeedLimit, withFakeDiscord(discord.URL))      // every test is a new seed, all from this machine
 	mux.Handle("/", site)
 	mux.HandleFunc("POST /__test/hangar", func(w http.ResponseWriter, r *http.Request) {
 		var h struct {
