@@ -25,6 +25,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/davidzech/Battletech/internal/aces"
+	"github.com/davidzech/Battletech/internal/mekbay"
 	"github.com/davidzech/Battletech/internal/storage"
 )
 
@@ -61,7 +62,13 @@ self.addEventListener('activate', function (e) {
 type linkStore interface {
 	MekBayLink(ctx context.Context, id string, now time.Time) (account string, ok bool, err error)
 	MekBayLinkCampaign(ctx context.Context, id string) (campaign string, ok bool, err error)
-	RecordAcesCritReport(ctx context.Context, linkID, operationID, unitID, kind string, now time.Time) error
+	RecordAcesCritReport(ctx context.Context, linkID, operationID, unitID, kind string, now time.Time) (storage.AcesCritRecorded, error)
+	SetCritRemoved(ctx context.Context, forceID, operationID, unitID, kind, removed string) error
+}
+
+// battleUnits takes a unit out of a battle force in MekBay (the site's mekbay.MekBay).
+type battleUnits interface {
+	RemoveBattleUnit(ctx context.Context, account, instance, unitID string) (json.RawMessage, error)
 }
 
 type Proxy struct {
@@ -69,6 +76,8 @@ type Proxy struct {
 	client          *http.Client
 	links           linkStore
 	Now             func() time.Time
+	// Battles takes a unit a reported critical hit ends out of its battle force (nil: left to the players).
+	Battles battleUnits
 
 	mu         sync.Mutex
 	cache      map[string]*list.Element // path → its element in lru
@@ -614,8 +623,16 @@ func (p *Proxy) critReport(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Report a critical hit of one of the sortie's units.", http.StatusBadRequest)
 		return
 	}
-	switch err := p.links.RecordAcesCritReport(r.Context(), id, req.Operation, req.Unit, req.Kind, p.Now()); {
+	rec, err := p.links.RecordAcesCritReport(r.Context(), id, req.Operation, req.Unit, req.Kind, p.Now())
+	switch {
 	case err == nil:
+		if rec.Remove && p.Battles != nil {
+			if note := p.removeUnit(r.Context(), rec, req.Operation, req.Unit, req.Kind); note != "" {
+				h.Set("Content-Type", "text/plain; charset=utf-8")
+				_, _ = io.WriteString(w, note) // 200: recorded, with something for the players to do
+				return
+			}
+		}
 		w.WriteHeader(http.StatusNoContent)
 	case errors.Is(err, storage.ErrBadLink):
 		http.Error(w, storage.ErrBadLink.Error(), http.StatusForbidden)
@@ -627,6 +644,24 @@ func (p *Proxy) critReport(w http.ResponseWriter, r *http.Request) {
 		log.Printf("mekbay proxy: record a critical hit: %v", err)
 		http.Error(w, "The critical hit could not be recorded. Try again.", http.StatusInternalServerError)
 	}
+}
+
+// removeUnit takes a unit a reported critical hit ends out of the player's battle force, as MekBay's dialog says to (remove it from play), keeping a copy with
+// the report so withdrawing it puts the unit back. MekBay pushes the saved force to the page, so its card goes at once. It answers what the players must do
+// instead if it couldn't ("" when done, or when the unit was already gone).
+func (p *Proxy) removeUnit(ctx context.Context, rec storage.AcesCritRecorded, operation, unit, kind string) string {
+	removed, err := p.Battles.RemoveBattleUnit(ctx, rec.Account, rec.Instance, unit)
+	switch {
+	case errors.Is(err, mekbay.ErrUnitNotInForce):
+		return ""
+	case err != nil:
+		log.Printf("mekbay proxy: take a unit out of its battle force: %v", err)
+		return "Recorded for the sortie, but its card couldn't be taken out of the force: remove it by hand."
+	}
+	if err := p.links.SetCritRemoved(ctx, rec.ForceID, operation, unit, kind, string(removed)); err != nil {
+		log.Printf("mekbay proxy: keep the unit taken out: %v", err)
+	}
+	return ""
 }
 
 // critBridge adds critBridgeScript to an Aces link's page, at the end of its head (or of the page, when it has none).

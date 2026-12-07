@@ -3,6 +3,7 @@ package site
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
@@ -11,7 +12,8 @@ import (
 
 // Critical hits reported from MekBay's crit-roll dialog (the proxy's APPLY, POST /__bt/crit on the link's host): refused from another origin, for a unit
 // that can't take them or isn't the sortie's, and from a battle that has ended; recorded once; shown in the Operation view; filled in by Complete sortie
-// (Unit Destroyed: destroyed, the crew killed, its reason chosen; Crew Stunned: the crew wounded); withdrawn by hand; gone with the sortie.
+// (Unit Destroyed: destroyed, the crew killed, its reason chosen; Crew Stunned: the crew wounded); withdrawn by hand; gone with the sortie. A critical hit that
+// ends a unit takes it out of its battle force in MekBay, and withdrawing it puts it back.
 func TestAcesCritReports(t *testing.T) {
 	fake := &fakeMekBay{hangar: startingHangar()}
 	srv, _ := newMekBayTestServer(t, fake)
@@ -88,7 +90,11 @@ func TestAcesCritReports(t *testing.T) {
 			t.Fatalf("report %s: %d %s", c[1], code, text)
 		}
 	}
-	// Both units are still in the MekBay battle, untouched.
+	// The Unit Destroyed took the Timber Wolf out of its battle force, once; the Crew Stunned took nothing out.
+	if len(fake.removals) != 1 || !strings.HasSuffix(fake.removals[0], "/"+wolfID) {
+		t.Fatalf("units taken out of the battle: %v", fake.removals)
+	}
+	// Say both units are still in the MekBay battle, untouched.
 	fake.battleUnits = map[string]map[string]any{wolfID: {"id": wolfID}, saviorID: {"id": saviorID}}
 	var status battleStatusResponse
 	_ = json.NewDecoder(get(t, srv, "/api/aces/sortie/status?force="+created.ID, cookie).Body).Decode(&status)
@@ -126,6 +132,28 @@ func TestAcesCritReports(t *testing.T) {
 		if u.ID == saviorID && u.Crew != "" {
 			t.Errorf("the Savior after the withdrawal: %+v", u)
 		}
+	}
+	// Withdrawing the Unit Destroyed puts the Timber Wolf back in its force; reported again, it is taken out again.
+	if res := post(t, srv, "/api/aces/sortie/crit/withdraw", url.Values{"force": {created.ID}, "unit": {wolfID}, "kind": {"unit-destroyed"}}, cookie, srv.URL); res.StatusCode != http.StatusNoContent {
+		t.Fatalf("withdraw the Unit Destroyed: %d", res.StatusCode)
+	}
+	if len(fake.restores) != 1 || fake.restores[0] != fake.removals[0] {
+		t.Fatalf("units put back: %v", fake.restores)
+	}
+	if code, text := report(self, op, wolfID, "unit-destroyed"); code != http.StatusNoContent || len(fake.removals) != 2 {
+		t.Fatalf("reported again: %d %s, taken out %v", code, text, fake.removals)
+	}
+	// MekBay failing to take the unit out: still recorded, and the players are told to remove the card themselves.
+	if res := post(t, srv, "/api/aces/sortie/crit/withdraw", url.Values{"force": {created.ID}, "unit": {wolfID}, "kind": {"unit-destroyed"}}, cookie, srv.URL); res.StatusCode != http.StatusNoContent {
+		t.Fatalf("withdraw again: %d", res.StatusCode)
+	}
+	fake.removeErr = errors.New("MekBay is down")
+	if code, text := report(self, op, wolfID, "unit-destroyed"); code != http.StatusOK || !strings.Contains(text, "remove it by hand") {
+		t.Errorf("taking it out failed: %d %s", code, text)
+	}
+	fake.removeErr = nil
+	if res := post(t, srv, "/api/aces/sortie/crit/withdraw", url.Values{"force": {created.ID}, "unit": {wolfID}, "kind": {"unit-destroyed"}}, cookie, srv.URL); res.StatusCode != http.StatusNoContent || len(fake.restores) != 2 {
+		t.Errorf("withdrawing a report that took nothing out puts nothing back: %d %v", res.StatusCode, fake.restores)
 	}
 	// Aborted: a report from the battle's page is refused, and a new sortie starts with none.
 	if res := post(t, srv, "/api/aces/sortie/abort", url.Values{"force": {created.ID}}, cookie, srv.URL); res.StatusCode != http.StatusNoContent {

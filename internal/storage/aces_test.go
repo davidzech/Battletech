@@ -363,3 +363,23 @@ func TestAcesBookList(t *testing.T) {
 		t.Errorf("after the migration: %+v %v", f, err)
 	}
 }
+
+// A database from before reports kept a copy of the unit they took out of its battle force gets the column, empty for the reports it has.
+func TestAcesCritRemovedMigration(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "critremoved.db")
+	s, err := OpenSQLite(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(`ALTER TABLE aces_crit_reports DROP COLUMN removed`); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	if s, err = OpenSQLite(path); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if ok, err := s.columnExists("aces_crit_reports", "removed"); err != nil || !ok {
+		t.Errorf("the column after the migration: %v %v", ok, err)
+	}
+}

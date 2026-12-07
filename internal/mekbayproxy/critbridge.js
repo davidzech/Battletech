@@ -2,6 +2,7 @@
 // syntax-checked and run against MekBay's dialog markup in the browser suite (browsertests/tests/critbridge.spec.js).
 (function () {
   var KINDS = { 'Unit Destroyed': 'unit-destroyed', 'Crew Killed': 'crew-killed', 'Crew Stunned': 'crew-stunned', 'Ammo Hit': 'ammo', 'Fuel Hit': 'fuel' };
+  var ENDS = { 'unit-destroyed': true, 'crew-killed': true, 'ammo': true, 'fuel': true }; // the site takes the unit out of its force (aces.CritRemoval)
   var KEY = 'battletech.operation', operation = '';
   try {
     operation = new URLSearchParams(location.search).get('operation') || '';
@@ -36,25 +37,30 @@
     b.type = 'button';
     b.className = 'bt-button primary bt-crit-report';
     b.textContent = 'APPLY';
-    b.title = 'Record it for this sortie on the campaign site, then dismiss';
+    b.title = ENDS[kind] ? 'Record it for this sortie on the campaign site and remove the unit from its force, then dismiss' : 'Record it for this sortie on the campaign site, then dismiss';
     b.setAttribute('data-kind', kind);
+    function note(message, color) {
+      var n = document.createElement('div');
+      n.className = 'bt-crit-note';
+      n.setAttribute('role', 'alert');
+      n.style.cssText = 'margin:8px 0;font-size:0.9em;color:' + color + ';';
+      n.textContent = (message || '').trim();
+      actions.parentNode.insertBefore(n, actions);
+    }
     b.addEventListener('click', function () {
       b.disabled = true;
-      var note = dialog.querySelector('.bt-crit-note');
-      if (note) note.remove();
+      var old = dialog.querySelector('.bt-crit-note');
+      if (old) old.remove();
       fetch('/__bt/crit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ operation: operation, unit: unit, kind: kind }) })
         .then(function (res) {
           if (res.status === 204) { var d = dismissOf(actions); if (d) d.click(); return; }
+          // 200: recorded, with something left for the players to do (the card couldn't be taken out): said in the dialog, which stays open.
+          if (res.status === 200) return res.text().then(function (t) { b.textContent = 'APPLIED'; note(t, '#f0c24b'); });
           return res.text().then(function (t) { throw new Error((t || '').trim() || 'The critical hit could not be recorded.'); });
         })
         .catch(function (err) {
           b.disabled = false;
-          var n = document.createElement('div');
-          n.className = 'bt-crit-note';
-          n.setAttribute('role', 'alert');
-          n.style.cssText = 'margin:8px 0;color:#ff8d83;font-size:0.9em;';
-          n.textContent = err.message || 'The critical hit could not be recorded.';
-          actions.parentNode.insertBefore(n, actions);
+          note(err.message || 'The critical hit could not be recorded.', '#ff8d83');
         });
     });
     actions.insertBefore(b, dismiss);

@@ -1,6 +1,6 @@
 // The script the MekBay proxy injects into an Aces link's page (internal/mekbayproxy/critbridge.js): it gives MekBay's Alpha Strike crit-roll dialog an APPLY
-// button for the critical hits MekBay can't mark, which reports the hit to /__bt/crit and dismisses the dialog. Run against a copy of MekBay's markup
-// (critical-hit-roll-dialog.component.ts, the viewer's card cells), with the report endpoint stubbed.
+// button for the critical hits MekBay can't mark, which reports the hit to /__bt/crit (the site takes a unit the hit ends out of its force) and dismisses the
+// dialog. Run against a copy of MekBay's markup (critical-hit-roll-dialog.component.ts, the viewer's card cells), with the report endpoint stubbed.
 const fs = require('fs');
 const path = require('path');
 const { test, expect } = require('@playwright/test');
@@ -73,4 +73,15 @@ test('a refused report shows the site’s message and keeps the dialog open', as
   await dlg.getByRole('button', { name: 'APPLY' }).click();
   await expect(dlg.getByRole('alert')).toHaveText(/no longer in progress/);
   await expect(dlg.getByRole('button', { name: 'APPLY' })).toBeEnabled();
+});
+
+test('recorded but the card not taken out: APPLIED, the site’s note, the dialog left open to dismiss', async ({ page }) => {
+  await open(page, { status: 200, contentType: 'text/plain', body: 'Recorded for the sortie, but its card couldn’t be taken out of the force: remove it by hand.' });
+  await page.locator('#crit-wolf').click();
+  const dlg = page.locator('.cdk-overlay-pane');
+  await dlg.getByRole('button', { name: 'APPLY' }).click();
+  await expect(dlg.getByRole('alert')).toHaveText(/remove it by hand/);
+  await expect(dlg.getByRole('button', { name: 'APPLIED' })).toBeDisabled();
+  await dlg.locator('#dismiss').click();
+  await expect(dlg).toHaveCount(0);
 });

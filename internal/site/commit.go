@@ -9,7 +9,7 @@ import (
 // buildCommit is the git commit the server was built from: the revision Go stamps into
 // `go build` binaries when .git is present, else $COMMIT_HASH (set it on DigitalOcean App
 // Platform to ${_self.COMMIT_HASH}, which covers buildpack and Dockerfile builds alike, since
-// neither sees .git), else "dev". `go run` stamps nothing, so it shows "dev".
+// neither sees .git), else "dev". `go run` and Air (-buildvcs=false) stamp nothing, so they show "dev".
 // A build with uncommitted changes is not marked "-dirty": the buildpack's build always counts as modified, so the mark said nothing.
 var buildCommit = func() string {
 	if bi, ok := debug.ReadBuildInfo(); ok {
