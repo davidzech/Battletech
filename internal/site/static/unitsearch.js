@@ -32,7 +32,17 @@
     var field = el('div', 'search-field');
     field.innerHTML = ICON;
     var input = document.createElement('input');
-    input.type = 'search'; input.autocomplete = 'off';
+    input.type = 'search';
+    // No autofill, remembered entries, autocorrect or capitals: Safari and password managers ignore autocomplete="off" alone, so the box also has a name of
+    // its own and the managers' opt-outs (1Password, LastPass, Dashlane and others).
+    input.name = 'unit-search';
+    input.autocomplete = 'off';
+    input.setAttribute('autocorrect', 'off');
+    input.setAttribute('autocapitalize', 'off');
+    input.spellcheck = false;
+    input.setAttribute('data-1p-ignore', '');
+    input.setAttribute('data-lpignore', 'true');
+    input.setAttribute('data-form-type', 'other');
     input.placeholder = opts.placeholder || 'Search units, e.g. Timber Wolf';
     input.setAttribute('aria-label', 'Search units');
     var prefix = opts.idPrefix || 'unit-search-' + n;
