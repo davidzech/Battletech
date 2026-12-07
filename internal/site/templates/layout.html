@@ -25,12 +25,16 @@
 {{template "content" .}}
 </main>
 <dialog id="seed-dialog" aria-labelledby="seed-title" data-seed="{{.Seed}}" data-configured="{{if .Play.Configured}}1{{end}}">
-  <form id="seed-form" autocomplete="off" novalidate>
+  <form id="seed-form" novalidate>
     <h2 id="seed-title">{{if .Seed}}Your seed{{else}}Choose a seed{{end}}</h2>
     <p>Your seed is the key to your campaign progress. There is no login: anyone who has it can see and change your playthrough, so keep it somewhere safe. Enter the same seed on another device to continue there.</p>
     <label for="seed-input">Seed <span class="muted">(8 to 32 lowercase letters and digits)</span></label>
+    {{/* The seed is the account's password: a password box with a username beside it lets Safari's iCloud Keychain (and other password managers) save it and
+         fill it in on the player's other devices. The username is the account's name, so a saved seed is told apart from another. */}}
+    <input id="seed-user" type="text" name="username" value="{{if .Play.AccountName}}{{.Play.AccountName}}{{else}}BattleTech seed{{end}}" autocomplete="username" tabindex="-1" aria-hidden="true" hidden>
     <div class="seed-row">
-      <input id="seed-input" name="seed" value="{{.Seed}}" minlength="8" maxlength="32" pattern="[a-z0-9]{8,32}" inputmode="text" autocapitalize="off" autocorrect="off" spellcheck="false" required>
+      <input id="seed-input" type="password" name="seed" value="{{.Seed}}" minlength="8" maxlength="32" pattern="[a-z0-9]{8,32}" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" required>
+      <button type="button" id="seed-show" aria-controls="seed-input" aria-pressed="false">Show</button>
       <button type="button" id="seed-random">Random</button>
       <button type="button" id="seed-copy">Copy</button>
     </div>
