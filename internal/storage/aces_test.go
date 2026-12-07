@@ -325,3 +325,41 @@ func TestAcesPilotRecord(t *testing.T) {
 		t.Errorf("records: %v %+v", err, pilots)
 	}
 }
+
+// Buying only from the book's purchase list is the force's choice, kept with it; a database from before the column reads every force as buying anything.
+func TestAcesBookList(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "booklist.db")
+	s, err := OpenSQLite(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if _, err := s.EnsurePlaythrough(ctx, testAccount); err != nil {
+		t.Fatal(err)
+	}
+	id, err := s.CreateAcesForce(ctx, testAccount, NewAcesForce{Name: "F", Campaign: "snowblind", PVLevel: "standard", SPLevel: "standard", StartingWarchest: 400,
+		Pilots: []NewAcesPilot{{Callsign: "Steve", Type: "BM"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f, _, _, _ := s.AcesForce(ctx, testAccount, id); f.BookList {
+		t.Fatal("a new force buys from the list")
+	}
+	if err := s.EditAcesForce(ctx, testAccount, id, func(e *AcesEdit) error { return e.SetBookList(true) }); err != nil {
+		t.Fatal(err)
+	}
+	if f, _, _, _ := s.AcesForce(ctx, testAccount, id); !f.BookList {
+		t.Fatal("the choice wasn't kept")
+	}
+	if _, err := s.db.Exec(`ALTER TABLE aces_forces DROP COLUMN book_list`); err != nil { // a database from before
+		t.Fatal(err)
+	}
+	s.Close()
+	if s, err = OpenSQLite(path); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if f, _, _, err := s.AcesForce(ctx, testAccount, id); err != nil || f.BookList {
+		t.Errorf("after the migration: %+v %v", f, err)
+	}
+}

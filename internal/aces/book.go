@@ -25,7 +25,13 @@ type Book struct {
 	Keywords         []Keyword `yaml:"keywords"`
 	Openings         []Branch  `yaml:"openings"` // how the campaign starts: the sorties a new force may play first
 	Sorties          []Sortie  `yaml:"sorties"`  // in the order they are played (increasing IDs)
+	// Purchases is the book's Unit Availability list (Snowblind p.24): the units its theater offers for SP, by MekBay name, in the book's order. A force may
+	// choose to buy only from it (aces_forces.book_list); the book adds it to the usual force rules, so by default it limits nothing.
+	Purchases []string `yaml:"purchases"`
 }
+
+// OnList says whether a unit (its MekBay name) is on the book's purchase list.
+func (b *Book) OnList(name string) bool { return slices.Contains(b.Purchases, name) }
 
 // Keyword is a story keyword a sortie grants (by ID, lowercase snake_case; players see its name). A counted one (Snowblind's JOINER, DENIER, PIRATE-HUNTER,
 // GUARDIAN) is granted with a number, "joiner-2", and the numbers a force gains add up: a branch tests their total, "joiner-5" meaning 5 or more.
@@ -373,6 +379,14 @@ func parseBook(data []byte) (*Book, error) {
 	}
 	if b.ID == "" || len(b.Sorties) == 0 || len(b.Openings) == 0 {
 		return nil, fmt.Errorf("a book needs an id, openings and sorties")
+	}
+	seen := map[string]bool{}
+	for _, name := range b.Purchases {
+		u, ok := catalog.ByName(name)
+		if !ok || !Buyable(u) || seen[name] {
+			return nil, fmt.Errorf("purchase list: %q is not a unit an Aces force can buy (use its MekBay name, once)", name)
+		}
+		seen[name] = true
 	}
 	known := map[string]Keyword{}
 	for _, k := range b.Keywords {

@@ -97,6 +97,7 @@ type AcesForce struct {
 	Book             string // the campaign path it follows (aces.BookFor): its campaign's, when it has one; "" for a free-form force
 	PVLevel          string // the Player Force PV % difficulty modifier: an aces.Difficulties ID
 	SPLevel          string // the SP Earned % difficulty modifier: an aces.Difficulties ID, chosen apart from PVLevel
+	BookList         bool   // buys only units on its book's purchase list (aces.Book.Purchases), by the players' choice
 	StartingWarchest int
 	OpeningPurchases int // SP spent before the first sortie
 	Sorties          []AcesSortie
@@ -300,8 +301,10 @@ type querier interface {
 }
 
 func (s *Store) loadAcesForce(ctx context.Context, q querier, playthroughID, forceID string) (f AcesForce, units []AcesUnit, pilots []pilot.AcesPilot, err error) {
-	err = q.QueryRowContext(ctx, s.q(`SELECT id, name, campaign, book, pv_level, sp_level, starting_warchest, opening_purchases FROM aces_forces WHERE id = ? AND playthrough_id = ?`),
-		forceID, playthroughID).Scan(&f.ID, &f.Name, &f.Campaign, &f.Book, &f.PVLevel, &f.SPLevel, &f.StartingWarchest, &f.OpeningPurchases)
+	var bookList int
+	err = q.QueryRowContext(ctx, s.q(`SELECT id, name, campaign, book, pv_level, sp_level, starting_warchest, opening_purchases, book_list FROM aces_forces WHERE id = ? AND playthrough_id = ?`),
+		forceID, playthroughID).Scan(&f.ID, &f.Name, &f.Campaign, &f.Book, &f.PVLevel, &f.SPLevel, &f.StartingWarchest, &f.OpeningPurchases, &bookList)
+	f.BookList = bookList != 0
 	if errors.Is(err, sql.ErrNoRows) {
 		return f, nil, nil, ErrAcesForceNotFound
 	}
@@ -591,6 +594,16 @@ func (e *AcesEdit) SetForce(name, pvLevel, spLevel string) error {
 	return e.exec(`UPDATE aces_forces SET name = ?, pv_level = ?, sp_level = ? WHERE id = ?`, name, pvLevel, spLevel, e.Force.ID)
 }
 
+// SetBookList chooses whether the force buys only from its book's purchase list.
+func (e *AcesEdit) SetBookList(on bool) error {
+	e.Force.BookList = on
+	v := 0
+	if on {
+		v = 1
+	}
+	return e.exec(`UPDATE aces_forces SET book_list = ? WHERE id = ?`, v, e.Force.ID)
+}
+
 // migrateAces upgrades Aces tables made by earlier versions of this code: a force had one commanding officer (the co column; a commander is now chosen for
 // each sortie), dropped; and one difficulty column set both modifiers, which becomes both levels and is dropped.
 func (s *Store) migrateAces() error {
@@ -603,6 +616,10 @@ func (s *Store) migrateAces() error {
 	}
 	// The SP a sortie in progress spent on reconnaissance, entered when it starts (0 for one started before).
 	if err := s.ensureColumn("aces_operations", "recon", "INTEGER NOT NULL DEFAULT 0"); err != nil {
+		return err
+	}
+	// Whether a force buys only from its book's purchase list (1), a choice the players make in its settings; forces from before buy anything.
+	if err := s.ensureColumn("aces_forces", "book_list", "INTEGER NOT NULL DEFAULT 0"); err != nil {
 		return err
 	}
 	// The coded campaign paths (aces.Book): a force records the book it follows. Forces from before books were free-form, so the first time the column is

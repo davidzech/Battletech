@@ -74,6 +74,9 @@ type acesForceView struct {
 	Campaign         aces.Campaign         `json:"campaign"`
 	PVLevel          aces.Difficulty       `json:"pvLevel"` // the Player Force PV % difficulty modifier
 	SPLevel          aces.Difficulty       `json:"spLevel"` // the SP Earned % difficulty modifier, chosen apart
+	// PurchaseList says the force's book has a purchase list (aces.Book.Purchases, offered in its settings); BookList that the force buys only from it.
+	PurchaseList bool `json:"purchaseList"`
+	BookList     bool `json:"bookList"`
 	StartingWarchest int                   `json:"startingWarchest"`
 	OpeningPurchases int                   `json:"openingPurchases"`
 	OpeningBalance   int                   `json:"openingBalance"`
@@ -113,7 +116,7 @@ func acesView(f storage.AcesForce, units []storage.AcesUnit, pilots []pilot.Aces
 	pv, _ := aces.DifficultyByID(f.PVLevel)
 	sp, _ := aces.DifficultyByID(f.SPLevel)
 	v := acesForceView{ID: f.ID, Book: f.Book, Name: f.Name, Campaign: camp, PVLevel: pv, SPLevel: sp, StartingWarchest: f.StartingWarchest, OpeningPurchases: f.OpeningPurchases,
-		OpeningBalance: f.StartingWarchest - f.OpeningPurchases, Warchest: f.Warchest(),
+		OpeningBalance: f.StartingWarchest - f.OpeningPurchases, Warchest: f.Warchest(), PurchaseList: acesPurchaseList(f) != nil, BookList: acesBuysFromList(f),
 		Units: []acesRosterUnit{}, Pilots: []pilot.AcesPilotView{}, Sorties: []acesSortieView{}, Service: map[string][]acesServiceLine{}}
 	for _, u := range units {
 		var uv hangarUnitView
@@ -731,6 +734,8 @@ func (s *Server) acesSettings(w http.ResponseWriter, r *http.Request) {
 		Name    string `json:"name"`
 		PVLevel string `json:"pvLevel"`
 		SPLevel string `json:"spLevel"`
+		// BookList, when sent, chooses whether the force buys only from its book's purchase list.
+		BookList *bool `json:"bookList"`
 	}
 	pt, ok := s.acesRequest(w, r, &req)
 	if !ok {
@@ -755,6 +760,20 @@ func (s *Server) acesSettings(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		var changes []string
+		if req.BookList != nil && *req.BookList != f.BookList {
+			b := acesPurchaseList(f)
+			if b == nil {
+				return acesProblem("This force's campaign has no purchase list.")
+			}
+			if err := e.SetBookList(*req.BookList); err != nil {
+				return err
+			}
+			if *req.BookList {
+				changes = append(changes, "buys only from the "+b.Theater+" purchase list")
+			} else {
+				changes = append(changes, "buys from every unit")
+			}
+		}
 		if name != f.Name {
 			changes = append(changes, "renamed to "+name)
 		}
@@ -814,10 +833,14 @@ func (s *Server) acesBuy(w http.ResponseWriter, r *http.Request) {
 			return acesProblem(fmt.Sprintf("A force holds at most %d units.", aces.MaxUnits))
 		}
 		cost := 0
+		list := acesPurchaseList(e.Force)
 		for _, n := range req.Units {
 			u, ok := catalog.ByName(n)
 			if !ok || !aces.Buyable(u) {
 				return acesProblem(n + " is not a unit an Aces force can field.")
+			}
+			if acesBuysFromList(e.Force) && !list.OnList(n) {
+				return acesProblem(acesUnitName(u) + " is not on the " + list.Theater + " purchase list, which this force buys from (Force settings).")
 			}
 			cost += aces.PurchaseCost(u.PV)
 		}
@@ -1167,3 +1190,14 @@ func (s *Server) acesEditSortie(w http.ResponseWriter, r *http.Request) {
 		return e.Log(storage.HistoryCorrections, "Edited "+acesSortieLabel(d.Number, d.Name)+" in the campaign log.", 0)
 	})
 }
+
+// acesPurchaseList is the force's book when that book has a purchase list (aces.Book.Purchases), else nil.
+func acesPurchaseList(f storage.AcesForce) *aces.Book {
+	if b, ok := aces.BookFor(f.Book); ok && len(b.Purchases) > 0 {
+		return b
+	}
+	return nil
+}
+
+// acesBuysFromList says the force buys only from its book's purchase list: its choice, and a list to buy from.
+func acesBuysFromList(f storage.AcesForce) bool { return f.BookList && acesPurchaseList(f) != nil }

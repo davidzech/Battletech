@@ -8,6 +8,7 @@
 //     placeholder: 'Search units, e.g. Timber Wolf',
 //     idPrefix: 'purchase',                           // optional: ids for its parts (purchase-search, -clear, -available, -results)
 //     ground: true,                                   // optional: every ground unit (vehicles, battle armor...) with PV, for an Aces force, not mechs only
+//     book: 'snowblind',                              // optional, with ground: only that Aces book's purchase list, all of it while nothing is typed
 //     decorate: function (row, unit) { ... },        // optional: mark a result (row.picked, row.badge) from the caller's state
 //     onPick: function (unit) { ... },               // a result was clicked
 //     onUnpick: function (unit) { ... },             // optional: a result was right-clicked (take one back)
@@ -120,9 +121,10 @@
     function run() {
       var q = input.value.trim();
       var mine = ++seq;
-      if (!q) { last = null; results.textContent = ''; return; } // nothing typed: nothing to show (the placeholder says what to do)
+      // Nothing typed: nothing to show (the placeholder says what to do), except a book's purchase list, short enough to show whole.
+      if (!q && !opts.book) { last = null; results.textContent = ''; return; }
       var url = '/api/units/search?campaign=' + encodeURIComponent(opts.campaign || '') + '&q=' + encodeURIComponent(q) + (available && !available.checked ? '&all=1' : '') +
-        (opts.ground ? '&ground=1' : '');
+        (opts.ground ? '&ground=1' : '') + (opts.book ? '&book=' + encodeURIComponent(opts.book) : '');
       fetch(url, { credentials: 'same-origin' }).then(function (res) {
         if (!res.ok) throw new Error('search failed');
         return res.json();
@@ -143,6 +145,7 @@
     input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(timer); run(); } });
     clear.addEventListener('click', function () { input.value = ''; clear.hidden = true; clearTimeout(timer); run(); input.focus(); changed(); });
     if (available) available.addEventListener('change', function () { run(); changed(); });
+    if (opts.book) run(); // the list, at once
 
     function state() { return { query: input.value, all: !!(available && !available.checked) }; }
     function set(query, all) {
