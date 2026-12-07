@@ -180,7 +180,7 @@ func TestOutcomeDropdownRemainsWithoutADialog(t *testing.T) {
 		t.Error("a completed mission shows its outcome text in the dropdown again")
 	}
 	// Before the campaign is started there is no dialog either.
-	other := post(t, srv, "/api/seed", url.Values{"seed": {"freshseed001"}}, nil, "").Cookies()[0]
+	other := post(t, srv, "/api/seed", url.Values{"seed": {"freshseed001xxxx"}}, nil, "").Cookies()[0]
 	if p := body(t, srv, "/classic/refusalwar/preview/scenario_000/", other); !strings.Contains(p, "<summary><h2>Outcome</h2></summary>") {
 		t.Error("without a started campaign the Outcome dropdown stays")
 	}
@@ -200,7 +200,7 @@ func TestNoNextScenarioLink(t *testing.T) {
 func TestButtonsHaveNoTrailingEllipsis(t *testing.T) {
 	ellipsis := regexp.MustCompile(`(?s)<(button|a)\b[^>]*class="[^"]*\bbutton\b[^"]*"[^>]*>[^<]*(&hellip;|…|\.\.\.)\s*</(button|a)>`)
 	srv, _, cookie := startedCompany(t)
-	fresh := post(t, srv, "/api/seed", url.Values{"seed": {"freshseed002"}}, nil, "").Cookies()[0]
+	fresh := post(t, srv, "/api/seed", url.Values{"seed": {"freshseed002xxxx"}}, nil, "").Cookies()[0]
 	for name, c := range map[string]struct {
 		path   string
 		cookie bool
@@ -245,7 +245,7 @@ func sps(res content.OutcomeResult) string {
 func TestCampaignLedger(t *testing.T) {
 	srv, store, cookie := startedCompany(t)
 	ctx := context.Background()
-	id := playthroughID("wolfpack2026")
+	id := playthroughID("wolfpack2026xxxx")
 	if ledger, _ := store.Ledger(ctx, id, "refusalwar"); len(ledger) != 0 {
 		t.Fatalf("a new campaign holds no keywords: %+v", ledger)
 	}
@@ -305,7 +305,7 @@ func TestStartedCampaignFoldsTheIntro(t *testing.T) {
 // Every page loads the wizards' keyboard shortcuts (wizardkeys.js: Enter for Next, Backspace for Back), and each wizard marks the buttons they press.
 func TestWizardsMarkTheirNextAndBackButtons(t *testing.T) {
 	srv, _ := newTestServer(t)
-	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026"}}, nil, "").Cookies()[0]
+	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026xxxx"}}, nil, "").Cookies()[0]
 	post(t, srv, "/api/account", url.Values{"account": {"Wolf Pack"}}, cookie, srv.URL)
 	start := body(t, srv, "/classic/refusalwar/", cookie)
 	for _, want := range []string{`<script src="/static/wizardkeys.js" defer></script>`, `id="wiz-back" data-wizard-back>`, `id="wiz-next" data-wizard-next>`, `id="setup-back" data-wizard-back>`} {
@@ -428,7 +428,7 @@ func TestOutcomeDialogLoadsConfirm(t *testing.T) {
 		t.Cleanup(func() { store.Close() })
 		srv := httptest.NewServer(NewHandler(root, store, WithMekBay(&fakeMekBay{hangar: startingHangar()})))
 		t.Cleanup(srv.Close)
-		cookie := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026"}}, nil, "").Cookies()[0]
+		cookie := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026xxxx"}}, nil, "").Cookies()[0]
 		post(t, srv, "/api/account", url.Values{"account": {"Wolf's Dragoons"}}, cookie, srv.URL)
 		if r := post(t, srv, "/api/campaign/start", startForm(goodHangar, "Alrek", "Katarina"), cookie, srv.URL); r.StatusCode != http.StatusNoContent {
 			t.Fatalf("start: %d", r.StatusCode)

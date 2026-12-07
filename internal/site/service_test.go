@@ -33,7 +33,7 @@ func TestServiceUnitEndpoint(t *testing.T) {
 	fake := &fakeMekBay{hangar: startingHangar()}
 	srv, store := newMekBayTestServer(t, fake)
 	ctx := context.Background()
-	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026"}}, nil, "").Cookies()[0]
+	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026xxxx"}}, nil, "").Cookies()[0]
 	post(t, srv, "/api/account", url.Values{"account": {"Wolf Pack"}}, cookie, srv.URL)
 	if r := post(t, srv, "/api/campaign/start", startForm(goodHangar, "Alrek", "Katarina"), cookie, srv.URL); r.StatusCode != http.StatusNoContent {
 		t.Fatalf("start: %d", r.StatusCode)
@@ -42,15 +42,15 @@ func TestServiceUnitEndpoint(t *testing.T) {
 	if _, err := store.DB().Exec(`UPDATE campaign_runs SET warchest = 4500`); err != nil {
 		t.Fatal(err)
 	}
-	id := playthroughID("wolfpack2026")
+	id := playthroughID("wolfpack2026xxxx")
 	// Dasher (20t Clan) is crippled with spent ammo; Koshi is truly destroyed; the Grizzly is undamaged.
 	h := hangarOf("BMDasher_Prime", "BMKoshi_E", "BMGrizzly", "BMUller_J")
 	h.Units[0].EngineHits, h.Units[0].AmmoBins, h.Units[0].AmmoUsed = 2, 2, 8
 	h.Units[1].Destroyed, h.Units[1].Locations = true, map[string]mekbay.LocationLoss{"CT": {Internal: 8}}
 	h.Units[3].Locations = map[string]mekbay.LocationLoss{"LA": {Armor: 3, Internal: 1}}
-	setRunHangar(t, store, "wolfpack2026", "refusalwar", h)
+	setRunHangar(t, store, "wolfpack2026xxxx", "refusalwar", h)
 	unit := func(id string) mekbay.HangarUnit {
-		u, _ := runUnit(t, store, "wolfpack2026", "refusalwar", id)
+		u, _ := runUnit(t, store, "wolfpack2026xxxx", "refusalwar", id)
 		return u
 	}
 	form := func(kv ...string) url.Values {
@@ -115,7 +115,7 @@ func TestServiceUnitEndpoint(t *testing.T) {
 	// One destroyed arm does not cripple the Kit Fox, so it is structure damage (30 x 2 x 1.5 = 90 SP): the crippled level isn't offered, and the structure
 	// repair is told the unit isn't crippled, which is what lets it restore the arm.
 	h.Units[3].Locations = map[string]mekbay.LocationLoss{"LA": {Internal: 5}}
-	setRunHangar(t, store, "wolfpack2026", "refusalwar", h)
+	setRunHangar(t, store, "wolfpack2026xxxx", "refusalwar", h)
 	if got := status(form("kind", "repair", "unit", "ud", "level", "crippled")); got != http.StatusConflict || funds() != 4367 {
 		t.Errorf("crippled-level repair of a unit that isn't crippled: %d, funds %d", got, funds())
 	}
@@ -129,7 +129,7 @@ func TestServiceUnitEndpoint(t *testing.T) {
 		t.Errorf("history: %+v", hist)
 	}
 	// Not enough funds changes nothing.
-	setRunHangar(t, store, "wolfpack2026", "refusalwar", h)
+	setRunHangar(t, store, "wolfpack2026xxxx", "refusalwar", h)
 	if err := store.SetWarchest(ctx, id, "refusalwar", 50); err != nil {
 		t.Fatal(err)
 	}

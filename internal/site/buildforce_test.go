@@ -25,7 +25,7 @@ func TestStartWithABuiltForce(t *testing.T) {
 	fake := &fakeMekBay{hangar: startingHangar()}
 	srv, store := newMekBayTestServer(t, fake)
 	ctx := context.Background()
-	const seed = "wolfpack2026"
+	const seed = "wolfpack2026xxxx"
 	cookie := post(t, srv, "/api/seed", url.Values{"seed": {seed}}, nil, "").Cookies()[0]
 	post(t, srv, "/api/account", url.Values{"account": {"Wolf Pack"}}, cookie, srv.URL)
 	light := []string{"BMKoshi_E", "BMKoshi_E", "BMUller_J", "BMKoshi_E", "BMUller_J"} // two designs, picked more than once

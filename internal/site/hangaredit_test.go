@@ -20,7 +20,7 @@ func startedWith4500(t *testing.T) (*httptest.Server, *storage.Store, *fakeMekBa
 	t.Helper()
 	fake := &fakeMekBay{hangar: startingHangar()}
 	srv, store := newMekBayTestServer(t, fake)
-	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026"}}, nil, "").Cookies()[0]
+	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026xxxx"}}, nil, "").Cookies()[0]
 	post(t, srv, "/api/account", url.Values{"account": {"Wolf Pack"}}, cookie, srv.URL)
 	if r := post(t, srv, "/api/campaign/start", startForm(goodHangar, "Alrek", "Katarina"), cookie, srv.URL); r.StatusCode != http.StatusNoContent {
 		t.Fatalf("start: %d", r.StatusCode)
@@ -36,13 +36,13 @@ func TestHangarChangesAreStored(t *testing.T) {
 	srv, store, fake, cookie := startedWith4500(t)
 	units := func() map[string]string {
 		out := map[string]string{}
-		for _, u := range runHangar(t, store, "wolfpack2026", "refusalwar").Units {
+		for _, u := range runHangar(t, store, "wolfpack2026xxxx", "refusalwar").Units {
 			out[u.ID] = u.Unit
 		}
 		return out
 	}
 	funds := func() int {
-		r, _, _ := store.Run(t.Context(), playthroughID("wolfpack2026"), "refusalwar")
+		r, _, _ := store.Run(t.Context(), playthroughID("wolfpack2026xxxx"), "refusalwar")
 		return r.Warchest
 	}
 	if units()["ua"] == "" {
@@ -88,7 +88,7 @@ func TestPaidHangarEditRepliesWithTheWarchestCharged(t *testing.T) {
 	srv, store, _, cookie := startedWith4500(t)
 	h := hangarOf("BMDasher_Prime")
 	h.Units[0].AmmoBins, h.Units[0].AmmoUsed = 2, 8 // a rearm costs 20 SP
-	setRunHangar(t, store, "wolfpack2026", "refusalwar", h)
+	setRunHangar(t, store, "wolfpack2026xxxx", "refusalwar", h)
 	rearm := func() *http.Response {
 		return post(t, srv, "/api/hangar/service", url.Values{"campaign": {"refusalwar"}, "kind": {"rearm"}, "unit": {"ua"}}, cookie, srv.URL)
 	}
@@ -102,7 +102,7 @@ func TestPaidHangarEditRepliesWithTheWarchestCharged(t *testing.T) {
 		t.Errorf("a rearm with 1,000 SP: %d %+v %v", res.StatusCode, got, err)
 	}
 
-	setRunHangar(t, store, "wolfpack2026", "refusalwar", h)
+	setRunHangar(t, store, "wolfpack2026xxxx", "refusalwar", h)
 	if _, err := store.DB().Exec(`UPDATE campaign_runs SET warchest = 5`); err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +111,7 @@ func TestPaidHangarEditRepliesWithTheWarchestCharged(t *testing.T) {
 	if res.StatusCode != http.StatusConflict || !strings.Contains(string(b), "that costs 20 SP and you have 5.") {
 		t.Errorf("a rearm the warchest can't cover: %d %q", res.StatusCode, b)
 	}
-	if u, _ := runUnit(t, store, "wolfpack2026", "refusalwar", "ua"); u.AmmoBins != 2 {
+	if u, _ := runUnit(t, store, "wolfpack2026xxxx", "refusalwar", "ua"); u.AmmoBins != 2 {
 		t.Errorf("a refused rearm leaves the unit as it was: %+v", u)
 	}
 }
@@ -144,7 +144,7 @@ func TestCampaignWithoutAHangar(t *testing.T) {
 	check("purchase", post(t, srv, "/api/hangar/purchase", form("unit", "BMGrizzly"), cookie, srv.URL))
 	check("swap", post(t, srv, "/api/hangar/swap", form("unit", "ua", "to", "BMKoshi_A"), cookie, srv.URL))
 	check("start battle", post(t, srv, "/api/battle/start", form("scenario", "scenario_001", "players", "1", "p1_units", "ua"), cookie, srv.URL))
-	if r, _, _ := store.Run(t.Context(), playthroughID("wolfpack2026"), "refusalwar"); r.Warchest != 4500 {
+	if r, _, _ := store.Run(t.Context(), playthroughID("wolfpack2026xxxx"), "refusalwar"); r.Warchest != 4500 {
 		t.Errorf("nothing is charged: %d", r.Warchest)
 	}
 	// The pages still render (they fetch the hangar, and show the message).
@@ -160,14 +160,14 @@ func TestCampaignWithoutAHangar(t *testing.T) {
 func TestHangarEditRefusedWhenABattleStartsAfterTheLockCheck(t *testing.T) {
 	srv, store, _, cookie := startedWith4500(t)
 	s := &Server{lib: content.Library{Root: plainScenario001Root(t)}, store: store}
-	id := playthroughID("wolfpack2026")
+	id := playthroughID("wolfpack2026xxxx")
 	pt, _, err := store.Playthrough(t.Context(), id)
 	if err != nil {
 		t.Fatal(err)
 	}
 	c, _ := s.lib.Campaign("refusalwar")
 	c = c.ForRun("refusalwar", "1") // the started run's campaign
-	before := len(runHangar(t, store, "wolfpack2026", "refusalwar").Units)
+	before := len(runHangar(t, store, "wolfpack2026xxxx", "refusalwar").Units)
 	// The request has passed runRequest's battle lock; now a start claims the campaign.
 	if ok, err := store.ClaimBattle(t.Context(), id, "refusalwar", "scenario_001"); err != nil || !ok {
 		t.Fatal(ok, err)
@@ -182,7 +182,7 @@ func TestHangarEditRefusedWhenABattleStartsAfterTheLockCheck(t *testing.T) {
 	if ok || w.Code != http.StatusConflict || strings.TrimSpace(w.Body.String()) != battleLockMessage(c, sc) {
 		t.Errorf("an edit after a battle was claimed: ok=%v %d %q", ok, w.Code, w.Body.String())
 	}
-	if n := len(runHangar(t, store, "wolfpack2026", "refusalwar").Units); n != before {
+	if n := len(runHangar(t, store, "wolfpack2026xxxx", "refusalwar").Units); n != before {
 		t.Errorf("the hangar is unchanged: %d units, was %d", n, before)
 	}
 	if run, _, _ := store.Run(t.Context(), id, "refusalwar"); run.Warchest != 4500 {

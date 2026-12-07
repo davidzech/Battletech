@@ -419,3 +419,6 @@ func TestMain(m *testing.M) {
 	}
 	os.Exit(m.Run())
 }
+
+// withoutSeedLimit turns the seed limiter off (seedlimit.go), for a test server that tries more seeds than one client may.
+func withoutSeedLimit(s *Server) { s.seeds = nil }

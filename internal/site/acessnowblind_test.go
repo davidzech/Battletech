@@ -19,7 +19,7 @@ import (
 func TestAcesSnowblindSorties(t *testing.T) {
 	fake := &fakeMekBay{hangar: startingHangar()}
 	srv, _ := newMekBayTestServer(t, fake)
-	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"snowblind2026"}}, nil, "").Cookies()[0]
+	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"snowblind2026xxx"}}, nil, "").Cookies()[0]
 	post(t, srv, "/api/account", url.Values{"account": {"Ice Wolves"}}, cookie, srv.URL)
 	units := []string{"BMMadCat_Prime"}
 	for i := 0; i < 7; i++ {
@@ -107,7 +107,7 @@ func TestAcesSnowblindSorties(t *testing.T) {
 		}
 	}
 	// Until it is completed, the page keeps what only its waypoints and outcome reveal: 04-N's objective and the keywords its objectives grant.
-	for _, spoiler := range []string{"Capture the Convoy", "Primary, or", "Joiner-1", "Safe"} {
+	for _, spoiler := range []string{"Capture the Convoy", "Primary – choose one", "Joiner-1", "Safe"} {
 		if strings.Contains(page, spoiler) {
 			t.Errorf("04's page shows %q before it is completed", spoiler)
 		}
@@ -139,7 +139,7 @@ func TestAcesSnowblindSorties(t *testing.T) {
 	}
 	// Completed, its page shows them.
 	page = body(t, srv, created.URL+"04/", cookie)
-	for _, want := range []string{"Capture the Convoy (04-N)", "Primary, or", "Joiner-1", "Denier-1", "Safe"} {
+	for _, want := range []string{"Capture the Convoy (04-N)", "Primary – choose one", "Joiner-1", "Denier-1", "Safe"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("04's page, completed, lacks %q", want)
 		}
@@ -191,7 +191,7 @@ func TestAcesSecondOpForGroups(t *testing.T) {
 func TestAcesSnowblindAbilities(t *testing.T) {
 	fake := &fakeMekBay{hangar: startingHangar()}
 	srv, _ := newMekBayTestServer(t, fake)
-	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"snowabilities26"}}, nil, "").Cookies()[0]
+	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"snowabilities26x"}}, nil, "").Cookies()[0]
 	post(t, srv, "/api/account", url.Values{"account": {"Ice Wolves"}}, cookie, srv.URL)
 	units := []string{"BMMadCat_Prime"}
 	for i := 0; i < 7; i++ {
@@ -242,7 +242,7 @@ func TestAcesSnowblindAbilities(t *testing.T) {
 func TestAcesSnowblindStartRules(t *testing.T) {
 	fake := &fakeMekBay{hangar: startingHangar()}
 	srv, _ := newMekBayTestServer(t, fake)
-	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"snowrules2026"}}, nil, "").Cookies()[0]
+	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"snowrules2026xxx"}}, nil, "").Cookies()[0]
 	post(t, srv, "/api/account", url.Values{"account": {"Ice Wolves"}}, cookie, srv.URL)
 	newForce := func() (string, string, string) {
 		units := []string{"BMMadCat_Prime"}
@@ -396,7 +396,7 @@ func TestAcesSnowblindStartRules(t *testing.T) {
 // marked with the force they were in.
 func TestAcesServiceRecord(t *testing.T) {
 	srv, _ := newMekBayTestServer(t, &fakeMekBay{hangar: startingHangar()})
-	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"servicerec2026"}}, nil, "").Cookies()[0]
+	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"servicerec2026xx"}}, nil, "").Cookies()[0]
 	post(t, srv, "/api/account", url.Values{"account": {"Ice Wolves"}}, cookie, srv.URL)
 	units := []string{"BMMadCat_Prime"}
 	for i := 0; i < 7; i++ {

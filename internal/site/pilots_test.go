@@ -33,7 +33,7 @@ func startForm(hangar string, names ...string) url.Values {
 func startedCompany(t *testing.T) (*httptest.Server, *storage.Store, *http.Cookie) {
 	t.Helper()
 	srv, store := newTestServer(t)
-	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026"}}, nil, "").Cookies()[0]
+	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026xxxx"}}, nil, "").Cookies()[0]
 	if r := post(t, srv, "/api/account", url.Values{"account": {"Wolf's Dragoons"}}, cookie, srv.URL); r.StatusCode != http.StatusNoContent {
 		t.Fatalf("company: %d", r.StatusCode)
 	}
@@ -58,7 +58,7 @@ func TestNamedPilotsFlow(t *testing.T) {
 	if r := post(t, srv, "/api/pilots", pilots("name", "Alrek"), nil, srv.URL); r.StatusCode != http.StatusBadRequest {
 		t.Fatalf("no seed: %d", r.StatusCode)
 	}
-	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026"}}, nil, "").Cookies()[0]
+	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026xxxx"}}, nil, "").Cookies()[0]
 	if r := post(t, srv, "/api/pilots", pilots("name", "Alrek"), cookie, srv.URL); r.StatusCode != http.StatusBadRequest {
 		t.Fatalf("no company: %d", r.StatusCode)
 	}
@@ -69,7 +69,7 @@ func TestNamedPilotsFlow(t *testing.T) {
 	if c := body(t, srv, "/classic/refusalwar/1/", cookie); strings.Contains(c, `id="pilots"`) {
 		t.Fatal("the pilots panel belongs to a started campaign")
 	}
-	id := playthroughID("wolfpack2026")
+	id := playthroughID("wolfpack2026xxxx")
 	// A campaign started without pilots (before they were part of starting one) has to name them afterwards.
 	if err := store.StartRunWithPilots(ctx, id, "refusalwar", forceOf(startingHangar()), nil, 5000, 0, ""); err != nil { // recruiting costs SP
 		t.Fatal(err)
@@ -153,9 +153,9 @@ func TestNamedPilotsFlow(t *testing.T) {
 func TestStartWizardSubmission(t *testing.T) {
 	srv, store := newTestServer(t)
 	ctx := context.Background()
-	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026"}}, nil, "").Cookies()[0]
+	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026xxxx"}}, nil, "").Cookies()[0]
 	post(t, srv, "/api/account", url.Values{"account": {"Wolf's Dragoons"}}, cookie, srv.URL)
-	id := playthroughID("wolfpack2026")
+	id := playthroughID("wolfpack2026xxxx")
 
 	// The wizard page carries what the script needs: the pilot count, the SP budget and the ladders.
 	page := body(t, srv, "/classic/refusalwar/", cookie)
@@ -250,7 +250,7 @@ func TestStartWizardSubmission(t *testing.T) {
 
 func TestStartedCompanyHelper(t *testing.T) {
 	_, store, _ := startedCompany(t)
-	if run, ok, _ := store.Run(context.Background(), playthroughID("wolfpack2026"), "refusalwar"); !ok || !run.Started() {
+	if run, ok, _ := store.Run(context.Background(), playthroughID("wolfpack2026xxxx"), "refusalwar"); !ok || !run.Started() {
 		t.Fatal("helper should start the campaign")
 	}
 }
@@ -258,7 +258,7 @@ func TestStartedCompanyHelper(t *testing.T) {
 func TestDeleteCampaign(t *testing.T) {
 	srv, store, cookie := startedCompany(t)
 	ctx := context.Background()
-	id := playthroughID("wolfpack2026")
+	id := playthroughID("wolfpack2026xxxx")
 	form := url.Values{"campaign": {"refusalwar"}}
 
 	if r := post(t, srv, "/api/campaign/delete", form, cookie, "https://evil.example"); r.StatusCode != http.StatusForbidden {
@@ -365,7 +365,7 @@ func TestManageNeedsAStartedCampaign(t *testing.T) {
 	if r.StatusCode != http.StatusNotFound {
 		t.Errorf("no seed: %d", r.StatusCode)
 	}
-	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026"}}, nil, "").Cookies()[0]
+	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026xxxx"}}, nil, "").Cookies()[0]
 	req, _ := http.NewRequest("GET", srv.URL+"/classic/refusalwar/1/manage/", nil)
 	req.AddCookie(cookie)
 	if r, err := client.Do(req); err != nil || r.StatusCode != http.StatusNotFound {
@@ -383,7 +383,7 @@ func TestManageNeedsAStartedCampaign(t *testing.T) {
 func TestSPEndpoints(t *testing.T) {
 	srv, store, cookie := startedCompany(t)
 	ctx := context.Background()
-	id := playthroughID("wolfpack2026")
+	id := playthroughID("wolfpack2026xxxx")
 	ps, _ := store.Pilots(ctx, id, "refusalwar")
 	pl := ps[0].ID
 	form := func(kv ...string) url.Values {
@@ -457,7 +457,7 @@ func TestMigrateSPTotal(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	id := playthroughID("oldseed99")
+	id := playthroughID("oldseed99xxxxxxx")
 	if _, err := s.EnsurePlaythrough(ctx, id); err != nil {
 		t.Fatal(err)
 	}
@@ -492,7 +492,7 @@ func TestMigrateSPTotal(t *testing.T) {
 func TestReviveAndDeletePilots(t *testing.T) {
 	srv, store, cookie := startedCompany(t)
 	ctx := context.Background()
-	id := playthroughID("wolfpack2026")
+	id := playthroughID("wolfpack2026xxxx")
 	ps, _ := store.Pilots(ctx, id, "refusalwar")
 	a, b := ps[0], ps[1]
 	form := func(pl string) url.Values { return url.Values{"campaign": {"refusalwar"}, "pilot": {pl}} }
@@ -573,7 +573,7 @@ func TestReviveAndDeletePilots(t *testing.T) {
 func TestDismissPilot(t *testing.T) {
 	srv, store, cookie := startedCompany(t)
 	ctx := context.Background()
-	id := playthroughID("wolfpack2026")
+	id := playthroughID("wolfpack2026xxxx")
 	ps, _ := store.Pilots(ctx, id, "refusalwar")
 	a, b := ps[0], ps[1]
 	form := func(pl string) url.Values { return url.Values{"campaign": {"refusalwar"}, "pilot": {pl}} }
@@ -615,7 +615,7 @@ func TestDismissPilot(t *testing.T) {
 func TestRepairEndpoints(t *testing.T) {
 	srv, store, cookie := startedCompany(t)
 	ctx := context.Background()
-	id := playthroughID("wolfpack2026")
+	id := playthroughID("wolfpack2026xxxx")
 	ps, _ := store.Pilots(ctx, id, "refusalwar")
 	pl := ps[0].ID
 	form := func(kv ...string) url.Values {
@@ -682,7 +682,7 @@ func TestRepairEndpoints(t *testing.T) {
 func TestSetPilotMVPs(t *testing.T) {
 	srv, store, cookie := startedCompany(t)
 	ctx := context.Background()
-	id := playthroughID("wolfpack2026")
+	id := playthroughID("wolfpack2026xxxx")
 	ps, _ := store.Pilots(ctx, id, "refusalwar")
 	pl := ps[0].ID
 	set := func(pilot, mvps, origin string) int {
@@ -716,7 +716,7 @@ func TestSetPilotMVPs(t *testing.T) {
 func TestRenamePilots(t *testing.T) {
 	srv, store, cookie := startedCompany(t)
 	ctx := context.Background()
-	id := playthroughID("wolfpack2026")
+	id := playthroughID("wolfpack2026xxxx")
 	ps, _ := store.Pilots(ctx, id, "refusalwar")
 	a, b := ps[0], ps[1]
 	rename := func(pl, name string) int {
@@ -766,7 +766,7 @@ func TestRenamePilots(t *testing.T) {
 func TestStatBoxCaptions(t *testing.T) {
 	srv, store, cookie := startedCompany(t)
 	ctx := context.Background()
-	id := playthroughID("wolfpack2026")
+	id := playthroughID("wolfpack2026xxxx")
 	ps, _ := store.Pilots(ctx, id, "refusalwar")
 	// The starting pilots hold 90 or 60 SP in some columns: closeness shows as SP/needed.
 	page := body(t, srv, "/classic/refusalwar/1/manage/", cookie)
@@ -784,7 +784,7 @@ func TestStatBoxCaptions(t *testing.T) {
 func TestPilotRanksEndToEnd(t *testing.T) {
 	srv, store, cookie := startedCompany(t)
 	ctx := context.Background()
-	id := playthroughID("wolfpack2026")
+	id := playthroughID("wolfpack2026xxxx")
 	ps, _ := store.Pilots(ctx, id, "refusalwar")
 	pl := ps[0]
 	form := func(kv ...string) url.Values {
@@ -867,7 +867,7 @@ func TestStatBoxLabels(t *testing.T) {
 func TestRecruitNewPilot(t *testing.T) {
 	srv, store, cookie := startedCompany(t)
 	ctx := context.Background()
-	id := playthroughID("wolfpack2026")
+	id := playthroughID("wolfpack2026xxxx")
 	recruit := func(kv ...string) int {
 		v := url.Values{"campaign": {"refusalwar"}}
 		for i := 0; i+1 < len(kv); i += 2 {
@@ -991,7 +991,7 @@ func TestRecruitNewPilot(t *testing.T) {
 func TestSetWarchest(t *testing.T) {
 	srv, store, cookie := startedCompany(t)
 	ctx := context.Background()
-	id := playthroughID("wolfpack2026")
+	id := playthroughID("wolfpack2026xxxx")
 	form := func(funds string) url.Values { return url.Values{"campaign": {"refusalwar"}, "funds": {funds}} }
 	if got := post(t, srv, "/api/warchest", form("100"), cookie, "https://evil.example").StatusCode; got != http.StatusForbidden {
 		t.Errorf("cross-origin: %d", got)
@@ -1037,7 +1037,7 @@ func TestRecruitStatus(t *testing.T) {
 // The start wizard shows each starting pilot at the campaign's first rank.
 func TestStartWizardKnowsTheFirstRank(t *testing.T) {
 	srv, _ := newTestServer(t)
-	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026"}}, nil, "").Cookies()[0]
+	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026xxxx"}}, nil, "").Cookies()[0]
 	post(t, srv, "/api/account", url.Values{"account": {"Wolf Pack"}}, cookie, srv.URL)
 	if p := body(t, srv, "/classic/refusalwar/", cookie); !strings.Contains(p, `data-first-rank="Cadet"`) || !strings.Contains(p, "/static/pilotcard.js") {
 		t.Error("the wizard knows the first rank and loads the compact pilot cards")

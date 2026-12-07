@@ -21,7 +21,8 @@
   function skipped() { try { return sessionStorage.getItem('seedSkipped') === '1'; } catch (e) { return false; } }
   function remember() { try { sessionStorage.setItem('seedSkipped', '1'); } catch (e) {} }
 
-  // Random seeds read like a callsign: two English words and three digits, e.g. "ironfalcon417".
+  // Random seeds read like a callsign: two English words and 12 random letters and digits, e.g. "ironfalcon7k2m9qx4ta0b". The words are only flavour (about
+  // 23 bits); the tail carries the strength (about 62 bits).
   var ADJECTIVES = [
 	'amber', 'ashen', 'azure', 'bitter', 'black', 'bleak', 'bold', 'brazen', 'bright', 'brisk',
   	'broken', 'bronze', 'burning', 'calm', 'cold', 'copper', 'crimson', 'crooked', 'dark', 'dawn',
@@ -55,10 +56,11 @@
     return buf[0] % n;
   }
 
+  var TAIL = 'abcdefghijklmnopqrstuvwxyz0123456789';
   function randomSeed() {
-    var digits = String(randomInt(1000));
-    while (digits.length < 3) digits = '0' + digits;
-    return ADJECTIVES[randomInt(ADJECTIVES.length)] + NOUNS[randomInt(NOUNS.length)] + digits;
+    var tail = '';
+    for (var i = 0; i < 12; i++) tail += TAIL.charAt(randomInt(TAIL.length));
+    return ADJECTIVES[randomInt(ADJECTIVES.length)] + NOUNS[randomInt(NOUNS.length)] + tail;
   }
 
   function sanitize() {

@@ -13,8 +13,8 @@ func TestStartNeedsAPlayerCount(t *testing.T) {
 	fake := &fakeMekBay{hangar: startingHangar()}
 	srv, store := newMekBayTestServer(t, fake)
 	ctx := context.Background()
-	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026"}}, nil, "").Cookies()[0]
-	id := playthroughID("wolfpack2026")
+	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026xxxx"}}, nil, "").Cookies()[0]
+	id := playthroughID("wolfpack2026xxxx")
 	post(t, srv, "/api/account", url.Values{"account": {"Wolf Pack"}}, cookie, srv.URL)
 	start := func(players string) *http.Response {
 		v := startForm(goodHangar, "Alrek", "Katarina")
@@ -43,7 +43,7 @@ func TestStartNeedsAPlayerCount(t *testing.T) {
 func TestOverviewDefaultPlayers(t *testing.T) {
 	srv, store, cookie := startedCompany(t) // started with one player
 	ctx := context.Background()
-	pt, _, _ := store.Playthrough(ctx, playthroughID("wolfpack2026"))
+	pt, _, _ := store.Playthrough(ctx, playthroughID("wolfpack2026xxxx"))
 	set := func(players string) int {
 		return post(t, srv, "/api/campaign/players", url.Values{"campaign": {"refusalwar"}, "players": {players}}, cookie, srv.URL).StatusCode
 	}

@@ -15,7 +15,7 @@ import (
 // A sale answers with the warchest its payment made.
 func TestSellRepliesWithTheWarchestPaid(t *testing.T) {
 	srv, store, _, cookie := startedWith4500(t)
-	setRunHangar(t, store, "wolfpack2026", "refusalwar", hangarOf("BMMadCat_H"))
+	setRunHangar(t, store, "wolfpack2026xxxx", "refusalwar", hangarOf("BMMadCat_H"))
 	madCat, _ := catalog.ByName("BMMadCat_H")
 	if _, err := store.DB().Exec(`UPDATE campaign_runs SET warchest = 1000`); err != nil {
 		t.Fatal(err)
@@ -31,7 +31,7 @@ func TestSellUnitEndpoint(t *testing.T) {
 	fake := &fakeMekBay{hangar: startingHangar()}
 	srv, store := newMekBayTestServer(t, fake)
 	ctx := context.Background()
-	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026"}}, nil, "").Cookies()[0]
+	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026xxxx"}}, nil, "").Cookies()[0]
 	post(t, srv, "/api/account", url.Values{"account": {"Wolf Pack"}}, cookie, srv.URL)
 	if r := post(t, srv, "/api/campaign/start", startForm(goodHangar, "Alrek", "Katarina"), cookie, srv.URL); r.StatusCode != http.StatusNoContent {
 		t.Fatalf("start: %d", r.StatusCode)
@@ -40,14 +40,14 @@ func TestSellUnitEndpoint(t *testing.T) {
 	if _, err := store.DB().Exec(`UPDATE campaign_runs SET warchest = 4500`); err != nil {
 		t.Fatal(err)
 	}
-	id := playthroughID("wolfpack2026")
+	id := playthroughID("wolfpack2026xxxx")
 	// ua is untouched, ub has spent ammo, uc is truly destroyed (center torso gone), ud is unknown to the catalog.
 	h := hangarOf("BMMadCat_H", "BMDasher_Prime", "BMKoshi_E")
 	h.Units[1].AmmoBins, h.Units[1].AmmoUsed = 1, 4
 	h.Units[1].Damaged = true
 	h.Units[2].Destroyed, h.Units[2].Locations = true, map[string]mekbay.LocationLoss{"CT": {Internal: 8}}
 	h.Units[2].Damaged = true
-	setRunHangar(t, store, "wolfpack2026", "refusalwar", h)
+	setRunHangar(t, store, "wolfpack2026xxxx", "refusalwar", h)
 	funds := func() int { r, _, _ := store.Run(ctx, id, "refusalwar"); return r.Warchest }
 	sell := func(unit string) int {
 		return post(t, srv, "/api/hangar/sell", url.Values{"campaign": {"refusalwar"}, "unit": {unit}}, cookie, srv.URL).StatusCode
@@ -63,8 +63,8 @@ func TestSellUnitEndpoint(t *testing.T) {
 	if got := sell("ua"); got != http.StatusOK || funds() != 4500+madCat.BV/2 {
 		t.Fatalf("sell pristine: %d, funds %d (want %d)", got, funds(), 4500+madCat.BV/2)
 	}
-	if _, still := runUnit(t, store, "wolfpack2026", "refusalwar", "ua"); still || len(runHangar(t, store, "wolfpack2026", "refusalwar").Units) != 2 {
-		t.Errorf("the unit sold is gone from the hangar: %+v", runHangar(t, store, "wolfpack2026", "refusalwar").Units)
+	if _, still := runUnit(t, store, "wolfpack2026xxxx", "refusalwar", "ua"); still || len(runHangar(t, store, "wolfpack2026xxxx", "refusalwar").Units) != 2 {
+		t.Errorf("the unit sold is gone from the hangar: %+v", runHangar(t, store, "wolfpack2026xxxx", "refusalwar").Units)
 	}
 	// Worn units sell for a quarter: spent ammunition, and a truly destroyed mech.
 	before := funds()
@@ -87,7 +87,7 @@ func TestSellUnitEndpoint(t *testing.T) {
 	h = hangarOf("BMKoshi_E")
 	h.Units[0].Destroyed, h.Units[0].Damaged, h.Units[0].Locations = true, true, map[string]mekbay.LocationLoss{"CT": {Internal: 8}}
 	h.Units[0].AmmoBins, h.Units[0].AmmoUsed = 1, 3
-	setRunHangar(t, store, "wolfpack2026", "refusalwar", h)
+	setRunHangar(t, store, "wolfpack2026xxxx", "refusalwar", h)
 	if got := post(t, srv, "/api/hangar/service", url.Values{"campaign": {"refusalwar"}, "kind": {"rearm"}, "unit": {"ua"}}, cookie, srv.URL).StatusCode; got != http.StatusConflict {
 		t.Errorf("rearming a truly destroyed unit: %d", got)
 	}

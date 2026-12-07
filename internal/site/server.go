@@ -208,7 +208,10 @@ type Server struct {
 	// The MekBay proxy (mekbayproxy.go), served on the hosts mekbay-<link id>.<site host> (and mekbay.localhost).
 	upstream *[3]string // web, WebSocket and Origin of the MekBay to proxy; tests replace it
 	proxy    *mekbayproxy.Proxy
-	onProxy  func(*mekbayproxy.Proxy) // tests take hold of the proxy here
+	// seeds bounds how many different seeds one client can try (seedlimit.go); clientIPHeader is the header its address is taken from, if any.
+	seeds          *seedLimiter
+	clientIPHeader string
+	onProxy        func(*mekbayproxy.Proxy) // tests take hold of the proxy here
 
 	bootID string // set by WithDevReload: this process's ID for live reload (devreload.go); empty means off
 }
@@ -228,7 +231,7 @@ func WithMekBayWeb(web string) Option {
 // NewHandler returns the site's HTTP handler. Campaign files are re-read on every request,
 // so edits show up on refresh.
 func NewHandler(contentRoot string, store *storage.Store, opts ...Option) http.Handler {
-	s := &Server{lib: content.Library{Root: contentRoot}, store: store, pages: map[string]*template.Template{}, mekbay: &mekbay.Client{}}
+	s := &Server{lib: content.Library{Root: contentRoot}, store: store, pages: map[string]*template.Template{}, mekbay: &mekbay.Client{}, seeds: newSeedLimiter()}
 	for _, o := range opts {
 		o(s)
 	}
@@ -339,6 +342,10 @@ func NewHandler(contentRoot string, store *storage.Store, opts ...Option) http.H
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if mekbayproxy.IsHost(r.Host) {
 			s.proxy.ServeHTTP(w, r)
+			return
+		}
+		// A seed cookie is checked against the seeds its client has tried (a cookie set by hand is a guess like any other).
+		if !s.limitSeeds(w, r, currentSeed(r)) {
 			return
 		}
 		mux.ServeHTTP(w, r)

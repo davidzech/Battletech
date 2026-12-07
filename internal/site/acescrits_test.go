@@ -15,7 +15,7 @@ import (
 func TestAcesCritReports(t *testing.T) {
 	fake := &fakeMekBay{hangar: startingHangar()}
 	srv, _ := newMekBayTestServer(t, fake)
-	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"acescrits2026"}}, nil, "").Cookies()[0]
+	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"acescrits2026xxx"}}, nil, "").Cookies()[0]
 	post(t, srv, "/api/account", url.Values{"account": {"Sand Foxes"}}, cookie, srv.URL)
 	units := []string{"BMMadCat_Prime"}
 	for i := 0; i < 7; i++ {

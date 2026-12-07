@@ -56,7 +56,7 @@ func mustUnit(t *testing.T, name string) catalog.Unit {
 }
 
 func TestAcesForce(t *testing.T) {
-	srv, cookie := acesAccount(t, "acesforce2026")
+	srv, cookie := acesAccount(t, "acesforce2026xxx")
 	wolf, lynx, savior := mustUnit(t, "BMMadCat_Prime"), mustUnit(t, "BMKoshi_A"), mustUnit(t, "SVSaviorRepairVehicle")
 	// Each starting pilot has 150 SP, all allocated: Steve's on Skill, Mario's buying 2 Edge tokens and an Edge ability.
 	steveCard := map[string]any{"callsign": "Steve", "type": "BM", "sp": map[string]int{"skill": 150}}
@@ -68,7 +68,7 @@ func TestAcesForce(t *testing.T) {
 	if code, _ := postJSON(t, srv, "/api/aces/force", newForce, cookie, "https://evil.example"); code != http.StatusForbidden {
 		t.Errorf("cross-origin: %d", code)
 	}
-	other := post(t, srv, "/api/seed", url.Values{"seed": {"unnamedseed1"}}, nil, "").Cookies()[0]
+	other := post(t, srv, "/api/seed", url.Values{"seed": {"unnamedseed1xxxx"}}, nil, "").Cookies()[0]
 	if code, _ := postJSON(t, srv, "/api/aces/force", newForce, other, srv.URL); code != http.StatusBadRequest {
 		t.Errorf("unnamed account: %d", code)
 	}
@@ -323,7 +323,7 @@ func TestAcesForceStatus(t *testing.T) {
 // campaign whose path is complete, its living pilots and units carried over.
 func TestAcesImportForce(t *testing.T) {
 	srv, _ := newTestServer(t)
-	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"acesimport2026"}}, nil, "").Cookies()[0]
+	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"acesimport2026xx"}}, nil, "").Cookies()[0]
 	post(t, srv, "/api/account", url.Values{"account": {"Sand Foxes"}}, cookie, srv.URL)
 	var units []string
 	for i := 0; i < 8; i++ {
