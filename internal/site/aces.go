@@ -69,14 +69,14 @@ type acesForceView struct {
 	HistoryFilters []historyFilter `json:"historyFilters"`
 	ID             string          `json:"id"`
 	// Book is the campaign path the force follows ("" for a free-form force): its sorties are launched from their own pages, not from the force's.
-	Book             string                `json:"book"`
-	Name             string                `json:"name"`
-	Campaign         aces.Campaign         `json:"campaign"`
-	PVLevel          aces.Difficulty       `json:"pvLevel"` // the Player Force PV % difficulty modifier
-	SPLevel          aces.Difficulty       `json:"spLevel"` // the SP Earned % difficulty modifier, chosen apart
+	Book     string          `json:"book"`
+	Name     string          `json:"name"`
+	Campaign aces.Campaign   `json:"campaign"`
+	PVLevel  aces.Difficulty `json:"pvLevel"` // the Player Force PV % difficulty modifier
+	SPLevel  aces.Difficulty `json:"spLevel"` // the SP Earned % difficulty modifier, chosen apart
 	// PurchaseList says the force's book has a purchase list (aces.Book.Purchases, offered in its settings); BookList that the force buys only from it.
-	PurchaseList bool `json:"purchaseList"`
-	BookList     bool `json:"bookList"`
+	PurchaseList     bool                  `json:"purchaseList"`
+	BookList         bool                  `json:"bookList"`
 	StartingWarchest int                   `json:"startingWarchest"`
 	OpeningPurchases int                   `json:"openingPurchases"`
 	OpeningBalance   int                   `json:"openingBalance"`
