@@ -69,7 +69,7 @@ func signIn(t *testing.T, b *http.Client, site string, code, extra string) *http
 		t.Fatalf("start: %v %v", res, err)
 	}
 	to, _ := url.Parse(res.Header.Get("Location"))
-	if to.Path != "/authorize" || to.Query().Get("client_id") != "app" || to.Query().Get("scope") != "identify" || !strings.HasSuffix(to.Query().Get("redirect_uri"), "/auth/discord/callback") {
+	if to.Path != "/authorize" || to.Query().Get("client_id") != "app" || to.Query().Get("scope") != "identify" || !strings.HasSuffix(to.Query().Get("redirect_uri"), "/auth/discord/callback") || to.Query().Has("prompt") {
 		t.Fatalf("to Discord: %s", to)
 	}
 	res, err = b.Get(site + "/auth/discord/callback?code=" + code + "&state=" + to.Query().Get("state"))

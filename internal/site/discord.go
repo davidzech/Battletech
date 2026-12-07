@@ -100,8 +100,9 @@ func (s *Server) discordStart(w http.ResponseWriter, r *http.Request) {
 	}
 	http.SetCookie(w, &http.Cookie{Name: discordStateCookie, Value: state + "|" + mode + "|" + url.QueryEscape(localPath(r.URL.Query().Get("return"))), Path: "/auth/discord",
 		MaxAge: 600, HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: mekbayproxy.IsHTTPS(r)})
-	q := url.Values{"client_id": {s.discord.clientID}, "response_type": {"code"}, "scope": {"identify"}, "state": {state}, "redirect_uri": {discordRedirect(r)},
-		"prompt": {"none"}}
+	q := url.Values{"client_id": {s.discord.clientID}, "response_type": {"code"}, "scope": {"identify"}, "state": {state}, "redirect_uri": {discordRedirect(r)}}
+	// No prompt=none (skip the approval screen): in production Discord answered it "invalid redirect_uri" with the redirect registered. Discord's approval
+	// screen shows each time instead, one click.
 	http.Redirect(w, r, s.discord.authorizeURL+"?"+q.Encode(), http.StatusFound)
 }
 
