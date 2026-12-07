@@ -13,3 +13,4 @@ uid.txt
 
 # macOS Finder metadata
 .DS_Store
+.envrc
