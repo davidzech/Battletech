@@ -3,9 +3,12 @@ package mekbay
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"testing"
 	"time"
+
+	"github.com/coder/websocket"
 )
 
 // liveHangar is a hangar built the way the site stores one (never saved in MekBay), and its units' IDs.
@@ -213,4 +216,106 @@ func TestBattleLiveV2(t *testing.T) {
 	t.Run("start", TestStartBattleLive)
 	t.Run("commit", TestCommitBattleLive)
 	t.Run("delete", TestDeleteBattleLive)
+	t.Run("remove unit", TestRemoveBattleUnitLive)
+}
+
+// TestRemoveBattleUnitLive takes a unit out of a saved Alpha Strike force on the real mekbay.com and puts it back, with a throwaway account, while another
+// connection watches the force as an open page does: the change is saved and reaches it, in either version (in version 2 only a connection that declared the
+// force persistence revision when it registered, as MekBay's page does, gets it). It runs only when MEKBAY_LIVE_BATTLE is set.
+func TestRemoveBattleUnitLive(t *testing.T) {
+	if os.Getenv("MEKBAY_LIVE_BATTLE") == "" {
+		t.Skip("set MEKBAY_LIVE_BATTLE=1 to run against mekbay.com")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	account := NewID()
+	s, err := Dial(ctx, mekbayWS, account)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	instance := NewID()
+	f, err := buildDraft(instance, time.Now().UTC(), ForceDraft{Name: "Live removal", System: SystemAS, Groups: []GroupDraft{{Name: "Lance",
+		Units: []UnitDraft{{Unit: "BMBlackHawk_Prime", ID: NewID()}, {Unit: "BMLoki_Prime", ID: NewID()}}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.saveData(ctx, f); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Send(context.Background(), delForceMessage(account, instance)) }()
+	saved, err := s.getForce(ctx, instance, true)
+	if err != nil || saved == nil {
+		t.Fatalf("saved: %v", err)
+	}
+	ids := unitIDs(saved)
+	// The watcher connects as MekBay's page does: registered declaring the force persistence revision (next.mekbay.com's page does, and it must be in the first
+	// register), then subscribed to the force.
+	conn, _, err := websocket.Dial(ctx, mekbayWS, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn.SetReadLimit(16 << 20)
+	watcher := NewSession(conn, account)
+	defer watcher.Close()
+	register := map[string]any{"action": "register", "uuid": account, "version": Protocol}
+	if V2() {
+		register["forcePersistenceRevision"] = PersistenceRevision
+	}
+	if err := watcher.Send(ctx, register); err != nil {
+		t.Fatal(err)
+	}
+	if err := watcher.Send(ctx, map[string]any{"action": "subscribeToForceUpdates", "forcePersistenceRevision": PersistenceRevision, "instanceId": instance}); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(time.Second)
+	cl := &Client{}
+	removed, err := cl.RemoveBattleUnit(ctx, account, instance, ids[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	pushed := func() []string {
+		t.Helper()
+		rctx, rc := context.WithTimeout(ctx, 15*time.Second)
+		defer rc()
+		for {
+			_, b, err := watcher.conn.Read(rctx)
+			if err != nil {
+				t.Fatalf("no update pushed: %v", err)
+			}
+			var m struct {
+				Action string         `json:"action"`
+				Data   map[string]any `json:"data"`
+			}
+			if json.Unmarshal(b, &m) == nil && m.Action == "updatedForce" {
+				return unitIDs(m.Data)
+			}
+		}
+	}
+	stored := func() []string {
+		t.Helper()
+		f, err := s.getForce(ctx, instance, true)
+		if err != nil || f == nil {
+			t.Fatalf("read back: %v", err)
+		}
+		return unitIDs(f)
+	}
+	if got := stored(); len(got) != 1 || got[0] != ids[1] {
+		t.Errorf("saved after the removal: %v", got)
+	}
+	if got := pushed(); len(got) != 1 || got[0] != ids[1] {
+		t.Errorf("pushed after the removal: %v", got)
+	}
+	if _, err := cl.RemoveBattleUnit(ctx, account, instance, ids[0]); !errors.Is(err, ErrUnitNotInForce) {
+		t.Errorf("removing it again: %v", err)
+	}
+	if err := cl.RestoreBattleUnit(ctx, account, removed); err != nil {
+		t.Fatal(err)
+	}
+	if got := stored(); len(got) != 2 || got[0] != ids[0] {
+		t.Errorf("saved after putting it back: %v", got)
+	}
+	if got := pushed(); len(got) != 2 || got[0] != ids[0] {
+		t.Errorf("pushed after putting it back: %v", got)
+	}
 }

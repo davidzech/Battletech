@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"net/url"
@@ -818,7 +819,7 @@ func (s *Server) acesCritWithdraw(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	unit, kind := r.PostFormValue("unit"), r.PostFormValue("kind")
-	var name string
+	var name, removed string
 	err := s.store.EditAcesForce(r.Context(), pt.ID, r.PostFormValue("force"), func(e *storage.AcesEdit) error {
 		if e.Force.Operation == nil {
 			return errNoAcesSortie
@@ -826,7 +827,8 @@ func (s *Server) acesCritWithdraw(w http.ResponseWriter, r *http.Request) {
 		if u, ok := e.Unit(unit); ok {
 			name = acesUnitNameOf(u.Unit)
 		}
-		if err := e.WithdrawCritReport(unit, kind); err != nil {
+		var err error
+		if removed, err = e.WithdrawCritReport(unit, kind); err != nil {
 			return err
 		}
 		return e.Log(storage.HistoryMission, "Withdrew the "+aces.CritLabel(kind)+" reported from MekBay for "+name+".", 0)
@@ -839,6 +841,15 @@ func (s *Server) acesCritWithdraw(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		log.Printf("withdraw a reported critical hit: %v", err)
 		http.Error(w, "could not withdraw the critical hit", http.StatusInternalServerError)
+	case removed != "":
+		// The report had taken the unit out of its battle force in MekBay: it goes back (the open page shows it again).
+		if err := s.mekbay.RestoreBattleUnit(r.Context(), mekbay.AccountUID(currentSeed(r), mekbay.SlotHangar), json.RawMessage(removed)); err != nil {
+			log.Printf("withdraw a reported critical hit: put the unit back in MekBay: %v", err)
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			_, _ = io.WriteString(w, "Withdrawn, but "+name+" couldn't be put back in its force in MekBay: add it again there.")
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
 	default:
 		w.WriteHeader(http.StatusNoContent)
 	}

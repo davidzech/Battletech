@@ -618,6 +618,10 @@ func (s *Store) migrateAces() error {
 	if err := s.ensureColumn("aces_operations", "recon", "INTEGER NOT NULL DEFAULT 0"); err != nil {
 		return err
 	}
+	// The copy of a unit a critical hit report took out of its battle force in MekBay (mekbay.RemovedUnit as JSON; '' for none, as every report from before).
+	if err := s.ensureColumn("aces_crit_reports", "removed", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		return err
+	}
 	// Whether a force buys only from its book's purchase list (1), a choice the players make in its settings; forces from before buy anything.
 	if err := s.ensureColumn("aces_forces", "book_list", "INTEGER NOT NULL DEFAULT 0"); err != nil {
 		return err

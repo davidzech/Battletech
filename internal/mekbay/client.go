@@ -133,6 +133,9 @@ type MekBay interface {
 	ReadBattleUnits(ctx context.Context, account, operationID string, skip []string) (map[string]map[string]any, error)
 	// DeleteBattle deletes a battle's operation and all its forces (best effort).
 	DeleteBattle(ctx context.Context, owner, operationID string) error
+	// RemoveBattleUnit takes a unit out of a battle force the account owns while it is played, and RestoreBattleUnit puts it back (see battleunit.go).
+	RemoveBattleUnit(ctx context.Context, account, instance, unitID string) (json.RawMessage, error)
+	RestoreBattleUnit(ctx context.Context, account string, removed json.RawMessage) error
 }
 
 // Client is the real implementation, speaking to MekBay's WebSocket server.

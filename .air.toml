@@ -12,8 +12,9 @@ root = "."
 tmp_dir = "tmp"
 
 [build]
-  # .exe on every platform: Windows needs it to run the binary, and macOS and Linux don't mind it.
-  cmd = "go build -o ./tmp/battletech.exe ."
+  # .exe on every platform: Windows needs it to run the binary, and macOS and Linux don't mind it. -buildvcs=false: no commit stamped, so the footer says
+  # dev (a stamp would name the commit under uncommitted edits).
+  cmd = "go build -buildvcs=false -o ./tmp/battletech.exe ."
   entrypoint = ["./tmp/battletech.exe"]
   # The binary isn't in a go-build temp folder, so say localhost explicitly (no firewall prompt on Windows). -mekbay-next: development runs against
   # MekBay's next release (version 2 forces); `air -- -mekbay-next=false` runs against mekbay.com instead (a later flag wins).

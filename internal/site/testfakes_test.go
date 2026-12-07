@@ -54,6 +54,10 @@ type fakeMekBay struct {
 	unitReads     []string                  // the operations ReadBattleUnits was asked for
 	unitSkips     [][]string                // and the forces it was told to skip
 	battleDeletes []string
+	// removals records the units RemoveBattleUnit took out of battle forces (instance/unit), removeErr makes it fail; restores the units put back.
+	removals  []string
+	removeErr error
+	restores  []string
 }
 
 func (f *fakeMekBay) ReadForce(_ context.Context, instance string) (json.RawMessage, error) {
@@ -110,6 +114,29 @@ func (f *fakeMekBay) DeleteBattle(_ context.Context, _ string, operationID strin
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.battleDeletes = append(f.battleDeletes, operationID)
+	return nil
+}
+
+// RemoveBattleUnit records the unit taken out and answers a copy of it, as the real one does.
+func (f *fakeMekBay) RemoveBattleUnit(_ context.Context, _, instance, unitID string) (json.RawMessage, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.removeErr != nil {
+		return nil, f.removeErr
+	}
+	f.removals = append(f.removals, instance+"/"+unitID)
+	return json.Marshal(mekbay.RemovedUnit{Instance: instance, Version: 1, Unit: map[string]any{"id": unitID}})
+}
+
+// RestoreBattleUnit records the unit put back.
+func (f *fakeMekBay) RestoreBattleUnit(_ context.Context, _ string, removed json.RawMessage) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var r mekbay.RemovedUnit
+	if err := json.Unmarshal(removed, &r); err != nil {
+		return err
+	}
+	f.restores = append(f.restores, r.Instance+"/"+r.Unit["id"].(string))
 	return nil
 }
 

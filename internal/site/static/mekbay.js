@@ -1099,6 +1099,7 @@
   }
 
   // The critical hits reported from MekBay's dialog, each with a button to withdraw one reported by mistake.
+  var statusNote = ''; // a note from a withdrawal, shown once the status it refreshes is in
   function critList(crits) {
     var wrap = el('div', 'op-crits');
     wrap.appendChild(el('h3', 'alloc-head', 'Reported from MekBay'));
@@ -1115,7 +1116,8 @@
         var body = new URLSearchParams({ force: dialog.dataset.force, unit: c.unit, kind: c.kind });
         fetch('/api/aces/sortie/crit/withdraw', { method: 'POST', credentials: 'same-origin', body: body }).then(function (res) {
           if (!res.ok) return res.text().then(function (t) { throw new Error(t.trim() || 'Could not withdraw it.'); });
-          refreshStatus();
+          if (res.status !== 200) { refreshStatus(); return; }
+          return res.text().then(function (t) { statusNote = t.trim(); refreshStatus(); }); // withdrawn, but the unit couldn't be put back in MekBay
         }).catch(function (err) { x.disabled = false; error.textContent = err.message; });
       });
       li.appendChild(x);
@@ -1155,7 +1157,7 @@
     // An Aces sortie: the critical hits MekBay's card records nothing for (Unit Destroyed, Crew Killed or Stunned, an Ammo hit without CASE, a Fuel Hit) are
     // reported from its crit-roll dialog's APPLY (the link's page adds it), listed here, and filled in when the sortie is completed.
     if (aces) {
-      box.appendChild(el('p', 'deploy-note', 'When MekBay rolls a critical hit its card can\u2019t record (a \u2019Mech\u2019s Unit Destroyed, a vehicle\u2019s Crew Killed or Crew Stunned, an Ammo hit without CASE, a VTOL\u2019s Fuel Hit), press APPLY in its dialog: it is reported here and filled in when the sortie is completed. A unit removed from its force in MekBay instead is asked about then.'));
+      box.appendChild(el('p', 'deploy-note', 'When MekBay rolls a critical hit its card can\u2019t record (a \u2019Mech\u2019s Unit Destroyed, a vehicle\u2019s Crew Killed or Crew Stunned, an Ammo hit without CASE, a VTOL\u2019s Fuel Hit), press APPLY in its dialog: it is reported here and filled in when the sortie is completed, and a unit it ends is taken out of its force (withdrawing the report puts it back). A unit removed from its force in MekBay by hand is asked about then.'));
       var crits = (statusData && statusData.crits) || [];
       if (crits.length) box.appendChild(critList(crits));
     }
@@ -1200,7 +1202,8 @@
       statusBusy = false;
       if (!data) return;
       statusData = data;
-      error.textContent = '';
+      error.textContent = statusNote;
+      statusNote = '';
       if (finished) renderOperation();
     }, function (err) {
       statusBusy = false;
