@@ -1118,3 +1118,29 @@ test('critical hits reported from MekBay\u2019s dialog: listed, withdrawn, and f
   await expect(dlg.locator('#aces-complete-step')).toHaveText('Salvage Checks');
   await expect(dlg.locator('.aces-complete-unit .mr-name')).toHaveText(['Timber Wolf']);
 });
+
+test('a book force may buy only from its purchase list, shown whole in the Purchase dialog', async ({ page }) => {
+  await newAccount(page, 'Ghost Bears');
+  const units = ['BMMadCat_Prime'].concat(Array(7).fill('SVSaviorRepairVehicle'));
+  const res = await page.request.post('/api/aces/force', { data: { name: 'Ghost Bears', campaign: 'snowblind', pvLevel: 'standard', spLevel: 'standard', units: units,
+    pilots: [{ callsign: 'Steve', type: 'BM', sp: { skill: 150 } }, { callsign: 'Mario', type: 'CV', sp: { skill: 150 } }] } });
+  expect(res.ok()).toBeTruthy();
+  const created = await res.json();
+  await page.goto(created.url + 'manage/');
+  // Off to begin with: the Purchase dialog searches every unit.
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const box = page.locator('#aces-book-list');
+  await expect(box).not.toBeChecked();
+  await expect(page.locator('label.aces-book-list')).toHaveText('Buy only from the Snowblind purchase list');
+  await box.check();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(box).toBeHidden();
+  // On: the dialog says so and lists the book's 21 units before anything is typed; typing narrows the list.
+  await page.locator('#aces-buy').click();
+  const dlg = page.locator('dialog.aces-purchase');
+  await expect(dlg.locator('.aces-book-list-note')).toContainText('buys only from the Snowblind purchase list');
+  await expect(dlg.locator('.purchase-found .mech-row')).toHaveCount(21);
+  await expect(dlg.locator('.purchase-found .mech-row').first()).toContainText('Panther');
+  await dlg.getByRole('searchbox').fill('cyclops');
+  await expect(dlg.locator('.purchase-found .mech-row')).toHaveCount(2);
+});

@@ -1224,8 +1224,11 @@
     form.appendChild(el('p', 'muted', 'Search the unit list and click a unit to add it to your cart, again to add another, and right-click it to take one off. Each costs its PV \u00d7 ' + rules.spPerPV + ' SP, paid from the warchest, and joins your roster.'));
     var cart = [];
     function countOf(id) { return cart.filter(function (u) { return u.unit === id; }).length; }
+    // A force that buys only from its book's purchase list (Force settings) searches that list, shown whole to begin with.
+    if (force.bookList) form.appendChild(el('p', 'deploy-note aces-book-list-note', 'This force buys only from the ' + force.campaign.name + ' purchase list (Force settings).'));
     var search = UnitSearch.create({
-      ground: true, idPrefix: 'aces-buy', placeholder: 'Search units, e.g. Timber Wolf, Savior, Elemental',
+      ground: true, book: force.bookList ? force.book : '', idPrefix: 'aces-buy',
+      placeholder: force.bookList ? 'Search the purchase list' : 'Search units, e.g. Timber Wolf, Savior, Elemental',
       decorate: function (row, u) { var n = countOf(u.unit); if (n) { row.picked = true; row.badge = n === 1 ? 'In cart' : n + ' in cart'; } },
       onPick: function (u) { if (cart.length >= (rules.maxUnits || 60)) return; cart.push(u); draw(); },
       onUnpick: function (u) { for (var i = cart.length - 1; i >= 0; i--) if (cart[i].unit === u.unit) { cart.splice(i, 1); break; } draw(); }
@@ -1301,11 +1304,24 @@
     m.body.appendChild(field('Force name', name));
     m.body.appendChild(field('Player Force PV %', pvSel, 'The share of each sortie\u2019s PV limit your force may field.'));
     m.body.appendChild(field('SP Earned %', spSel, 'Applies to the sorties you log from now on.'));
+    // The book's purchase list (its Unit Availability table): buying only from it is the players' choice.
+    var listBox = null;
+    if (force.purchaseList) {
+      listBox = input('checkbox', '', { id: 'aces-book-list' });
+      listBox.checked = !!force.bookList;
+      var lbl = el('label', 'outcome-field check themed-check aces-book-list');
+      lbl.appendChild(listBox);
+      lbl.appendChild(el('span', null, 'Buy only from the ' + force.campaign.name + ' purchase list'));
+      m.body.appendChild(lbl);
+      m.body.appendChild(el('p', 'muted', 'The book\u2019s Unit Availability table. Off, the Purchase dialog offers every unit.'));
+    }
     var save = button('Save', 'button');
     m.actions.appendChild(save);
     m.actions.appendChild(button('Cancel', null, function () { m.close(); }));
     save.addEventListener('click', function () {
-      saving(save, 'Saving', change('/api/aces/force/settings', { name: name.value, pvLevel: pvSel.value, spLevel: spSel.value }), m, function () { m.close(); });
+      var body = { name: name.value, pvLevel: pvSel.value, spLevel: spSel.value };
+      if (listBox) body.bookList = listBox.checked;
+      saving(save, 'Saving', change('/api/aces/force/settings', body), m, function () { m.close(); });
     });
     m.open();
   }

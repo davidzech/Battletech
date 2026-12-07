@@ -27,6 +27,34 @@ theater: Thule
 opponent: the pirates, and both sides of the Rasalhague Dominion's split
 starting_warchest: 400
 
+# Unit Availability List: Thule (p.24), in the book's order. A force may choose to buy only from it (Force settings); the book offers it in addition to the
+# usual force rules. The book prints the Puma PAT-005b at 43 PV; MekBay's data now has 42, and units are priced from MekBay's.
+purchases:
+  # BattleMechs
+  - BMPanther_PNT10K            # PNT-10K Panther, 19
+  - BMOstscout_OTT9S            # OTT-9S Ostscout, 24
+  - BMDasher_T                  # Fire Moth T, 28
+  - BMLocustIIC_3               # Locust IIC 3, 28
+  - BMPhoenixHawk_PXH3K         # PXH-3K Phoenix Hawk, 32
+  - BMRyokenII                  # Ryoken II, 35
+  - BMGravedigger_GDR1D         # GDR-1D Gravedigger, 36
+  - BMArcher_ARC5R              # ARC-5R Archer, 37
+  - BMCrab_CRB54                # CRB-54 Crab, 39
+  - BMBeowulfIIC                # Beowulf IIC, 47
+  - BMCyclops_CP11G             # CP-11-G Cyclops, 47
+  - BMMongrel_MGLT1             # MGL-T1 Mongrel, 48
+  - BMKontio                    # Kontio, 52
+  - BMCyclops_C                 # Cyclops C, 53
+  # Combat Vehicles
+  - CVScorpionLightTank_Ultra   # Scorpion Light Tank (Ultra), 13
+  - CVCarnivoreAssaultTank_SecondLine # Carnivore Assault Tank (Second Line), 31
+  - CVEldingarHoverSled_HumHov  # Eldingar Hover Sled (HMMHV) "HumHov", 33
+  - CVPumaAssaultTank_PAT005b   # Puma Assault Tank PAT-005b, 43 in the book
+  # Battle Armor
+  - BAISStandardBattleArmor_LRRSqd4 # IS Standard Battle Armor [LRR] (Sqd4), 15
+  - BAWraithBattleArmor_Sqd4    # Wraith Battle Armor (Sqd4), 15
+  - BAKoboldBattleArmorIIC_Sqd4 # Kobold Battle Armor IIC (Sqd4), 18
+
 keywords:
   - {id: delay, name: Delay}
   - {id: rescue, name: Rescue}

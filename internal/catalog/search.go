@@ -72,6 +72,11 @@ func SearchGround(query string) (units []Unit, total int) {
 	return search(query, nil, Unit.Ground)
 }
 
+// SearchGroundIn is SearchGround limited to the units named in available (an Aces book's purchase list).
+func SearchGroundIn(query string, available map[string]bool) (units []Unit, total int) {
+	return search(query, available, Unit.Ground)
+}
+
 // Ground reports whether a unit fights on the ground table: a mech, vehicle (tracked, wheeled, hover or VTOL), battle armor or infantry, or ProtoMek; not an
 // aerospace unit, a naval one or a handheld weapon.
 func (u Unit) Ground() bool {

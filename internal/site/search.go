@@ -50,6 +50,29 @@ func (s *Server) searchUnitsHandler(w http.ResponseWriter, r *http.Request) {
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	if r.URL.Query().Get("ground") == "1" { // an Aces force's purchase: every ground unit, by PV
 		res.Filter = searchFilter{}
+		// A force that buys only from its book's purchase list (book=<id>): those units, all of them in the book's order while nothing is typed.
+		if b, ok := aces.BookFor(r.URL.Query().Get("book")); ok && len(b.Purchases) > 0 {
+			var found []catalog.Unit
+			if q == "" {
+				for _, n := range b.Purchases {
+					if u, ok := catalog.ByName(n); ok {
+						found = append(found, u)
+					}
+				}
+			} else {
+				on := map[string]bool{}
+				for _, n := range b.Purchases {
+					on[n] = true
+				}
+				found, _ = catalog.SearchGroundIn(q, on)
+			}
+			for _, u := range found {
+				res.Units = append(res.Units, acesUnitView(u))
+			}
+			res.Total = len(res.Units)
+			writeSearch(w, res)
+			return
+		}
 		found, total := catalog.SearchGround(q)
 		for _, u := range found {
 			if aces.Buyable(u) {
