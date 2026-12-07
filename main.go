@@ -81,6 +81,10 @@ func main() {
 
 	log.Printf("serving %q on %s (database: %s)", *content, *addr, desc)
 	var opts []site.Option
+	if id, secret := os.Getenv("DISCORD_CLIENT_ID"), os.Getenv("DISCORD_CLIENT_SECRET"); id != "" && secret != "" {
+		opts = append(opts, site.WithDiscord(id, secret))
+		log.Printf("Discord sign-in on")
+	}
 	if *clientIP != "" {
 		opts = append(opts, site.WithClientIPHeader(*clientIP))
 		log.Printf("seed guesses limited by the visitor's address in %s", *clientIP)

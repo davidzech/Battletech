@@ -2349,3 +2349,10 @@ dialog .aces-log-field input.aces-log-input, dialog .aces-log-field input.aces-l
 .op-crit-list { list-style: none; margin: 0.3rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .op-crit { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.15rem 0.2rem 0.15rem 0.6rem; border: 1px solid var(--line); border-left: 3px solid #e5594f; }
 dialog button.op-icon.op-crit-withdraw { width: 1.6rem; height: 1.6rem; font-size: 1.1rem; line-height: 1; }
+
+/* Discord sign-in in the seed dialog (discord.go): Discord's blurple button, and the link's status. */
+.discord-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; margin: 0.75rem 0; }
+a.button.discord-button { background: #5865f2; border-color: #5865f2; color: #fff; text-decoration: none; }
+a.button.discord-button:hover, a.button.discord-button:focus-visible { background: #4752c4; border-color: #4752c4; }
+a.button.button-outline.discord-button { background: transparent; color: #aab1ff; }
+.discord-status b, .discord-row b { color: var(--text, #e8e3d3); }

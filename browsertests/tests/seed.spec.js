@@ -45,3 +45,23 @@ test('a new seed is a password a password manager can save, named for its accoun
   await expect(seed).toHaveAttribute('type', 'password');
   await expect(dlg.locator('#seed-user')).toHaveValue('Wolf Pack');
 });
+
+test('signs in with Discord: a new account named after the Discord user, linked, and unlinked', async ({ page }) => {
+  await page.goto('/?from=test');
+  const dlg = page.locator('#seed-dialog');
+  await expect(dlg).toBeVisible();
+  // The fake Discord agrees at once, as the user Wolf Pack: back on the same page (its query too), signed in to a new account named after them.
+  await dlg.getByRole('link', { name: 'Sign in with Discord' }).click();
+  await expect(page).toHaveURL(/\/\?from=test$/);
+  await expect(page.locator('#seed-btn')).toHaveText('Wolf Pack');
+  // The seed is still there to see; Account details says Discord is linked, and unlinks it.
+  await page.locator('#seed-btn').click();
+  await expect(dlg.locator('#discord-status')).toContainText('Linked to Discord as Wolf Pack');
+  await dlg.locator('#seed-show').click();
+  await expect(dlg.locator('#seed-input')).toHaveValue(/^[a-z0-9]{20}$/);
+  await dlg.getByRole('button', { name: 'Account details' }).click();
+  await dlg.getByRole('button', { name: 'Unlink Discord' }).click();
+  await page.locator('#seed-btn').click();
+  await dlg.getByRole('button', { name: 'Account details' }).click();
+  await expect(dlg.getByRole('link', { name: 'Link Discord' })).toBeVisible();
+});

@@ -69,6 +69,8 @@ type Page struct {
 	NextSteps      template.HTML          // on a completed scenario page: its Next Steps text, while the choice it describes is still open
 	Images         []string               // URLs of the scenario's images
 	Seed           string                 // the visitor's seed ("" if none chosen yet)
+	Discord        bool                   // Discord sign-in is offered (discord.go)
+	DiscordName    string                 // the Discord user the visitor's seed is linked to, by name ("" if none)
 	Play           storage.Playthrough    // the visitor's playthrough (zero value if no seed)
 	Run            storage.CampaignRun    // the playthrough's run of this page's campaign (zero value until it is started)
 	History        []historyView          // a started campaign's history, newest first (the campaign page's History dialog)
@@ -210,6 +212,7 @@ type Server struct {
 	proxy    *mekbayproxy.Proxy
 	// seeds bounds how many different seeds one client can try (seedlimit.go); clientIPHeader is the header its address is taken from, if any.
 	seeds          *seedLimiter
+	discord        *discordConfig // Discord sign-in (discord.go), nil when not configured
 	clientIPHeader string
 	onProxy        func(*mekbayproxy.Proxy) // tests take hold of the proxy here
 
@@ -263,6 +266,9 @@ func NewHandler(contentRoot string, store *storage.Store, opts ...Option) http.H
 		http.ServeFileFS(w, r, assets, "static/favicon.png")
 	})
 	mux.HandleFunc("POST /api/seed", s.setSeed)
+	mux.HandleFunc("GET /auth/discord", s.discordStart)
+	mux.HandleFunc("GET /auth/discord/callback", s.discordCallback)
+	mux.HandleFunc("POST /api/discord/unlink", s.discordUnlink)
 	mux.HandleFunc("POST /api/account", s.setAccount)
 	mux.HandleFunc("POST /api/campaign/start", s.startCampaign)
 	mux.HandleFunc("POST /api/campaign/delete", s.deleteCampaign)
@@ -353,8 +359,14 @@ func NewHandler(contentRoot string, store *storage.Store, opts ...Option) http.H
 }
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name string, p Page) {
+	p.Discord = s.discord != nil
 	if seed := currentSeed(r); seed != "" {
 		p.Seed = seed
+		if p.Discord {
+			if l, ok, err := s.store.DiscordLinkBySeed(r.Context(), seed); err == nil && ok {
+				p.DiscordName = l.Name
+			}
+		}
 		id := playthroughID(seed)
 		// A seed nobody has named an account for has no row yet (setAccount makes it) and reads as the zero playthrough: a page view never writes one, or
 		// a client sending made-up seed cookies could fill the table.
