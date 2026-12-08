@@ -367,6 +367,8 @@ dialog button:not(.button) {
   cursor: pointer;
 }
 dialog button:not(.button):hover { border-color: var(--accent); color: var(--accent); }
+dialog button.danger:not(.button) { color: #fff; background: #c0392b; border-color: #c0392b; } /* a dialog's plain button (Unlink Discord) in the site's red */
+dialog button.danger:not(.button):hover { color: #fff; background: #e5594f; border-color: #e5594f; }
 /* Keyboard focus on a dialog's buttons is the site's yellow ring, not the system's blue. A dialog that opens on its title (autofocus, tabindex -1, so it isn't a
    stop for Tab) shows no ring there: the focus is only where the keyboard starts. */
 dialog button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
