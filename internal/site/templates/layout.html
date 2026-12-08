@@ -35,7 +35,7 @@
       <button type="button" id="seed-copy">Copy</button>
     </div>
     <p id="seed-error" class="form-error" role="alert"></p>
-    {{if .Discord}}{{if .DiscordName}}<p class="discord-status muted" id="discord-status">Linked to Discord as <b>{{.DiscordName}}</b>: signing in with Discord opens this account. A seed you change to takes the link with it.</p>
+    {{if .Discord}}{{if .DiscordName}}<p class="discord-status muted" id="discord-status">Linked to Discord as <b>{{.DiscordName}}</b>.</p>
     {{else}}<p class="discord-row"><a class="button discord-button" id="discord-signin" data-discord href="/auth/discord">Sign in with Discord</a> <span class="muted">Sign in with Discord to sync the seed value.</span></p>{{end}}{{end}}
     <div class="form-actions">
       <button type="submit" class="button">Use this seed</button>
