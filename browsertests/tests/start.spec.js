@@ -266,12 +266,12 @@ test('Tab takes the suggested name in an empty box', async ({ page }) => {
   await expect(name).toHaveValue(pilot);
 });
 
-// The home page has a Classic BattleTech section (each campaign's forces list) and a BattleTech: Aces one (a row per Aces campaign); a campaign's page lists
+// The home page has a Narrative Campaigns section (Classic BattleTech) (each campaign's forces list) and a BattleTech: Aces one (a row per Aces campaign); a campaign's page lists
 // the player's forces of it, starts new ones, and previews the campaign.
 test('lists a campaign\'s forces, starts another, and previews the campaign', async ({ page }) => {
   await newAccount(page);
   await page.goto('/');
-  await expect(page.locator('h2.section-title')).toHaveText(['Classic BattleTech', 'BattleTech: Aces']);
+  await expect(page.locator('h2.section-title')).toHaveText(['Narrative Campaigns', 'BattleTech: Aces']);
   await expect(page.locator('#aces-campaigns .card')).toHaveCount(3); // Scouring Sands, Snowblind, Custom
   await expect(page.locator('#aces-campaigns .card').first()).toContainText('Scouring Sands');
   await expect(page.locator('#aces-campaigns .card').first()).toContainText('1-6 players');
