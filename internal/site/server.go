@@ -100,6 +100,8 @@ type Page struct {
 	AcesForces  []acesForceCard
 	AcesImports string // the account's forces whose campaign is complete, as JSON: what the New force wizard's Digital import can start from
 	AcesCards   []Card // the home page's Aces campaigns, each a row of its own
+	// HotSpotsCards are the home page's Hot Spots campaigns (content.KindHotSpots), listed apart from the narrative campaigns in Cards.
+	HotSpotsCards []Card
 	// AcesCampaign is the Aces campaign whose forces page this is (/aces/<campaign>/): the New force wizard starts forces of it.
 	AcesCampaign aces.Campaign
 	// MissionsDone is how many missions the run has completed (the Manage page's readout).
@@ -181,7 +183,11 @@ var eras = map[string]struct {
 
 // campaignCard is a campaign as the home page lists it: its name, how many players it is for, its emblem and its era.
 func campaignCard(c *content.Campaign) Card {
-	return eraCard(Card{Name: c.Label, Sub: c.PlayersLabel(), URL: c.Home(), Icon: c.IconURL()}, c.AvailabilityEra)
+	card := Card{Name: c.Label, Sub: c.PlayersLabel(), URL: c.Home(), Icon: c.IconURL()}
+	if card.Icon == "" && c.HotSpots() {
+		card.Icon = "/static/emblem.png" // the site's own emblem: a Hot Spots book's art isn't the site's to show
+	}
+	return eraCard(card, c.AvailabilityEra)
 }
 
 // eraCard is a campaign card with its era: its name, and its icon and years when the site knows them.
@@ -288,6 +294,7 @@ func NewHandler(contentRoot string, store *storage.Store, opts ...Option) http.H
 	mux.HandleFunc("POST /api/pilots/mvps", s.setPilotMVPs)
 	mux.HandleFunc("POST /api/warchest", s.setWarchest)
 	mux.HandleFunc("POST /api/campaign/players", s.setPlayers)
+	mux.HandleFunc("POST /api/campaign/standing", s.setStanding)
 	mux.HandleFunc("POST /api/campaign/rollback", s.rollbackCampaign)
 	mux.HandleFunc("POST /api/campaign/keywords", s.setKeywords)
 	mux.HandleFunc("POST /api/campaign/force-name", s.setForceName)
@@ -476,7 +483,11 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 	}
 	p := Page{Title: "Campaigns"}
 	for _, c := range cs {
-		p.Cards = append(p.Cards, campaignCard(c))
+		if c.HotSpots() {
+			p.HotSpotsCards = append(p.HotSpotsCards, campaignCard(c))
+		} else {
+			p.Cards = append(p.Cards, campaignCard(c))
+		}
 	}
 	for _, c := range aces.Campaigns {
 		card := Card{Name: c.Name, Sub: fmt.Sprintf("%d-%d players", c.MinPlayers, c.MaxPlayers), URL: acesCampaignURL(c.ID), Icon: "/static/emblem.png"}
@@ -517,7 +528,7 @@ func (s *Server) pageCampaign(w http.ResponseWriter, r *http.Request) (*content.
 		s.notFound(w, r)
 		return nil, false
 	}
-	return c.ForRun(run.Campaign, run.RunID), true
+	return runCampaign(c, run), true
 }
 
 // campaignCrumbs are a campaign page's first breadcrumbs: the campaign (its forces list), then the force (or Preview).
@@ -584,6 +595,9 @@ func (s *Server) forceCard(r *http.Request, playthroughID string, c *content.Cam
 	}
 	term := strings.ToLower(c.MissionTerm)
 	sub := plural(len(done), term, term+"s") + " completed · " + plural(living, "named pilot", "named pilots") + " · " + format.Commas(run.Warchest) + " SP"
+	if c.HotSpots() { // a command's standing in place of the missions done, which an open-ended campaign doesn't count
+		sub = fmt.Sprintf("Scale %d · Reputation %d · ", run.Scale, run.Reputation) + plural(living, "named pilot", "named pilots") + " · " + format.Commas(run.Warchest) + " SP"
+	}
 	return Card{Name: run.ForceLabel(), Sub: sub, URL: c.Base}
 }
 

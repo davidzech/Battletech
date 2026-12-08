@@ -14,7 +14,8 @@ var (
 	availSets map[string]map[string]bool
 )
 
-// Available is the set of unit names available to a faction in an era, or nil if the pair isn't known (so no filter can apply).
+// Available is the set of unit names available to a faction in an era (every unit of the era for faction ""), or nil if the pair isn't known (so no
+// filter can apply).
 func Available(faction, era string) map[string]bool {
 	availOnce.Do(func() {
 		var raw map[string][]string

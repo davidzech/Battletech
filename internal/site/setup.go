@@ -132,6 +132,30 @@ func (s *Server) startCampaign(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	// A Hot Spots command starts at the Scale chosen: its starting BV, warchest and most mechs are the campaign's Scale 1 figures times it.
+	start := storage.RunStart{Players: players, ForceName: forceName}
+	if c.HotSpots() {
+		if start.Scale, err = parseStartingScale(r.PostFormValue("scale"), c); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		// Where it starts: one of the campaign's regions (the only one needs no choice).
+		region := r.PostFormValue("region")
+		if len(c.StartRegions) == 1 && region == "" {
+			region = c.StartRegions[0]
+		}
+		var ok bool
+		if start.Location, ok = c.StartRegion(region); !ok {
+			http.Error(w, "Choose where the command starts: "+strings.Join(c.StartRegions, " or ")+".", http.StatusBadRequest)
+			return
+		}
+		// Its faction, whose units its purchases offer: any of the campaign's (the wizard offers the starting region's first), or Custom (every unit of the era).
+		if start.Faction, ok = parseFaction(r.PostFormValue("faction"), c); !ok {
+			http.Error(w, "Choose your command's faction, or Custom.", http.StatusBadRequest)
+			return
+		}
+		c, start.Reputation = c.AtScale(start.Scale), c.StartingReputation
+	}
 	// The hangar must meet the campaign's starting conditions (enough mechs, within the starting BV).
 	var hangar []byte
 	if units != nil {
@@ -161,11 +185,12 @@ func (s *Server) startCampaign(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	err = s.store.StartRunWithPilots(r.Context(), id, c.Key, hangar, pilots, c.StartingWarchest, players, forceName)
+	start.Hangar, start.Pilots, start.Warchest = hangar, pilots, c.StartingWarchest
+	err = s.store.StartRunWith(r.Context(), id, c.Key, start)
 	if errors.Is(err, storage.ErrAlreadyStarted) { // another start took the same key meanwhile: this force takes the next
 		if key, err = s.store.NewRunKey(r.Context(), id, c.Slug); err == nil {
 			c = c.ForRun(key, "")
-			err = s.store.StartRunWithPilots(r.Context(), id, c.Key, hangar, pilots, c.StartingWarchest, players, forceName)
+			err = s.store.StartRunWith(r.Context(), id, c.Key, start)
 		}
 	}
 	if err != nil {
@@ -177,7 +202,11 @@ func (s *Server) startCampaign(w http.ResponseWriter, r *http.Request) {
 	for _, p := range pilots {
 		names = append(names, p.Name)
 	}
-	s.logHistory(r, id, c.Key, storage.HistoryCampaign, c.StartingWarchest, fmt.Sprintf("Started the campaign as %s, with the named pilots %s and a warchest of %s SP.", forceName, strings.Join(names, " and "), format.Commas(c.StartingWarchest)))
+	line := fmt.Sprintf("Started the campaign as %s, with the named pilots %s and a warchest of %s SP.", forceName, strings.Join(names, " and "), format.Commas(c.StartingWarchest))
+	if c.HotSpots() {
+		line = fmt.Sprintf("Started the command %s (%s) in the %s at Scale %d, Reputation %d, with the named pilots %s and a warchest of %s SP.", forceName, content.FactionLabel(start.Faction), start.Location, start.Scale, start.Reputation, strings.Join(names, " and "), format.Commas(c.StartingWarchest))
+	}
+	s.logHistory(r, id, c.Key, storage.HistoryCampaign, c.StartingWarchest, line)
 	// The first checkpoint: the campaign as it starts, which aborting the first mission rolls back to.
 	s.recordCheckpoint(r.Context(), id, c.Key, startCheckpointLabel)
 	// The new force's page, which the start wizard goes to.
@@ -197,6 +226,15 @@ func parseStartingPlayers(raw string, c *content.Campaign) (int, error) {
 	n, err := strconv.Atoi(strings.TrimSpace(raw))
 	if err != nil || n < lo || n > hi {
 		return 0, fmt.Errorf("Choose how many players, from %d to %d.", lo, hi)
+	}
+	return n, nil
+}
+
+// parseStartingScale reads the Scale a Hot Spots command starts at: a whole number from 1 to the campaign's max_scale.
+func parseStartingScale(raw string, c *content.Campaign) (int, error) {
+	n, err := strconv.Atoi(strings.TrimSpace(raw))
+	if err != nil || n < 1 || n > c.MaxScale {
+		return 0, fmt.Errorf("Choose the command's Scale, from 1 to %d.", c.MaxScale)
 	}
 	return n, nil
 }

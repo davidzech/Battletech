@@ -139,6 +139,25 @@ type Campaign struct {
 	StartingMinMechs int
 	// StartingWarchest is the SP the force's warchest starts the campaign with (Intro.md front matter starting_warchest); 0 if not given.
 	StartingWarchest int
+	// StartingMaxMechs is how many mechs the starting hangar may hold at most (Intro.md starting_max_mechs); 0 means no limit.
+	StartingMaxMechs int
+	// Kind is what sort of campaign this is (Intro.md kind): "" for a narrative campaign played along its scenarios' path, KindHotSpots for a Hot Spots
+	// mercenary command (an open-ended Chaos Campaign, see hotspots.go).
+	Kind string
+	// MaxScale is the highest Scale a Hot Spots command may start at (Intro.md max_scale); the start wizard asks for one from 1 to it, and the starting BV,
+	// warchest and most mechs above are each the Scale 1 figures times the Scale chosen (AtScale).
+	MaxScale int
+	// StartingReputation is a Hot Spots command's Reputation when it starts (Intro.md starting_reputation).
+	StartingReputation int
+	// StartRegions are where a Hot Spots command may start (Intro.md start_regions, e.g. Draconis Reach and Hinterlands, the regions of the Hot Spots
+	// books); the start wizard asks for one when there are several.
+	StartRegions []string
+	// Factions are the factions a Hot Spots command may choose at the start (Intro.md factions: the books' backgrounds), whose units its purchases offer
+	// by default; it may also choose Custom (no faction: every unit of the campaign's era). See ForFaction.
+	Factions []FactionChoice
+	// RecruitPilotSP is the SP a pilot recruited after the start has to allocate (Intro.md recruit_pilot_sp; the starting pilots' starting_pilot_sp when not
+	// given). Hot Spots' new named pilots begin with none.
+	RecruitPilotSP int
 	// MaxNamedPilots is the most living named pilots the force may have at once (Intro.md max_named_pilots; Refusal War: 4); 0 means the default of four. RecruitCost is
 	// the SP it costs from the warchest to recruit a new named pilot later on (Intro.md recruit_cost; Refusal War: 300); 0 is free. The starting pilots are free.
 	MaxNamedPilots int
@@ -146,7 +165,7 @@ type Campaign struct {
 	// recruitRank is the rank a pilot recruited after the start joins at (Intro.md recruit_rank; Refusal War: MechWarrior): see RecruitRank.
 	recruitRank string
 	// AvailabilityFaction and AvailabilityEra, e.g. "Clan Wolf" and "Clan Invasion", pick the units the purchase search offers by default (see
-	// availability.go); both empty means no such filter.
+	// availability.go); an era alone offers every unit of that era (a Hot Spots command of no faction), no era means no such filter.
 	AvailabilityFaction, AvailabilityEra string
 	// Faction is the side the player's force fights for (Intro.md front matter faction), which decides the ranks of its named
 	// pilots; see internal/pilot/ranks.go. Empty or unknown turns ranks off.
@@ -328,24 +347,32 @@ func (c *Campaign) IconURL() string {
 
 // introMeta is a campaign's Intro.md front matter: the campaign-wide settings (see Campaign).
 type introMeta struct {
-	MinPlayers          int      `yaml:"min_players"`
-	MaxPlayers          int      `yaml:"max_players"`
-	StartingNamedPilots int      `yaml:"starting_named_pilots"`
-	StartingPilotSP     int      `yaml:"starting_pilot_sp"`
-	StartingBV          int      `yaml:"starting_bv"`
-	StartingMinMechs    int      `yaml:"starting_min_mechs"`
-	StartingWarchest    int      `yaml:"starting_warchest"`
-	MaxNamedPilots      int      `yaml:"max_named_pilots"`
-	RecruitCost         int      `yaml:"recruit_cost"`
-	AvailabilityFaction string   `yaml:"availability_faction"`
-	AvailabilityEra     string   `yaml:"availability_era"`
-	Faction             string   `yaml:"faction"`
-	Ranks               []string `yaml:"ranks"`
-	RecruitRank         string   `yaml:"recruit_rank"`
-	MissionTerm         string   `yaml:"mission_term"`
-	MVPSP               int      `yaml:"mvp_sp"`
-	Icon                string   `yaml:"icon"`
-	Image               string   `yaml:"image"`
+	MinPlayers          int             `yaml:"min_players"`
+	MaxPlayers          int             `yaml:"max_players"`
+	StartingNamedPilots int             `yaml:"starting_named_pilots"`
+	StartingPilotSP     int             `yaml:"starting_pilot_sp"`
+	StartingBV          int             `yaml:"starting_bv"`
+	StartingMinMechs    int             `yaml:"starting_min_mechs"`
+	StartingWarchest    int             `yaml:"starting_warchest"`
+	StartingMaxMechs    int             `yaml:"starting_max_mechs"`
+	Kind                string          `yaml:"kind"`
+	Title               string          `yaml:"title"`
+	MaxScale            int             `yaml:"max_scale"`
+	StartingReputation  int             `yaml:"starting_reputation"`
+	StartRegions        []string        `yaml:"start_regions"`
+	Factions            []FactionChoice `yaml:"factions"`
+	RecruitPilotSP      *int            `yaml:"recruit_pilot_sp"`
+	MaxNamedPilots      int             `yaml:"max_named_pilots"`
+	RecruitCost         int             `yaml:"recruit_cost"`
+	AvailabilityFaction string          `yaml:"availability_faction"`
+	AvailabilityEra     string          `yaml:"availability_era"`
+	Faction             string          `yaml:"faction"`
+	Ranks               []string        `yaml:"ranks"`
+	RecruitRank         string          `yaml:"recruit_rank"`
+	MissionTerm         string          `yaml:"mission_term"`
+	MVPSP               int             `yaml:"mvp_sp"`
+	Icon                string          `yaml:"icon"`
+	Image               string          `yaml:"image"`
 }
 
 // setupMeta is a scenario's Setup.md front matter.
@@ -475,6 +502,9 @@ func (l Library) load(name string) (*Campaign, bool) {
 	intro, err := readMarkdown(filepath.Join(dir, "Intro.md"), &meta)
 	problem("Intro.md", err)
 	c.applyIntro(meta)
+	if t := strings.TrimSpace(meta.Title); t != "" { // a name the folder's can't spell, e.g. "Hot Spots: Draconis Reach"
+		c.Label = t
+	}
 	// Only a file directly in images/ is served (see the site's campaign image route), so that is all an icon or a banner may be.
 	campaignFile := func(field, value, example string) string {
 		if value == "" {
@@ -574,7 +604,7 @@ func (l Library) load(name string) (*Campaign, bool) {
 		}
 		c.Scenarios = append(c.Scenarios, s)
 	}
-	if len(c.Scenarios) == 0 {
+	if len(c.Scenarios) == 0 && !c.HotSpots() { // a narrative campaign is its scenarios; a Hot Spots command needs none
 		return nil, false
 	}
 	sort.Slice(c.Scenarios, func(i, j int) bool { return c.Scenarios[i].Slug < c.Scenarios[j].Slug })
@@ -595,8 +625,14 @@ func (c *Campaign) applyIntro(meta introMeta) {
 	c.StartingNamedPilots, c.StartingPilotSP, c.StartingBV = meta.StartingNamedPilots, meta.StartingPilotSP, meta.StartingBV
 	c.StartingMinMechs = meta.StartingMinMechs
 	c.StartingWarchest = meta.StartingWarchest
+	c.StartingMaxMechs = meta.StartingMaxMechs
+	c.RecruitPilotSP = meta.StartingPilotSP
+	if meta.RecruitPilotSP != nil {
+		c.RecruitPilotSP = *meta.RecruitPilotSP
+	}
 	c.MaxNamedPilots, c.RecruitCost = meta.MaxNamedPilots, meta.RecruitCost
 	c.AvailabilityFaction, c.AvailabilityEra = meta.AvailabilityFaction, meta.AvailabilityEra
+	c.applyKind(meta)
 	c.Faction = meta.Faction
 	if c.Ranks = meta.Ranks; len(c.Ranks) == 0 {
 		c.Ranks = pilot.FactionRanks(meta.Faction)

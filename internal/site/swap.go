@@ -21,7 +21,7 @@ import (
 // markSwapAvailability marks each unit's reconfigure options as available or not to the campaign's faction in its era.
 func markSwapAvailability(views []hangarUnitView, c *content.Campaign) {
 	var available map[string]bool
-	if c != nil && c.AvailabilityFaction != "" && c.AvailabilityEra != "" {
+	if c != nil && c.AvailabilityEra != "" {
 		available = catalog.Available(c.AvailabilityFaction, c.AvailabilityEra)
 	}
 	for i := range views {

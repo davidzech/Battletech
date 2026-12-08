@@ -2,7 +2,7 @@
 
 // gen_units.go builds units_index.json, the small slice of data/units.json the site needs at runtime
 // (the full 27 MB catalog is not shipped in the Docker image), and availability.json, the units each campaign's faction can field in its era
-// (Intro.md front matter availability_faction and availability_era, looked up in data/factions.json and data/eras.json, both MekBay's, by Master
+// (Intro.md front matter availability_faction and availability_era, a Hot Spots campaign's factions, and each era's units of every faction, looked up in data/factions.json and data/eras.json, both MekBay's, by Master
 // Unit List ID). Run it after refreshing data/units.json, factions.json or eras.json, or after a campaign names a new faction or era:
 //
 //	go generate ./internal/catalog
@@ -287,17 +287,44 @@ func writeAvailability(byMul map[int]string) {
 	}
 	var eras struct {
 		Eras []struct {
-			ID   int    `json:"id"`
-			Name string `json:"name"`
+			ID    int    `json:"id"`
+			Name  string `json:"name"`
+			Units []int  `json:"units"`
 		} `json:"eras"`
 	}
 	readJSON("../../data/factions.json", &factions)
 	readJSON("../../data/eras.json", &eras)
 	eraID := map[string]string{}
+	eraUnits := map[string][]int{}
 	for _, e := range eras.Eras {
 		eraID[e.Name] = strconv.Itoa(e.ID)
+		eraUnits[e.Name] = e.Units
 	}
 	out := map[string][]string{}
+	names := func(muls []int) []string {
+		list := []string{}
+		for _, mul := range muls {
+			if n, ok := byMul[mul]; ok {
+				list = append(list, n)
+			}
+		}
+		sort.Strings(list)
+		return list
+	}
+	// add writes a faction's units in an era.
+	add := func(p, faction, era string) {
+		id, ok := eraID[era]
+		if !ok {
+			log.Fatalf("%s: unknown era %q", p, era)
+		}
+		for _, f := range factions.Factions {
+			if f.Name == faction {
+				out[faction+"|"+era] = names(f.Eras[id])
+				return
+			}
+		}
+		log.Fatalf("%s: unknown faction %q", p, faction)
+	}
 	intros, _ := filepath.Glob("../../campaigns/*/Intro.md")
 	for _, p := range intros {
 		raw, err := os.ReadFile(p)
@@ -309,33 +336,32 @@ func writeAvailability(byMul map[int]string) {
 			continue
 		}
 		var meta struct {
-			Faction string `yaml:"availability_faction"`
-			Era     string `yaml:"availability_era"`
+			Faction  string `yaml:"availability_faction"`
+			Era      string `yaml:"availability_era"`
+			Factions []any  `yaml:"factions"` // a Hot Spots campaign's: a name, or {name, era}
 		}
-		if err := yaml.Unmarshal([]byte(parts[1]), &meta); err != nil || meta.Faction == "" || meta.Era == "" {
+		if err := yaml.Unmarshal([]byte(parts[1]), &meta); err != nil || meta.Era == "" {
 			continue
 		}
-		id, ok := eraID[meta.Era]
-		if !ok {
+		if meta.Faction != "" {
+			add(p, meta.Faction, meta.Era)
+		} else if _, ok := eraID[meta.Era]; !ok {
 			log.Fatalf("%s: unknown era %q", p, meta.Era)
+		} else {
+			out["|"+meta.Era] = names(eraUnits[meta.Era]) // a campaign of no faction (a Hot Spots command's Custom): every unit of its era
 		}
-		found := false
-		for _, f := range factions.Factions {
-			if f.Name != meta.Faction {
-				continue
-			}
-			found = true
-			names := []string{}
-			for _, mul := range f.Eras[id] {
-				if n, ok := byMul[mul]; ok {
-					names = append(names, n)
+		for _, f := range meta.Factions {
+			switch f := f.(type) {
+			case string:
+				add(p, f, meta.Era)
+			case map[string]any:
+				name, _ := f["name"].(string)
+				era, _ := f["era"].(string)
+				if era == "" {
+					era = meta.Era
 				}
+				add(p, name, era)
 			}
-			sort.Strings(names)
-			out[meta.Faction+"|"+meta.Era] = names
-		}
-		if !found {
-			log.Fatalf("%s: unknown faction %q", p, meta.Faction)
 		}
 	}
 	b, err := json.Marshal(out)

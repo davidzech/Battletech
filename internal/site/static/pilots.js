@@ -488,6 +488,23 @@
       }, function () { save.disabled = false; recError.textContent = 'Could not reach the server.'; });
     });
 
+    // A Hot Spots command's Scale, Reputation, region and faction, set directly until contracts change them.
+    var stForm = document.getElementById('standing-form');
+    if (stForm) stForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var save = document.getElementById('standing-save');
+      recError.textContent = '';
+      save.disabled = true;
+      var body = 'scale=' + encodeURIComponent(document.getElementById('scale-input').value) + '&reputation=' + encodeURIComponent(document.getElementById('reputation-input').value) +
+        '&location=' + encodeURIComponent(document.getElementById('location-input').value) +
+        '&faction=' + encodeURIComponent(document.getElementById('faction-input').value);
+      post('/api/campaign/standing', body).then(function (res) {
+        save.disabled = false;
+        if (res.ok) { recDirty = true; save.textContent = 'Saved'; setTimeout(function () { save.textContent = 'Set standing'; }, 1500); return; }
+        return res.text().then(function (t) { recError.textContent = t.trim() || 'Something went wrong.'; });
+      }, function () { save.disabled = false; recError.textContent = 'Could not reach the server.'; });
+    });
+
     // Posts an action for one pilot. onOk runs when the server accepted it; the button is disabled meanwhile.
     function recAct(url, li, button, extra, onOk) {
       recError.textContent = '';

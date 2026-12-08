@@ -4,7 +4,8 @@
 //
 //   var search = UnitSearch.create({
 //     campaign: 'refusalwar',
-//     faction: 'Clan Wolf', era: 'Clan Invasion',   // optional: both, to offer the "only what this faction fields" box (ticked)
+//     faction: 'Clan Wolf', era: 'Clan Invasion',   // optional: the era, and the faction, to offer the "only what this faction fields" box (ticked;
+//                                                   // an era alone: every unit of the era); a Hot Spots command's faction is sent as faction=
 //     placeholder: 'Search units, e.g. Timber Wolf',
 //     idPrefix: 'purchase',                           // optional: ids for its parts (purchase-search, -clear, -available, -results)
 //     ground: true,                                   // optional: every ground unit (vehicles, battle armor...) with PV, for an Aces force, not mechs only
@@ -59,12 +60,12 @@
     field.appendChild(clear);
     element.appendChild(field);
     var available = null;
-    if (opts.faction && opts.era) {
+    if (opts.era) {
       var label = el('label', 'themed-check');
       available = document.createElement('input');
       available.type = 'checkbox'; available.checked = true; available.id = prefix + '-available';
       label.appendChild(available);
-      label.appendChild(el('span', null, 'Only units ' + opts.faction + ' fields in the ' + opts.era + ' era'));
+      label.appendChild(el('span', null, opts.faction ? 'Only units ' + opts.faction + ' fields in the ' + opts.era + ' era' : 'Only units fielded in the ' + opts.era + ' era'));
       element.appendChild(label);
     }
     element.appendChild(results);
@@ -123,7 +124,7 @@
       var mine = ++seq;
       // Nothing typed: nothing to show (the placeholder says what to do), except a book's purchase list, short enough to show whole.
       if (!q && !opts.book) { last = null; results.textContent = ''; return; }
-      var url = '/api/units/search?campaign=' + encodeURIComponent(opts.campaign || '') + '&q=' + encodeURIComponent(q) + (available && !available.checked ? '&all=1' : '') +
+      var url = '/api/units/search?campaign=' + encodeURIComponent(opts.campaign || '') + '&q=' + encodeURIComponent(q) + (available && !available.checked ? '&all=1' : '') + (opts.faction ? '&faction=' + encodeURIComponent(opts.faction) : '') +
         (opts.ground ? '&ground=1' : '') + (opts.book ? '&book=' + encodeURIComponent(opts.book) : '');
       fetch(url, { credentials: 'same-origin' }).then(function (res) {
         if (!res.ok) throw new Error('search failed');
