@@ -98,7 +98,8 @@ test('starts a Hot Spots command in a region, at a Scale', async ({ page }) => {
 
   await expect(page).toHaveURL(/\/classic\/hotspots\/1\/$/);
   await expect(page.locator('#force-overview h2')).toHaveText('Henshin Tigers');
-  await expect(page.locator('#overview-standing')).toHaveText('Hinterlands · Scale 2 · Reputation 1');
+  await expect(page.locator('#overview-standing')).toHaveText('Scale 2 · Reputation 1'); // the region is the title's and the banner's
+  await expect(page.locator('.page-head .page-banner')).toHaveAttribute('src', '/classic/hotspots/images/hinterlands-banner.jpg');
   await expect(page.locator('.overview-warchest').last()).toContainText('6,000 SP');
   await expect(page.locator('h2', { hasText: 'Scenarios' })).toHaveCount(0);
 });

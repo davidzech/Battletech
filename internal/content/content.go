@@ -155,6 +155,8 @@ type Campaign struct {
 	// Factions are the factions a Hot Spots command may choose at the start (Intro.md factions: the books' backgrounds), whose units its purchases offer
 	// by default; it may also choose Custom (no faction: every unit of the campaign's era). See ForFaction.
 	Factions []FactionChoice
+	// RegionBanners are each region's 3:1 banner (Intro.md region_banners, files in images/), shown on a command's pages while it is in that region.
+	RegionBanners map[string]string
 	// RecruitPilotSP is the SP a pilot recruited after the start has to allocate (Intro.md recruit_pilot_sp; the starting pilots' starting_pilot_sp when not
 	// given). Hot Spots' new named pilots begin with none.
 	RecruitPilotSP int
@@ -347,32 +349,33 @@ func (c *Campaign) IconURL() string {
 
 // introMeta is a campaign's Intro.md front matter: the campaign-wide settings (see Campaign).
 type introMeta struct {
-	MinPlayers          int             `yaml:"min_players"`
-	MaxPlayers          int             `yaml:"max_players"`
-	StartingNamedPilots int             `yaml:"starting_named_pilots"`
-	StartingPilotSP     int             `yaml:"starting_pilot_sp"`
-	StartingBV          int             `yaml:"starting_bv"`
-	StartingMinMechs    int             `yaml:"starting_min_mechs"`
-	StartingWarchest    int             `yaml:"starting_warchest"`
-	StartingMaxMechs    int             `yaml:"starting_max_mechs"`
-	Kind                string          `yaml:"kind"`
-	Title               string          `yaml:"title"`
-	MaxScale            int             `yaml:"max_scale"`
-	StartingReputation  int             `yaml:"starting_reputation"`
-	StartRegions        []string        `yaml:"start_regions"`
-	Factions            []FactionChoice `yaml:"factions"`
-	RecruitPilotSP      *int            `yaml:"recruit_pilot_sp"`
-	MaxNamedPilots      int             `yaml:"max_named_pilots"`
-	RecruitCost         int             `yaml:"recruit_cost"`
-	AvailabilityFaction string          `yaml:"availability_faction"`
-	AvailabilityEra     string          `yaml:"availability_era"`
-	Faction             string          `yaml:"faction"`
-	Ranks               []string        `yaml:"ranks"`
-	RecruitRank         string          `yaml:"recruit_rank"`
-	MissionTerm         string          `yaml:"mission_term"`
-	MVPSP               int             `yaml:"mvp_sp"`
-	Icon                string          `yaml:"icon"`
-	Image               string          `yaml:"image"`
+	MinPlayers          int               `yaml:"min_players"`
+	MaxPlayers          int               `yaml:"max_players"`
+	StartingNamedPilots int               `yaml:"starting_named_pilots"`
+	StartingPilotSP     int               `yaml:"starting_pilot_sp"`
+	StartingBV          int               `yaml:"starting_bv"`
+	StartingMinMechs    int               `yaml:"starting_min_mechs"`
+	StartingWarchest    int               `yaml:"starting_warchest"`
+	StartingMaxMechs    int               `yaml:"starting_max_mechs"`
+	Kind                string            `yaml:"kind"`
+	Title               string            `yaml:"title"`
+	MaxScale            int               `yaml:"max_scale"`
+	StartingReputation  int               `yaml:"starting_reputation"`
+	StartRegions        []string          `yaml:"start_regions"`
+	Factions            []FactionChoice   `yaml:"factions"`
+	RegionBanners       map[string]string `yaml:"region_banners"`
+	RecruitPilotSP      *int              `yaml:"recruit_pilot_sp"`
+	MaxNamedPilots      int               `yaml:"max_named_pilots"`
+	RecruitCost         int               `yaml:"recruit_cost"`
+	AvailabilityFaction string            `yaml:"availability_faction"`
+	AvailabilityEra     string            `yaml:"availability_era"`
+	Faction             string            `yaml:"faction"`
+	Ranks               []string          `yaml:"ranks"`
+	RecruitRank         string            `yaml:"recruit_rank"`
+	MissionTerm         string            `yaml:"mission_term"`
+	MVPSP               int               `yaml:"mvp_sp"`
+	Icon                string            `yaml:"icon"`
+	Image               string            `yaml:"image"`
 }
 
 // setupMeta is a scenario's Setup.md front matter.
@@ -523,6 +526,19 @@ func (l Library) load(name string) (*Campaign, bool) {
 	}
 	c.Icon = campaignFile("icon", meta.Icon, "images/icon.webp")
 	c.Image = campaignFile("image", meta.Image, "images/banner.png")
+	for region, file := range meta.RegionBanners {
+		name, ok := c.StartRegion(region)
+		if !ok {
+			c.Problems = append(c.Problems, fmt.Sprintf("Intro.md: region_banners names %q, not one of start_regions", region))
+			continue
+		}
+		if base := campaignFile("region_banners "+name, file, "images/hinterlands-banner.jpg"); base != "" {
+			if c.RegionBanners == nil {
+				c.RegionBanners = map[string]string{}
+			}
+			c.RegionBanners[name] = base
+		}
+	}
 	for _, e := range entries {
 		m := scenarioDir.FindStringSubmatch(e.Name())
 		if !e.IsDir() || m == nil {

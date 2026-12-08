@@ -236,3 +236,30 @@ func (c *Campaign) StartRegionsJSON() string {
 	b, _ := json.Marshal(c.StartRegions)
 	return string(b)
 }
+
+// RegionBannerURL is where the site serves the banner of a region (the command's current one), or "" when it has none.
+func (c *Campaign) RegionBannerURL(region string) string {
+	if c == nil || c.RegionBanners[region] == "" {
+		return ""
+	}
+	return c.Home() + "images/" + c.RegionBanners[region]
+}
+
+// InRegion is a Hot Spots campaign as a command in that region sees it: titled after the region's book ("Hot Spots: Hinterlands"). Any other campaign, or
+// no region, is returned as it is.
+func (c *Campaign) InRegion(region string) *Campaign {
+	if !c.HotSpots() || region == "" {
+		return c
+	}
+	cp := *c
+	cp.Label = "Hot Spots: " + region
+	return &cp
+}
+
+// TitleLines are the lines of the campaign's page title: a Hot Spots command's "Hot Spots:" and its region apart, any other title whole.
+func (c *Campaign) TitleLines() []string {
+	if head, region, ok := strings.Cut(c.Label, ": "); ok && c.HotSpots() {
+		return []string{head + ":", region}
+	}
+	return []string{c.Label}
+}

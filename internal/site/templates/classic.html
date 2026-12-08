@@ -1,5 +1,5 @@
 {{define "content"}}<div class="page-head">{{template "crest" .}}<p class="kicker">{{.Campaign.KindLabel}}</p>
-<h1 class="bt-title">{{.Campaign.Label}}</h1></div>
+<h1 class="bt-title">{{range $i, $l := .Campaign.TitleLines}}{{if $i}}<br>{{end}}{{$l}}{{end}}</h1></div>
 {{if .Campaign.ImageURL}}<figure class="scenario-art campaign-art"><div class="scenario-art-pic"><img src="{{.Campaign.ImageURL}}" alt=""></div></figure>
 {{end}}{{if .Campaign.Problems}}<section class="campaign-problems" role="alert"><h2>Problems in this campaign&rsquo;s files</h2><ul>{{range .Campaign.Problems}}<li><code>{{.}}</code></li>{{end}}</ul></section>
 {{end}}{{if not .Campaign.HotSpots}}<p class="classic-actions"><a class="button button-outline" id="preview-open" href="{{.Campaign.Base}}">Preview Campaign</a></p>{{end}}
