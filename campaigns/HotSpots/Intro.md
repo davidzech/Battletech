@@ -7,6 +7,10 @@ kind: hot_spots
 max_scale: 3   # the Mercenary Command Scale Table (p. 36) goes to 3
 # Where a command may start: the regions of the Hot Spots books. A command moves between them by paying for the jumps.
 start_regions: [Hinterlands, Draconis Reach]
+# Each region's 3:1 banner, shown on a command's pages while it is there.
+region_banners:
+  Hinterlands: images/hinterlands-banner.jpg
+  Draconis Reach: images/draconis-reach-banner.jpg
 starting_bv: 3000
 starting_min_mechs: 1
 starting_max_mechs: 2

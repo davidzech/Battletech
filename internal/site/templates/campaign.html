@@ -1,5 +1,5 @@
 {{define "content"}}<div class="page-head">{{template "crest" .}}<p class="kicker">{{.Campaign.KindLabel}}</p>
-<h1 class="bt-title">{{.Campaign.Label}}</h1></div>
+<h1 class="bt-title">{{range $i, $l := .Campaign.TitleLines}}{{if $i}}<br>{{end}}{{$l}}{{end}}</h1></div>
 {{template "battlelock" .}}
 {{if .Campaign.ImageURL}}<figure class="scenario-art campaign-art"><div class="scenario-art-pic"><img src="{{.Campaign.ImageURL}}" alt=""></div></figure>
 {{end}}{{if .Campaign.Problems}}<section class="campaign-problems" role="alert"><h2>Problems in this campaign&rsquo;s files</h2><ul>{{range .Campaign.Problems}}<li><code>{{.}}</code></li>{{end}}</ul></section>{{end}}
@@ -13,7 +13,7 @@
 {{end}}{{if not .Seed}}<p class="muted">Choose a seed (top right) to track your progress through this campaign.</p>
 {{else if not .Play.Configured}}<p class="muted">Name your account (top right) to start this campaign.</p>
 {{else if .Run.Started}}<section class="mekbay overview" id="force-overview" data-manage-url="{{.Campaign.Base}}manage/" data-campaign="{{.Campaign.Key}}" data-pilots="{{.PilotsJSON}}" data-abilities="{{.Abilities}}">
-<div class="overview-head"><h2>{{.Run.ForceLabel}}</h2>{{if .Campaign.HotSpots}}<span class="overview-warchest overview-standing" id="overview-standing">{{if .Run.Location}}<b>{{.Run.Location}}</b> &middot; {{end}}Scale <b>{{.Run.Scale}}</b> &middot; Reputation <b>{{.Run.Reputation}}</b></span>{{end}}<span class="overview-warchest">Warchest <b>{{.Run.WarchestText}} SP</b></span></div>
+<div class="overview-head"><h2>{{.Run.ForceLabel}}</h2>{{if .Campaign.HotSpots}}<span class="overview-warchest overview-standing" id="overview-standing">Scale <b>{{.Run.Scale}}</b> &middot; Reputation <b>{{.Run.Reputation}}</b></span>{{end}}<span class="overview-warchest">Warchest <b>{{.Run.WarchestText}} SP</b></span></div>
 <ul class="roster">
 {{range .Pilots}}{{if not .Fallen}}<li class="roster-pilot" data-name="{{.Name}}" data-pilot-id="{{.ID}}"><img src="{{.PortraitURL}}" alt="" width="72" height="72"><div class="roster-name"><b>{{.Name}}</b><span>{{if .Rank}}{{.Rank}} &middot; {{end}}{{.Earned}} SP earned</span></div><div class="stat-boxes"><div class="stat-box"><span class="stat-label">Gunnery</span><span class="stat-value">{{.Gunnery}}</span></div><div class="stat-box"><span class="stat-label">Piloting</span><span class="stat-value">{{.Piloting}}</span></div><div class="stat-box"><span class="stat-label">Edge</span><span class="stat-value">{{.EdgeTokens}}</span></div><div class="stat-box"><span class="stat-label">Abilities</span><span class="stat-value">{{.Abilities}}</span></div></div></li>
 {{end}}{{end}}</ul>

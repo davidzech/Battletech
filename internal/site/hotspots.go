@@ -95,11 +95,12 @@ func parseFaction(raw string, c *content.Campaign) (string, bool) {
 	return f.Name, ok
 }
 
-// runCampaign is a campaign as one of its runs sees it: a Hot Spots command's purchases offer its faction's units (content.Campaign.ForFaction).
+// runCampaign is a campaign as one of its runs sees it: a Hot Spots command's purchases offer its faction's units (content.Campaign.ForFaction), and its
+// pages are titled after the region it is in (content.Campaign.InRegion: "Hot Spots: Hinterlands").
 func runCampaign(c *content.Campaign, run storage.CampaignRun) *content.Campaign {
 	c = c.ForRun(run.Campaign, run.RunID)
 	if c.HotSpots() {
-		c = c.ForFaction(run.Faction)
+		c = c.ForFaction(run.Faction).InRegion(run.Location)
 	}
 	return c
 }
@@ -134,3 +135,11 @@ func (p Page) FactionsJSON() string {
 
 // FactionIcon is the emblem of the run's faction (a Hot Spots command's; the site's emblem for Custom).
 func (p Page) FactionIcon() string { return factionIcon(p.Run.Faction) }
+
+// RegionBanner is the banner of the region a Hot Spots command is in, for its pages' head (the crest template), or "" for any other page.
+func (p Page) RegionBanner() string {
+	if !p.Campaign.HotSpots() || p.Run.Location == "" {
+		return ""
+	}
+	return p.Campaign.RegionBannerURL(p.Run.Location)
+}
