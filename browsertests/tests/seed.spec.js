@@ -26,6 +26,20 @@ test('chooses a new seed and names its account', async ({ page }) => {
   await dlg.locator('#account-input').fill('Wolf Pack');
   await dlg.getByRole('button', { name: 'Save account' }).click();
   await expect(page.locator('#seed-btn')).toHaveText('Wolf Pack');
+
+  // Edits are dropped when the dialog is closed: it opens again on the seed in use and the saved account name.
+  await page.locator('#seed-btn').click();
+  const inUse = await seed.inputValue();
+  await seed.fill('somethingelseentirely');
+  await dlg.getByRole('button', { name: 'Not now' }).click();
+  await page.locator('#seed-btn').click();
+  await expect(seed).toHaveValue(inUse);
+  await dlg.getByRole('button', { name: 'Account details' }).click();
+  await dlg.locator('#account-input').fill('Jade Falcons');
+  await page.keyboard.press('Escape');
+  await page.locator('#seed-btn').click();
+  await dlg.getByRole('button', { name: 'Account details' }).click();
+  await expect(dlg.locator('#account-input')).toHaveValue('Wolf Pack');
 });
 
 test('signs in with Discord: a new account named after the Discord user, linked, and unlinked', async ({ page }) => {

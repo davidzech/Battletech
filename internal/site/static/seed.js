@@ -77,7 +77,12 @@
   }
 
   function openDialog(step) {
-    if (!dialog.open) dialog.showModal();
+    if (!dialog.open) {
+      // Edits left when the dialog was closed are dropped: it opens on the seed in use and the account's saved name.
+      input.value = seed;
+      accountInput.value = accountInput.defaultValue;
+      dialog.showModal();
+    }
     showStep(step);
   }
 
