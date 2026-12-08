@@ -30,6 +30,16 @@ func TestHotSpotsCampaign(t *testing.T) {
 	if strings.Join(c.StartRegions, "|") != "Hinterlands|Draconis Reach" || c.StartRegionsJSON() != `["Hinterlands","Draconis Reach"]` {
 		t.Errorf("start regions %v", c.StartRegions)
 	}
+	if c.InRegion("Hinterlands").Label != "Hot Spots: Hinterlands" || c.InRegion("").Label != c.Label || c.Label != "Hot Spots Mercenaries Campaign" {
+		t.Error("a command's campaign is titled after its region")
+	}
+	if l := c.InRegion("Hinterlands").TitleLines(); len(l) != 2 || l[0] != "Hot Spots:" || l[1] != "Hinterlands" || len(c.TitleLines()) != 1 {
+		t.Errorf("the title's lines: %q", l)
+	}
+	if c.RegionBannerURL("Hinterlands") != "/classic/hotspots/images/hinterlands-banner.jpg" || c.RegionBannerURL("Draconis Reach") != "/classic/hotspots/images/draconis-reach-banner.jpg" ||
+		c.RegionBannerURL("Periphery") != "" {
+		t.Errorf("region banners: %v", c.RegionBanners)
+	}
 	if r, ok := c.StartRegion(" hinterlands "); !ok || r != "Hinterlands" {
 		t.Errorf("a region is found whatever its case: %q %v", r, ok)
 	}
@@ -112,6 +122,7 @@ func TestHotSpotsSettingsAreChecked(t *testing.T) {
 	mk("noscale", "---\nkind: hot_spots\n---\n", false)
 	mk("tworegions", "---\nkind: hot_spots\nmax_scale: 1\nstart_regions: [Galatea, galatea, Outworlds]\n---\n", false)
 	mk("factions", "---\nkind: hot_spots\nmax_scale: 1\nstart_regions: [Galatea]\navailability_era: ilClan\nfactions: [Mercenary, mercenary, Custom, Atlantis, {name: Clan Wolf, era: Clan Invasion, regions: [galatea, Terra]}]\n---\n", false)
+	mk("banners", "---\nkind: hot_spots\nmax_scale: 1\nstart_regions: [Galatea]\nregion_banners: {galatea: images/missing.jpg, Terra: images/terra.jpg}\n---\n", false)
 	mk("factionnoera", "---\nkind: hot_spots\nmax_scale: 1\nstart_regions: [Galatea]\nfactions: [Mercenary]\n---\n", false)
 	mk("factionkey", "---\nkind: hot_spots\nmax_scale: 1\nstart_regions: [Galatea]\navailability_era: ilClan\nfactions: [{name: Mercenary, year: 3151}]\n---\n", false)
 	mk("empty", "---\nmin_players: 1\n---\n", false)
@@ -133,6 +144,8 @@ func TestHotSpotsSettingsAreChecked(t *testing.T) {
 	problem("factions", `faction "Atlantis" has no units known in the ilClan era`)
 	problem("factions", `faction "Clan Wolf" names the region "Terra", not one of start_regions`)
 	problem("factionnoera", "factions need availability_era")
+	problem("banners", `region_banners Galatea "images/missing.jpg" is not in the campaign's folder`)
+	problem("banners", `region_banners names "Terra", not one of start_regions`)
 	problem("factionkey", "field year not found in a faction")
 	if c, _ := lib.Campaign("factions"); len(c.Factions) != 2 || c.Factions[1].Era != "Clan Invasion" || strings.Join(c.Factions[1].Regions, ",") != "Galatea" {
 		t.Errorf("the factions kept: %+v", c.Factions)

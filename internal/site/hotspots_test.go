@@ -148,8 +148,23 @@ func TestHotSpotsPages(t *testing.T) {
 	if r := post(t, srv, "/api/campaign/start", startCommand("1", "Draconis Reach", "BMKoshi_E"), cookie, srv.URL); r.StatusCode != http.StatusNoContent {
 		t.Fatalf("start: %d", r.StatusCode)
 	}
+	if list := body(t, srv, "/classic/hotspots/", cookie); strings.Contains(list, "page-banner") {
+		t.Error("the forces list has no region, so no banner")
+	}
+	if res := get(t, srv, "/classic/hotspots/images/draconis-reach-banner.jpg", nil); res.StatusCode != http.StatusOK {
+		t.Errorf("the banner: %d", res.StatusCode)
+	}
 	page := body(t, srv, "/classic/hotspots/1/", cookie)
-	if strings.Contains(page, "<h2>Scenarios</h2>") || strings.Contains(page, `id="force-keywords"`) || !strings.Contains(page, `<b>Draconis Reach</b> &middot; Scale <b>1</b> &middot; Reputation <b>1</b>`) {
+	if !strings.Contains(page, `<h1 class="bt-title">Hot Spots:<br>Draconis Reach</h1>`) {
+		t.Error("a command's page is titled after its region")
+	}
+	// The command's pages are headed by its region's banner, Aces-style.
+	for _, p := range []string{page, body(t, srv, "/classic/hotspots/1/manage/", cookie)} {
+		if !strings.Contains(p, `<img class="page-banner" src="/classic/hotspots/images/draconis-reach-banner.jpg" alt="">`) {
+			t.Errorf("no Draconis Reach banner:\n%s", p)
+		}
+	}
+	if strings.Contains(page, "<h2>Scenarios</h2>") || strings.Contains(page, `id="force-keywords"`) || !strings.Contains(page, `id="overview-standing">Scale <b>1</b> &middot; Reputation <b>1</b>`) {
 		t.Errorf("the command's page:\n%s", page)
 	}
 	if list := body(t, srv, "/classic/hotspots/", cookie); !strings.Contains(list, "Scale 1 · Reputation 1 · 2 named pilots · 3,000 SP") {
@@ -194,6 +209,12 @@ func TestHotSpotsPages(t *testing.T) {
 	run, _, _ := store.Run(ctx, playthroughID(seed), "hotspots")
 	if run.Standing != (storage.Standing{Scale: 3, Reputation: -2, Location: "Hinterlands"}) {
 		t.Errorf("the standing: %+v", run)
+	}
+	if p := body(t, srv, "/classic/hotspots/1/", cookie); !strings.Contains(p, `src="/classic/hotspots/images/hinterlands-banner.jpg"`) || strings.Contains(p, "draconis-reach-banner") {
+		t.Error("the banner follows the command to the Hinterlands")
+	}
+	if p := body(t, srv, "/classic/hotspots/1/manage/", cookie); !strings.Contains(p, "Hot Spots: Hinterlands") || strings.Contains(p, "Hot Spots: Draconis Reach") {
+		t.Error("the title follows the command to the Hinterlands")
 	}
 	hist, _ := store.History(ctx, playthroughID(seed), "hotspots")
 	if last := hist[len(hist)-1]; last.Kind != storage.HistoryCorrections || last.Text != "Set the Scale to 3, the Reputation to -2, the region to the Hinterlands and the faction to Custom (Advanced Management)." {
