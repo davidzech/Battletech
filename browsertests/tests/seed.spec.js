@@ -41,7 +41,16 @@ test('signs in with Discord: a new account named after the Discord user, linked,
   await expect(dlg.locator('#discord-status')).toContainText('Linked to Discord as Wolf Pack');
   await expect(dlg.locator('#seed-input')).toHaveValue(/^[a-z0-9]{20}$/);
   await dlg.getByRole('button', { name: 'Account details' }).click();
+  // Unlinking asks first: Cancel keeps the link, the red Unlink Discord removes it.
+  const ask = page.locator('dialog.confirm-dialog');
   await dlg.getByRole('button', { name: 'Unlink Discord' }).click();
+  await expect(ask).toBeVisible();
+  await expect(ask.locator('#confirm-title')).toHaveText('Unlink Discord?');
+  await ask.getByRole('button', { name: 'Cancel' }).click();
+  await expect(ask).toBeHidden();
+  await expect(dlg.locator('#discord-unlink')).toBeVisible();
+  await dlg.getByRole('button', { name: 'Unlink Discord' }).click();
+  await ask.getByRole('button', { name: 'Unlink Discord' }).click();
   await page.locator('#seed-btn').click();
   await dlg.getByRole('button', { name: 'Account details' }).click();
   await expect(dlg.getByRole('link', { name: 'Link Discord' })).toBeVisible();

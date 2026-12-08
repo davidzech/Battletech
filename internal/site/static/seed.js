@@ -165,12 +165,18 @@
   });
   var unlink = document.getElementById('discord-unlink');
   if (unlink) unlink.addEventListener('click', function () {
-    unlink.disabled = true;
-    post('/api/discord/unlink', '').then(function (res) {
-      if (res.ok) { location.reload(); return; }
-      unlink.disabled = false;
-      return res.text().then(function (t) { setupError.textContent = t.trim() || 'Could not unlink Discord.'; });
-    }, function () { unlink.disabled = false; setupError.textContent = 'Could not reach the server.'; });
+    Confirm.ask({
+      title: 'Unlink Discord?',
+      message: 'Signing in with Discord will no longer open this account. Keep your seed: it is then the only way back in.',
+      confirmLabel: 'Unlink Discord',
+      danger: true,
+      action: function () {
+        return post('/api/discord/unlink', '').then(function (res) {
+          if (res.ok) return '';
+          return res.text().then(function (t) { return t.trim() || 'Could not unlink Discord.'; });
+        }, function () { return 'Could not reach the server.'; });
+      }
+    }).then(function (ok) { if (ok) location.reload(); });
   });
 
   document.getElementById('seed-cancel').addEventListener('click', close);
