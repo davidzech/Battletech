@@ -48,14 +48,14 @@ func (s *Server) addPilot(w http.ResponseWriter, r *http.Request) {
 		portrait = pilot.RandomPortrait(livingPortraits(existing))
 	}
 	rank := c.RecruitRank() // every recruit joins at the campaign's recruit_rank (Refusal War: MechWarrior); it isn't chosen
-	// A recruit starts with the campaign's starting SP (150 in Refusal War), spent as the player chose and the rest unallocated.
+	// A recruit starts with the campaign's recruit SP (Refusal War's starting 150; none in Hot Spots), spent as the player chose and the rest unallocated.
 	start, err := parseSPAllocation(r, "")
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	if start.Total() > c.StartingPilotSP {
-		http.Error(w, fmt.Sprintf("A new pilot has %d SP to allocate.", c.StartingPilotSP), http.StatusBadRequest)
+	if start.Total() > c.RecruitPilotSP {
+		http.Error(w, fmt.Sprintf("A new pilot has %d SP to allocate.", c.RecruitPilotSP), http.StatusBadRequest)
 		return
 	}
 	// Recruiting costs SP from the warchest (the campaign's recruit_cost): charged first, and given back if the pilot can't be added. Once charged, the rest
@@ -93,7 +93,7 @@ func (s *Server) addPilot(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if _, err := s.store.AddPilotWithRank(paidCtx, pt.ID, c.Key, name, portrait, rank, start, c.StartingPilotSP, c.PilotLimit()); errors.Is(err, pilot.ErrPilotLimit) {
+	if _, err := s.store.AddPilotWithRank(paidCtx, pt.ID, c.Key, name, portrait, rank, start, c.RecruitPilotSP, c.PilotLimit()); errors.Is(err, pilot.ErrPilotLimit) {
 		refund()
 		http.Error(w, fmt.Sprintf("You can have at most %d named pilots at a time.", c.PilotLimit()), http.StatusBadRequest)
 		return

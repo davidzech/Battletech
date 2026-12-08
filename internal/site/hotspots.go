@@ -1,0 +1,136 @@
+package site
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/davidzech/Battletech/internal/content"
+	"github.com/davidzech/Battletech/internal/storage"
+)
+
+// Hot Spots mercenary commands (content.KindHotSpots) are Classic runs with a Scale, a Reputation, a location (the region they are in) and a faction
+// besides the warchest, named pilots and hangar. Contracts will change them; until then Advanced Management sets them by hand.
+
+// The Reputation Advanced Management accepts (the Scale is 1 to the campaign's max_scale, the book's Scale table). Reputation can fall below zero (breaking
+// a contract costs at least 3).
+const (
+	minReputation = -20
+	maxReputation = 100
+)
+
+// setStanding sets a Hot Spots command's Scale, Reputation, region and faction (Advanced Management), logging what changed.
+func (s *Server) setStanding(w http.ResponseWriter, r *http.Request) {
+	pt, c, run, ok := s.runRequest(w, r)
+	if !ok {
+		return
+	}
+	if !c.HotSpots() {
+		http.Error(w, "Only a Hot Spots command has a Scale and a Reputation.", http.StatusBadRequest)
+		return
+	}
+	scale, err := strconv.Atoi(strings.TrimSpace(r.PostFormValue("scale")))
+	if err != nil || scale < 1 || scale > c.MaxScale {
+		http.Error(w, fmt.Sprintf("The Scale must be a whole number from 1 to %d.", c.MaxScale), http.StatusBadRequest)
+		return
+	}
+	rep, err := strconv.Atoi(strings.TrimSpace(r.PostFormValue("reputation")))
+	if err != nil || rep < minReputation || rep > maxReputation {
+		http.Error(w, fmt.Sprintf("The Reputation must be a whole number from %d to %d.", minReputation, maxReputation), http.StatusBadRequest)
+		return
+	}
+	location, ok := c.StartRegion(r.PostFormValue("location"))
+	if !ok {
+		http.Error(w, "The command must be in "+strings.Join(c.StartRegions, " or ")+".", http.StatusBadRequest)
+		return
+	}
+	faction, ok := parseFaction(r.PostFormValue("faction"), c)
+	if !ok {
+		http.Error(w, "Choose the command's faction, or Custom.", http.StatusBadRequest)
+		return
+	}
+	switch err := s.store.SetStanding(r.Context(), pt.ID, c.Key, storage.Standing{Scale: scale, Reputation: rep, Location: location, Faction: faction}); {
+	case errors.Is(err, sql.ErrNoRows):
+		http.Error(w, "This campaign hasn't been started.", http.StatusNotFound)
+		return
+	case err != nil:
+		http.Error(w, "could not save the Scale and Reputation", http.StatusInternalServerError)
+		return
+	}
+	var changes []string
+	if scale != run.Scale {
+		changes = append(changes, fmt.Sprintf("the Scale to %d", scale))
+	}
+	if rep != run.Reputation {
+		changes = append(changes, fmt.Sprintf("the Reputation to %d", rep))
+	}
+	if location != run.Location {
+		changes = append(changes, "the region to the "+location)
+	}
+	if faction != run.Faction {
+		changes = append(changes, "the faction to "+content.FactionLabel(faction))
+	}
+	if len(changes) > 0 {
+		last := len(changes) - 1
+		list := changes[last]
+		if last > 0 {
+			list = strings.Join(changes[:last], ", ") + " and " + changes[last]
+		}
+		s.logHistory(r, pt.ID, c.Key, storage.HistoryCorrections, 0, "Set "+list+" (Advanced Management).")
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// parseFaction reads the faction a Hot Spots command chose: one of the campaign's factions (its own spelling), or "" for Custom; false for anything else.
+func parseFaction(raw string, c *content.Campaign) (string, bool) {
+	if strings.EqualFold(strings.TrimSpace(raw), content.CustomFaction) {
+		return "", true
+	}
+	f, ok := c.FactionNamed(raw)
+	return f.Name, ok
+}
+
+// runCampaign is a campaign as one of its runs sees it: a Hot Spots command's purchases offer its faction's units (content.Campaign.ForFaction).
+func runCampaign(c *content.Campaign, run storage.CampaignRun) *content.Campaign {
+	c = c.ForRun(run.Campaign, run.RunID)
+	if c.HotSpots() {
+		c = c.ForFaction(run.Faction)
+	}
+	return c
+}
+
+// factionIcon is the URL of a faction's emblem (static/faction-<name>.png, from MekBay's app), or the site's emblem for Custom ("") and a faction with none.
+func factionIcon(name string) string {
+	if name == "" {
+		return "/static/emblem.png"
+	}
+	file := "static/faction-" + strings.ReplaceAll(strings.ToLower(name), " ", "-") + ".png"
+	if _, err := fs.Stat(assets, file); err != nil {
+		return "/static/emblem.png"
+	}
+	return "/" + file
+}
+
+// FactionsJSON is the campaign's factions for the start wizard: name, era, regions (none: every region) and emblem.
+func (p Page) FactionsJSON() string {
+	type faction struct {
+		content.FactionChoice
+		Icon string `json:"icon"`
+	}
+	list := []faction{}
+	if p.Campaign != nil {
+		for _, f := range p.Campaign.Factions {
+			list = append(list, faction{f, factionIcon(f.Name)})
+		}
+	}
+	b, _ := json.Marshal(list)
+	return string(b)
+}
+
+// FactionIcon is the emblem of the run's faction (a Hot Spots command's; the site's emblem for Custom).
+func (p Page) FactionIcon() string { return factionIcon(p.Run.Faction) }

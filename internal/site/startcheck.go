@@ -39,6 +39,7 @@ type startCheck struct {
 	BV       int              `json:"bv"`
 	MaxBV    int              `json:"maxBV"`    // 0 if the campaign sets no limit
 	MinMechs int              `json:"minMechs"` // 0 if the campaign requires none
+	MaxMechs int              `json:"maxMechs"` // the most units the hangar may hold; 0 if the campaign sets no limit
 	Problems []string         `json:"problems"`
 	OK       bool             `json:"ok"`
 }
@@ -46,7 +47,7 @@ type startCheck struct {
 // checkStartingHangar counts a hangar's mechs and BV and lists what keeps it from meeting the campaign's starting
 // conditions.
 func checkStartingHangar(h mekbay.HangarForce, c *content.Campaign) startCheck {
-	res := startCheck{Units: []startCheckUnit{}, Problems: []string{}, MaxBV: c.StartingBV, MinMechs: c.StartingMinMechs}
+	res := startCheck{Units: []startCheckUnit{}, Problems: []string{}, MaxBV: c.StartingBV, MinMechs: c.StartingMinMechs, MaxMechs: c.StartingMaxMechs}
 	var unknown []string
 	for _, hu := range h.Units {
 		u, ok := catalog.ByName(hu.Unit)
@@ -68,6 +69,9 @@ func checkStartingHangar(h mekbay.HangarForce, c *content.Campaign) startCheck {
 	}
 	if res.MinMechs > 0 && res.Mechs < res.MinMechs {
 		res.Problems = append(res.Problems, fmt.Sprintf("You need at least %d mechs in your hangar (you have %d).", res.MinMechs, res.Mechs))
+	}
+	if res.MaxMechs > 0 && len(res.Units) > res.MaxMechs {
+		res.Problems = append(res.Problems, fmt.Sprintf("Your hangar may hold at most %d mechs (you have %d units).", res.MaxMechs, len(res.Units)))
 	}
 	if res.MaxBV > 0 && res.BV > res.MaxBV {
 		res.Problems = append(res.Problems, fmt.Sprintf("Your hangar totals %s BV, over the %s BV starting limit.", format.Commas(res.BV), format.Commas(res.MaxBV)))
@@ -101,6 +105,15 @@ func (s *Server) hangarCheck(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
+	}
+	// A Hot Spots command is checked at the Scale it starts at.
+	if c.HotSpots() {
+		scale, err := parseStartingScale(r.FormValue("scale"), c)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		c = c.AtScale(scale)
 	}
 	// Mechs picked on the site are checked as they are; a link is read from MekBay first.
 	if units, err := parseStartingUnits(r); err != nil {

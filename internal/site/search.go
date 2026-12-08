@@ -35,11 +35,16 @@ func catalogUnitView(u catalog.Unit) hangarUnitView {
 }
 
 // searchUnitsHandler is GET /api/units/search?q=&campaign=&all=1. The list is public MekBay data, so it needs no seed. With a campaign that names a
-// faction and an era the results are limited to what that faction fields in that era, unless all=1.
+// faction and an era the results are limited to what that faction fields in that era (an era alone: every unit of the era), unless all=1; a Hot Spots
+// command's faction is faction=.
 func (s *Server) searchUnitsHandler(w http.ResponseWriter, r *http.Request) {
 	res := searchResult{Units: []hangarUnitView{}}
 	var available map[string]bool
-	if c, ok := s.lib.Campaign(content.SlugOfKey(r.URL.Query().Get("campaign"))); ok && c.AvailabilityFaction != "" && c.AvailabilityEra != "" {
+	c, ok := s.lib.Campaign(content.SlugOfKey(r.URL.Query().Get("campaign")))
+	if ok && c.HotSpots() { // a command's faction (faction=; none is Custom: every unit of the era)
+		c = c.ForFaction(r.URL.Query().Get("faction"))
+	}
+	if ok && c.AvailabilityEra != "" {
 		res.Filter = searchFilter{Faction: c.AvailabilityFaction, Era: c.AvailabilityEra}
 		if available = catalog.Available(c.AvailabilityFaction, c.AvailabilityEra); available != nil && r.URL.Query().Get("all") != "1" {
 			res.Filter.Active = true

@@ -1,4 +1,4 @@
-{{define "content"}}<div class="page-head">{{template "crest" .}}<p class="kicker">Classic BattleTech</p>
+{{define "content"}}<div class="page-head">{{template "crest" .}}<p class="kicker">{{.Campaign.KindLabel}}</p>
 <h1 class="bt-title">{{.Campaign.Label}}</h1></div>
 {{template "battlelock" .}}
 {{if .Campaign.ImageURL}}<figure class="scenario-art campaign-art"><div class="scenario-art-pic"><img src="{{.Campaign.ImageURL}}" alt=""></div></figure>
@@ -13,12 +13,12 @@
 {{end}}{{if not .Seed}}<p class="muted">Choose a seed (top right) to track your progress through this campaign.</p>
 {{else if not .Play.Configured}}<p class="muted">Name your account (top right) to start this campaign.</p>
 {{else if .Run.Started}}<section class="mekbay overview" id="force-overview" data-manage-url="{{.Campaign.Base}}manage/" data-campaign="{{.Campaign.Key}}" data-pilots="{{.PilotsJSON}}" data-abilities="{{.Abilities}}">
-<div class="overview-head"><h2>{{.Run.ForceLabel}}</h2><span class="overview-warchest">Warchest <b>{{.Run.WarchestText}} SP</b></span></div>
+<div class="overview-head"><h2>{{.Run.ForceLabel}}</h2>{{if .Campaign.HotSpots}}<span class="overview-warchest overview-standing" id="overview-standing">{{if .Run.Location}}<b>{{.Run.Location}}</b> &middot; {{end}}Scale <b>{{.Run.Scale}}</b> &middot; Reputation <b>{{.Run.Reputation}}</b></span>{{end}}<span class="overview-warchest">Warchest <b>{{.Run.WarchestText}} SP</b></span></div>
 <ul class="roster">
 {{range .Pilots}}{{if not .Fallen}}<li class="roster-pilot" data-name="{{.Name}}" data-pilot-id="{{.ID}}"><img src="{{.PortraitURL}}" alt="" width="72" height="72"><div class="roster-name"><b>{{.Name}}</b><span>{{if .Rank}}{{.Rank}} &middot; {{end}}{{.Earned}} SP earned</span></div><div class="stat-boxes"><div class="stat-box"><span class="stat-label">Gunnery</span><span class="stat-value">{{.Gunnery}}</span></div><div class="stat-box"><span class="stat-label">Piloting</span><span class="stat-value">{{.Piloting}}</span></div><div class="stat-box"><span class="stat-label">Edge</span><span class="stat-value">{{.EdgeTokens}}</span></div><div class="stat-box"><span class="stat-label">Abilities</span><span class="stat-value">{{.Abilities}}</span></div></div></li>
 {{end}}{{end}}</ul>
 <div id="force-units" class="force-units" aria-live="polite" data-hangar="{{.ForceJSON}}"><p class="muted">Reading your hangar&hellip;</p></div>
-{{template "keywords" .}}
+{{if not .Campaign.HotSpots}}{{template "keywords" .}}{{end}}
 <p class="downloads"><a class="button" href="{{.Campaign.Base}}manage/">Manage force</a></p>
 </section>
 <script src="/static/mechrow.js" defer></script>
@@ -29,16 +29,16 @@
 <script src="/static/pilotcard.js" defer></script>
 <script src="/static/roster.js" defer></script>
 <script src="/static/overviewlinks.js" defer></script>
-<script src="/static/keywordchips.js" defer></script>
+{{if not .Campaign.HotSpots}}<script src="/static/keywordchips.js" defer></script>{{end}}
 {{else if .Campaign.Preview}}<section class="mekbay preview-note" id="campaign-preview">
-<p class="muted">This is a preview of {{.Campaign.Label}}: its briefing and its {{.Campaign.MissionTerm}}s. Start a force from the campaign&rsquo;s page to play it.</p>
+<p class="muted">This is a preview of {{.Campaign.Label}}: its briefing{{if .Campaign.Scenarios}} and its {{.Campaign.MissionTerm}}s{{end}}. Start a force from the campaign&rsquo;s page to play it.</p>
 <p class="downloads"><a class="button" href="{{.Campaign.Home}}">Your forces</a></p>
 </section>
 {{end}}<script src="/static/campaign.js" defer></script>{{/* on every campaign page: it also drops a start wizard fragment (#start=) left over */}}
-<h2>Scenarios</h2>
+{{if .Campaign.Scenarios}}<h2>Scenarios</h2>
 <ul class="cards scenarios" id="scenario-cards" data-show-all-key="classic:{{.Campaign.Key}}" style="--graph-lanes: {{.GraphLanes}}">
 {{range .Cards}}<li class="{{.State}}{{if .Passed}} passed{{end}}"><span class="sgraph">{{.Graph}}</span><a class="card {{if .InProgress}}in-progress{{else if .Held}}locked{{else}}{{.State}}{{end}}" href="{{.URL}}"><span class="num">{{.Num}}</span><span class="name">{{.Name}}{{if .Sub}}<span class="sub">{{.Sub}}</span>{{end}}</span><span class="go">{{if .InProgress}}In progress{{else if .Held}}Locked{{else if eq .State "completed"}}Completed{{else if .Passed}}Not available{{else if eq .State "locked"}}Locked{{else}}Open &rsaquo;{{end}}</span></a></li>
 {{end}}</ul>
 {{if .HasLocked}}<p class="show-all"><label class="check themed-check"><input type="checkbox" class="themed-box" id="show-all-scenarios"> Show all Scenarios</label></p>
 <script src="/static/scenariolist.js" defer></script>
-{{end}}{{end}}
+{{end}}{{end}}{{end}}

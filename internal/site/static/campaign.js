@@ -1,4 +1,5 @@
-// Campaign page. An unstarted campaign opens the start wizard: a step naming the force, one asking how many players (when the campaign allows a range), one step per starting named pilot (a name and an
+// Campaign page. An unstarted campaign opens the start wizard: a step naming the force, a Hot Spots command's region (where it starts), faction and Scale (its starting BV, warchest and most mechs
+// are the campaign's Scale 1 figures times it), one asking how many players (when the campaign allows a range), one step per starting named pilot (a name and an
 // allocator for that pilot's starting SP), then the hangar: built from mechs picked with the unit search (unitsearch.js, the default) or copied from a MekBay
 // hangar link (a shortcut for a force already built there), with a step count and progress bar at the bottom. The server checks every field again; this keeps
 // the player from a doomed request and previews the pilots' levels.
@@ -86,7 +87,31 @@
   var maxPlayers = Math.min(4, Math.max(1, parseInt(wiz.dataset.maxPlayers, 10) || 1));
   var minPlayers = Math.min(maxPlayers, Math.max(1, parseInt(wiz.dataset.minPlayers, 10) || 1));
   var asksPlayers = minPlayers < maxPlayers;
-  var lead = 1 + (asksPlayers ? 1 : 0); // steps before the pilots: the force's name, then the player count when it is asked
+  // A Hot Spots command (data-max-scale) starts at a Scale chosen from 1 to the campaign's max_scale, asked for when there is more than one.
+  var maxScale = parseInt(wiz.dataset.maxScale, 10) || 0;
+  var asksScale = maxScale > 1;
+  var scale = 1;
+  // ...and in one of the campaign's regions (data-regions), asked for when there are several.
+  var regions = JSON.parse(wiz.dataset.regions || 'null') || [];
+  var asksRegion = regions.length > 1;
+  var region = regions.length === 1 ? regions[0] : '';
+  // ...and of a faction (data-factions: [{name, era, regions, icon}], rows with their emblems of those of the region it starts in, the book's backgrounds,
+  // or with its box ticked of both books) whose units its purchases offer, or Custom (every unit of the campaign's era, data-era).
+  var factions = JSON.parse(wiz.dataset.factions || 'null') || [];
+  var asksFaction = factions.length > 0;
+  var faction = ''; // the faction's name, 'Custom', or '' until chosen
+  var regionStep = asksRegion ? 1 : -1;
+  var factionStep = asksFaction ? 1 + (asksRegion ? 1 : 0) : -1;
+  var scaleStep = asksScale ? 1 + (asksRegion ? 1 : 0) + (asksFaction ? 1 : 0) : -1;
+  var playersStep = asksPlayers ? 1 + (asksRegion ? 1 : 0) + (asksFaction ? 1 : 0) + (asksScale ? 1 : 0) : -1;
+  // Steps before the pilots: the force's name, then the region, the faction, the Scale and the player count when they are asked.
+  var lead = 1 + (asksRegion ? 1 : 0) + (asksFaction ? 1 : 0) + (asksScale ? 1 : 0) + (asksPlayers ? 1 : 0);
+  // The unit search's filter: the chosen faction in its era, Custom the era alone, or the campaign's own.
+  function searchFilter() {
+    if (!asksFaction) return { faction: wiz.dataset.faction, era: wiz.dataset.era };
+    for (var i = 0; i < factions.length; i++) if (factions[i].name === faction) return { faction: factions[i].name, era: factions[i].era };
+    return { faction: '', era: wiz.dataset.era };
+  }
   var forceName = '';
   var players = minPlayers;
   var total = lead + pilotCount + 1;
@@ -126,8 +151,17 @@
   // force already built there). picks are the mechs picked, one entry per mech (a design can be picked more than once).
   var hangarMode = 'build';
   var picks = [];
-  var maxBV = parseInt(wiz.dataset.maxBv, 10) || 0;
+  var baseBV = parseInt(wiz.dataset.maxBv, 10) || 0;
+  var baseMaxMechs = parseInt(wiz.dataset.maxMechs, 10) || 0;
+  var baseWarchest = parseInt(wiz.dataset.warchest, 10) || 0;
   var minMechs = parseInt(wiz.dataset.minMechs, 10) || 0;
+  var maxBV = baseBV, maxMechs = baseMaxMechs;
+  // The starting limits at the Scale chosen (a campaign without Scales keeps its own).
+  function applyScale() {
+    var n = maxScale ? scale : 1;
+    maxBV = baseBV * n;
+    maxMechs = baseMaxMechs * n;
+  }
   var unitSearch = null, picksBox = null, pickSummary = null;
   var search = { query: '', all: false }; // the unit search's query and faction box, kept across its redraws (Back and forward, a reload)
   var step = 0;
@@ -169,6 +203,117 @@
     var show = Dom.players(pick, minPlayers, maxPlayers, function (n) { players = n; show(players); saveState(); });
     show(players);
     body.appendChild(pick);
+  }
+
+  // A Hot Spots command's region: where it starts (it can move later by paying for the jumps).
+  function renderRegionStep() {
+    title.textContent = 'Where do you start?';
+    body.textContent = '';
+    body.appendChild(el('p', 'muted', 'Choose the region your command starts in and takes its first contract. You can move to another later by paying for the jumps.'));
+    optionRows('wiz-region', 'Starting region', regions.map(function (name) { return { name: name, sub: 'Hot Spots: ' + name }; }), region, function (name) {
+      region = name; updateNext(); saveState();
+    });
+  }
+
+  // optionRows puts a choice of one as rows (an emblem when given, a name and a line under it) in a list that scrolls on its own (Dom.scrollCue), so a
+  // long list keeps the dialog's height; onPick gets the name picked.
+  function optionRows(id, label, rows, picked, onPick) {
+    var list = el('div', 'wiz-option-list');
+    list.id = id;
+    list.setAttribute('role', 'radiogroup');
+    list.setAttribute('aria-label', label);
+    var cue = Dom.scrollCue(list, '.option-row');
+    rows.forEach(function (o) {
+      var on = picked === o.name;
+      var row = el('button', 'option-row' + (on ? ' active' : ''));
+      row.type = 'button';
+      row.setAttribute('role', 'radio');
+      row.setAttribute('aria-checked', on ? 'true' : 'false');
+      row.dataset.option = o.name;
+      if (o.icon) {
+        var img = document.createElement('img');
+        img.src = o.icon; img.alt = ''; img.width = 40; img.height = 40;
+        row.appendChild(img);
+      }
+      var text = el('span', 'option-text');
+      text.appendChild(el('b', null, o.name));
+      if (o.sub) text.appendChild(el('span', 'option-sub', o.sub));
+      row.appendChild(text);
+      row.addEventListener('click', function () {
+        list.querySelectorAll('.option-row').forEach(function (r) {
+          var hit = r === row;
+          r.classList.toggle('active', hit);
+          r.setAttribute('aria-checked', hit ? 'true' : 'false');
+        });
+        onPick(o.name);
+      });
+      list.appendChild(row);
+    });
+    body.appendChild(cue.wrap);
+    body.appendChild(cue.more);
+    requestAnimationFrame(function () {
+      var on = list.querySelector('.option-row.active');
+      if (on) on.scrollIntoView({ block: 'nearest' });
+      cue.update();
+    });
+  }
+
+  var anyRegion = false; // the faction step's box: every background of both books, not only the starting region's
+  function regionFactions() {
+    if (anyRegion) return factions;
+    return factions.filter(function (f) { return !f.regions || !f.regions.length || f.regions.indexOf(region) >= 0; });
+  }
+  function factionOffered() {
+    return faction === 'Custom' || regionFactions().some(function (f) { return f.name === faction; });
+  }
+  function renderFactionStep() {
+    if (faction && !factionOffered()) faction = ''; // the region changed
+    title.textContent = 'Choose your faction';
+    body.textContent = '';
+    body.appendChild(el('p', 'muted', 'Your command\u2019s background decides the units you buy by default: those your faction fields. Choose Custom to buy from every unit of the ' +
+      wiz.dataset.era + ' era. The search can always show every unit.'));
+    var rows = regionFactions().map(function (f) {
+      return { name: f.name, icon: f.icon, sub: f.era + ' era units' };
+    }).concat([{ name: 'Custom', icon: wiz.dataset.customIcon, sub: 'Every unit of the ' + wiz.dataset.era + ' era' }]);
+    optionRows('wiz-faction', 'Faction', rows, faction, function (name) {
+      faction = name;
+      search = { query: search.query, all: false };
+      updateNext(); saveState();
+    });
+    var box = el('label', 'check themed-check wiz-any-region');
+    var tick = document.createElement('input');
+    tick.type = 'checkbox'; tick.className = 'themed-box'; tick.id = 'wiz-any-region'; tick.checked = anyRegion;
+    tick.addEventListener('change', function () { anyRegion = tick.checked; renderFactionStep(); updateNext(); saveState(); });
+    box.appendChild(tick);
+    box.appendChild(el('span', null, 'Show the backgrounds of both books, not only the ' + region + '\u2019s'));
+    body.appendChild(box);
+  }
+
+  // A Hot Spots command's Scale: what it starts with at each, shown beside the picker.
+  function renderScaleStep() {
+    title.textContent = 'Choose your Scale';
+    body.textContent = '';
+    body.appendChild(el('p', 'muted', 'Scale is the size of your command: the BV and the number of units you bring to a contract and a track. A new mercenary command starts at Scale 1; a larger group sharing one command may start higher. Each Scale gives up to ' + number(baseBV) + ' BV of \u2019Mechs, up to ' + baseMaxMechs + ' of them, and ' + number(baseWarchest) + ' SP in the warchest.'));
+    var pick = el('div', 'deploy-players-pick');
+    var summary = el('p', 'hc-summary scale-summary');
+    var show = Dom.players(pick, 1, maxScale, function (n) {
+      scale = n; applyScale(); show(scale); paint();
+      check = { link: '', state: 'idle', message: '', result: null }; // a linked hangar is checked again, at the new Scale
+      updateNext();
+    }, ['Scale', 'Scale']);
+    function paint() {
+      summary.textContent = '';
+      [[number(maxBV), ' BV of \u2019Mechs'], [minMechs + '\u2013' + maxMechs, ' \u2019Mechs'], [number(baseWarchest * scale), ' SP warchest']].forEach(function (part) {
+        var span = el('span');
+        span.appendChild(el('b', null, part[0]));
+        span.appendChild(document.createTextNode(part[1]));
+        summary.appendChild(span);
+      });
+    }
+    show(scale);
+    paint();
+    body.appendChild(pick);
+    body.appendChild(summary);
   }
 
   function renderPilot(idx) {
@@ -297,7 +442,7 @@
   // the player has since changed is ignored.
   function runCheck(link) {
     var seq = ++checkSeq;
-    fetch('/api/campaign/hangar-check?campaign=' + encodeURIComponent(wiz.dataset.campaign) + '&hangar=' + encodeURIComponent(link), {
+    fetch('/api/campaign/hangar-check?campaign=' + encodeURIComponent(wiz.dataset.campaign) + (maxScale ? '&scale=' + scale : '') + '&hangar=' + encodeURIComponent(link), {
       credentials: 'same-origin',
       cache: 'no-store'
     }).then(function (res) {
@@ -516,6 +661,7 @@
   function buildProblem() {
     if (!picks.length) return 'Pick the mechs of your starting force.';
     if (minMechs && picks.length < minMechs) return 'You need at least ' + minMechs + ' mechs (you have ' + picks.length + ').';
+    if (maxMechs && picks.length > maxMechs) return 'You may start with at most ' + maxMechs + ' mechs (you have ' + picks.length + ').';
     if (maxBV && picksBV() > maxBV) return 'Your force totals ' + number(picksBV()) + ' BV, over the ' + number(maxBV) + ' BV starting limit.';
     return '';
   }
@@ -523,9 +669,10 @@
     if (!picksBox) return;
     picksBox.textContent = '';
     pickSummary.textContent = '';
-    var mechs = el('span', minMechs && picks.length < minMechs ? 'bad' : null);
+    var mechs = el('span', (minMechs && picks.length < minMechs) || (maxMechs && picks.length > maxMechs) ? 'bad' : null);
     mechs.appendChild(el('b', null, String(picks.length)));
-    mechs.appendChild(document.createTextNode((picks.length === 1 ? ' mech' : ' mechs') + (minMechs ? ' (at least ' + minMechs + ')' : '')));
+    var range = minMechs && maxMechs ? ' (' + minMechs + ' to ' + maxMechs + ')' : minMechs ? ' (at least ' + minMechs + ')' : maxMechs ? ' (at most ' + maxMechs + ')' : '';
+    mechs.appendChild(document.createTextNode((picks.length === 1 ? ' mech' : ' mechs') + range));
     pickSummary.appendChild(mechs);
     var bv = el('span', maxBV && picksBV() > maxBV ? 'bad' : null);
     bv.appendChild(el('b', null, number(picksBV())));
@@ -541,11 +688,13 @@
   }
   function renderBuild() {
     var limits = [];
-    if (minMechs) limits.push('at least ' + minMechs + ' mechs');
+    if (minMechs && maxMechs) limits.push(minMechs + ' to ' + maxMechs + ' mechs');
+    else if (minMechs) limits.push('at least ' + minMechs + ' mechs');
+    else if (maxMechs) limits.push('at most ' + maxMechs + ' mechs');
     if (maxBV) limits.push('up to ' + number(maxBV) + ' BV in all');
     body.appendChild(el('p', 'muted', 'Pick the mechs of your starting force' + (limits.length ? ': ' + limits.join(', ') : '') + '. Click a mech to add it, and again to add another of it; right-click it to take one off. Each starts fully repaired, with an unnamed 4/5 pilot.'));
     unitSearch = UnitSearch.create({
-      campaign: wiz.dataset.campaign, faction: wiz.dataset.faction, era: wiz.dataset.era, idPrefix: 'wiz-units',
+      campaign: wiz.dataset.campaign, faction: searchFilter().faction, era: searchFilter().era, idPrefix: 'wiz-units',
       onChange: function () { search = unitSearch.state(); saveState(); },
       decorate: function (row, u) { var n = pickCount(u.unit); if (n) { row.picked = true; row.badge = n === 1 ? 'In force' : n + ' in force'; } },
       onPick: function (u) { picks.push(u); renderPicks(); unitSearch.repaint(); updateNext(); },
@@ -568,7 +717,7 @@
 
   function render() {
     error.textContent = '';
-    if (step === 0) renderForceStep(); else if (asksPlayers && step === 1) renderPlayersStep(); else if (step - lead < pilotCount) renderPilot(step - lead); else renderHangar();
+    if (step === 0) renderForceStep(); else if (step === regionStep) renderRegionStep(); else if (step === factionStep) renderFactionStep(); else if (step === scaleStep) renderScaleStep(); else if (step === playersStep) renderPlayersStep(); else if (step - lead < pilotCount) renderPilot(step - lead); else renderHangar();
     count.textContent = 'Step ' + (step + 1) + ' of ' + total;
     bar.style.width = ((step + 1) / total * 100) + '%';
     progress.setAttribute('aria-valuemax', total);
@@ -595,7 +744,9 @@
   function problem() { return problemAt(step); }
   function problemAt(step) {
     if (step === 0) return forceName.trim() ? '' : 'Name your force.';
-    if (asksPlayers && step === 1) return '';
+    if (step === regionStep) return region ? '' : 'Choose where your command starts.';
+    if (step === factionStep) return faction && factionOffered() ? '' : 'Choose your faction, or Custom.';
+    if (step === scaleStep || step === playersStep) return '';
     if (step >= lead + pilotCount && hangarMode === 'build') return buildProblem();
     if (step >= lead + pilotCount) {
       var bad = hangarProblem(hangar);
@@ -618,6 +769,9 @@
 
   function submit() {
     var parts = ['campaign=' + encodeURIComponent(wiz.dataset.campaign), 'force_name=' + encodeURIComponent(forceName.trim()), 'players=' + players];
+    if (maxScale) parts.push('scale=' + scale);
+    if (region) parts.push('region=' + encodeURIComponent(region));
+    if (faction) parts.push('faction=' + encodeURIComponent(faction));
     if (hangarMode === 'build') picks.forEach(function (u) { parts.push('unit=' + encodeURIComponent(u.unit)); });
     else parts.push('hangar=' + encodeURIComponent(canonicalHangar(hangar) || hangar.trim()));
     pilots.forEach(function (p, idx) {
@@ -655,7 +809,7 @@
   document.addEventListener('visibilitychange', function () { if (!document.hidden) comingBack(); });
 
   // ---- The wizard in the URL (#start=...)
-  // { v: 1, s: step, f: force name, n: players, p: [{ n: name, i: portrait, a: [SP per ladder, in the ladders' order], e: [Edge abilities] }], m: 'b' (build) or
+  // { v: 1, s: step, f: force name, n: players, sc: a Hot Spots command's Scale, r: its region, fa: its faction, ar: 1 when it offers both books' backgrounds, p: [{ n: name, i: portrait, a: [SP per ladder, in the ladders' order], e: [Edge abilities] }], m: 'b' (build) or
   // 'l' (link), u: [[unit ID, how many], ...] (the picks in order, runs of one ID counted), l: the link, q: the search's query, all: 1 when the faction box is
   // unticked }.
   function encode(o) { return btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
@@ -670,6 +824,10 @@
   }
   function snapshot() {
     var o = { v: 1, s: step, f: forceName, n: players };
+    if (maxScale) o.sc = scale;
+    if (asksRegion && region) o.r = region;
+    if (asksFaction && faction) o.fa = faction;
+    if (anyRegion) o.ar = 1;
     o.p = pilots.map(function (p) {
       return { n: p.name, i: p.portrait, a: ladders.map(function (l) { return p.sp[l.key]; }), e: p.abilities };
     });
@@ -701,6 +859,11 @@
   function restore(d) {
     forceName = str(d.f, 40);
     players = Math.max(minPlayers, Math.min(maxPlayers, parseInt(d.n, 10) || minPlayers));
+    scale = maxScale ? Math.max(1, Math.min(maxScale, parseInt(d.sc, 10) || 1)) : 1;
+    if (asksRegion) region = regions.indexOf(d.r) >= 0 ? d.r : '';
+    anyRegion = !!d.ar;
+    if (asksFaction) faction = d.fa === 'Custom' || factions.some(function (f) { return f.name === d.fa; }) ? d.fa : '';
+    applyScale();
     var saved = Array.isArray(d.p) ? d.p : [];
     var exists = {}, claimed = {};
     portraits.forEach(function (q) { exists[q.file] = true; });

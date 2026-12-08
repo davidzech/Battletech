@@ -126,7 +126,10 @@ func (s *Server) keyCampaign(r *http.Request, seed, key string) (*content.Campai
 	if err != nil {
 		log.Printf("load the run %s: %v", key, err)
 	}
-	return c.ForRun(key, run.RunID), true
+	if run.Campaign == "" {
+		return c.ForRun(key, run.RunID), true
+	}
+	return runCampaign(c, run), true
 }
 
 // startedRun loads the seed's account, which must be named, and its run of the campaign, which must be started: what every campaign endpoint needs. It

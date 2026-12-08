@@ -1,8 +1,8 @@
-{{define "content"}}<div class="page-head">{{template "crest" .}}<p class="kicker">Classic BattleTech</p>
+{{define "content"}}<div class="page-head">{{template "crest" .}}<p class="kicker">{{.Campaign.KindLabel}}</p>
 <h1 class="bt-title">{{.Campaign.Label}}</h1></div>
 {{if .Campaign.ImageURL}}<figure class="scenario-art campaign-art"><div class="scenario-art-pic"><img src="{{.Campaign.ImageURL}}" alt=""></div></figure>
 {{end}}{{if .Campaign.Problems}}<section class="campaign-problems" role="alert"><h2>Problems in this campaign&rsquo;s files</h2><ul>{{range .Campaign.Problems}}<li><code>{{.}}</code></li>{{end}}</ul></section>
-{{end}}<p class="classic-actions"><a class="button button-outline" id="preview-open" href="{{.Campaign.Base}}">Preview Campaign</a></p>
+{{end}}{{if not .Campaign.HotSpots}}<p class="classic-actions"><a class="button button-outline" id="preview-open" href="{{.Campaign.Base}}">Preview Campaign</a></p>{{end}}
 <h2>Your forces</h2>
 {{if .Cards}}<ul class="cards plain classic-forces" id="classic-forces">
 {{range .Cards}}<li><a class="card" href="{{.URL}}"><span class="name">{{.Name}}<span class="sub">{{.Sub}}</span></span><span class="go">Open &rsaquo;</span></a></li>
@@ -14,14 +14,20 @@
 <h2>Start a new force</h2>
 <p class="muted">How {{.Campaign.Label}} begins:</p>
 <ul class="start-rules">
-{{if or .Campaign.StartingMinMechs .Campaign.StartingBV}}<li>Your hangar holds {{if .Campaign.StartingMinMechs}}<b>at least {{.Campaign.StartingMinMechs}} mechs</b>{{end}}{{if and .Campaign.StartingMinMechs .Campaign.StartingBV}}, totalling {{end}}{{if .Campaign.StartingBV}}<b>up to {{.Campaign.StartingBVText}} BV</b>{{end}} (base BV, whatever the pilots&rsquo; skills).</li>
+{{if .Campaign.HotSpots}}<li>You choose the command&rsquo;s <b>Scale, 1 to {{.Campaign.MaxScale}}</b>. Each Scale is <b>up to {{.Campaign.StartingBVText}} BV</b> of 'Mechs (base BV, whatever the pilots&rsquo; skills), <b>{{.Campaign.StartingMinMechs}} to {{.Campaign.StartingMaxMechs}} 'Mechs</b> and <b>{{.Campaign.StartingWarchestText}} SP</b> in the warchest: a Scale 2 command starts with up to {{(.Campaign.AtScale 2).StartingBVText}} BV of 'Mechs, {{.Campaign.StartingMinMechs}} to {{(.Campaign.AtScale 2).StartingMaxMechs}} of them, and {{(.Campaign.AtScale 2).StartingWarchestText}} SP.</li>
+<li>You choose where it starts{{if .Campaign.StartRegions}}: {{range $i, $r := .Campaign.StartRegions}}{{if $i}} or {{end}}<b>{{$r}}</b>{{end}}{{end}}. It can move later by paying for the jumps.</li>
+{{if .Campaign.Factions}}<li>You choose its background, the faction whose units you buy by default, from its region&rsquo;s{{range $r := .Campaign.StartRegions}} ({{$r}}: {{range $i, $f := $.Campaign.FactionsIn $r}}{{if $i}}, {{end}}{{$f.Name}}{{end}}){{end}} or, if you like, either book&rsquo;s, or Custom (every unit of the {{.Campaign.AvailabilityEra}} era).</li>
+{{end}}
+<li>You create <b>{{.Campaign.StartingNamedPilots}} named pilots</b>, each allocating <b>{{.Campaign.StartingPilotSP}} SP</b>, and the command starts with a <b>Reputation of {{.Campaign.StartingReputation}}</b>.</li>
+<li>You name your command, then pick its 'Mechs from the unit list (or link a force you already built in MekBay, which the site copies).</li>
+{{else}}{{if or .Campaign.StartingMinMechs .Campaign.StartingBV}}<li>Your hangar holds {{if .Campaign.StartingMinMechs}}<b>at least {{.Campaign.StartingMinMechs}} mechs</b>{{end}}{{if and .Campaign.StartingMinMechs .Campaign.StartingBV}}, totalling {{end}}{{if .Campaign.StartingBV}}<b>up to {{.Campaign.StartingBVText}} BV</b>{{end}} (base BV, whatever the pilots&rsquo; skills).</li>
 {{end}}{{if .Campaign.StartingNamedPilots}}<li>You create <b>{{.Campaign.StartingNamedPilots}} named pilots</b>, each allocating <b>{{.Campaign.StartingPilotSP}} SP</b>.</li>
 {{end}}{{if .Campaign.StartingWarchest}}<li>Your warchest starts at <b>{{.Campaign.StartingWarchestText}} SP</b>.</li>
 {{end}}<li>You name your force, then pick the mechs it fields from the unit list (or link a force you already built in MekBay, which the site copies).</li>
-</ul>
+{{end}}</ul>
 <p class="downloads"><button type="button" class="button" id="wizard-open">New force</button></p>
 </section>
-<dialog id="start-wizard" class="wizard" aria-labelledby="wiz-title" data-campaign="{{.Campaign.Slug}}" data-first-rank="{{.Campaign.FirstRank}}" data-max-bv="{{.Campaign.StartingBV}}" data-min-mechs="{{.Campaign.StartingMinMechs}}" data-faction="{{.Campaign.AvailabilityFaction}}" data-era="{{.Campaign.AvailabilityEra}}" data-pilots="{{.Campaign.StartingNamedPilots}}" data-min-players="{{.Campaign.MinPlayers}}" data-max-players="{{.Campaign.MaxPlayers}}" data-sp="{{.Campaign.StartingPilotSP}}" data-ladders="{{.Ladders}}" data-portraits="{{.Portraits}}" data-abilities="{{.Abilities}}">
+<dialog id="start-wizard" class="wizard" aria-labelledby="wiz-title" data-campaign="{{.Campaign.Slug}}" data-first-rank="{{.Campaign.FirstRank}}" data-max-bv="{{.Campaign.StartingBV}}" data-min-mechs="{{.Campaign.StartingMinMechs}}" data-max-mechs="{{.Campaign.StartingMaxMechs}}" data-max-scale="{{.Campaign.MaxScale}}" data-regions="{{.Campaign.StartRegionsJSON}}" data-factions="{{.FactionsJSON}}" data-custom-icon="/static/emblem.png" data-warchest="{{.Campaign.StartingWarchest}}" data-faction="{{.Campaign.AvailabilityFaction}}" data-era="{{.Campaign.AvailabilityEra}}" data-pilots="{{.Campaign.StartingNamedPilots}}" data-min-players="{{.Campaign.MinPlayers}}" data-max-players="{{.Campaign.MaxPlayers}}" data-sp="{{.Campaign.StartingPilotSP}}" data-ladders="{{.Ladders}}" data-portraits="{{.Portraits}}" data-abilities="{{.Abilities}}">
   <form id="wiz-form" autocomplete="off" novalidate>
     <h2 id="wiz-title"></h2>
     <div id="wiz-body"></div>

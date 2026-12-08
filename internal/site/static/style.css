@@ -1133,6 +1133,19 @@ a.unit-link.tip-open { color: var(--accent); }
 .rec-warchest { display: flex; flex-wrap: wrap; align-items: end; gap: 0.6rem; margin: 0.8rem 0; padding: 0.6rem 0.5rem; background: var(--bg); border: 1px solid var(--line); }
 .rec-warchest label { display: grid; gap: 0.3rem; font: 700 0.75rem var(--display); letter-spacing: 0.08em; text-transform: uppercase; }
 .rec-warchest input { width: 10rem; }
+.rec-warchest select { width: 12rem; margin-top: 0; }
+.wiz-option-list { display: flex; flex-direction: column; gap: 0.35rem; max-height: 17rem; overflow-y: auto; margin: 0.6rem 0 0.3rem; padding-right: 0.2rem; }
+dialog button.option-row { display: flex; align-items: center; gap: 0.8rem; width: 100%; min-height: 3.4rem; padding: 0.45rem 0.7rem; text-align: left; text-transform: none; letter-spacing: normal; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 0; cursor: pointer; }
+dialog button.option-row:hover { border-color: var(--accent); color: var(--text); }
+dialog button.option-row.active { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); background: var(--panel-2); }
+.option-row img { flex: none; width: 40px; height: 40px; object-fit: contain; }
+.option-text { display: flex; flex-direction: column; gap: 0.1rem; }
+.option-text b { font: 700 1rem var(--display); letter-spacing: 0.04em; text-transform: uppercase; }
+dialog button.option-row.active .option-text b { color: var(--accent); }
+.option-sub { font-size: 0.85rem; color: var(--muted); }
+.wiz-any-region { display: flex; margin-top: 0.5rem; }
+.faction-value { display: inline-flex; align-items: center; gap: 0.45rem; }
+.faction-value img { width: 28px; height: 28px; object-fit: contain; }
 #number-input { width: 10rem; }
 .records-list img { flex: none; width: 2.5rem; height: 2.5rem; object-fit: cover; object-position: top; }
 .rec-name { flex: 1; min-width: 0; font: 700 1rem var(--display); letter-spacing: 0.05em; text-transform: uppercase; overflow-wrap: anywhere; }

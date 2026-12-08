@@ -62,7 +62,7 @@ func reconfigureProvided(h mekbay.HangarForce, c *content.Campaign, sc *content.
 		return h, "Each reconfigured mech needs a variant."
 	}
 	var available map[string]bool
-	if c != nil && c.AvailabilityFaction != "" && c.AvailabilityEra != "" {
+	if c != nil && c.AvailabilityEra != "" {
 		available = catalog.Available(c.AvailabilityFaction, c.AvailabilityEra)
 	}
 	out := h
