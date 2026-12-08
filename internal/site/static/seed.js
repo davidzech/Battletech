@@ -77,7 +77,12 @@
   }
 
   function openDialog(step) {
-    if (!dialog.open) dialog.showModal();
+    if (!dialog.open) {
+      // Edits left when the dialog was closed are dropped: it opens on the seed in use and the account's saved name.
+      input.value = seed;
+      accountInput.value = accountInput.defaultValue;
+      dialog.showModal();
+    }
     showStep(step);
   }
 
@@ -95,33 +100,11 @@
     });
   }
 
-  // The seed box is a password box so password managers save it (see layout.html); Show reveals it, and a new random seed is shown so it can be noted.
-  var showBtn = document.getElementById('seed-show');
-  function reveal(on) {
-    input.type = on ? 'text' : 'password';
-    showBtn.textContent = on ? 'Hide' : 'Show';
-    showBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
-  }
-  showBtn.addEventListener('click', function () { reveal(input.type === 'password'); input.focus(); });
-
-  // Chrome and Edge save a credential handed to them; Safari has no PasswordCredential and offers to save the seed when the page reloads after the form's submit.
-  function storeCredential() {
-    if (!window.PasswordCredential || !navigator.credentials) return Promise.resolve();
-    try {
-      var name = document.getElementById('seed-user').value;
-      var cred = new PasswordCredential({ id: name, password: input.value, name: name });
-      // Never let a browser that sits on the request keep the page from reloading.
-      var late = new Promise(function (done) { setTimeout(done, 1500); });
-      return Promise.race([navigator.credentials.store(cred).catch(function () {}), late]);
-    } catch (e) { return Promise.resolve(); }
-  }
-
   input.addEventListener('input', function () { sanitize(); seedError.textContent = ''; });
   accountInput.addEventListener('input', function () { setupError.textContent = ''; });
 
   document.getElementById('seed-random').addEventListener('click', function () {
     input.value = randomSeed();
-    reveal(true);
     seedError.textContent = '';
     input.focus();
   });
@@ -154,7 +137,7 @@
         // the new one. The setup step opens again after the reload (the skip belonged to the old seed).
         if (data.configured || (seed && input.value !== seed)) {
           try { sessionStorage.removeItem('seedSkipped'); } catch (e) {}
-          storeCredential().then(function () { location.reload(); });
+          location.reload();
           return;
         }
         seed = input.value;
@@ -172,12 +155,7 @@
     var body = 'account=' + encodeURIComponent(account);
     post('/api/account', body)
       .then(function (res) {
-        if (res.ok) {
-          // The seed is saved under the account's name, now that it has one.
-          document.getElementById('seed-user').value = account;
-          storeCredential().then(function () { location.reload(); });
-          return;
-        }
+        if (res.ok) { location.reload(); return; }
         return res.text().then(function (t) { setupError.textContent = t.trim() || 'Could not save the account.'; });
       }, function () { setupError.textContent = 'Could not reach the server.'; });
   });
@@ -192,12 +170,18 @@
   });
   var unlink = document.getElementById('discord-unlink');
   if (unlink) unlink.addEventListener('click', function () {
-    unlink.disabled = true;
-    post('/api/discord/unlink', '').then(function (res) {
-      if (res.ok) { location.reload(); return; }
-      unlink.disabled = false;
-      return res.text().then(function (t) { setupError.textContent = t.trim() || 'Could not unlink Discord.'; });
-    }, function () { unlink.disabled = false; setupError.textContent = 'Could not reach the server.'; });
+    Confirm.ask({
+      title: 'Unlink Discord?',
+      message: 'Signing in with Discord will no longer open this account. Keep your seed: it is then the only way back in.',
+      confirmLabel: 'Unlink Discord',
+      danger: true,
+      action: function () {
+        return post('/api/discord/unlink', '').then(function (res) {
+          if (res.ok) return '';
+          return res.text().then(function (t) { return t.trim() || 'Could not unlink Discord.'; });
+        }, function () { return 'Could not reach the server.'; });
+      }
+    }).then(function (ok) { if (ok) location.reload(); });
   });
 
   document.getElementById('seed-cancel').addEventListener('click', close);

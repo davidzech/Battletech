@@ -7,6 +7,7 @@
 <script>document.documentElement.classList.add('js')</script>
 <script src="/static/dom.js"></script>
 <script src="/static/wizardkeys.js" defer></script>
+<script src="/static/confirm.js" defer></script>
 {{if .DevReload}}<script src="/static/devreload.js"></script>{{end}}
 <link rel="icon" type="image/png" href="/static/favicon.png">
 <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
@@ -25,23 +26,18 @@
 {{template "content" .}}
 </main>
 <dialog id="seed-dialog" aria-labelledby="seed-title" data-seed="{{.Seed}}" data-configured="{{if .Play.Configured}}1{{end}}">
-  <form id="seed-form" novalidate>
+  <form id="seed-form" autocomplete="off" novalidate>
     <h2 id="seed-title">{{if .Seed}}Your seed{{else}}Choose a seed{{end}}</h2>
     <p>Your seed is the key to your campaign progress: anyone who has it can see and change your playthrough, so keep it somewhere safe. Enter the same seed on another device to continue there{{if .Discord}}, or sign in with Discord there{{end}}.</p>
     <label for="seed-input">Seed <span class="muted">(16 to 32 lowercase letters and digits)</span></label>
-    {{/* The seed is the account's password: a password box with a username beside it lets Safari's iCloud Keychain (and other password managers) save it and
-         fill it in on the player's other devices. The username is the account's name, so a saved seed is told apart from another. Keep "new" out of the
-         label: Safari takes the form for a sign-up and pops up Use Strong Password. */}}
-    <input id="seed-user" type="text" name="username" value="{{if .Play.AccountName}}{{.Play.AccountName}}{{else}}BattleTech seed{{end}}" autocomplete="username" tabindex="-1" aria-hidden="true" hidden>
     <div class="seed-row">
-      <input id="seed-input" type="password" name="seed" value="{{.Seed}}" minlength="8" maxlength="32" pattern="[a-z0-9]{8,32}" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" required>
-      <button type="button" id="seed-show" aria-controls="seed-input" aria-pressed="false">Show</button>
+      <input id="seed-input" name="seed" value="{{.Seed}}" minlength="8" maxlength="32" pattern="[a-z0-9]{8,32}" inputmode="text" autocapitalize="off" autocorrect="off" spellcheck="false" required>
       <button type="button" id="seed-random">Random</button>
       <button type="button" id="seed-copy">Copy</button>
     </div>
     <p id="seed-error" class="form-error" role="alert"></p>
-    {{if .Discord}}{{if .DiscordName}}<p class="discord-status muted" id="discord-status">Linked to Discord as <b>{{.DiscordName}}</b>: signing in with Discord opens this account. A seed you change to takes the link with it.</p>
-    {{else}}<p class="discord-row"><a class="button discord-button" id="discord-signin" data-discord href="/auth/discord">Sign in with Discord</a> <span class="muted">No seed needed: Discord remembers it for you.</span></p>{{end}}{{end}}
+    {{if .Discord}}{{if .DiscordName}}<p class="discord-status muted" id="discord-status">Linked to Discord as <b>{{.DiscordName}}</b></p>
+    {{else}}<p class="discord-row"><a class="button discord-button" id="discord-signin" data-discord href="/auth/discord">Sign in with Discord</a> <span class="muted">Sign in with Discord to sync the seed value.</span></p>{{end}}{{end}}
     <div class="form-actions">
       <button type="submit" class="button">Use this seed</button>
       {{if .Seed}}<button type="button" id="open-setup">Account details</button>{{end}}
@@ -53,7 +49,7 @@
     <p>Your account holds everything tracked under this seed, across every campaign you run. Call it whatever you like; each campaign gets its own force name when you start it.</p>
     <label for="account-input">Account name</label>
     <input id="account-input" class="wide" name="account" value="{{.Play.AccountName}}" maxlength="40" placeholder="Your account name" autocomplete="off" spellcheck="false" required>
-    {{if and .Discord .Seed}}<p class="discord-row" id="discord-account">{{if .DiscordName}}Linked to Discord as <b>{{.DiscordName}}</b>. <button type="button" id="discord-unlink">Unlink Discord</button>{{else}}<a class="button button-outline discord-button" id="discord-link" data-discord href="/auth/discord?link=1">Link Discord</a> <span class="muted">Then sign in to this account with Discord on any device.</span>{{end}}</p>{{end}}
+    {{if and .Discord .Seed}}<p class="discord-row" id="discord-account">{{if .DiscordName}}<span>Linked to Discord as <b>{{.DiscordName}}</b></span> <button type="button" class="danger" id="discord-unlink">Unlink Discord</button>{{else}}<a class="button button-outline discord-button" id="discord-link" data-discord href="/auth/discord?link=1">Link Discord</a> <span class="muted">Then sign in to this account with Discord on any device.</span>{{end}}</p>{{end}}
     <p id="setup-error" class="form-error" role="alert"></p>
     <div class="form-actions">
       <button type="submit" class="button">Save account</button>

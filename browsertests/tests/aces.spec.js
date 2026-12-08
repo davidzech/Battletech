@@ -89,12 +89,12 @@ test('creates a force through the wizard', async ({ page }) => {
   await expect(cards.first()).toContainText('Steve');
   await expect(page.locator('.aces-co')).toHaveCount(0); // a commander is chosen for each sortie, not kept on the force
   await expect(cards.nth(1)).toContainText('Combat Vehicle');
-  // The forces list shows it: its numbers as stat boxes, the warchest first; no difficulty tags at Standard.
+  // The forces list shows it: its numbers as stat boxes, the warchest first, and its difficulty tags, Standard too.
   await page.goto('/aces/custom/');
   const card = page.locator('.aces-card', { hasText: 'Desert Rats' });
   await expect(card.locator('.aces-card-stat .aces-stat-label')).toHaveText(['Warchest', 'Sorties', 'Units', 'Pilots']);
   await expect(card.locator('.aces-card-stat.warchest b')).toHaveText('400 SP');
-  await expect(card.locator('.aces-card-tag')).toHaveCount(0);
+  await expect(card.locator('.aces-card-tag')).toHaveText(['PV Standard 100%', 'SP Standard 100%']);
   await expect(page.locator('h1')).toHaveText('Custom'); // the campaign's own list
 });
 

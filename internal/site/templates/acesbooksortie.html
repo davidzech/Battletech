@@ -32,7 +32,6 @@
 </section>
 {{else if and .Finale (eq .State "completed")}}<p class="muted">The finale: the campaign ended here, and the epilogue follows.</p>{{end}}
 {{end}}{{end}}{{with .AcesDeploy}}{{if eq $.AcesBook.Sortie.State "available"}}{{template "acesdeploy" .}}
-<script src="/static/confirm.js" defer></script>
 {{end}}{{end}}{{/* The unit rows (the opposing force's on every sortie page, the Start dialog's on an open one) and their cards. */}}
 <script src="/static/mechrow.js" defer></script>
 <script src="/static/unitcard.js" defer></script>

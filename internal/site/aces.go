@@ -188,7 +188,7 @@ func acesSetupJSON(campaign string) string {
 	return string(b)
 }
 
-// acesForceCard is one force on the /aces/ list: its name, its difficulty when not Standard (a tag per modifier, "PV Veteran 90%"), where it stands (the
+// acesForceCard is one force on the /aces/ list: its name, its difficulty (a tag per modifier, "PV Veteran 90%", shown for Standard too), where it stands (the
 // sortie in progress, else the next sorties its path offers, else the last logged), and its numbers as stat boxes, the warchest first.
 type acesForceCard struct {
 	URL, Name, Campaign string
@@ -293,9 +293,9 @@ func (s *Server) acesCampaignPage(w http.ResponseWriter, r *http.Request) {
 			if f.Campaign != c.ID {
 				continue
 			}
-			var diff []string // only what differs from Standard, the default
+			var diff []string // both modifiers, Standard too
 			for _, m := range []struct{ label, id string }{{"PV", f.PVLevel}, {"SP", f.SPLevel}} {
-				if d, ok := aces.DifficultyByID(m.id); ok && d.Percent != 100 {
+				if d, ok := aces.DifficultyByID(m.id); ok {
 					diff = append(diff, fmt.Sprintf("%s %s %d%%", m.label, d.Name, d.Percent))
 				}
 			}
