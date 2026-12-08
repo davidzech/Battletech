@@ -35,7 +35,7 @@
       <button type="button" id="seed-copy">Copy</button>
     </div>
     <p id="seed-error" class="form-error" role="alert"></p>
-    {{if .Discord}}{{if .DiscordName}}<p class="discord-status muted" id="discord-status">Linked to Discord as <b>{{.DiscordName}}</b>.</p>
+    {{if .Discord}}{{if .DiscordName}}<p class="discord-status muted" id="discord-status">Linked to Discord as <b>{{.DiscordName}}</b></p>
     {{else}}<p class="discord-row"><a class="button discord-button" id="discord-signin" data-discord href="/auth/discord">Sign in with Discord</a> <span class="muted">Sign in with Discord to sync the seed value.</span></p>{{end}}{{end}}
     <div class="form-actions">
       <button type="submit" class="button">Use this seed</button>
@@ -48,7 +48,7 @@
     <p>Your account holds everything tracked under this seed, across every campaign you run. Call it whatever you like; each campaign gets its own force name when you start it.</p>
     <label for="account-input">Account name</label>
     <input id="account-input" class="wide" name="account" value="{{.Play.AccountName}}" maxlength="40" placeholder="Your account name" autocomplete="off" spellcheck="false" required>
-    {{if and .Discord .Seed}}<p class="discord-row" id="discord-account">{{if .DiscordName}}Linked to Discord as <b>{{.DiscordName}}</b>. <button type="button" id="discord-unlink">Unlink Discord</button>{{else}}<a class="button button-outline discord-button" id="discord-link" data-discord href="/auth/discord?link=1">Link Discord</a> <span class="muted">Then sign in to this account with Discord on any device.</span>{{end}}</p>{{end}}
+    {{if and .Discord .Seed}}<p class="discord-row" id="discord-account">{{if .DiscordName}}<span>Linked to Discord as <b>{{.DiscordName}}</b></span> <button type="button" class="danger" id="discord-unlink">Unlink Discord</button>{{else}}<a class="button button-outline discord-button" id="discord-link" data-discord href="/auth/discord?link=1">Link Discord</a> <span class="muted">Then sign in to this account with Discord on any device.</span>{{end}}</p>{{end}}
     <p id="setup-error" class="form-error" role="alert"></p>
     <div class="form-actions">
       <button type="submit" class="button">Save account</button>
