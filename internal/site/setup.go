@@ -198,6 +198,9 @@ func (s *Server) startCampaign(w http.ResponseWriter, r *http.Request) {
 			when = " in " + content.MonthLabel(start.Month) + ","
 		}
 		line = fmt.Sprintf("Started %s %s (%s) in the %s%s at Scale %d, Reputation %d, with the named pilots %s and a warchest of %s SP.", as, forceName, content.FactionLabel(start.Faction), start.Location, when, start.Scale, start.Reputation, joinNames(names), format.Commas(c.StartingWarchest))
+		if start.Handicap {
+			line += " It plays with the handicap rule."
+		}
 	}
 	s.logHistory(r, id, c.Key, storage.HistoryCampaign, c.StartingWarchest, line)
 	// The first checkpoint: the campaign as it starts, which aborting the first mission rolls back to.
@@ -243,6 +246,12 @@ func hotSpotsStart(r *http.Request, c *content.Campaign, st *storage.Standing) (
 		return nil, errors.New("Choose your command's faction, or Custom.")
 	}
 	st.Scale, st.Month = c.StartingScale, c.StartMonth
+	// The optional handicap rule, when the campaign offers it.
+	if on := r.FormValue("handicap") == "1"; on && !c.HandicapOption {
+		return nil, errors.New("This campaign has no handicap rule.")
+	} else {
+		st.Handicap = on
+	}
 	return c.ForFaction(st.Faction), nil
 }
 

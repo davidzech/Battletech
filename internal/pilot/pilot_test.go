@@ -179,3 +179,24 @@ func TestStepPercent(t *testing.T) {
 		}
 	}
 }
+
+// A pilot's handicap is the level's handicap in each column, summed (p. 34's table: not cumulative within a column); a side's is its pilots' average,
+// rounded up.
+func TestHandicap(t *testing.T) {
+	for _, c := range []struct {
+		a    SPAllocation
+		want int
+	}{
+		{SPAllocation{}, 0},
+		{SPAllocation{EdgeTokens: 120, EdgeAbilities: 60}, 7}, // the book's example: 3 Edge tokens (5) and 1 ability (2)
+		{SPAllocation{Gunnery: 700, Piloting: 199}, 32},       // Gunnery 2 (28), Piloting 4 (4)
+		{SPAllocation{Gunnery: 2200, Piloting: 1200, EdgeTokens: 1100, EdgeAbilities: 900}, 88 + 48 + 44 + 36},
+	} {
+		if got := (NamedPilot{SP: c.a}).Handicap(); got != c.want {
+			t.Errorf("%+v: handicap %d, want %d", c.a, got, c.want)
+		}
+	}
+	if AverageHandicap(nil) != 0 || AverageHandicap([]int{18, 0}) != 9 || AverageHandicap([]int{7, 8}) != 8 {
+		t.Error("the average is rounded up")
+	}
+}

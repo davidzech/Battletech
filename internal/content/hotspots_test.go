@@ -24,7 +24,7 @@ func TestHotSpotsCampaign(t *testing.T) {
 		c.StartingNamedPilots != 2 || c.StartingPilotSP != 150 || c.PilotLimit() != 4 || c.RecruitCost != 150 || c.RecruitPilotSP != 0 || c.MVPSP != 20 {
 		t.Errorf("not the book's start: %+v", c)
 	}
-	if c.StartingScale != 1 || c.MaxScale != 3 || c.KindLabel() != "Hot Spots" || c.StartMonthLabel() != "April 3151" {
+	if c.StartingScale != 1 || c.MaxScale != 3 || c.KindLabel() != "Hot Spots" || c.StartMonthLabel() != "April 3151" || !c.HandicapOption {
 		t.Errorf("scale %d of %d, kind label %q, start %q", c.StartingScale, c.MaxScale, c.KindLabel(), c.StartMonthLabel())
 	}
 	if strings.Join(c.StartRegions, "|") != "Hinterlands|Draconis Reach" || c.StartRegionsJSON() != `["Hinterlands","Draconis Reach"]` {

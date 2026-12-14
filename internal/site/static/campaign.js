@@ -93,6 +93,9 @@
   var asksCommand = !!veteran;
   var command = asksCommand ? '' : 'standard'; // 'standard', 'veteran', or '' until chosen
   var basePilots = pilotCount, baseBudget = budget;
+  // ...and may play with the optional handicap rule (data-handicap-option), a box on that step.
+  var handicapOption = wiz.dataset.handicapOption === '1';
+  var handicap = false;
   var maxPilots = Math.max(basePilots, veteran ? veteran.namedPilots : 0);
   // ...and in one of the campaign's regions (data-regions), asked for when there are several.
   var regions = JSON.parse(wiz.dataset.regions || 'null') || [];
@@ -336,6 +339,15 @@
       check = { link: '', state: 'idle', message: '', result: null }; // a linked hangar is checked again, for the new command
       render(); // the step count follows the pilots this kind of command has
     });
+    if (handicapOption) {
+      var box = el('label', 'check themed-check wiz-handicap');
+      var tick = document.createElement('input');
+      tick.type = 'checkbox'; tick.className = 'themed-box'; tick.id = 'wiz-handicap'; tick.checked = handicap;
+      tick.addEventListener('change', function () { handicap = tick.checked; saveState(); });
+      box.appendChild(tick);
+      box.appendChild(el('span', null, 'Play with the handicap rule: your pilots\u2019 skills and Edge add up to a handicap, and in a track the side whose pilots\u2019 average is lower gets 20 BV for each point of the difference.'));
+      body.appendChild(box);
+    }
   }
 
   function renderPilot(idx) {
@@ -868,6 +880,7 @@
   function submit() {
     var parts = ['campaign=' + encodeURIComponent(wiz.dataset.campaign), 'force_name=' + encodeURIComponent(forceName.trim()), 'players=' + players];
     if (asksCommand) parts.push('command=' + command);
+    if (handicap) parts.push('handicap=1');
     if (region) parts.push('region=' + encodeURIComponent(region));
     if (faction) parts.push('faction=' + encodeURIComponent(faction));
     if (hangarMode === 'build') picks.forEach(function (u) { parts.push('unit=' + encodeURIComponent(u.unit)); });
@@ -907,7 +920,7 @@
   document.addEventListener('visibilitychange', function () { if (!document.hidden) comingBack(); });
 
   // ---- The wizard in the URL (#start=...)
-  // { v: 1, s: step, f: force name, n: players, c: a Hot Spots command's kind ('standard' or 'veteran'), r: its region, fa: its faction, ar: 1 when it offers both books' backgrounds, p: [{ n: name, i: portrait, a: [SP per ladder, in the ladders' order], e: [Edge abilities], h: a Veteran's pilot's share }], m: 'b' (build) or
+  // { v: 1, s: step, f: force name, n: players, c: a Hot Spots command's kind ('standard' or 'veteran'), hc: 1 when it plays with the handicap rule, r: its region, fa: its faction, ar: 1 when it offers both books' backgrounds, p: [{ n: name, i: portrait, a: [SP per ladder, in the ladders' order], e: [Edge abilities], h: a Veteran's pilot's share }], m: 'b' (build) or
   // 'l' (link), u: [[unit ID, how many], ...] (the picks in order, runs of one ID counted), l: the link, q: the search's query, all: 1 when the faction box is
   // unticked }.
   function encode(o) { return btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
@@ -923,6 +936,7 @@
   function snapshot() {
     var o = { v: 1, s: step, f: forceName, n: players };
     if (asksCommand && command) o.c = command;
+    if (handicap) o.hc = 1;
     if (asksRegion && region) o.r = region;
     if (asksFaction && faction) o.fa = faction;
     if (anyRegion) o.ar = 1;
@@ -960,6 +974,7 @@
     forceName = str(d.f, 40);
     players = Math.max(minPlayers, Math.min(maxPlayers, parseInt(d.n, 10) || minPlayers));
     if (asksCommand) command = d.c === 'standard' || d.c === 'veteran' ? d.c : '';
+    handicap = handicapOption && !!d.hc;
     if (asksRegion) region = regions.indexOf(d.r) >= 0 ? d.r : '';
     anyRegion = !!d.ar;
     if (asksFaction) faction = d.fa === 'Custom' || factions.some(function (f) { return f.name === d.fa; }) ? d.fa : '';

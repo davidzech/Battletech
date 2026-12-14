@@ -156,7 +156,9 @@ func TestStartHotSpotsCommand(t *testing.T) {
 		t.Errorf("its history: %+v %v", hist, err)
 	}
 
-	res = post(t, srv, "/api/campaign/start", startCommand("veteran", "Draconis Reach", nine[1:]...), cookie, srv.URL)
+	vetForm := startCommand("veteran", "Draconis Reach", nine[1:]...)
+	vetForm.Set("handicap", "1")
+	res = post(t, srv, "/api/campaign/start", vetForm, cookie, srv.URL)
 	if res.StatusCode != http.StatusNoContent || res.Header.Get("Location") != "/classic/hotspots/2/" {
 		t.Fatalf("a Veteran Command's start: %d %q", res.StatusCode, res.Header.Get("Location"))
 	}
@@ -168,7 +170,7 @@ func TestStartHotSpotsCommand(t *testing.T) {
 	if vet.RunID != "2" {
 		vet = runs[1]
 	}
-	if vet.Standing != (storage.Standing{Scale: 3, Reputation: 5, Location: "Draconis Reach", Faction: "Mercenary", Month: 3151*12 + 3}) || vet.Warchest != 6000 {
+	if vet.Standing != (storage.Standing{Scale: 3, Reputation: 5, Location: "Draconis Reach", Faction: "Mercenary", Month: 3151*12 + 3, Handicap: true}) || vet.Warchest != 6000 {
 		t.Errorf("the Veteran Command: %+v", vet)
 	}
 	pilots, err := store.Pilots(ctx, playthroughID(seed), vet.Campaign)
@@ -178,8 +180,17 @@ func TestStartHotSpotsCommand(t *testing.T) {
 	if h := runHangar(t, store, seed, vet.Campaign); len(h.Units) != 8 {
 		t.Errorf("its hangar: %d units", len(h.Units))
 	}
-	if hist, _ := store.History(ctx, playthroughID(seed), vet.Campaign); len(hist) != 1 || !strings.HasPrefix(hist[0].Text, "Started the Veteran Command Henshin Tigers (Mercenary) in the Draconis Reach in April 3151, at Scale 3, Reputation 5, with the named pilots Aiko, Damon, Kenji and Mira") {
+	if hist, _ := store.History(ctx, playthroughID(seed), vet.Campaign); len(hist) != 1 || !strings.HasPrefix(hist[0].Text, "Started the Veteran Command Henshin Tigers (Mercenary) in the Draconis Reach in April 3151, at Scale 3, Reputation 5, with the named pilots Aiko, Damon, Kenji and Mira") ||
+		!strings.HasSuffix(hist[0].Text, "It plays with the handicap rule.") {
 		t.Errorf("its history: %+v", hist)
+	}
+	// With the handicap rule, Manage shows each pilot's handicap (Gunnery 2 from 1,000 SP: 28) and their average.
+	manage := body(t, srv, "/classic/hotspots/2/manage/", cookie)
+	if strings.Count(manage, `<span class="pilot-mvp-label">Handicap</span><span class="pilot-mvp-value">28</span>`) != 4 || !strings.Contains(manage, `<span class="aces-stat-label">Handicap</span><b class="aces-stat-value">28</b>`) {
+		t.Errorf("the Manage page shows no handicaps:\n%s", manage)
+	}
+	if m := body(t, srv, "/classic/hotspots/1/manage/", cookie); strings.Contains(m, "pilot-handicap") || strings.Contains(m, `id="overview-handicap"`) {
+		t.Error("a command without the handicap rule shows none")
 	}
 }
 
@@ -294,13 +305,22 @@ func TestHotSpotsPages(t *testing.T) {
 	if again, _ := store.History(ctx, playthroughID(seed), "hotspots"); len(again) != len(hist) {
 		t.Error("setting the same standing logs nothing")
 	}
+	if code := post(t, srv, "/api/campaign/standing", url.Values{"campaign": {"hotspots"}, "scale": {"3"}, "reputation": {"-2"}, "location": {"Hinterlands"}, "faction": {"Custom"}, "handicap": {"1"}}, cookie, srv.URL).StatusCode; code != http.StatusNoContent {
+		t.Fatal(code)
+	}
+	if run, _, _ := store.Run(ctx, playthroughID(seed), "hotspots"); !run.Handicap {
+		t.Errorf("the handicap rule turned on: %+v", run)
+	}
+	if hist, _ := store.History(ctx, playthroughID(seed), "hotspots"); hist[len(hist)-1].Text != "Set the handicap rule on (Advanced Management)." {
+		t.Errorf("the line logged: %+v", hist[len(hist)-1])
+	}
 	if code := standing("hotspots", "3", "-2", "Hinterlands", "Custom", "3152-01"); code != http.StatusNoContent {
 		t.Fatal(code)
 	}
 	if run, _, _ := store.Run(ctx, playthroughID(seed), "hotspots"); run.Month != 3152*12 {
 		t.Errorf("the month set: %+v", run)
 	}
-	if hist, _ := store.History(ctx, playthroughID(seed), "hotspots"); hist[len(hist)-1].Text != "Set the month to January 3152 (Advanced Management)." {
+	if hist, _ := store.History(ctx, playthroughID(seed), "hotspots"); hist[len(hist)-1].Text != "Set the month to January 3152 and the handicap rule off (Advanced Management)." {
 		t.Errorf("the line logged: %+v", hist[len(hist)-1])
 	}
 
