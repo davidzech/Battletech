@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -13,14 +14,22 @@ import (
 	"github.com/davidzech/Battletech/internal/storage"
 )
 
-// startCommand is the start wizard's form for a Hot Spots command built on the site: its Scale and region, the mechs picked, and two pilots, a
-// Mercenary command (set "faction" to change it).
-func startCommand(scale, region string, units ...string) url.Values {
+// startCommand is the start wizard's form for a Hot Spots command built on the site: its kind (standard or veteran) and region, the mechs picked, and its
+// pilots (two, or a Veteran's four sharing 4,000 SP: 1,000 each, all of it in Gunnery), a Mercenary command (set "faction" to change it).
+func startCommand(kind, region string, units ...string) url.Values {
 	v := startWithUnits(units, "Aiko", "Damon")
+	if kind == content.StartVeteran {
+		v = startWithUnits(units)
+		for i, n := range []string{"Aiko", "Damon", "Kenji", "Mira"} {
+			p := "pilot" + strconv.Itoa(i) + "_"
+			v.Set(p+"name", n)
+			v.Set(p+"gunnery", "1000")
+		}
+	}
 	v.Set("campaign", "hotspots")
 	v.Set("force_name", "Henshin Tigers")
-	if scale != "" {
-		v.Set("scale", scale)
+	if kind != "" {
+		v.Set("command", kind)
 	}
 	if region != "" {
 		v.Set("region", region)
@@ -29,8 +38,10 @@ func startCommand(scale, region string, units ...string) url.Values {
 	return v
 }
 
-// A Hot Spots command starts at a Scale (1 to 3) and in a region: at Scale 2 it may bring up to 6,000 BV of one to four 'Mechs and has 6,000 SP, and it
-// starts with Reputation 1. The check endpoint applies the same Scale, and the start is refused at a Scale or region the campaign doesn't have.
+// A Hot Spots command starts as the book's standard command (Scale 1: up to 3,000 BV of one or two 'Mechs, 3,000 SP, Reputation 1, two pilots with 150 SP)
+// or as its Veteran Command (Scale 3: up to 12,000 BV of at most nine units, no more than two of a design and two from outside its faction's units, 6,000
+// SP, Reputation 5, four pilots sharing 4,000 SP, 500 to 2,000 each), in a region, in April 3151. The check endpoint applies the same rules, and a start
+// that breaks them is refused.
 func TestStartHotSpotsCommand(t *testing.T) {
 	srv, store := newTestServer(t)
 	ctx := context.Background()
@@ -44,54 +55,79 @@ func TestStartHotSpotsCommand(t *testing.T) {
 		}
 		return n
 	}
-	four := []string{"BMKoshi_E", "BMUller_J", "BMLocust_LCT1V", "BMLocust_LCT1V"}
-	if bv(four...) > 6000 || bv(four...) <= 3000 || bv("BMMadCat_Prime", "BMUller_J") <= 3000 {
-		t.Fatalf("the fixtures: %d BV, %d BV", bv(four...), bv("BMMadCat_Prime", "BMUller_J"))
+	two := []string{"BMKoshi_E", "BMUller_J"}
+	// A Veteran's nine: two Grizzlies and an Alfar from outside the Mercenary units, the rest within them, two of each design at most.
+	nine := []string{"BMGrizzly", "BMGrizzly", "BMAlfar_ALA1", "BMKoshi_E", "BMKoshi_E", "BMUller_J", "BMUller_J", "BMLocust_LCT1V", "BMPhoenixHawk_PXH1"}
+	if bv(two...) > 3000 || bv(nine...) > 12000 || bv("BMMadCat_Prime", "BMUller_J") <= 3000 {
+		t.Fatalf("the fixtures: %d, %d, %d BV", bv(two...), bv(nine...), bv("BMMadCat_Prime", "BMUller_J"))
 	}
-	check := func(scale string, units ...string) (int, startCheck) {
-		q := url.Values{"campaign": {"hotspots"}, "unit": units}
-		if scale != "" {
-			q.Set("scale", scale)
+	check := func(kind string, units ...string) (int, startCheck) {
+		q := url.Values{"campaign": {"hotspots"}, "unit": units, "region": {"Hinterlands"}, "faction": {"Mercenary"}}
+		if kind != "" {
+			q.Set("command", kind)
 		}
 		res := get(t, srv, "/api/campaign/hangar-check?"+q.Encode(), cookie)
 		var out startCheck
 		_ = json.NewDecoder(res.Body).Decode(&out)
 		return res.StatusCode, out
 	}
-	if code, out := check("2", four...); code != http.StatusOK || !out.OK || out.MaxBV != 6000 || out.MaxMechs != 4 {
-		t.Errorf("four light mechs fit Scale 2: %d %+v", code, out)
+	if code, out := check("standard", two...); code != http.StatusOK || !out.OK || out.MaxBV != 3000 || out.MaxMechs != 2 {
+		t.Errorf("two light mechs make a standard command: %d %+v", code, out)
 	}
-	if code, out := check("1", four...); code != http.StatusOK || out.OK || len(out.Problems) != 2 {
-		t.Errorf("at Scale 1 they are too many and too dear: %d %+v", code, out)
+	if code, out := check("standard", nine[3:6]...); code != http.StatusOK || out.OK {
+		t.Errorf("three are too many for a standard command: %d %+v", code, out)
 	}
-	if code, _ := check("4", four...); code != http.StatusBadRequest {
-		t.Errorf("Scale 4 is not one of the book's: %d", code)
+	if code, out := check("veteran", nine[1:]...); code != http.StatusOK || !out.OK || out.MaxBV != 12000 || out.MaxMechs != 9 || out.OpenUnits != 2 || out.MaxOpen != 2 {
+		t.Errorf("a Veteran's eight, two from outside: %d %+v", code, out)
+	}
+	if code, out := check("veteran", nine...); code != http.StatusOK || out.OK || out.OpenUnits != 3 || !out.Units[0].Open || out.Units[3].Open {
+		t.Errorf("three from outside the faction's units are too many: %d %+v", code, out)
+	}
+	if code, out := check("veteran", "BMKoshi_E", "BMKoshi_E", "BMKoshi_E"); code != http.StatusOK || out.OK || !strings.Contains(strings.Join(out.Problems, " "), "At most 2 of one design") {
+		t.Errorf("three of a design are too many: %d %+v", code, out)
+	}
+	if code, _ := check("elite", two...); code != http.StatusBadRequest {
+		t.Errorf("a kind of command the campaign doesn't offer: %d", code)
 	}
 
+	withVet := func(edit func(url.Values)) url.Values {
+		v := startCommand("veteran", "Draconis Reach", nine[1:]...)
+		edit(v)
+		return v
+	}
 	refused := map[string]url.Values{
-		"no Scale":        startCommand("", "Hinterlands", four...),
-		"Scale 4":         startCommand("4", "Hinterlands", four...),
-		"no region":       startCommand("2", "", four...),
-		"unknown region":  startCommand("2", "Periphery", four...),
-		"too many at 1":   startCommand("1", "Hinterlands", "BMLocust_LCT1V", "BMLocust_LCT1V", "BMLocust_LCT1V"),
-		"too dear at 1":   startCommand("1", "Hinterlands", "BMMadCat_Prime", "BMUller_J"),
-		"too many at 2":   startCommand("2", "Hinterlands", append(four, "BMLocust_LCT1V")...),
-		"no mechs at all": startCommand("2", "Hinterlands"),
-		"no faction": func() url.Values {
-			v := startCommand("2", "Hinterlands", four...)
-			v.Del("faction")
-			return v
-		}(),
+		"no kind":          startCommand("", "Hinterlands", two...),
+		"unknown kind":     startCommand("elite", "Hinterlands", two...),
+		"no region":        startCommand("standard", "", two...),
+		"unknown region":   startCommand("standard", "Periphery", two...),
+		"too many":         startCommand("standard", "Hinterlands", "BMLocust_LCT1V", "BMLocust_LCT1V", "BMLocust_LCT1V"),
+		"too dear":         startCommand("standard", "Hinterlands", "BMMadCat_Prime", "BMUller_J"),
+		"no mechs at all":  startCommand("standard", "Hinterlands"),
+		"veteran too open": startCommand("veteran", "Hinterlands", nine...),
+		"no faction":       func() url.Values { v := startCommand("standard", "Hinterlands", two...); v.Del("faction"); return v }(),
 		"unknown faction": func() url.Values {
-			v := startCommand("2", "Hinterlands", four...)
+			v := startCommand("standard", "Hinterlands", two...)
 			v.Set("faction", "Clan Wolf")
 			return v
 		}(),
 		"pilots overspend": func() url.Values {
-			v := startCommand("2", "Hinterlands", four...)
+			v := startCommand("standard", "Hinterlands", two...)
 			v.Set("pilot0_piloting", "100")
 			return v
 		}(),
+		"veteran with two pilots": withVet(func(v url.Values) {
+			for _, k := range []string{"pilot2_name", "pilot2_gunnery", "pilot3_name", "pilot3_gunnery"} {
+				v.Del(k)
+			}
+		}),
+		"veteran pilot under 500": withVet(func(v url.Values) { v.Set("pilot0_gunnery", "400"); v.Set("pilot1_gunnery", "1600") }),
+		"veteran pilot over 2,000": withVet(func(v url.Values) {
+			v.Set("pilot0_gunnery", "2100")
+			v.Set("pilot1_gunnery", "700")
+			v.Set("pilot2_gunnery", "600")
+			v.Set("pilot3_gunnery", "600")
+		}),
+		"veteran pool not spent": withVet(func(v url.Values) { v.Set("pilot0_gunnery", "900") }),
 	}
 	for name, form := range refused {
 		if got := post(t, srv, "/api/campaign/start", form, cookie, srv.URL).StatusCode; got != http.StatusBadRequest {
@@ -102,22 +138,48 @@ func TestStartHotSpotsCommand(t *testing.T) {
 		t.Fatalf("nothing was started: %+v", runs)
 	}
 
-	form := startCommand("2", "hinterlands", four...)
+	form := startCommand("standard", "hinterlands", two...)
 	form.Set("faction", "clan jade falcon")
 	res := post(t, srv, "/api/campaign/start", form, cookie, srv.URL)
 	if res.StatusCode != http.StatusNoContent || res.Header.Get("Location") != "/classic/hotspots/1/" {
 		t.Fatalf("start: %d %q", res.StatusCode, res.Header.Get("Location"))
 	}
 	run, ok, err := store.Run(ctx, playthroughID(seed), "hotspots")
-	if err != nil || !ok || run.Scale != 2 || run.Reputation != 1 || run.Location != "Hinterlands" || run.Faction != "Clan Jade Falcon" || run.Warchest != 6000 || run.ForceName != "Henshin Tigers" {
+	if err != nil || !ok || run.Standing != (storage.Standing{Scale: 1, Reputation: 1, Location: "Hinterlands", Faction: "Clan Jade Falcon", Month: 3151*12 + 3}) || run.Warchest != 3000 || run.ForceName != "Henshin Tigers" {
 		t.Fatalf("the command: %+v %v %v", run, ok, err)
 	}
-	if h := runHangar(t, store, seed, "hotspots"); len(h.Units) != 4 {
+	if h := runHangar(t, store, seed, "hotspots"); len(h.Units) != 2 {
 		t.Errorf("its hangar: %+v", h)
 	}
 	hist, err := store.History(ctx, playthroughID(seed), "hotspots")
-	if err != nil || len(hist) != 1 || !strings.Contains(hist[0].Text, "Started the command Henshin Tigers (Clan Jade Falcon) in the Hinterlands at Scale 2, Reputation 1") {
+	if err != nil || len(hist) != 1 || hist[0].Text != "Started the command Henshin Tigers (Clan Jade Falcon) in the Hinterlands in April 3151, at Scale 1, Reputation 1, with the named pilots Aiko and Damon and a warchest of 3,000 SP." {
 		t.Errorf("its history: %+v %v", hist, err)
+	}
+
+	res = post(t, srv, "/api/campaign/start", startCommand("veteran", "Draconis Reach", nine[1:]...), cookie, srv.URL)
+	if res.StatusCode != http.StatusNoContent || res.Header.Get("Location") != "/classic/hotspots/2/" {
+		t.Fatalf("a Veteran Command's start: %d %q", res.StatusCode, res.Header.Get("Location"))
+	}
+	runs, err := store.Runs(ctx, playthroughID(seed), "hotspots")
+	if err != nil || len(runs) != 2 {
+		t.Fatal(runs, err)
+	}
+	vet := runs[0]
+	if vet.RunID != "2" {
+		vet = runs[1]
+	}
+	if vet.Standing != (storage.Standing{Scale: 3, Reputation: 5, Location: "Draconis Reach", Faction: "Mercenary", Month: 3151*12 + 3}) || vet.Warchest != 6000 {
+		t.Errorf("the Veteran Command: %+v", vet)
+	}
+	pilots, err := store.Pilots(ctx, playthroughID(seed), vet.Campaign)
+	if err != nil || len(pilots) != 4 || pilots[0].SP.Gunnery != 1000 || pilots[0].Gunnery() != 2 {
+		t.Errorf("its four pilots, 1,000 SP each: %+v %v", pilots, err)
+	}
+	if h := runHangar(t, store, seed, vet.Campaign); len(h.Units) != 8 {
+		t.Errorf("its hangar: %d units", len(h.Units))
+	}
+	if hist, _ := store.History(ctx, playthroughID(seed), vet.Campaign); len(hist) != 1 || !strings.HasPrefix(hist[0].Text, "Started the Veteran Command Henshin Tigers (Mercenary) in the Draconis Reach in April 3151, at Scale 3, Reputation 5, with the named pilots Aiko, Damon, Kenji and Mira") {
+		t.Errorf("its history: %+v", hist)
 	}
 }
 
@@ -136,7 +198,8 @@ func TestHotSpotsPages(t *testing.T) {
 		t.Fatalf("the home page's Hot Spots section:\n%s", home)
 	}
 	forces := body(t, srv, "/classic/hotspots/", cookie)
-	if strings.Contains(forces, "Preview Campaign") || !strings.Contains(forces, `data-max-scale="3"`) || !strings.Contains(forces, `data-regions="[&#34;Hinterlands&#34;,&#34;Draconis Reach&#34;]"`) ||
+	if strings.Contains(forces, "Preview Campaign") || !strings.Contains(forces, `data-veteran="{&#34;scale&#34;:3,&#34;bv&#34;:12000,`) ||
+		!strings.Contains(forces, "Or it starts as a <b>Veteran Command</b>") || !strings.Contains(forces, "The campaign starts in <b>April 3151</b>") || !strings.Contains(forces, `data-regions="[&#34;Hinterlands&#34;,&#34;Draconis Reach&#34;]"`) ||
 		!strings.Contains(forces, `<p class="kicker">Hot Spots</p>`) ||
 		!strings.Contains(forces, "(Hinterlands: Mercenary, Lyran Commonwealth, Clan Jade Falcon, Pirates) (Draconis Reach: Mercenary, Draconis Combine, Federated Suns, Republic of the Sphere)") {
 		t.Errorf("the forces page:\n%s", forces)
@@ -145,7 +208,7 @@ func TestHotSpotsPages(t *testing.T) {
 		t.Error("a narrative campaign keeps its preview")
 	}
 
-	if r := post(t, srv, "/api/campaign/start", startCommand("1", "Draconis Reach", "BMKoshi_E"), cookie, srv.URL); r.StatusCode != http.StatusNoContent {
+	if r := post(t, srv, "/api/campaign/start", startCommand("standard", "Draconis Reach", "BMKoshi_E"), cookie, srv.URL); r.StatusCode != http.StatusNoContent {
 		t.Fatalf("start: %d", r.StatusCode)
 	}
 	if list := body(t, srv, "/classic/hotspots/", cookie); strings.Contains(list, "page-banner") {
@@ -164,14 +227,14 @@ func TestHotSpotsPages(t *testing.T) {
 			t.Errorf("no Draconis Reach banner:\n%s", p)
 		}
 	}
-	if strings.Contains(page, "<h2>Scenarios</h2>") || strings.Contains(page, `id="force-keywords"`) || !strings.Contains(page, `id="overview-standing">Scale <b>1</b> &middot; Reputation <b>1</b>`) {
+	if strings.Contains(page, "<h2>Scenarios</h2>") || strings.Contains(page, `id="force-keywords"`) || !strings.Contains(page, `id="overview-standing">Scale <b>1</b> &middot; Reputation <b>1</b> &middot; <b>April 3151</b>`) {
 		t.Errorf("the command's page:\n%s", page)
 	}
-	if list := body(t, srv, "/classic/hotspots/", cookie); !strings.Contains(list, "Scale 1 · Reputation 1 · 2 named pilots · 3,000 SP") {
+	if list := body(t, srv, "/classic/hotspots/", cookie); !strings.Contains(list, "Scale 1 · Reputation 1 · April 3151 · 2 named pilots · 3,000 SP") {
 		t.Errorf("the command's card:\n%s", list)
 	}
 	manage := body(t, srv, "/classic/hotspots/1/manage/", cookie)
-	for _, want := range []string{`id="overview-scale"`, `id="overview-reputation"`, `id="overview-region"`, `id="standing-form"`, `<option selected>Draconis Reach</option>`,
+	for _, want := range []string{`id="overview-scale"`, `id="overview-reputation"`, `id="overview-region"`, `id="standing-form"`, `<b class="aces-stat-value">April 3151</b>`, `name="month" placeholder="YYYY-MM" value="3151-04"`, `<option selected>Draconis Reach</option>`,
 		`<option selected>Mercenary</option>`, `<img src="/static/faction-mercenary.png"`, `data-sp="0"`, `data-faction="Mercenary" data-era="ilClan"`, `data-swap-availability="Only variants Mercenary fields in the ilClan era"`} {
 		if !strings.Contains(manage, want) {
 			t.Errorf("the Manage page has no %s", want)
@@ -184,12 +247,16 @@ func TestHotSpotsPages(t *testing.T) {
 		}
 	}
 
-	standing := func(campaign, scale, rep, location string, faction ...string) int {
-		f := "Custom"
-		if len(faction) > 0 {
-			f = faction[0]
+	// standing posts the form; extra is the faction (Custom if none) and the month (left as it is if none).
+	standing := func(campaign, scale, rep, location string, extra ...string) int {
+		v := url.Values{"campaign": {campaign}, "scale": {scale}, "reputation": {rep}, "location": {location}, "faction": {"Custom"}}
+		if len(extra) > 0 {
+			v.Set("faction", extra[0])
 		}
-		return post(t, srv, "/api/campaign/standing", url.Values{"campaign": {campaign}, "scale": {scale}, "reputation": {rep}, "location": {location}, "faction": {f}}, cookie, srv.URL).StatusCode
+		if len(extra) > 1 {
+			v.Set("month", extra[1])
+		}
+		return post(t, srv, "/api/campaign/standing", v, cookie, srv.URL).StatusCode
 	}
 	for name, code := range map[string]int{
 		"Scale 4":        standing("hotspots", "4", "1", "Hinterlands"),
@@ -197,6 +264,7 @@ func TestHotSpotsPages(t *testing.T) {
 		"Reputation 101": standing("hotspots", "1", "101", "Hinterlands"),
 		"no region":      standing("hotspots", "1", "1", "Periphery"),
 		"no faction":     standing("hotspots", "1", "1", "Hinterlands", "Clan Wolf"),
+		"no month":       standing("hotspots", "1", "1", "Hinterlands", "Custom", "Spring 3151"),
 		"Refusal War":    standing("refusalwar", "1", "1", "Hinterlands"),
 	} {
 		if code != http.StatusBadRequest && !(name == "Refusal War" && code == http.StatusConflict) {
@@ -207,7 +275,7 @@ func TestHotSpotsPages(t *testing.T) {
 		t.Fatalf("set the standing: %d", code)
 	}
 	run, _, _ := store.Run(ctx, playthroughID(seed), "hotspots")
-	if run.Standing != (storage.Standing{Scale: 3, Reputation: -2, Location: "Hinterlands"}) {
+	if run.Standing != (storage.Standing{Scale: 3, Reputation: -2, Location: "Hinterlands", Month: 3151*12 + 3}) {
 		t.Errorf("the standing: %+v", run)
 	}
 	if p := body(t, srv, "/classic/hotspots/1/", cookie); !strings.Contains(p, `src="/classic/hotspots/images/hinterlands-banner.jpg"`) || strings.Contains(p, "draconis-reach-banner") {
@@ -225,6 +293,15 @@ func TestHotSpotsPages(t *testing.T) {
 	}
 	if again, _ := store.History(ctx, playthroughID(seed), "hotspots"); len(again) != len(hist) {
 		t.Error("setting the same standing logs nothing")
+	}
+	if code := standing("hotspots", "3", "-2", "Hinterlands", "Custom", "3152-01"); code != http.StatusNoContent {
+		t.Fatal(code)
+	}
+	if run, _, _ := store.Run(ctx, playthroughID(seed), "hotspots"); run.Month != 3152*12 {
+		t.Errorf("the month set: %+v", run)
+	}
+	if hist, _ := store.History(ctx, playthroughID(seed), "hotspots"); hist[len(hist)-1].Text != "Set the month to January 3152 (Advanced Management)." {
+		t.Errorf("the line logged: %+v", hist[len(hist)-1])
 	}
 
 	// A Custom command's purchases offer every unit of the ilClan era.

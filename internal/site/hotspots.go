@@ -24,7 +24,7 @@ const (
 	maxReputation = 100
 )
 
-// setStanding sets a Hot Spots command's Scale, Reputation, region and faction (Advanced Management), logging what changed.
+// setStanding sets a Hot Spots command's Scale, Reputation, region, faction and month (Advanced Management), logging what changed.
 func (s *Server) setStanding(w http.ResponseWriter, r *http.Request) {
 	pt, c, run, ok := s.runRequest(w, r)
 	if !ok {
@@ -54,7 +54,15 @@ func (s *Server) setStanding(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Choose the command's faction, or Custom.", http.StatusBadRequest)
 		return
 	}
-	switch err := s.store.SetStanding(r.Context(), pt.ID, c.Key, storage.Standing{Scale: scale, Reputation: rep, Location: location, Faction: faction}); {
+	// The campaign month, YYYY-MM (a month box's value); left empty it stays as it is.
+	month := run.Month
+	if raw := strings.TrimSpace(r.PostFormValue("month")); raw != "" {
+		if month, ok = content.ParseMonth(raw); !ok {
+			http.Error(w, "The month must be a year and month (YYYY-MM).", http.StatusBadRequest)
+			return
+		}
+	}
+	switch err := s.store.SetStanding(r.Context(), pt.ID, c.Key, storage.Standing{Scale: scale, Reputation: rep, Location: location, Faction: faction, Month: month}); {
 	case errors.Is(err, sql.ErrNoRows):
 		http.Error(w, "This campaign hasn't been started.", http.StatusNotFound)
 		return
@@ -75,13 +83,11 @@ func (s *Server) setStanding(w http.ResponseWriter, r *http.Request) {
 	if faction != run.Faction {
 		changes = append(changes, "the faction to "+content.FactionLabel(faction))
 	}
+	if month != run.Month {
+		changes = append(changes, "the month to "+content.MonthLabel(month))
+	}
 	if len(changes) > 0 {
-		last := len(changes) - 1
-		list := changes[last]
-		if last > 0 {
-			list = strings.Join(changes[:last], ", ") + " and " + changes[last]
-		}
-		s.logHistory(r, pt.ID, c.Key, storage.HistoryCorrections, 0, "Set "+list+" (Advanced Management).")
+		s.logHistory(r, pt.ID, c.Key, storage.HistoryCorrections, 0, "Set "+joinNames(changes)+" (Advanced Management).")
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -132,6 +138,12 @@ func (p Page) FactionsJSON() string {
 	b, _ := json.Marshal(list)
 	return string(b)
 }
+
+// MonthText names a Hot Spots command's campaign month ("April 3151"), or "" for none; MonthValue is it as a month box's value (YYYY-MM).
+func (p Page) MonthText() string { return content.MonthLabel(p.Run.Month) }
+
+// MonthValue: see MonthText.
+func (p Page) MonthValue() string { return content.MonthValue(p.Run.Month) }
 
 // FactionIcon is the emblem of the run's faction (a Hot Spots command's; the site's emblem for Custom).
 func (p Page) FactionIcon() string { return factionIcon(p.Run.Faction) }

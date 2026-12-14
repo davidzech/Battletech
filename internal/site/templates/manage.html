@@ -7,6 +7,7 @@
 <div class="aces-stat" id="overview-bv"><span class="aces-stat-label">Total BV</span><b class="aces-stat-value">{{.HangarBVText}}</b></div>
 {{if .Campaign.HotSpots}}<div class="aces-stat" id="overview-scale"><span class="aces-stat-label">Scale</span><b class="aces-stat-value">{{.Run.Scale}}</b></div>
 <div class="aces-stat" id="overview-reputation"><span class="aces-stat-label">Reputation</span><b class="aces-stat-value">{{.Run.Reputation}}</b></div>
+{{with .MonthText}}<div class="aces-stat" id="overview-month"><span class="aces-stat-label">Month</span><b class="aces-stat-value">{{.}}</b></div>{{end}}
 <div class="aces-stat" id="overview-region"><span class="aces-stat-label">Region</span><b class="aces-stat-value">{{.Run.Location}}</b></div>
 <div class="aces-stat" id="overview-faction"><span class="aces-stat-label">Faction</span><b class="aces-stat-value faction-value"><img src="{{.FactionIcon}}" alt="" width="28" height="28">{{or .Run.Faction "Custom"}}</b></div>
 {{else}}<div class="aces-stat" id="overview-missions"><span class="aces-stat-label">{{.Campaign.MissionTerm}}s</span><b class="aces-stat-value">{{.MissionsDone}}</b></div>{{end}}
@@ -225,6 +226,7 @@
     <label>Reputation <input type="number" id="reputation-input" name="reputation" min="-20" max="100" step="1" inputmode="numeric" value="{{.Run.Reputation}}"></label>
     <label>Region <select id="location-input" name="location">{{range .Campaign.StartRegions}}<option{{if eq . $.Run.Location}} selected{{end}}>{{.}}</option>{{end}}</select></label>
     <label>Faction <select id="faction-input" name="faction">{{range .Campaign.Factions}}<option{{if eq .Name $.Run.Faction}} selected{{end}}>{{.Name}}</option>{{end}}<option{{if not .Run.Faction}} selected{{end}}>Custom</option></select></label>
+    <label>Month <input type="month" id="month-input" name="month" placeholder="YYYY-MM" value="{{.MonthValue}}"></label>
     <button type="submit" class="button" id="standing-save">Set standing</button>
   </form>{{end}}
   <ul class="records-list" id="records-list">

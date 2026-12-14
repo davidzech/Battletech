@@ -49,10 +49,12 @@ type CampaignRun struct {
 }
 
 // Standing is a Hot Spots command's (content.KindHotSpots): the Scale its contracts and tracks are played at (1 or more), its Reputation, the region it is
-// in (one of the campaign's start_regions, e.g. Draconis Reach) and the faction whose units its purchases offer ("" for Custom: every unit of the era).
+// in (one of the campaign's start_regions, e.g. Draconis Reach), the faction whose units its purchases offer ("" for Custom: every unit of the era) and the
+// campaign month it is in (year×12 + month − 1, content.MonthLabel; 0 on a command from before months).
 type Standing struct {
 	Scale, Reputation int
 	Location, Faction string
+	Month             int
 }
 
 // ForceLabel is the force's name, or a plain "Your force" for a run from before forces were named.
@@ -308,6 +310,9 @@ func (s *Store) init() error {
 	if err := s.ensureColumn("campaign_runs", "faction", "TEXT NOT NULL DEFAULT ''"); err != nil { // a Hot Spots command's faction
 		return err
 	}
+	if err := s.ensureColumn("campaign_runs", "month", "INTEGER NOT NULL DEFAULT 0"); err != nil { // a Hot Spots command's campaign month
+		return err
+	}
 	if err := s.ensureColumn("named_pilots", "mvps", "INTEGER NOT NULL DEFAULT 0"); err != nil { // missions the pilot was MVP of; from 0 when added
 		return err
 	}
@@ -555,7 +560,7 @@ func (s *Store) Run(ctx context.Context, playthroughID, campaign string) (r Camp
 	err = s.db.QueryRowContext(ctx,
 		s.q(`SELECT `+runColumns+` FROM campaign_runs WHERE playthrough_id = ? AND campaign = ?`),
 		playthroughID, campaign,
-	).Scan(&r.Campaign, &r.RunID, &r.Warchest, &r.Players, &r.ForceName, &r.FreeRecruits, &r.Scale, &r.Reputation, &r.Location, &r.Faction)
+	).Scan(&r.Campaign, &r.RunID, &r.Warchest, &r.Players, &r.ForceName, &r.FreeRecruits, &r.Scale, &r.Reputation, &r.Location, &r.Faction, &r.Month)
 	if errors.Is(err, sql.ErrNoRows) {
 		return CampaignRun{}, false, nil
 	}
@@ -568,7 +573,7 @@ func slugOfKey(key string) string {
 	return slug
 }
 
-const runColumns = `campaign, run_id, warchest, players, force_name, free_recruits, scale, reputation, location, faction`
+const runColumns = `campaign, run_id, warchest, players, force_name, free_recruits, scale, reputation, location, faction, month`
 
 // runsOf is the SQL condition matching a campaign's runs by their keys: its slug itself (its first force) or slug~<n>, by an exact prefix (substr, in
 // SQLite and Postgres alike), not LIKE, whose _ and % in a slug would match other campaigns' keys. Its arguments: runsOfArgs.
@@ -583,7 +588,7 @@ func (s *Store) RunByID(ctx context.Context, playthroughID, slug, runID string) 
 	}
 	err = s.db.QueryRowContext(ctx, s.q(`SELECT `+runColumns+` FROM campaign_runs WHERE playthrough_id = ? AND `+runsOf+` AND run_id = ?`),
 		append(append([]any{playthroughID}, runsOfArgs(slug)...), runID)...).
-		Scan(&r.Campaign, &r.RunID, &r.Warchest, &r.Players, &r.ForceName, &r.FreeRecruits, &r.Scale, &r.Reputation, &r.Location, &r.Faction)
+		Scan(&r.Campaign, &r.RunID, &r.Warchest, &r.Players, &r.ForceName, &r.FreeRecruits, &r.Scale, &r.Reputation, &r.Location, &r.Faction, &r.Month)
 	if errors.Is(err, sql.ErrNoRows) {
 		return CampaignRun{}, false, nil
 	}
@@ -601,7 +606,7 @@ func (s *Store) Runs(ctx context.Context, playthroughID, slug string) ([]Campaig
 	var out []CampaignRun
 	for rows.Next() {
 		var r CampaignRun
-		if err := rows.Scan(&r.Campaign, &r.RunID, &r.Warchest, &r.Players, &r.ForceName, &r.FreeRecruits, &r.Scale, &r.Reputation, &r.Location, &r.Faction); err != nil {
+		if err := rows.Scan(&r.Campaign, &r.RunID, &r.Warchest, &r.Players, &r.ForceName, &r.FreeRecruits, &r.Scale, &r.Reputation, &r.Location, &r.Faction, &r.Month); err != nil {
 			return nil, err
 		}
 		out = append(out, r)
@@ -656,10 +661,10 @@ func (s *Store) SetForceName(ctx context.Context, playthroughID, campaign, name 
 	return nil
 }
 
-// SetStanding sets a Hot Spots command's Scale, Reputation, region and faction. sql.ErrNoRows if the campaign hasn't been started.
+// SetStanding sets a Hot Spots command's Scale, Reputation, region, faction and month. sql.ErrNoRows if the campaign hasn't been started.
 func (s *Store) SetStanding(ctx context.Context, playthroughID, campaign string, st Standing) error {
-	res, err := s.db.ExecContext(ctx, s.q(`UPDATE campaign_runs SET scale = ?, reputation = ?, location = ?, faction = ? WHERE playthrough_id = ? AND campaign = ?`),
-		st.Scale, st.Reputation, st.Location, st.Faction, playthroughID, campaign)
+	res, err := s.db.ExecContext(ctx, s.q(`UPDATE campaign_runs SET scale = ?, reputation = ?, location = ?, faction = ?, month = ? WHERE playthrough_id = ? AND campaign = ?`),
+		st.Scale, st.Reputation, st.Location, st.Faction, st.Month, playthroughID, campaign)
 	if err != nil {
 		return err
 	}
@@ -717,9 +722,9 @@ func (s *Store) StartRunWith(ctx context.Context, playthroughID, campaign string
 		return err
 	}
 	res, err := tx.ExecContext(ctx,
-		s.q(`INSERT INTO campaign_runs (playthrough_id, campaign, run_id, hangar, warchest, players, force_name, scale, reputation, location, faction) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		s.q(`INSERT INTO campaign_runs (playthrough_id, campaign, run_id, hangar, warchest, players, force_name, scale, reputation, location, faction, month) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		     ON CONFLICT (playthrough_id, campaign) DO NOTHING`),
-		playthroughID, campaign, runID, string(hangar), warchest, players, forceName, start.Scale, start.Reputation, start.Location, start.Faction)
+		playthroughID, campaign, runID, string(hangar), warchest, players, forceName, start.Scale, start.Reputation, start.Location, start.Faction, start.Month)
 	if err != nil {
 		return err
 	}

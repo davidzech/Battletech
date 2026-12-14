@@ -178,6 +178,7 @@ func parseStartingPilots(r *http.Request, c *content.Campaign) ([]pilot.NewPilot
 	var out []pilot.NewPilot
 	seen := map[string]bool{}
 	takenPortraits := map[string]bool{}
+	shared := 0
 	for i := 0; i < c.StartingNamedPilots; i++ {
 		prefix := "pilot" + strconv.Itoa(i) + "_"
 		name, err := pilot.ParsePilotName(r.PostFormValue(prefix + "name"))
@@ -192,7 +193,13 @@ func parseStartingPilots(r *http.Request, c *content.Campaign) ([]pilot.NewPilot
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}
-		if a.Total() != c.StartingPilotSP {
+		switch {
+		case c.PilotSPPool > 0: // pilots sharing SP (a Veteran Command's): each takes their share, within its bounds, and allocates all of it
+			if t := a.Total(); t < c.PilotSPMin || t > c.PilotSPMax {
+				return nil, fmt.Errorf("%s must have from %s to %s SP (%s allocated).", name, format.Commas(c.PilotSPMin), format.Commas(c.PilotSPMax), format.Commas(t))
+			}
+			shared += a.Total()
+		case a.Total() != c.StartingPilotSP:
 			return nil, fmt.Errorf("%s must allocate exactly %d SP (%d allocated).", name, c.StartingPilotSP, a.Total())
 		}
 		portrait := r.PostFormValue(prefix + "portrait")
@@ -221,6 +228,9 @@ func parseStartingPilots(r *http.Request, c *content.Campaign) ([]pilot.NewPilot
 			chosen[id] = true
 		}
 		out = append(out, pilot.NewPilot{Name: name, Portrait: portrait, SP: a, Abilities: abilities})
+	}
+	if c.PilotSPPool > 0 && shared != c.PilotSPPool {
+		return nil, fmt.Errorf("Your named pilots share %s SP: allocate all of it (%s allocated).", format.Commas(c.PilotSPPool), format.Commas(shared))
 	}
 	// A pilot sent without a portrait (not something the wizard does) is given a random free one.
 	for i := range out {

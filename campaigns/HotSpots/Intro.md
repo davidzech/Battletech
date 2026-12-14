@@ -1,10 +1,26 @@
 ---
 title: Hot Spots Mercenaries Campaign
 kind: hot_spots
-# A Chaos Campaign mercenary command, by the rules of Hot Spots: Draconis Reach (pp. 13-40), which supersede Hot Spots: Hinterlands'. Scale 1 is the
-# book's start (pp. 15-18): 3,000 BV of units, one or two 'Mechs, a 3,000 SP warchest and Reputation 1. A command may start at a higher Scale, each of
-# those times the Scale.
-max_scale: 3   # the Mercenary Command Scale Table (p. 36) goes to 3
+# A Chaos Campaign mercenary command, by the rules of Hot Spots: Draconis Reach (pp. 13-40), which supersede Hot Spots: Hinterlands'. A command starts as the
+# book's standard command (pp. 15-18): Scale 1, 3,000 BV of one or two 'Mechs, a 3,000 SP warchest, Reputation 1 and two named pilots with 150 SP each; or as a
+# Veteran Command (p. 19, below). Played by Total Warfare: no Battlefield Support Points, which the book's rules convert to BV instead (20 BV a point).
+max_scale: 3   # the highest Scale Advanced Management sets (the Mercenary Command Scale Table, p. 36, goes to 3)
+start_date: 3151-04   # the Draconis Reach campaign runs April 3151 to June 3152 (p. 38)
+# The Veteran Command (optional rule, p. 19), for going straight to the bigger contracts: 12,000 BV of up to nine units (Scale 3 is 9,000 BV; the rest is a
+# buffer), two of them any unit and the rest its faction's (the book's Opposing Forces lists, or the Force Manual's availability, which the site's faction
+# lists stand for), no more than two of a design; 6,000 SP, Reputation 5, and four named pilots sharing 4,000 SP, 500 to 2,000 each.
+veteran:
+  scale: 3
+  bv: 12000
+  max_units: 9
+  open_units: 2
+  most_of_a_design: 2
+  warchest: 6000
+  reputation: 5
+  named_pilots: 4
+  pilot_sp: 4000
+  pilot_sp_min: 500
+  pilot_sp_max: 2000
 # Where a command may start: the regions of the Hot Spots books. A command moves between them by paying for the jumps.
 start_regions: [Hinterlands, Draconis Reach]
 # Each region's 3:1 banner, shown on a command's pages while it is there.

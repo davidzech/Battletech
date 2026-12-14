@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// A Hot Spots command starts with its Scale, Reputation, region and faction, which Advanced Management sets and a rollback restores; any other run has neither.
+// A Hot Spots command starts with its Scale, Reputation, region, faction and month, which Advanced Management sets and a rollback restores; any other run has neither.
 func TestRunStanding(t *testing.T) {
 	s, err := OpenSQLite(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
@@ -20,14 +20,14 @@ func TestRunStanding(t *testing.T) {
 	if _, err := s.EnsurePlaythrough(ctx, id); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.StartRunWith(ctx, id, "hotspots", RunStart{Hangar: testHangar("Tigers"), Warchest: 6000, Players: 1, ForceName: "Henshin Tigers", Standing: Standing{Scale: 2, Reputation: 1, Location: "Draconis Reach", Faction: "Mercenary"}}); err != nil {
+	if err := s.StartRunWith(ctx, id, "hotspots", RunStart{Hangar: testHangar("Tigers"), Warchest: 6000, Players: 1, ForceName: "Henshin Tigers", Standing: Standing{Scale: 2, Reputation: 1, Location: "Draconis Reach", Faction: "Mercenary", Month: 3151*12 + 3}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.StartRun(ctx, id, "narrative", testHangar("Wolves")); err != nil {
 		t.Fatal(err)
 	}
 	run, ok, err := s.Run(ctx, id, "hotspots")
-	if err != nil || !ok || run.Scale != 2 || run.Reputation != 1 || run.Location != "Draconis Reach" || run.Faction != "Mercenary" || run.Warchest != 6000 || run.ForceName != "Henshin Tigers" {
+	if err != nil || !ok || run.Scale != 2 || run.Reputation != 1 || run.Location != "Draconis Reach" || run.Faction != "Mercenary" || run.Month != 3151*12+3 || run.Warchest != 6000 || run.ForceName != "Henshin Tigers" {
 		t.Fatalf("the command as started: %+v %v %v", run, ok, err)
 	}
 	if other, _, _ := s.Run(ctx, id, "narrative"); other.Scale != 0 || other.Reputation != 0 || other.Standing != (Standing{}) {
@@ -36,10 +36,10 @@ func TestRunStanding(t *testing.T) {
 	if err := s.AddCheckpoint(ctx, id, "hotspots", "Start"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetStanding(ctx, id, "hotspots", Standing{3, -2, "Hinterlands", ""}); err != nil {
+	if err := s.SetStanding(ctx, id, "hotspots", Standing{3, -2, "Hinterlands", "", 3152 * 12}); err != nil {
 		t.Fatal(err)
 	}
-	if runs, err := s.Runs(ctx, id, "hotspots"); err != nil || len(runs) != 1 || runs[0].Scale != 3 || runs[0].Reputation != -2 || runs[0].Location != "Hinterlands" || runs[0].Faction != "" {
+	if runs, err := s.Runs(ctx, id, "hotspots"); err != nil || len(runs) != 1 || runs[0].Scale != 3 || runs[0].Reputation != -2 || runs[0].Location != "Hinterlands" || runs[0].Faction != "" || runs[0].Month != 3152*12 {
 		t.Fatalf("after setting the standing: %+v %v", runs, err)
 	}
 	if err := s.SetStanding(ctx, id, "nothing", Standing{Scale: 1}); !errors.Is(err, sql.ErrNoRows) {
@@ -52,12 +52,12 @@ func TestRunStanding(t *testing.T) {
 	if err := s.RestoreCheckpoint(ctx, id, "hotspots", cps[0].Seq); err != nil {
 		t.Fatal(err)
 	}
-	if run, _, _ := s.Run(ctx, id, "hotspots"); run.Scale != 2 || run.Reputation != 1 || run.Standing != (Standing{2, 1, "Draconis Reach", "Mercenary"}) {
+	if run, _, _ := s.Run(ctx, id, "hotspots"); run.Scale != 2 || run.Reputation != 1 || run.Standing != (Standing{2, 1, "Draconis Reach", "Mercenary", 3151*12 + 3}) {
 		t.Errorf("a rollback restores the standing: %+v", run)
 	}
 }
 
-// A database from before Scale, Reputation, location and faction gets the columns, 0 on its runs.
+// A database from before Scale, Reputation, location, faction and month gets the columns, 0 on its runs.
 func TestRunStandingMigration(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "old.db")
 	s, err := OpenSQLite(path)
@@ -72,7 +72,7 @@ func TestRunStandingMigration(t *testing.T) {
 	if err := s.StartRun(ctx, id, "camp", testHangar("Old")); err != nil {
 		t.Fatal(err)
 	}
-	for _, q := range []string{`ALTER TABLE campaign_runs DROP COLUMN scale`, `ALTER TABLE campaign_runs DROP COLUMN reputation`, `ALTER TABLE campaign_runs DROP COLUMN location`, `ALTER TABLE campaign_runs DROP COLUMN faction`} {
+	for _, q := range []string{`ALTER TABLE campaign_runs DROP COLUMN scale`, `ALTER TABLE campaign_runs DROP COLUMN reputation`, `ALTER TABLE campaign_runs DROP COLUMN location`, `ALTER TABLE campaign_runs DROP COLUMN faction`, `ALTER TABLE campaign_runs DROP COLUMN month`} {
 		if _, err := s.db.Exec(q); err != nil {
 			t.Fatal(err)
 		}

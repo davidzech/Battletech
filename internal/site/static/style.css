@@ -1134,6 +1134,9 @@ a.unit-link.tip-open { color: var(--accent); }
 .rec-warchest label { display: grid; gap: 0.3rem; font: 700 0.75rem var(--display); letter-spacing: 0.08em; text-transform: uppercase; }
 .rec-warchest input { width: 10rem; }
 .rec-warchest select { width: 12rem; margin-top: 0; }
+.wiz-share { display: flex; align-items: center; flex-wrap: wrap; gap: 0.4rem 0.7rem; margin: 0.2rem 0 0.8rem; }
+.wiz-share input { width: 7rem; }
+.wiz-share p { margin: 0; }
 .wiz-option-list { display: flex; flex-direction: column; gap: 0.35rem; max-height: 17rem; overflow-y: auto; margin: 0.6rem 0 0.3rem; padding-right: 0.2rem; }
 dialog button.option-row { display: flex; align-items: center; gap: 0.8rem; width: 100%; min-height: 3.4rem; padding: 0.45rem 0.7rem; text-align: left; text-transform: none; letter-spacing: normal; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 0; cursor: pointer; }
 dialog button.option-row:hover { border-color: var(--accent); color: var(--text); }

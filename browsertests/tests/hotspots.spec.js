@@ -1,8 +1,8 @@
 // Hot Spots (campaign.js): one open-ended campaign in a section of its own, whose New force wizard asks where the command starts, its faction (whose units
-// the unit search offers) and its Scale, which sets how many 'Mechs and how much BV it may start with.
+// the unit search offers) and its kind: the book's new command, or a Veteran Command, whose four pilots share their SP and whose units the server checks.
 const { test, expect, newAccount } = require('./helpers');
 
-test('starts a Hot Spots command in a region, at a Scale', async ({ page }) => {
+test('starts a Hot Spots Veteran Command in a region', async ({ page }) => {
   await newAccount(page, 'Arthur');
   await page.goto('/');
   const section = page.locator('#hotspots-campaigns');
@@ -47,18 +47,17 @@ test('starts a Hot Spots command in a region, at a Scale', async ({ page }) => {
   await pick('Clan Jade Falcon');
   await next.click();
 
-  // The Scale, 1 to 3, and what it starts with.
-  await expect(wiz.locator('#wiz-title')).toHaveText('Choose your Scale');
-  await expect(wiz.locator('.deploy-count')).toHaveCount(3);
-  await expect(wiz.locator('.scale-summary')).toContainText('3,000 BV');
-  await wiz.getByRole('button', { name: '2 Scale' }).click();
-  await expect(wiz.locator('.scale-summary')).toContainText('6,000 BV');
-  await expect(wiz.locator('.scale-summary')).toContainText('1–4 ’Mechs');
-  await expect(wiz.locator('.scale-summary')).toContainText('6,000 SP warchest');
-  // A reload keeps the region, the faction and the Scale.
+  // The kind of command: nothing chosen until the player picks; each row says what it starts with.
+  await expect(wiz.locator('#wiz-title')).toHaveText('What kind of command?');
+  await expect(next).toBeDisabled();
+  await expect(wiz.locator('#wiz-command .option-row b')).toHaveText(['New command', 'Veteran Command']);
+  await expect(wiz.locator('#wiz-command .option-row').first()).toContainText('Scale 1 · up to 3,000 BV of 1–2 ’Mechs · 3,000 SP · Reputation 1 · 2 named pilots with 150 SP each');
+  await wiz.getByRole('radio', { name: /Veteran Command/ }).click();
+  await expect(wiz.locator('#wiz-count')).toHaveText('Step 4 of 10'); // four pilots now
+  // A reload keeps the region, the faction and the kind.
   await page.reload();
-  await expect(wiz.locator('#wiz-title')).toHaveText('Choose your Scale');
-  await expect(wiz.getByRole('button', { name: '2 Scale' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(wiz.locator('#wiz-title')).toHaveText('What kind of command?');
+  await expect(wiz.getByRole('radio', { name: /Veteran Command/ })).toHaveAttribute('aria-checked', 'true');
   await wiz.locator('#wiz-back').click();
   await expect(wiz.getByRole('radio', { name: /Clan Jade Falcon/ })).toHaveAttribute('aria-checked', 'true');
   await next.click();
@@ -66,39 +65,58 @@ test('starts a Hot Spots command in a region, at a Scale', async ({ page }) => {
 
   await expect(wiz.locator('#wiz-title')).toHaveText('How many players?');
   await next.click();
-  for (const name of ['Aiko', 'Damon']) {
+  // Four pilots share 4,000 SP: each of the first three takes a share (500 to 2,000), the last what they leave.
+  const share = wiz.locator('#wiz-share');
+  await expect(share).toHaveValue('1000');
+  await share.fill('2500');
+  await share.dispatchEvent('change');
+  await wiz.locator('#wiz-name').fill('Aiko');
+  await expect(wiz.locator('#wiz-hint')).toHaveText('Give this pilot 500 to 2,000 SP, in steps of 10.');
+  await share.fill('1500');
+  await share.dispatchEvent('change');
+  await expect(wiz.locator('.alloc-remaining')).toHaveText('1500 of 1500 SP left to allocate');
+  await wiz.getByRole('spinbutton', { name: 'Gunnery' }).fill('1500');
+  await next.click();
+  for (const name of ['Damon', 'Kenji']) {
     await wiz.locator('#wiz-name').fill(name);
-    await wiz.getByRole('spinbutton', { name: 'Gunnery' }).fill('150');
+    await wiz.getByRole('spinbutton', { name: 'Gunnery' }).fill('1000');
     await next.click();
   }
+  await expect(wiz.locator('#wiz-share')).toHaveCount(0);
+  await expect(wiz.locator('.wiz-share')).toContainText('This pilot takes the 500 SP the others leave of the 4,000.');
+  await wiz.locator('#wiz-name').fill('Mira');
+  await wiz.getByRole('spinbutton', { name: 'Gunnery' }).fill('500');
+  await next.click();
 
-  // The hangar at Scale 2: one to four 'Mechs, up to 6,000 BV.
+  // The hangar: up to 12,000 BV of at most nine units, no more than two of a design, two from outside the faction's units.
   await expect(wiz.locator('#wiz-title')).toHaveText('Build your force');
-  await expect(wiz.locator('#wiz-body')).toContainText('1 to 4 mechs, up to 6,000 BV in all');
+  await expect(wiz.locator('#wiz-body')).toContainText('at most 9 units, 2 of them from outside your faction’s and no more than 2 of a design, up to 12,000 BV in all');
   const search = wiz.locator('#wiz-units-search');
   const found = (name) => wiz.locator('.purchase-found .mech-row', { hasText: name }).first();
   // The search offers the faction's units: Jade Falcon fields Hellbringers in the ilClan era, not Commandos.
   const filter = wiz.getByText('Only units Clan Jade Falcon fields in the ilClan era');
   await expect(filter).toBeVisible();
   await search.fill('Hellbringer');
-  await expect(found('Hellbringer')).toBeVisible();
+  await found('Hellbringer').click();
   await search.fill('Commando');
   await expect(wiz.getByText('No mechs match “Commando”. Untick the box above to search every unit.')).toBeVisible();
-  await expect(wiz.locator('.purchase-found .mech-row')).toHaveCount(0);
   await filter.click(); // every unit
   await expect(found('Commando')).toBeVisible();
-  await search.fill('Locust');
-  await expect(found('Locust')).toBeVisible();
-  for (let i = 0; i < 5; i++) await found('Locust').click();
+  for (let i = 0; i < 3; i++) await found('Commando').click();
+  // Three Commandos: too many of a design, and too many from outside the faction's units.
+  await expect(wiz.locator('.purchase-staged .hc-problem')).toHaveText([/^At most 2 of one design: Commando/, 'Only 2 of your units may come from outside the Clan Jade Falcon units (you have 3).']);
   await expect(next).toBeDisabled();
-  await expect(wiz.locator('.hc-summary')).toContainText('5 mechs (1 to 4)');
-  await found('Locust').click({ button: 'right' });
+  await found('Commando').click({ button: 'right' });
+  // The server marks the two Commandos as from outside the faction's units, which a Veteran may have.
+  await expect(wiz.locator('.purchase-staged .mech-row', { hasText: 'Outside faction' })).toHaveCount(2);
+  await expect(wiz.locator('.hc-summary')).toContainText('2 of 2 from outside your faction’s');
+  await expect(wiz.locator('.purchase-staged .hc-problem')).toHaveCount(0);
   await expect(next).toBeEnabled();
   await next.click();
 
   await expect(page).toHaveURL(/\/classic\/hotspots\/1\/$/);
   await expect(page.locator('#force-overview h2')).toHaveText('Henshin Tigers');
-  await expect(page.locator('#overview-standing')).toHaveText('Scale 2 · Reputation 1'); // the region is the title's and the banner's
+  await expect(page.locator('#overview-standing')).toHaveText('Scale 3 · Reputation 5 · April 3151'); // the region is the title's and the banner's
   await expect(page.locator('.page-head .page-banner')).toHaveAttribute('src', '/classic/hotspots/images/hinterlands-banner.jpg');
   await expect(page.locator('.overview-warchest').last()).toContainText('6,000 SP');
   await expect(page.locator('h2', { hasText: 'Scenarios' })).toHaveCount(0);
