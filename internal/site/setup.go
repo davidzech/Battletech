@@ -117,11 +117,6 @@ func (s *Server) startCampaign(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c = c.ForRun(key, "")
-	pilots, err := parseStartingPilots(r, c)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
-	}
 	forceName, err := content.ParseForceName(r.PostFormValue("force_name"))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -132,29 +127,19 @@ func (s *Server) startCampaign(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	// A Hot Spots command starts at the Scale chosen: its starting BV, warchest and most mechs are the campaign's Scale 1 figures times it.
+	// A Hot Spots command starts as the book's standard command or as a Veteran Command (content.Campaign.ForStart), in a region, of a faction.
 	start := storage.RunStart{Players: players, ForceName: forceName}
 	if c.HotSpots() {
-		if start.Scale, err = parseStartingScale(r.PostFormValue("scale"), c); err != nil {
+		if c, err = hotSpotsStart(r, c, &start.Standing); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		// Where it starts: one of the campaign's regions (the only one needs no choice).
-		region := r.PostFormValue("region")
-		if len(c.StartRegions) == 1 && region == "" {
-			region = c.StartRegions[0]
-		}
-		var ok bool
-		if start.Location, ok = c.StartRegion(region); !ok {
-			http.Error(w, "Choose where the command starts: "+strings.Join(c.StartRegions, " or ")+".", http.StatusBadRequest)
-			return
-		}
-		// Its faction, whose units its purchases offer: any of the campaign's (the wizard offers the starting region's first), or Custom (every unit of the era).
-		if start.Faction, ok = parseFaction(r.PostFormValue("faction"), c); !ok {
-			http.Error(w, "Choose your command's faction, or Custom.", http.StatusBadRequest)
-			return
-		}
-		c, start.Reputation = c.AtScale(start.Scale), c.StartingReputation
+		start.Reputation = c.StartingReputation
+	}
+	pilots, err := parseStartingPilots(r, c)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
 	}
 	// The hangar must meet the campaign's starting conditions (enough mechs, within the starting BV).
 	var hangar []byte
@@ -204,7 +189,15 @@ func (s *Server) startCampaign(w http.ResponseWriter, r *http.Request) {
 	}
 	line := fmt.Sprintf("Started the campaign as %s, with the named pilots %s and a warchest of %s SP.", forceName, strings.Join(names, " and "), format.Commas(c.StartingWarchest))
 	if c.HotSpots() {
-		line = fmt.Sprintf("Started the command %s (%s) in the %s at Scale %d, Reputation %d, with the named pilots %s and a warchest of %s SP.", forceName, content.FactionLabel(start.Faction), start.Location, start.Scale, start.Reputation, strings.Join(names, " and "), format.Commas(c.StartingWarchest))
+		as := "the command"
+		if c.IsVeteran {
+			as = "the Veteran Command"
+		}
+		when := ""
+		if start.Month > 0 {
+			when = " in " + content.MonthLabel(start.Month) + ","
+		}
+		line = fmt.Sprintf("Started %s %s (%s) in the %s%s at Scale %d, Reputation %d, with the named pilots %s and a warchest of %s SP.", as, forceName, content.FactionLabel(start.Faction), start.Location, when, start.Scale, start.Reputation, joinNames(names), format.Commas(c.StartingWarchest))
 	}
 	s.logHistory(r, id, c.Key, storage.HistoryCampaign, c.StartingWarchest, line)
 	// The first checkpoint: the campaign as it starts, which aborting the first mission rolls back to.
@@ -230,13 +223,35 @@ func parseStartingPlayers(raw string, c *content.Campaign) (int, error) {
 	return n, nil
 }
 
-// parseStartingScale reads the Scale a Hot Spots command starts at: a whole number from 1 to the campaign's max_scale.
-func parseStartingScale(raw string, c *content.Campaign) (int, error) {
-	n, err := strconv.Atoi(strings.TrimSpace(raw))
-	if err != nil || n < 1 || n > c.MaxScale {
-		return 0, fmt.Errorf("Choose the command's Scale, from 1 to %d.", c.MaxScale)
+// hotSpotsStart reads how a Hot Spots command starts: as which kind of command (content.StartStandard or StartVeteran, `command`), in which region and of
+// which faction, filling in its standing (Scale, region, faction and the campaign's start month). It answers the campaign as that command starts it: its
+// starting figures the kind's, its purchases its faction's (content.Campaign.ForFaction).
+func hotSpotsStart(r *http.Request, c *content.Campaign, st *storage.Standing) (*content.Campaign, error) {
+	c, ok := c.ForStart(r.FormValue("command"))
+	if !ok {
+		return nil, errors.New("Choose a standard command or a Veteran Command.")
 	}
-	return n, nil
+	region := r.FormValue("region")
+	if len(c.StartRegions) == 1 && region == "" {
+		region = c.StartRegions[0]
+	}
+	if st.Location, ok = c.StartRegion(region); !ok {
+		return nil, errors.New("Choose where the command starts: " + strings.Join(c.StartRegions, " or ") + ".")
+	}
+	// Its faction, whose units its purchases offer: any of the campaign's (the wizard offers the starting region's first), or Custom (every unit of the era).
+	if st.Faction, ok = parseFaction(r.FormValue("faction"), c); !ok {
+		return nil, errors.New("Choose your command's faction, or Custom.")
+	}
+	st.Scale, st.Month = c.StartingScale, c.StartMonth
+	return c.ForFaction(st.Faction), nil
+}
+
+// joinNames lists names as prose: "A", "A and B", "A, B and C".
+func joinNames(names []string) string {
+	if len(names) < 2 {
+		return strings.Join(names, "")
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
 }
 
 // readLinkData reads the force a MekBay hangar link points at, once: its saved data, and the hangar it reads as.

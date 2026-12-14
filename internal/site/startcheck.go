@@ -11,6 +11,7 @@ import (
 	"github.com/davidzech/Battletech/internal/content"
 	"github.com/davidzech/Battletech/internal/format"
 	"github.com/davidzech/Battletech/internal/mekbay"
+	"github.com/davidzech/Battletech/internal/storage"
 )
 
 // A campaign can require its starting hangar to hold at least so many mechs, totalling at most so much BV (Intro.md
@@ -30,18 +31,21 @@ type startCheckUnit struct {
 	Piloting int     `json:"piloting"`
 	Mech     bool    `json:"mech"`
 	Unknown  bool    `json:"unknown"` // not in the unit catalog, so its BV can't be worked out
+	Open     bool    `json:"open"`    // a Veteran Command's unit from outside its faction's units
 }
 
 // startCheck is the result of checking a hangar against a campaign's starting conditions.
 type startCheck struct {
-	Units    []startCheckUnit `json:"units"`
-	Mechs    int              `json:"mechs"`
-	BV       int              `json:"bv"`
-	MaxBV    int              `json:"maxBV"`    // 0 if the campaign sets no limit
-	MinMechs int              `json:"minMechs"` // 0 if the campaign requires none
-	MaxMechs int              `json:"maxMechs"` // the most units the hangar may hold; 0 if the campaign sets no limit
-	Problems []string         `json:"problems"`
-	OK       bool             `json:"ok"`
+	Units     []startCheckUnit `json:"units"`
+	Mechs     int              `json:"mechs"`
+	BV        int              `json:"bv"`
+	MaxBV     int              `json:"maxBV"`     // 0 if the campaign sets no limit
+	MinMechs  int              `json:"minMechs"`  // 0 if the campaign requires none
+	MaxMechs  int              `json:"maxMechs"`  // the most units the hangar may hold; 0 if the campaign sets no limit
+	OpenUnits int              `json:"openUnits"` // a Veteran Command's units from outside its faction's
+	MaxOpen   int              `json:"maxOpen"`   // and how many it may have
+	Problems  []string         `json:"problems"`
+	OK        bool             `json:"ok"`
 }
 
 // checkStartingHangar counts a hangar's mechs and BV and lists what keeps it from meeting the campaign's starting
@@ -72,6 +76,38 @@ func checkStartingHangar(h mekbay.HangarForce, c *content.Campaign) startCheck {
 	}
 	if res.MaxMechs > 0 && len(res.Units) > res.MaxMechs {
 		res.Problems = append(res.Problems, fmt.Sprintf("Your hangar may hold at most %d mechs (you have %d units).", res.MaxMechs, len(res.Units)))
+	}
+	// A Veteran Command's units: at most so many of one design, and at most so many from outside its faction's units (a Custom command has no faction).
+	if c.MostOfADesign > 0 {
+		count := map[string]int{}
+		var over []string
+		for _, hu := range h.Units {
+			if count[hu.Unit]++; count[hu.Unit] == c.MostOfADesign+1 {
+				name := hu.Unit
+				if u, ok := catalog.ByName(hu.Unit); ok {
+					name = catalog.DisplayName(u)
+				}
+				over = append(over, name)
+			}
+		}
+		if len(over) > 0 {
+			res.Problems = append(res.Problems, fmt.Sprintf("At most %d of one design: %s.", c.MostOfADesign, strings.Join(over, ", ")))
+		}
+	}
+	if c.IsVeteran && c.AvailabilityFaction != "" {
+		if avail := catalog.Available(c.AvailabilityFaction, c.AvailabilityEra); avail != nil {
+			open := 0
+			for i, hu := range h.Units {
+				if !avail[hu.Unit] {
+					open++
+					res.Units[i].Open = true
+				}
+			}
+			res.OpenUnits, res.MaxOpen = open, c.OpenUnits
+			if open > c.OpenUnits {
+				res.Problems = append(res.Problems, fmt.Sprintf("Only %d of your units may come from outside the %s units (you have %d).", c.OpenUnits, c.AvailabilityFaction, open))
+			}
+		}
 	}
 	if res.MaxBV > 0 && res.BV > res.MaxBV {
 		res.Problems = append(res.Problems, fmt.Sprintf("Your hangar totals %s BV, over the %s BV starting limit.", format.Commas(res.BV), format.Commas(res.MaxBV)))
@@ -108,12 +144,11 @@ func (s *Server) hangarCheck(w http.ResponseWriter, r *http.Request) {
 	}
 	// A Hot Spots command is checked at the Scale it starts at.
 	if c.HotSpots() {
-		scale, err := parseStartingScale(r.FormValue("scale"), c)
-		if err != nil {
+		var st storage.Standing
+		if c, err = hotSpotsStart(r, c, &st); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		c = c.AtScale(scale)
 	}
 	// Mechs picked on the site are checked as they are; a link is read from MekBay first.
 	if units, err := parseStartingUnits(r); err != nil {

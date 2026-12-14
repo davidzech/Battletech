@@ -3,14 +3,14 @@ package content
 import (
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 )
 
-// Hot Spots is one campaign: a command by Hot Spots: Draconis Reach's rules, starting in the region of either book. Scale 1 is the book's start (3,000 BV of
-// one or two 'Mechs, 3,000 SP, Reputation 1, two named pilots with 150 SP), a new named pilot costs 150 SP and begins with none, and a higher Scale, up to
-// the book's 3, multiplies the start.
+// Hot Spots is one campaign: a command by Hot Spots: Draconis Reach's rules, starting in the region of either book in April 3151. The standard start is the
+// book's (Scale 1: 3,000 BV of one or two 'Mechs, 3,000 SP, Reputation 1, two named pilots with 150 SP), the Veteran Command its optional bigger one (Scale 3:
+// 12,000 BV of up to nine units, two of them from outside its faction's and no more than two of a design, 6,000 SP, Reputation 5, four pilots sharing 4,000 SP,
+// 500 to 2,000 each), and a new named pilot costs 150 SP and begins with none.
 func TestHotSpotsCampaign(t *testing.T) {
 	lib := Library{Root: "../../campaigns"}
 	c, ok := lib.Campaign("hotspots")
@@ -24,8 +24,8 @@ func TestHotSpotsCampaign(t *testing.T) {
 		c.StartingNamedPilots != 2 || c.StartingPilotSP != 150 || c.PilotLimit() != 4 || c.RecruitCost != 150 || c.RecruitPilotSP != 0 || c.MVPSP != 20 {
 		t.Errorf("not the book's start: %+v", c)
 	}
-	if strings.Join(intStrings(c.Scales()), ",") != "1,2,3" || c.KindLabel() != "Hot Spots" {
-		t.Errorf("scales %v, kind label %q", c.Scales(), c.KindLabel())
+	if c.StartingScale != 1 || c.MaxScale != 3 || c.KindLabel() != "Hot Spots" || c.StartMonthLabel() != "April 3151" {
+		t.Errorf("scale %d of %d, kind label %q, start %q", c.StartingScale, c.MaxScale, c.KindLabel(), c.StartMonthLabel())
 	}
 	if strings.Join(c.StartRegions, "|") != "Hinterlands|Draconis Reach" || c.StartRegionsJSON() != `["Hinterlands","Draconis Reach"]` {
 		t.Errorf("start regions %v", c.StartRegions)
@@ -75,32 +75,49 @@ func TestHotSpotsCampaign(t *testing.T) {
 	if custom := c.ForFaction(""); custom.AvailabilityFaction != "" || custom.AvailabilityEra != "ilClan" {
 		t.Errorf("a Custom command: %q %q", custom.AvailabilityFaction, custom.AvailabilityEra)
 	}
-	s3 := c.AtScale(3)
-	if s3.StartingBV != 9000 || s3.StartingMaxMechs != 6 || s3.StartingWarchest != 9000 || s3.StartingMinMechs != 1 || s3.StartingNamedPilots != 2 {
-		t.Errorf("at Scale 3: %+v", s3)
+	vet, ok := c.ForStart(StartVeteran)
+	if !ok || !vet.IsVeteran || vet.StartingScale != 3 || vet.StartingBV != 12000 || vet.StartingMaxMechs != 9 || vet.StartingMinMechs != 1 || vet.StartingWarchest != 6000 ||
+		vet.StartingReputation != 5 || vet.StartingNamedPilots != 4 || vet.PilotSPPool != 4000 || vet.PilotSPMin != 500 || vet.PilotSPMax != 2000 || vet.OpenUnits != 2 || vet.MostOfADesign != 2 {
+		t.Errorf("the Veteran Command: %+v", vet)
 	}
-	if c.StartingBV != 3000 {
-		t.Error("AtScale must not change the campaign it is given")
+	if c.IsVeteran || c.StartingBV != 3000 || c.PilotSPPool != 0 {
+		t.Error("AsVeteran must not change the campaign it is given")
 	}
-	if c.AtScale(0) != c || c.AtScale(4) != c {
-		t.Error("a Scale out of range leaves the campaign as it is")
+	if std, ok := c.ForStart(StartStandard); !ok || std != c {
+		t.Error("the standard start is the campaign's own figures")
+	}
+	if _, ok := c.ForStart(""); ok {
+		t.Error("a campaign with a Veteran Command needs the kind of start chosen")
+	}
+	if _, ok := c.ForStart("elite"); ok {
+		t.Error("a kind of start the campaign doesn't offer is refused")
 	}
 	rw, _ := lib.Campaign("refusalwar")
-	if rw.HotSpots() || rw.Scales() != nil || rw.AtScale(2) != rw || rw.KindLabel() != "Classic BattleTech" || rw.RecruitPilotSP != rw.StartingPilotSP || rw.StartRegions != nil {
+	if same, ok := rw.ForStart(""); rw.HotSpots() || !ok || same != rw || rw.AsVeteran() != rw || rw.KindLabel() != "Classic BattleTech" || rw.RecruitPilotSP != rw.StartingPilotSP || rw.StartRegions != nil {
 		t.Errorf("Refusal War is a narrative campaign, its recruits starting with its pilots' SP: %+v", rw)
 	}
 }
 
-func intStrings(ns []int) []string {
-	var out []string
-	for _, n := range ns {
-		out = append(out, strconv.Itoa(n))
+// A campaign month is written YYYY-MM and kept as year×12 + month − 1.
+func TestMonths(t *testing.T) {
+	for in, want := range map[string]string{"3151-04": "April 3151", "3152-12": "December 3152", " 3152-01 ": "January 3152"} {
+		m, ok := ParseMonth(in)
+		if !ok || MonthLabel(m) != want || strings.TrimSpace(in) != MonthValue(m) {
+			t.Errorf("%q: %d %v %q %q", in, m, ok, MonthLabel(m), MonthValue(m))
+		}
 	}
-	return out
+	for _, bad := range []string{"", "3151", "3151-13", "3151-00", "April 3151", "0-01"} {
+		if _, ok := ParseMonth(bad); ok {
+			t.Errorf("%q is not a month", bad)
+		}
+	}
+	if MonthLabel(0) != "" || MonthValue(0) != "" {
+		t.Error("no month reads as nothing")
+	}
 }
 
-// Hot Spots settings are checked: a kind the site doesn't know, Scale settings on a narrative campaign, and a Hot Spots campaign without max_scale are
-// problems; a narrative campaign still needs a scenario to be a campaign at all.
+// Hot Spots settings are checked: a kind the site doesn't know, Hot Spots settings on a narrative campaign, a Hot Spots campaign without max_scale, a start
+// date that isn't a month and a Veteran Command that doesn't add up are problems; a narrative campaign still needs a scenario to be a campaign at all.
 func TestHotSpotsSettingsAreChecked(t *testing.T) {
 	root := t.TempDir()
 	mk := func(slug, intro string, scenario bool) {
@@ -125,6 +142,10 @@ func TestHotSpotsSettingsAreChecked(t *testing.T) {
 	mk("banners", "---\nkind: hot_spots\nmax_scale: 1\nstart_regions: [Galatea]\nregion_banners: {galatea: images/missing.jpg, Terra: images/terra.jpg}\n---\n", false)
 	mk("factionnoera", "---\nkind: hot_spots\nmax_scale: 1\nstart_regions: [Galatea]\nfactions: [Mercenary]\n---\n", false)
 	mk("factionkey", "---\nkind: hot_spots\nmax_scale: 1\nstart_regions: [Galatea]\navailability_era: ilClan\nfactions: [{name: Mercenary, year: 3151}]\n---\n", false)
+	mk("veteran", "---\nkind: hot_spots\nmax_scale: 3\nstart_regions: [Galatea]\nstart_date: April 3151\nveteran: {scale: 4, bv: 12000, max_units: 9, named_pilots: 4, pilot_sp: 4000, pilot_sp_max: 2000}\n---\n", false)
+	mk("vetpool", "---\nkind: hot_spots\nmax_scale: 3\nstart_regions: [Galatea]\nveteran: {scale: 3, bv: 12000, max_units: 9, named_pilots: 4, pilot_sp: 4000, pilot_sp_min: 500, pilot_sp_max: 900}\n---\n", false)
+	mk("vetkey", "---\nkind: hot_spots\nmax_scale: 3\nstart_regions: [Galatea]\nveteran: {scale: 3, edge: 2}\n---\n", false)
+	mk("narrativevet", "---\nstart_date: 3151-04\n---\n", true)
 	mk("empty", "---\nmin_players: 1\n---\n", false)
 	lib := Library{Root: root}
 	problem := func(slug, want string) {
@@ -147,6 +168,16 @@ func TestHotSpotsSettingsAreChecked(t *testing.T) {
 	problem("banners", `region_banners Galatea "images/missing.jpg" is not in the campaign's folder`)
 	problem("banners", `region_banners names "Terra", not one of start_regions`)
 	problem("factionkey", "field year not found in a faction")
+	problem("veteran", `start_date "April 3151" is not a month (YYYY-MM)`)
+	problem("veteran", "veteran scale 4 is not a Scale from 1 to max_scale")
+	problem("vetpool", "pilot_sp that named_pilots can share")
+	problem("vetkey", "field edge not found")
+	problem("narrativevet", "only for a Hot Spots campaign")
+	for _, slug := range []string{"veteran", "vetpool"} {
+		if c, _ := lib.Campaign(slug); c.Veteran != nil {
+			t.Errorf("%s: a Veteran Command with a problem isn't offered", slug)
+		}
+	}
 	if c, _ := lib.Campaign("factions"); len(c.Factions) != 2 || c.Factions[1].Era != "Clan Invasion" || strings.Join(c.Factions[1].Regions, ",") != "Galatea" {
 		t.Errorf("the factions kept: %+v", c.Factions)
 	}
@@ -157,7 +188,7 @@ func TestHotSpotsSettingsAreChecked(t *testing.T) {
 		t.Errorf("a narrative campaign's Scale settings are ignored: %+v", c)
 	}
 	if c, _ := lib.Campaign("noscale"); c.MaxScale != 1 {
-		t.Errorf("a Hot Spots campaign without max_scale starts at Scale 1 only: %+v", c)
+		t.Errorf("a Hot Spots campaign without max_scale has Scale 1 only: %+v", c)
 	}
 	if _, ok := lib.Campaign("empty"); ok {
 		t.Error("a narrative campaign with no scenarios is not a campaign")

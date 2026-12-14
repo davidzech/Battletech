@@ -144,11 +144,24 @@ type Campaign struct {
 	// Kind is what sort of campaign this is (Intro.md kind): "" for a narrative campaign played along its scenarios' path, KindHotSpots for a Hot Spots
 	// mercenary command (an open-ended Chaos Campaign, see hotspots.go).
 	Kind string
-	// MaxScale is the highest Scale a Hot Spots command may start at (Intro.md max_scale); the start wizard asks for one from 1 to it, and the starting BV,
-	// warchest and most mechs above are each the Scale 1 figures times the Scale chosen (AtScale).
+	// MaxScale is the highest Scale a Hot Spots command may have (Intro.md max_scale), the most Advanced Management sets.
 	MaxScale int
+	// StartingScale is the Scale a Hot Spots command starts at: 1 for the book's standard start, the Veteran Command's (AsVeteran) for one.
+	StartingScale int
 	// StartingReputation is a Hot Spots command's Reputation when it starts (Intro.md starting_reputation).
 	StartingReputation int
+	// StartMonth is the campaign month a Hot Spots command starts in (Intro.md start_date, YYYY-MM), as year×12 + month − 1 (see MonthLabel); 0 if none.
+	StartMonth int
+	// Veteran is a Hot Spots campaign's Veteran Command start (Intro.md veteran), the book's optional bigger start; nil if the campaign offers none.
+	Veteran *VeteranStart
+	// IsVeteran says the campaign is seen as a Veteran Command starts (AsVeteran): its starting figures are the Veteran's.
+	IsVeteran bool
+	// PilotSPPool, when set, replaces StartingPilotSP: the starting pilots share this many SP, each taking from PilotSPMin to PilotSPMax (a Veteran
+	// Command's four pilots share 4,000 SP, 500 to 2,000 each).
+	PilotSPPool, PilotSPMin, PilotSPMax int
+	// OpenUnits and MostOfADesign limit a Veteran Command's starting units: at most OpenUnits from outside its faction's units, and at most MostOfADesign
+	// of any one design (0: no limit).
+	OpenUnits, MostOfADesign int
 	// StartRegions are where a Hot Spots command may start (Intro.md start_regions, e.g. Draconis Reach and Hinterlands, the regions of the Hot Spots
 	// books); the start wizard asks for one when there are several.
 	StartRegions []string
@@ -361,6 +374,8 @@ type introMeta struct {
 	Title               string            `yaml:"title"`
 	MaxScale            int               `yaml:"max_scale"`
 	StartingReputation  int               `yaml:"starting_reputation"`
+	StartDate           string            `yaml:"start_date"`
+	Veteran             *VeteranStart     `yaml:"veteran"`
 	StartRegions        []string          `yaml:"start_regions"`
 	Factions            []FactionChoice   `yaml:"factions"`
 	RegionBanners       map[string]string `yaml:"region_banners"`

@@ -596,7 +596,11 @@ func (s *Server) forceCard(r *http.Request, playthroughID string, c *content.Cam
 	term := strings.ToLower(c.MissionTerm)
 	sub := plural(len(done), term, term+"s") + " completed · " + plural(living, "named pilot", "named pilots") + " · " + format.Commas(run.Warchest) + " SP"
 	if c.HotSpots() { // a command's standing in place of the missions done, which an open-ended campaign doesn't count
-		sub = fmt.Sprintf("Scale %d · Reputation %d · ", run.Scale, run.Reputation) + plural(living, "named pilot", "named pilots") + " · " + format.Commas(run.Warchest) + " SP"
+		sub = fmt.Sprintf("Scale %d · Reputation %d · ", run.Scale, run.Reputation)
+		if m := content.MonthLabel(run.Month); m != "" {
+			sub += m + " · "
+		}
+		sub += plural(living, "named pilot", "named pilots") + " · " + format.Commas(run.Warchest) + " SP"
 	}
 	return Card{Name: run.ForceLabel(), Sub: sub, URL: c.Base}
 }

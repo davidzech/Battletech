@@ -8,6 +8,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/davidzech/Battletech/internal/catalog"
+	"github.com/davidzech/Battletech/internal/format"
 )
 
 // Hot Spots (Catalyst's Hot Spots: Hinterlands and Hot Spots: Draconis Reach) is a Chaos Campaign of mercenary commands: open-ended, played as contracts
@@ -32,15 +33,34 @@ func (c *Campaign) applyKind(meta introMeta) {
 	}
 	c.MaxScale, c.StartingReputation = meta.MaxScale, meta.StartingReputation
 	if !c.HotSpots() {
-		if c.MaxScale != 0 || c.StartingReputation != 0 || len(meta.StartRegions) > 0 || len(meta.Factions) > 0 {
-			c.Problems = append(c.Problems, "Intro.md: max_scale, starting_reputation, start_regions and factions are only for a Hot Spots campaign (kind: "+KindHotSpots+")")
+		if c.MaxScale != 0 || c.StartingReputation != 0 || len(meta.StartRegions) > 0 || len(meta.Factions) > 0 || meta.StartDate != "" || meta.Veteran != nil {
+			c.Problems = append(c.Problems, "Intro.md: max_scale, starting_reputation, start_regions, factions, start_date and veteran are only for a Hot Spots campaign (kind: "+KindHotSpots+")")
 		}
 		c.MaxScale, c.StartingReputation = 0, 0
 		return
 	}
+	c.StartingScale = 1
 	if c.MaxScale < 1 {
-		c.Problems = append(c.Problems, "Intro.md: a Hot Spots campaign needs max_scale, the highest Scale a command may start at (1 or more)")
+		c.Problems = append(c.Problems, "Intro.md: a Hot Spots campaign needs max_scale, the highest Scale a command may have (1 or more)")
 		c.MaxScale = 1
+	}
+	if meta.StartDate != "" {
+		m, ok := ParseMonth(meta.StartDate)
+		if !ok {
+			c.Problems = append(c.Problems, fmt.Sprintf("Intro.md: start_date %q is not a month (YYYY-MM)", meta.StartDate))
+		}
+		c.StartMonth = m
+	}
+	if v := meta.Veteran; v != nil {
+		switch {
+		case v.Scale < 1 || v.Scale > c.MaxScale:
+			c.Problems = append(c.Problems, fmt.Sprintf("Intro.md: veteran scale %d is not a Scale from 1 to max_scale", v.Scale))
+		case v.BV < 1 || v.MaxUnits < 1 || v.NamedPilots < 1 || v.PilotSPMin < 0 || v.PilotSPMin > v.PilotSPMax ||
+			v.PilotSPMin*v.NamedPilots > v.PilotSP || v.PilotSPMax*v.NamedPilots < v.PilotSP || v.OpenUnits < 0 || v.MostOfADesign < 0:
+			c.Problems = append(c.Problems, "Intro.md: veteran needs bv, max_units and named_pilots, and pilot_sp that named_pilots can share between pilot_sp_min and pilot_sp_max each")
+		default:
+			c.Veteran = v
+		}
 	}
 	seen := map[string]bool{}
 	for _, r := range meta.StartRegions {
@@ -201,27 +221,96 @@ func (c *Campaign) StartRegion(name string) (string, bool) {
 	return "", false
 }
 
-// AtScale is a Hot Spots campaign as a command starting at this Scale sees it: the starting BV, warchest and most mechs are its Scale 1 figures times the
-// Scale. Any other campaign, or a Scale out of range, is returned as it is.
-func (c *Campaign) AtScale(scale int) *Campaign {
-	if !c.HotSpots() || scale < 1 || scale > c.MaxScale {
+// VeteranStart is a Hot Spots campaign's Veteran Command (Intro.md veteran; Hot Spots: Draconis Reach p. 19): a command starting at a higher Scale with
+// more units, money, Reputation and seasoned pilots, for players going straight to the bigger contracts.
+type VeteranStart struct {
+	Scale         int `yaml:"scale" json:"scale"`                    // the Scale it starts at
+	BV            int `yaml:"bv" json:"bv"`                          // its units' base BV, at most
+	MaxUnits      int `yaml:"max_units" json:"maxUnits"`             // how many units, at most
+	OpenUnits     int `yaml:"open_units" json:"openUnits"`           // how many of them may come from outside its faction's units
+	MostOfADesign int `yaml:"most_of_a_design" json:"mostOfADesign"` // how many of any one design, at most (0: no limit)
+	Warchest      int `yaml:"warchest" json:"warchest"`
+	Reputation    int `yaml:"reputation" json:"reputation"`
+	NamedPilots   int `yaml:"named_pilots" json:"namedPilots"`
+	PilotSP       int `yaml:"pilot_sp" json:"pilotSP"`        // the SP its named pilots share
+	PilotSPMin    int `yaml:"pilot_sp_min" json:"pilotSPMin"` // each pilot's share, at least
+	PilotSPMax    int `yaml:"pilot_sp_max" json:"pilotSPMax"` // and at most
+}
+
+// Commas writes one of its figures with thousands separators, for the campaign page.
+func (v VeteranStart) Commas(n int) string { return format.Commas(n) }
+
+// AsVeteran is a Hot Spots campaign as a Veteran Command starts it: its starting Scale, BV, units, warchest, Reputation and named pilots are the Veteran's.
+// A campaign without one is returned as it is.
+func (c *Campaign) AsVeteran() *Campaign {
+	if !c.HotSpots() || c.Veteran == nil {
 		return c
 	}
+	v := c.Veteran
 	cp := *c
-	cp.StartingBV *= scale
-	cp.StartingWarchest *= scale
-	cp.StartingMaxMechs *= scale
+	cp.IsVeteran = true
+	cp.StartingScale, cp.StartingBV, cp.StartingMinMechs, cp.StartingMaxMechs = v.Scale, v.BV, 1, v.MaxUnits
+	cp.StartingWarchest, cp.StartingReputation, cp.StartingNamedPilots, cp.StartingPilotSP = v.Warchest, v.Reputation, v.NamedPilots, 0
+	cp.PilotSPPool, cp.PilotSPMin, cp.PilotSPMax = v.PilotSP, v.PilotSPMin, v.PilotSPMax
+	cp.OpenUnits, cp.MostOfADesign = v.OpenUnits, v.MostOfADesign
 	return &cp
 }
 
-// Scales are the Scales a Hot Spots command may start at, 1 to MaxScale (none for another campaign).
-func (c *Campaign) Scales() []int {
-	var out []int
-	for n := 1; c.HotSpots() && n <= c.MaxScale; n++ {
-		out = append(out, n)
+// The command kinds a Hot Spots command may start as, posted by the start wizard.
+const (
+	StartStandard = "standard"
+	StartVeteran  = "veteran"
+)
+
+// ForStart is a Hot Spots campaign as a command starting as this kind sees it (StartStandard, or StartVeteran when the campaign has a Veteran Command);
+// false for a kind it doesn't offer. Any other campaign is returned as it is for "".
+func (c *Campaign) ForStart(kind string) (*Campaign, bool) {
+	switch {
+	case !c.HotSpots():
+		return c, kind == ""
+	case kind == StartStandard || (kind == "" && c.Veteran == nil):
+		return c, true
+	case kind == StartVeteran && c.Veteran != nil:
+		return c.AsVeteran(), true
 	}
-	return out
+	return c, false
 }
+
+var monthNames = [12]string{"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"}
+
+// ParseMonth reads a campaign month written YYYY-MM as year×12 + month − 1.
+func ParseMonth(s string) (int, bool) {
+	var y, m int
+	if n, err := fmt.Sscanf(strings.TrimSpace(s), "%4d-%2d", &y, &m); err != nil || n != 2 || y < 1 || m < 1 || m > 12 {
+		return 0, false
+	}
+	return y*12 + m - 1, true
+}
+
+// MonthLabel names a campaign month ("April 3151"), or "" for none (0).
+func MonthLabel(month int) string {
+	if month <= 0 {
+		return ""
+	}
+	return fmt.Sprintf("%s %d", monthNames[month%12], month/12)
+}
+
+// MonthValue is a campaign month as YYYY-MM (a month input's value), or "" for none.
+func MonthValue(month int) string {
+	if month <= 0 {
+		return ""
+	}
+	return fmt.Sprintf("%04d-%02d", month/12, month%12+1)
+}
+
+// VeteranJSON is the campaign's Veteran Command as JSON, for the start wizard ("null" when it has none).
+func (c *Campaign) VeteranJSON() string {
+	b, _ := json.Marshal(c.Veteran)
+	return string(b)
+}
+
+// StartMonthLabel names the month a Hot Spots command starts in ("April 3151"), or "".
+func (c *Campaign) StartMonthLabel() string { return MonthLabel(c.StartMonth) }
 
 // KindLabel names the kind of campaign, for its pages' kicker: "Classic BattleTech" for a narrative campaign, or the home page's Hot Spots section.
 func (c *Campaign) KindLabel() string {
