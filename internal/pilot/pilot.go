@@ -14,11 +14,13 @@ import (
 // MaxNamedPilots is how many named pilots a command may have at once (a fallen pilot doesn't count).
 const MaxNamedPilots = 4
 
-// ladderRow is one step of an improvement ladder: reaching Level costs SP in total (cumulative, not per step).
-// (The book also gives each step a handicap, used to balance opposing forces; this campaign doesn't track it.)
+// ladderRow is one step of an improvement ladder: reaching Level costs SP in total (cumulative, not per step), and gives the pilot H handicap in that column
+// (the level's own, not added to the levels below). A pilot's handicap is the sum over the columns (Handicap); only Hot Spots commands that chose the
+// handicap rule use it, to balance opposing forces.
 type ladderRow struct {
 	Level int `json:"level"`
 	SP    int `json:"sp"`
+	H     int `json:"h"`
 }
 
 // ladder is one column of the improvement table: the level a pilot starts at, and the steps above it.
@@ -40,12 +42,12 @@ func (l ladder) top() int {
 // The Named Pilot Improvement Table (Classic BattleTech columns). Gunnery and Piloting get better as the number
 // falls; Edge tokens and Edge abilities as it rises. The Alpha Strike "Skill" column isn't used by this site.
 var (
-	gunneryLadder    = ladder{"gunnery", "Gunnery", 4, []ladderRow{{3, 300}, {2, 700}, {1, 1200}, {0, 2200}}}
-	pilotingLadder   = ladder{"piloting", "Piloting", 5, []ladderRow{{4, 100}, {3, 200}, {2, 700}, {1, 1200}}}
+	gunneryLadder    = ladder{"gunnery", "Gunnery", 4, []ladderRow{{3, 300, 12}, {2, 700, 28}, {1, 1200, 48}, {0, 2200, 88}}}
+	pilotingLadder   = ladder{"piloting", "Piloting", 5, []ladderRow{{4, 100, 4}, {3, 200, 8}, {2, 700, 28}, {1, 1200, 48}}}
 	edgeTokensLadder = ladder{"edge_tokens", "Edge tokens", 1, []ladderRow{
-		{2, 60}, {3, 120}, {4, 200}, {5, 300}, {6, 420}, {7, 560}, {8, 720}, {9, 900}, {10, 1100},
+		{2, 60, 2}, {3, 120, 5}, {4, 200, 8}, {5, 300, 12}, {6, 420, 17}, {7, 560, 22}, {8, 720, 29}, {9, 900, 36}, {10, 1100, 44},
 	}}
-	EdgeAbilitiesLadder = ladder{"edge_abilities", "Edge abilities", 0, []ladderRow{{1, 60}, {2, 180}, {3, 360}, {4, 600}, {5, 900}}}
+	EdgeAbilitiesLadder = ladder{"edge_abilities", "Edge abilities", 0, []ladderRow{{1, 60, 2}, {2, 180, 8}, {3, 360, 14}, {4, 600, 24}, {5, 900, 36}}}
 )
 
 // at is the step a column has reached with sp allocated to it: the highest row it can afford, or the base level
@@ -159,6 +161,26 @@ func (p NamedPilot) EdgeTokens() int { return edgeTokensLadder.At(p.SP.EdgeToken
 // EdgeAbilities is how many Edge abilities the pilot has earned.
 func (p NamedPilot) EdgeAbilities() int { return EdgeAbilitiesLadder.At(p.SP.EdgeAbilities).Level }
 
+// Handicap is the pilot's handicap (Hot Spots: Draconis Reach p. 35): the sum of the handicaps of the levels their allocated SP reaches in each column.
+func (p NamedPilot) Handicap() int { return p.SP.Handicap() }
+
+// Handicap is the handicap the allocation reaches: each column's level's, summed.
+func (a SPAllocation) Handicap() int {
+	return gunneryLadder.At(a.Gunnery).H + pilotingLadder.At(a.Piloting).H + edgeTokensLadder.At(a.EdgeTokens).H + EdgeAbilitiesLadder.At(a.EdgeAbilities).H
+}
+
+// AverageHandicap is a side's handicap (p. 35): the average of its named pilots' handicaps, rounded up; 0 with none.
+func AverageHandicap(handicaps []int) int {
+	if len(handicaps) == 0 {
+		return 0
+	}
+	sum := 0
+	for _, h := range handicaps {
+		sum += h
+	}
+	return (sum + len(handicaps) - 1) / len(handicaps)
+}
+
 // stepPercent is how far sp has come from the breakpoint it reached (from) towards the next one (to), 0 to 100, rounded like
 // the browser's (allocator.js): Edge abilities at 180 SP is 0% of the way to 360, and at 270 SP 50%.
 func stepPercent(sp, from, to int) int {
@@ -193,6 +215,7 @@ type PilotView struct {
 	EdgeLearned                              []EdgeAbility // the Edge abilities the pilot has chosen, in order
 	EdgePending                              int           // how many more they have earned and still have to choose
 	MVPs                                     int           // missions they were the MVP of
+	Handicap                                 int           // the handicap their levels give (Handicap), shown when the command plays with the handicap rule
 	Columns                                  []pilotColumn
 }
 
@@ -210,7 +233,7 @@ func (p NamedPilot) View(ranks []string) PilotView {
 	return PilotView{
 		ID: p.ID, Name: p.Name, Rank: RankFor(ranks, p.Rank), Fallen: p.Fallen, Wounded: p.Wounded, Portrait: portraitOf(p.ID, p.Portrait), PortraitURL: portraitURL(portraitOf(p.ID, p.Portrait)),
 		Gunnery: p.Gunnery(), Piloting: p.Piloting(), EdgeTokens: p.EdgeTokens(), Abilities: p.EdgeAbilities(),
-		Earned: p.Earned(), Unallocated: p.Unallocated(), Allocated: p.SP.Total(), MVPs: p.MVPs,
+		Earned: p.Earned(), Unallocated: p.Unallocated(), Allocated: p.SP.Total(), MVPs: p.MVPs, Handicap: p.Handicap(),
 		EdgeLearned: edgeAbilityList(p.Learned), EdgePending: p.PendingAbilities(),
 		Columns: []pilotColumn{
 			col(gunneryLadder, p.SP.Gunnery), col(pilotingLadder, p.SP.Piloting),

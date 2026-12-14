@@ -1147,6 +1147,7 @@ dialog button.option-row.active { border-color: var(--accent); box-shadow: inset
 dialog button.option-row.active .option-text b { color: var(--accent); }
 .option-sub { font-size: 0.85rem; color: var(--muted); }
 .wiz-any-region { display: flex; margin-top: 0.5rem; }
+.wiz-handicap { display: flex; align-items: flex-start; gap: 0.5rem; margin-top: 0.8rem; }
 .faction-value { display: inline-flex; align-items: center; gap: 0.45rem; }
 .faction-value img { width: 28px; height: 28px; object-fit: contain; }
 #number-input { width: 10rem; }

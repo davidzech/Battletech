@@ -498,6 +498,8 @@
       var body = 'scale=' + encodeURIComponent(document.getElementById('scale-input').value) + '&reputation=' + encodeURIComponent(document.getElementById('reputation-input').value) +
         '&location=' + encodeURIComponent(document.getElementById('location-input').value) +
         '&faction=' + encodeURIComponent(document.getElementById('faction-input').value) + '&month=' + encodeURIComponent(document.getElementById('month-input').value);
+      var handicap = document.getElementById('handicap-input');
+      if (handicap && handicap.checked) body += '&handicap=1';
       post('/api/campaign/standing', body).then(function (res) {
         save.disabled = false;
         if (res.ok) { recDirty = true; save.textContent = 'Saved'; setTimeout(function () { save.textContent = 'Set standing'; }, 1500); return; }

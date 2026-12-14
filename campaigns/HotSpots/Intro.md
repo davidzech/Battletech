@@ -6,6 +6,7 @@ kind: hot_spots
 # Veteran Command (p. 19, below). Played by Total Warfare: no Battlefield Support Points, which the book's rules convert to BV instead (20 BV a point).
 max_scale: 3   # the highest Scale Advanced Management sets (the Mercenary Command Scale Table, p. 36, goes to 3)
 start_date: 3151-04   # the Draconis Reach campaign runs April 3151 to June 3152 (p. 38)
+handicap_option: true   # a command may play with the named pilots' handicaps (p. 35), chosen when it starts
 # The Veteran Command (optional rule, p. 19), for going straight to the bigger contracts: 12,000 BV of up to nine units (Scale 3 is 9,000 BV; the rest is a
 # buffer), two of them any unit and the rest its faction's (the book's Opposing Forces lists, or the Force Manual's availability, which the site's faction
 # lists stand for), no more than two of a design; 6,000 SP, Reputation 5, and four named pilots sharing 4,000 SP, 500 to 2,000 each.

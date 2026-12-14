@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/davidzech/Battletech/internal/content"
+	"github.com/davidzech/Battletech/internal/pilot"
 	"github.com/davidzech/Battletech/internal/storage"
 )
 
@@ -24,7 +25,7 @@ const (
 	maxReputation = 100
 )
 
-// setStanding sets a Hot Spots command's Scale, Reputation, region, faction and month (Advanced Management), logging what changed.
+// setStanding sets a Hot Spots command's Scale, Reputation, region, faction, month and handicap rule (Advanced Management), logging what changed.
 func (s *Server) setStanding(w http.ResponseWriter, r *http.Request) {
 	pt, c, run, ok := s.runRequest(w, r)
 	if !ok {
@@ -62,7 +63,13 @@ func (s *Server) setStanding(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	switch err := s.store.SetStanding(r.Context(), pt.ID, c.Key, storage.Standing{Scale: scale, Reputation: rep, Location: location, Faction: faction, Month: month}); {
+	// The handicap rule: a checkbox, on when sent as 1 (only a campaign that offers it may turn it on).
+	handicap := r.PostFormValue("handicap") == "1"
+	if handicap && !c.HandicapOption {
+		http.Error(w, "This campaign has no handicap rule.", http.StatusBadRequest)
+		return
+	}
+	switch err := s.store.SetStanding(r.Context(), pt.ID, c.Key, storage.Standing{Scale: scale, Reputation: rep, Location: location, Faction: faction, Month: month, Handicap: handicap}); {
 	case errors.Is(err, sql.ErrNoRows):
 		http.Error(w, "This campaign hasn't been started.", http.StatusNotFound)
 		return
@@ -85,6 +92,9 @@ func (s *Server) setStanding(w http.ResponseWriter, r *http.Request) {
 	}
 	if month != run.Month {
 		changes = append(changes, "the month to "+content.MonthLabel(month))
+	}
+	if handicap != run.Handicap {
+		changes = append(changes, map[bool]string{true: "the handicap rule on", false: "the handicap rule off"}[handicap])
 	}
 	if len(changes) > 0 {
 		s.logHistory(r, pt.ID, c.Key, storage.HistoryCorrections, 0, "Set "+joinNames(changes)+" (Advanced Management).")
@@ -144,6 +154,18 @@ func (p Page) MonthText() string { return content.MonthLabel(p.Run.Month) }
 
 // MonthValue: see MonthText.
 func (p Page) MonthValue() string { return content.MonthValue(p.Run.Month) }
+
+// AverageHandicap is a Hot Spots command's handicap (p. 35) as its living named pilots stand: the average of theirs, rounded up. A track averages only the
+// pilots it fields.
+func (p Page) AverageHandicap() int {
+	var hs []int
+	for _, v := range p.Pilots {
+		if !v.Fallen {
+			hs = append(hs, v.Handicap)
+		}
+	}
+	return pilot.AverageHandicap(hs)
+}
 
 // FactionIcon is the emblem of the run's faction (a Hot Spots command's; the site's emblem for Custom).
 func (p Page) FactionIcon() string { return factionIcon(p.Run.Faction) }

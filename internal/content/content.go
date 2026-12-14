@@ -152,6 +152,10 @@ type Campaign struct {
 	StartingReputation int
 	// StartMonth is the campaign month a Hot Spots command starts in (Intro.md start_date, YYYY-MM), as year×12 + month − 1 (see MonthLabel); 0 if none.
 	StartMonth int
+	// HandicapOption says a Hot Spots command may play with the handicap rule (Intro.md handicap_option; Hot Spots: Draconis Reach p. 35), chosen when it
+	// starts: its pilots' handicaps are shown, and a side's average handicap balances a track (each point the other side's average is higher is 20 BV more
+	// for this side, the house rule's conversion of the book's BSP).
+	HandicapOption bool
 	// Veteran is a Hot Spots campaign's Veteran Command start (Intro.md veteran), the book's optional bigger start; nil if the campaign offers none.
 	Veteran *VeteranStart
 	// IsVeteran says the campaign is seen as a Veteran Command starts (AsVeteran): its starting figures are the Veteran's.
@@ -375,6 +379,7 @@ type introMeta struct {
 	MaxScale            int               `yaml:"max_scale"`
 	StartingReputation  int               `yaml:"starting_reputation"`
 	StartDate           string            `yaml:"start_date"`
+	HandicapOption      bool              `yaml:"handicap_option"`
 	Veteran             *VeteranStart     `yaml:"veteran"`
 	StartRegions        []string          `yaml:"start_regions"`
 	Factions            []FactionChoice   `yaml:"factions"`

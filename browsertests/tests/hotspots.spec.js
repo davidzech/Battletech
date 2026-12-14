@@ -54,10 +54,12 @@ test('starts a Hot Spots Veteran Command in a region', async ({ page }) => {
   await expect(wiz.locator('#wiz-command .option-row').first()).toContainText('Scale 1 · up to 3,000 BV of 1–2 ’Mechs · 3,000 SP · Reputation 1 · 2 named pilots with 150 SP each');
   await wiz.getByRole('radio', { name: /Veteran Command/ }).click();
   await expect(wiz.locator('#wiz-count')).toHaveText('Step 4 of 10'); // four pilots now
+  await wiz.locator('#wiz-handicap').check(); // the optional handicap rule
   // A reload keeps the region, the faction and the kind.
   await page.reload();
   await expect(wiz.locator('#wiz-title')).toHaveText('What kind of command?');
   await expect(wiz.getByRole('radio', { name: /Veteran Command/ })).toHaveAttribute('aria-checked', 'true');
+  await expect(wiz.locator('#wiz-handicap')).toBeChecked();
   await wiz.locator('#wiz-back').click();
   await expect(wiz.getByRole('radio', { name: /Clan Jade Falcon/ })).toHaveAttribute('aria-checked', 'true');
   await next.click();
@@ -120,4 +122,9 @@ test('starts a Hot Spots Veteran Command in a region', async ({ page }) => {
   await expect(page.locator('.page-head .page-banner')).toHaveAttribute('src', '/classic/hotspots/images/hinterlands-banner.jpg');
   await expect(page.locator('.overview-warchest').last()).toContainText('6,000 SP');
   await expect(page.locator('h2', { hasText: 'Scenarios' })).toHaveCount(0);
+
+  // With the handicap rule, Manage shows the pilots' handicaps (Gunnery 1: 48; Gunnery 2: 28; Gunnery 3: 12) and their average, rounded up.
+  await page.goto('/classic/hotspots/1/manage/');
+  await expect(page.locator('#overview-handicap .aces-stat-value')).toHaveText('29');
+  await expect(page.locator('.pilot-handicap .pilot-mvp-value')).toHaveText(['48', '28', '28', '12']);
 });

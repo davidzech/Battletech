@@ -33,13 +33,13 @@ func (c *Campaign) applyKind(meta introMeta) {
 	}
 	c.MaxScale, c.StartingReputation = meta.MaxScale, meta.StartingReputation
 	if !c.HotSpots() {
-		if c.MaxScale != 0 || c.StartingReputation != 0 || len(meta.StartRegions) > 0 || len(meta.Factions) > 0 || meta.StartDate != "" || meta.Veteran != nil {
-			c.Problems = append(c.Problems, "Intro.md: max_scale, starting_reputation, start_regions, factions, start_date and veteran are only for a Hot Spots campaign (kind: "+KindHotSpots+")")
+		if c.MaxScale != 0 || c.StartingReputation != 0 || len(meta.StartRegions) > 0 || len(meta.Factions) > 0 || meta.StartDate != "" || meta.Veteran != nil || meta.HandicapOption {
+			c.Problems = append(c.Problems, "Intro.md: max_scale, starting_reputation, start_regions, factions, start_date, veteran and handicap_option are only for a Hot Spots campaign (kind: "+KindHotSpots+")")
 		}
 		c.MaxScale, c.StartingReputation = 0, 0
 		return
 	}
-	c.StartingScale = 1
+	c.StartingScale, c.HandicapOption = 1, meta.HandicapOption
 	if c.MaxScale < 1 {
 		c.Problems = append(c.Problems, "Intro.md: a Hot Spots campaign needs max_scale, the highest Scale a command may have (1 or more)")
 		c.MaxScale = 1

@@ -13,7 +13,7 @@ import (
 // Wounded box. As with the Classic pilots, each earned SP is allocated to one column, and a column's level is how far its SP reaches along its ladder.
 
 // AcesSkillLadder is the pilot card's Skill column: Skill 4 at the start, better as the number falls.
-var AcesSkillLadder = ladder{"skill", "Skill", 4, []ladderRow{{3, 400}, {2, 900}, {1, 1900}, {0, 3400}}}
+var AcesSkillLadder = ladder{"skill", "Skill", 4, []ladderRow{{3, 400, 16}, {2, 900, 36}, {1, 1900, 76}, {0, 3400, 136}}}
 
 // acesLadders are the pilot card's three columns, in its order.
 var acesLadders = []ladder{AcesSkillLadder, edgeTokensLadder, EdgeAbilitiesLadder}
