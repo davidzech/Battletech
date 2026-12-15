@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/davidzech/Battletech/internal/catalog"
 	"github.com/davidzech/Battletech/internal/content"
@@ -27,7 +28,22 @@ func opForDraft(c *content.Campaign, sc *content.Scenario) (mekbay.ForceDraft, e
 		}
 		d.Groups = append(d.Groups, g)
 	}
+	nameOpForUnits(&d)
 	return d, nil
+}
+
+// nameOpForUnits names an OpFor's units with no pilot named Unit 1, Unit 2... in the force's order (groups in turn), so the players can tell them apart
+// in MekBay (a Classic unit's crew name, an Alpha Strike unit's alias). A unit with a pilot from its file or book keeps that name.
+func nameOpForUnits(d *mekbay.ForceDraft) {
+	n := 0
+	for gi := range d.Groups {
+		for ui := range d.Groups[gi].Units {
+			if u := &d.Groups[gi].Units[ui]; strings.TrimSpace(u.Pilot) == "" {
+				n++
+				u.Pilot = fmt.Sprintf("Unit %d", n)
+			}
+		}
+	}
 }
 
 // alliesDraft turns a scenario's allies (Setup.md allies) into one force for the players' side, in one group; a scenario with none gives a draft with no groups.

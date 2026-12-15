@@ -290,6 +290,7 @@ func acesOpForDraft(so *aces.Sortie, label string, held aces.Held, picks map[int
 	if so.OpFor2 != nil && sided != "opfor2" {
 		d.Groups = append(d.Groups, acesForceGroups(so.UnitsAfter(so.OpFor2, held, picks), so.OpFor2.Name)...)
 	}
+	nameOpForUnits(&d)
 	return d
 }
 
