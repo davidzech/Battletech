@@ -409,6 +409,37 @@ test('removes a named pilot from their More menu, under their service record, an
   await expect(page.locator('#aces-memorial')).toHaveCount(0); // fired, not fallen
 });
 
+test('sets a pilot’s SP by hand from the Danger zone, forgetting the Edge abilities no longer paid for', async ({ page }) => {
+  await makeForce(page);
+  await page.locator('#danger-zone summary').click();
+  await page.locator('#pilot-sp-open').click();
+  const dlg = page.locator('dialog.aces-pilot-sp');
+  await expect(dlg.getByRole('combobox', { name: 'Pilot' }).locator('option')).toHaveText(['Steve', 'Mario', 'Pepper']);
+  const save = dlg.getByRole('button', { name: 'Save' });
+  await expect(save).toBeDisabled(); // nothing changed yet
+  // Mario: 150 earned, 90 on Edge tokens and 60 on Edge abilities, which paid for Nimble.
+  await dlg.getByRole('combobox', { name: 'Pilot' }).selectOption({ label: 'Mario' });
+  await expect(dlg.getByRole('spinbutton', { name: 'SP earned' })).toHaveValue('150');
+  await expect(dlg.getByRole('spinbutton', { name: 'Edge abilities SP' })).toHaveValue('60');
+  await dlg.getByRole('spinbutton', { name: 'SP earned' }).fill('100');
+  await expect(dlg.locator('#pilot-sp-summary')).toHaveText('150 SP allocated is more than the 100 earned.');
+  await expect(save).toBeDisabled();
+  await dlg.getByRole('spinbutton', { name: 'SP earned' }).fill('300');
+  await dlg.getByRole('spinbutton', { name: 'Edge abilities SP' }).fill('0');
+  await expect(dlg.locator('#pilot-sp-summary')).toHaveText('90 of 300 SP allocated, 210 unallocated.');
+  await expect(dlg.locator('#pilot-sp-forgotten')).toHaveText('Forgotten: Nimble.');
+  await dlg.getByRole('spinbutton', { name: 'MVPs' }).fill('2');
+  await save.click();
+  await expect(dlg).toBeHidden();
+  const mario = page.locator('.pilot-list li.pilot').filter({ hasText: 'Mario' });
+  await expect(mario.locator('.pilot-stat').first()).toHaveText('SP earned 300');
+  await expect(mario.getByRole('button', { name: 'Manage SP (210)' })).toBeVisible();
+  await expect(mario).not.toContainText('Nimble');
+  // Logged as a correction.
+  await page.locator('#history-open').click();
+  await expect(page.locator('#history-dialog .history-entry').first()).toContainText('Mario: Edge abilities −60 SP; MVPs 0 → 2; SP earned 150 → 300.');
+});
+
 test('lists the force history and rolls back to its creation', async ({ page }) => {
   await makeForce(page);
   const warchest = page.locator('.aces-stat', { hasText: 'Warchest' });

@@ -1501,6 +1501,99 @@
     if (open) open.addEventListener('click', function () { openHistory(true); });
   })();
 
+  // The Danger zone's Pilot SP: a named pilot's SP set by hand (Classic Advanced Management's total SP override, for Aces), to fix a mismatch with the paper
+  // log: SP earned, each column's SP, MVPs and sorties, saved as the whole card (POST /api/aces/pilots/save, logged as a correction). Edge abilities the
+  // new Edge abilities column no longer pays for are dropped, the last learned first. Not while a sortie is in progress.
+  function openPilotSP() {
+    var m = modal('Pilot SP', 'aces-pilot-sp');
+    var ladders = setup.ladders || [];
+    if (!force.pilots.length) {
+      m.body.appendChild(el('p', 'muted', 'This force has no named pilots.'));
+      m.actions.appendChild(button('Close', null, function () { m.close(); }));
+      m.open();
+      return;
+    }
+    var who = select(force.pilots.map(function (p) { return { value: p.id, label: p.name + (p.fallen ? ' (killed in action)' : '') }; }), force.pilots[0].id);
+    who.id = 'pilot-sp-pilot';
+    m.body.appendChild(field('Pilot', who));
+    function number(id) {
+      var i = document.createElement('input');
+      i.type = 'number'; i.min = '0'; i.step = '1'; i.id = id; i.inputMode = 'numeric';
+      i.addEventListener('input', refresh);
+      return i;
+    }
+    var total = number('pilot-sp-total');
+    m.body.appendChild(field('SP earned', total));
+    var boxes = el('div', 'stat-boxes');
+    var stats = ladders.map(function (l) { var b = SPAllocator.statBox(l); boxes.appendChild(b); return b; });
+    var cols = ladders.map(function (l) { var i = number('pilot-sp-' + l.key); m.body.appendChild(field(l.name + ' SP', i)); return i; });
+    m.body.appendChild(boxes);
+    var mvps = number('pilot-sp-mvps'), sorties = number('pilot-sp-sorties');
+    m.body.appendChild(field('MVPs', mvps));
+    m.body.appendChild(field('Sorties', sorties));
+    var summary = el('p', 'alloc-remaining');
+    summary.id = 'pilot-sp-summary';
+    var dropNote = el('p', 'muted');
+    dropNote.id = 'pilot-sp-forgotten';
+    m.body.appendChild(summary);
+    m.body.appendChild(dropNote);
+    var save = button('Save', 'button danger');
+    m.actions.appendChild(save);
+    m.actions.appendChild(button('Cancel', null, function () { m.close(); }));
+
+    function current() { return pilotByID(who.value); }
+    function load() {
+      var p = current();
+      total.value = p.earned;
+      ladders.forEach(function (l, i) { cols[i].value = p.sp[l.key] || 0; });
+      mvps.value = p.mvps;
+      sorties.value = p.sorties;
+      refresh();
+    }
+    // The abilities the Edge abilities column pays for, the first learned kept.
+    function kept(p, sp) {
+      var l = ladders.filter(function (x) { return x.key === 'edge_abilities'; })[0];
+      var slots = l ? SPAllocator.reach(l, sp.edge_abilities || 0).level : p.learned.length;
+      return p.learned.slice(0, Math.max(0, slots));
+    }
+    function values() {
+      var sp = {};
+      ladders.forEach(function (l, i) { sp[l.key] = num(cols[i].value); });
+      return { total: num(total.value), sp: sp, mvps: num(mvps.value), sorties: num(sorties.value) };
+    }
+    function refresh() {
+      var p = current(), v = values();
+      ladders.forEach(function (l, i) { stats[i].show(v.sp[l.key]); });
+      var allocated = SPAllocator.spentOf(v, ladders);
+      var over = allocated > v.total;
+      summary.textContent = over ? commas(allocated) + ' SP allocated is more than the ' + commas(v.total) + ' earned.'
+        : commas(allocated) + ' of ' + commas(v.total) + ' SP allocated, ' + commas(v.total - allocated) + ' unallocated.';
+      summary.classList.toggle('form-error', over);
+      var gone = p.learned.slice(kept(p, v.sp).length).map(function (a) { return a.name; });
+      dropNote.textContent = gone.length ? 'Forgotten: ' + gone.join(', ') + '.' : '';
+      dropNote.hidden = !gone.length;
+      var same = v.total === p.earned && v.mvps === p.mvps && v.sorties === p.sorties && ladders.every(function (l) { return v.sp[l.key] === (p.sp[l.key] || 0); });
+      save.disabled = over || same;
+      m.error('');
+    }
+    who.addEventListener('change', load);
+    save.addEventListener('click', function () {
+      var p = current(), v = values();
+      saving(save, 'Saving', saveCard(p, { total: v.total, sp: v.sp, mvps: v.mvps, sorties: v.sorties,
+        abilities: kept(p, v.sp).map(function (a) { return a.id; }) }), m, function () { m.close(); });
+    });
+    load();
+    m.open();
+  }
+  (function () {
+    var open = document.getElementById('pilot-sp-open');
+    if (!open) return;
+    open.addEventListener('click', function () {
+      if (force.operation) { fail(new Error(lockMessage())); return; }
+      openPilotSP();
+    });
+  })();
+
   // The Danger zone (the template's, like the Classic campaign page's): Delete force opens a confirmation popup; confirming asks once more ("Are you
   // sure?"), which deletes the force and goes back to the forces list.
   (function () {
