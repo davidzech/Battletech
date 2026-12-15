@@ -256,3 +256,72 @@ func TestFileServesStaleCopyOnUpstreamError(t *testing.T) {
 		t.Errorf("the recovered file is cached again: %d", u.count("/files/a"))
 	}
 }
+
+// MekBay's online assets (its catalogs, units.zip ~36 MB) are streamed through, not read whole first: the first bytes reach the browser while
+// MekBay is still sending, its headers (length, compression, ETag) come along, a revalidation gets MekBay's 304, and nothing is cached.
+func TestStreamsOnlineAssets(t *testing.T) {
+	release := make(chan struct{})
+	var hits int
+	var mu sync.Mutex
+	u := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		hits++
+		mu.Unlock()
+		if r.Header.Get("If-None-Match") == `"v1"` {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		if r.Header.Get("Accept-Encoding") != "gzip" {
+			t.Errorf("Accept-Encoding upstream: %q", r.Header.Get("Accept-Encoding"))
+		}
+		w.Header().Set("Content-Type", "application/zip")
+		w.Header().Set("Content-Encoding", "gzip") // as MekBay sent it, never unpacked
+		w.Header().Set("Content-Length", "10")
+		w.Header().Set("ETag", `"v1"`)
+		_, _ = io.WriteString(w, "first")
+		w.(http.Flusher).Flush()
+		<-release
+		_, _ = io.WriteString(w, "-last")
+	}))
+	t.Cleanup(u.Close)
+	p := New(nil)
+	p.Web = u.URL
+	site := httptest.NewServer(p)
+	t.Cleanup(site.Close)
+
+	req, _ := http.NewRequest(http.MethodGet, site.URL+"/online-assets/generated/units.zip", nil)
+	req.Header.Set("Accept-Encoding", "gzip")
+	resp, err := (&http.Transport{DisableCompression: true}).RoundTrip(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Length") != "10" || resp.Header.Get("Content-Encoding") != "gzip" || resp.Header.Get("ETag") != `"v1"` {
+		t.Fatalf("status %d, headers %v", resp.StatusCode, resp.Header)
+	}
+	first := make([]byte, 5)
+	if _, err := io.ReadFull(resp.Body, first); err != nil || string(first) != "first" {
+		t.Fatalf("first bytes before MekBay finished: %q %v", first, err)
+	}
+	close(release)
+	rest, _ := io.ReadAll(resp.Body)
+	if string(rest) != "-last" {
+		t.Errorf("rest: %q", rest)
+	}
+
+	req, _ = http.NewRequest(http.MethodGet, site.URL+"/online-assets/generated/units.zip", nil)
+	req.Header.Set("If-None-Match", `"v1"`)
+	resp2, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp2.Body.Close()
+	if resp2.StatusCode != http.StatusNotModified {
+		t.Errorf("revalidation: %d", resp2.StatusCode)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if hits != 2 || p.cached("/online-assets/generated/units.zip") != nil {
+		t.Errorf("streamed, not cached: %d hits upstream", hits)
+	}
+}
