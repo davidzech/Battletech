@@ -74,8 +74,11 @@ type battleUnits interface {
 type Proxy struct {
 	Web, WS, Origin string
 	client          *http.Client
-	links           linkStore
-	Now             func() time.Time
+	// streamClient passes MekBay's online assets through as they arrive: no limit on the whole transfer (a 36 MB catalog to a slow tablet takes
+	// a while), only on MekBay starting to answer.
+	streamClient *http.Client
+	links        linkStore
+	Now          func() time.Time
 	// Battles takes a unit a reported critical hit ends out of its battle force (nil: left to the players).
 	Battles battleUnits
 
@@ -101,10 +104,13 @@ func New(links linkStore) *Proxy {
 	return &Proxy{
 		Web: mekbayWebURL, WS: UpstreamWS, Origin: mekbayOriginURL,
 		client: &http.Client{Timeout: 30 * time.Second},
-		links:  links,
-		Now:    time.Now,
-		cache:  map[string]*list.Element{},
-		lru:    list.New(),
+		streamClient: &http.Client{Transport: &http.Transport{
+			Proxy: http.ProxyFromEnvironment, ResponseHeaderTimeout: 30 * time.Second, IdleConnTimeout: 90 * time.Second, ForceAttemptHTTP2: true,
+		}},
+		links: links,
+		Now:   time.Now,
+		cache: map[string]*list.Element{},
+		lru:   list.New(),
 
 		maxEntries: proxyCacheEntries,
 		maxBytes:   proxyCacheBytes,
@@ -245,6 +251,10 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			acesPage = true
 		}
 	}
+	if strings.HasPrefix(r.URL.Path, onlineAssetsPrefix) {
+		p.stream(w, r)
+		return
+	}
 	f, err := p.file(r.Context(), r.URL.Path)
 	if err != nil {
 		log.Printf("mekbay proxy: %s: %v", r.URL.Path, err)
@@ -273,6 +283,80 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(body))
+}
+
+// onlineAssetsPrefix is where MekBay keeps its catalogs and sprites (assets-manifest.json, units.zip ~36 MB, the availability tables ~9 MB),
+// which its app fetches from its own origin, so through the proxy. They are streamed rather than cached: read whole before answering, the
+// largest took longer than the host's 30-second limit (a 504) on a device that had no copy of its own yet.
+const onlineAssetsPrefix = "/online-assets/"
+
+// The request and response headers stream passes on: compression, revalidation and ranges, so MekBay's answer reaches the browser as it was.
+var (
+	streamRequestHeaders  = []string{"Accept", "Accept-Encoding", "If-None-Match", "If-Modified-Since", "Range", "If-Range"}
+	streamResponseHeaders = []string{"Content-Type", "Content-Length", "Content-Encoding", "Content-Range", "Accept-Ranges", "ETag", "Last-Modified", "Cache-Control", "Vary"}
+)
+
+// stream passes one of MekBay's online assets through as it arrives. Nothing in them is rewritten and they are public files, so no link is
+// checked. With Accept-Encoding set here, the transport hands the body on still compressed, as Content-Encoding says.
+func (p *Proxy) stream(w http.ResponseWriter, r *http.Request) {
+	base, err := url.Parse(p.Web)
+	if err != nil {
+		http.Error(w, "MekBay is not reachable right now.", http.StatusBadGateway)
+		return
+	}
+	u := base.ResolveReference(&url.URL{Path: r.URL.Path, RawQuery: r.URL.RawQuery})
+	req, err := http.NewRequestWithContext(r.Context(), r.Method, u.String(), nil)
+	if err != nil {
+		http.Error(w, "MekBay is not reachable right now.", http.StatusBadGateway)
+		return
+	}
+	req.Header.Set("User-Agent", "Mozilla/5.0 (compatible; BattletechMekBayProxy)")
+	for _, k := range streamRequestHeaders {
+		if v := r.Header.Get(k); v != "" {
+			req.Header.Set(k, v)
+		}
+	}
+	if req.Header.Get("Accept-Encoding") == "" {
+		req.Header.Set("Accept-Encoding", "identity") // else the transport asks for gzip and unpacks it, losing Content-Length
+	}
+	resp, err := p.streamClient.Do(req)
+	if err != nil {
+		log.Printf("mekbay proxy: %s: %v", r.URL.Path, err)
+		http.Error(w, "MekBay is not reachable right now.", http.StatusBadGateway)
+		return
+	}
+	defer resp.Body.Close()
+	h := w.Header()
+	for _, k := range streamResponseHeaders {
+		if v := resp.Header.Get(k); v != "" {
+			h.Set(k, v)
+		}
+	}
+	w.WriteHeader(resp.StatusCode)
+	if r.Method == http.MethodHead {
+		return
+	}
+	// Each piece is flushed as it comes, so the browser (and the host in front) sees the answer start at once rather than when a buffer fills.
+	rc := http.NewResponseController(w)
+	buf := make([]byte, 32<<10)
+	for {
+		n, err := resp.Body.Read(buf)
+		if n > 0 {
+			if _, werr := w.Write(buf[:n]); werr != nil {
+				return // the browser went away
+			}
+			_ = rc.Flush()
+		}
+		if err == io.EOF {
+			return
+		}
+		if err != nil {
+			if r.Context().Err() == nil {
+				log.Printf("mekbay proxy: %s: %v", r.URL.Path, err)
+			}
+			return
+		}
+	}
 }
 
 // relayURL is the WebSocket address the page should use: this host's /ws.
