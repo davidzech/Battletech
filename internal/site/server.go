@@ -56,6 +56,8 @@ type Crumb struct {
 type Page struct {
 	Title          string
 	Crumbs         []Crumb
+	Full           bool         // the page fills the window's width (the star map), without main's column
+	StarMap        *starMapPage // the star map page's data
 	Campaign       *content.Campaign
 	OnManagePage   bool // the Manage force page itself, which has no Manage force button in its header
 	Scenario       *content.Scenario
@@ -253,7 +255,7 @@ func NewHandler(contentRoot string, store *storage.Store, opts ...Option) http.H
 	if s.onProxy != nil {
 		s.onProxy(s.proxy)
 	}
-	for _, name := range []string{"home", "classic", "campaign", "manage", "scenario", "notfound", "aces", "acesforce", "acesoverview", "acesbooksortie"} {
+	for _, name := range []string{"home", "classic", "campaign", "manage", "scenario", "notfound", "aces", "acesforce", "acesoverview", "acesbooksortie", "starmap"} {
 		s.pages[name] = template.Must(template.ParseFS(assets, "templates/layout.html", "templates/"+name+".html"))
 	}
 
@@ -345,6 +347,8 @@ func NewHandler(contentRoot string, store *storage.Store, opts ...Option) http.H
 	mux.HandleFunc("GET /aces/{campaign}/{force}/{$}", s.acesForcePage)
 	mux.HandleFunc("GET /aces/{campaign}/{force}/{page}/{$}", s.acesForceSubpage)
 	mux.HandleFunc("GET /{$}", s.home)
+	mux.HandleFunc("GET /starmap/{$}", s.starMap)
+	mux.HandleFunc("GET /starmap/data.json", s.starMapData)
 	// Classic campaigns: /classic/<campaign>/ lists the visitor's forces of it; each force's pages live under /classic/<campaign>/<force>/, and the
 	// campaign's preview under /classic/<campaign>/preview/ (pageCampaign). The campaign's files are served under /classic/<campaign>/ too.
 	mux.HandleFunc("GET /classic/{campaign}/{$}", s.campaignForces)

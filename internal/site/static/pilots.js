@@ -488,7 +488,7 @@
       }, function () { save.disabled = false; recError.textContent = 'Could not reach the server.'; });
     });
 
-    // A Hot Spots command's Scale, Reputation, region, faction and month, set directly until contracts change them.
+    // A Hot Spots command's Scale, Reputation, region, faction, month, handicap rule and Tracking Jumps, set directly until contracts change them.
     var stForm = document.getElementById('standing-form');
     if (stForm) stForm.addEventListener('submit', function (e) {
       e.preventDefault();
@@ -500,6 +500,9 @@
         '&faction=' + encodeURIComponent(document.getElementById('faction-input').value) + '&month=' + encodeURIComponent(document.getElementById('month-input').value);
       var handicap = document.getElementById('handicap-input');
       if (handicap && handicap.checked) body += '&handicap=1';
+      var sys = document.getElementById('system-input'), jumps = document.getElementById('jumps-input'); // the system the command is at, and Tracking Jumps
+      if (sys) body += '&system=' + encodeURIComponent(sys.value);
+      if (jumps && jumps.checked) body += '&jumps=1';
       post('/api/campaign/standing', body).then(function (res) {
         save.disabled = false;
         if (res.ok) { recDirty = true; save.textContent = 'Saved'; setTimeout(function () { save.textContent = 'Set standing'; }, 1500); return; }

@@ -7,7 +7,8 @@ test('starts a Hot Spots Veteran Command in a region', async ({ page }) => {
   await page.goto('/');
   const section = page.locator('#hotspots-campaigns');
   await expect(page.locator('h2.section-title').last()).toHaveText('Hot Spots');
-  await expect(section.locator('.card')).toHaveCount(1);
+  await expect(section.locator('.card')).toHaveCount(2); // the campaign, and the star map
+  await expect(section.locator('.card').last()).toHaveAttribute('href', '/starmap/');
   await section.getByRole('link', { name: /Hot Spots Mercenaries Campaign/ }).click();
   await expect(page).toHaveURL(/\/classic\/hotspots\/$/);
   await expect(page.locator('#preview-open')).toHaveCount(0); // nothing to preview: the campaign has no path
@@ -23,8 +24,20 @@ test('starts a Hot Spots Veteran Command in a region', async ({ page }) => {
   await expect(wiz.locator('#wiz-title')).toHaveText('Where do you start?');
   await expect(next).toBeDisabled();
   await expect(wiz.locator('#wiz-region .option-row b')).toHaveText(['Hinterlands', 'Draconis Reach']);
+  await wiz.getByRole('radio', { name: /Draconis Reach/ }).click();
+  // It starts at one of the region's hiring halls, which must be chosen.
+  await expect(next).toBeDisabled();
+  await expect(wiz.locator('#wiz-system .option-row b')).toHaveText(['Tybalt', 'Proserpina']);
+  await wiz.getByRole('radio', { name: /Proserpina/ }).click();
+  await expect(next).toBeEnabled();
+  // Another region offers its own halls; the one chosen is dropped.
   await wiz.getByRole('radio', { name: /Hinterlands/ }).click();
   await expect(wiz.getByRole('radio', { name: /Hinterlands/ })).toHaveAttribute('aria-checked', 'true');
+  await expect(wiz.locator('#wiz-system .option-row b')).toHaveText(['Kandersteg']);
+  await expect(wiz.locator('#wiz-system .option-row')).toContainText('Matahari on the star map');
+  await expect(next).toBeDisabled();
+  await wiz.locator('#wiz-jumps').check(); // the optional Tracking Jumps rule
+  await wiz.getByRole('radio', { name: /Kandersteg/ }).click();
   await next.click();
 
   // Its faction, or Custom, from rows (with emblems) of the backgrounds of the starting region's book; the box offers both books'.
@@ -118,7 +131,28 @@ test('starts a Hot Spots Veteran Command in a region', async ({ page }) => {
 
   await expect(page).toHaveURL(/\/classic\/hotspots\/1\/$/);
   await expect(page.locator('#force-overview h2')).toHaveText('Henshin Tigers');
-  await expect(page.locator('#overview-standing')).toHaveText('Scale 3 · Reputation 5 · April 3151'); // the region is the title's and the banner's
+  await expect(page.locator('#overview-standing')).toHaveText('Scale 3 · Reputation 5 · April 3151 · at Kandersteg (Matahari)'); // the region is the title's and the banner's
+  await expect(page.locator('#overview-system')).toHaveAttribute('href', '/starmap/?era=3151&sys=Matahari');
+  // Between the force and its contract, a star map centred on Kandersteg; a plain wheel scrolls the page, and a click on a system selects it in place, with a card that opens the full map there.
+  const map = page.locator('#starmap');
+  await expect(map).toHaveAttribute('data-ready', '1');
+  await expect(page.locator('#starmap-inline-title')).toHaveText('At Kandersteg (Matahari)');
+  await map.scrollIntoViewIfNeeded();
+  const box = await map.boundingBox();
+  const before = await page.evaluate(() => window.scrollY);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, 150);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(before);
+  const at = await map.boundingBox();
+  await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2); // Matahari is at the centre
+  const card = page.locator('#starmap-system');
+  await expect(card.locator('h2')).toHaveText('Matahari');
+  await expect(card).toContainText('You are here');
+  await expect(page).toHaveURL(/\/classic\/hotspots\/[^/]+\/$/); // still on the force's page
+  await card.getByRole('link', { name: 'Open on the star map' }).click();
+  await expect(page).toHaveURL(/\/starmap\/\?era=3151&sys=Matahari$/);
+  await expect(page.locator('#starmap-system h2')).toHaveText('Matahari');
+  await page.goBack();
   await expect(page.locator('.page-head .page-banner')).toHaveAttribute('src', '/classic/hotspots/images/hinterlands-banner.jpg');
   await expect(page.locator('.overview-warchest').last()).toContainText('6,000 SP');
   await expect(page.locator('h2', { hasText: 'Scenarios' })).toHaveCount(0);
@@ -139,7 +173,7 @@ async function slide(locator, value) {
 test('signs a contract, moves on a month and ends it in victory', async ({ page }) => {
   await newAccount(page, 'Arthur');
   const start = await page.request.post('/api/campaign/start', { form: {
-    campaign: 'hotspots', force_name: 'Henshin Tigers', command: 'standard', region: 'Draconis Reach', faction: 'Mercenary', unit: 'BMKoshi_E', players: '1',
+    campaign: 'hotspots', force_name: 'Henshin Tigers', command: 'standard', region: 'Draconis Reach', system: 'Tybalt', faction: 'Mercenary', unit: 'BMKoshi_E', players: '1',
     pilot0_name: 'Aiko', pilot0_gunnery: '90', pilot0_edge_tokens: '60', pilot1_name: 'Damon', pilot1_gunnery: '90', pilot1_edge_tokens: '60',
   } });
   expect(start.ok()).toBeTruthy();

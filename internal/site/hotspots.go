@@ -12,6 +12,7 @@ import (
 
 	"github.com/davidzech/Battletech/internal/content"
 	"github.com/davidzech/Battletech/internal/pilot"
+	"github.com/davidzech/Battletech/internal/starmap"
 	"github.com/davidzech/Battletech/internal/storage"
 )
 
@@ -25,7 +26,8 @@ const (
 	maxReputation = 100
 )
 
-// setStanding sets a Hot Spots command's Scale, Reputation, region, faction, month and handicap rule (Advanced Management), logging what changed.
+// setStanding sets a Hot Spots command's Scale, Reputation, region, faction, month, handicap rule and Tracking Jumps with the system it is at (Advanced
+// Management), logging what changed.
 func (s *Server) setStanding(w http.ResponseWriter, r *http.Request) {
 	pt, c, run, ok := s.runRequest(w, r)
 	if !ok {
@@ -69,7 +71,31 @@ func (s *Server) setStanding(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "This campaign has no handicap rule.", http.StatusBadRequest)
 		return
 	}
-	switch err := s.store.SetStanding(r.Context(), pt.ID, c.Key, storage.Standing{Scale: scale, Reputation: rep, Location: location, Faction: faction, Month: month, Handicap: handicap}); {
+	// The star system the command is at (any system on the star map, by its name, case ignored; empty for none; left out, unchanged), and the Tracking Jumps rule, which needs one.
+	jumps, system := r.PostFormValue("jumps") == "1", run.System
+	if _, sent := r.PostForm["system"]; sent { // left out, it stays as it is
+		system = ""
+	}
+	if raw := strings.TrimSpace(r.PostFormValue("system")); raw != "" {
+		m, err := starmap.Load()
+		if err != nil {
+			http.Error(w, "cannot read the star map", http.StatusInternalServerError)
+			return
+		}
+		if system, ok = m.SystemNamed(raw); !ok {
+			http.Error(w, "Name the star system the command is at, as the star map names it.", http.StatusBadRequest)
+			return
+		}
+	}
+	if jumps && !c.TrackingJumps() {
+		http.Error(w, "This campaign doesn't track jumps.", http.StatusBadRequest)
+		return
+	}
+	if jumps && system == "" {
+		http.Error(w, "Tracking Jumps needs the star system the command is at.", http.StatusBadRequest)
+		return
+	}
+	switch err := s.store.SetStanding(r.Context(), pt.ID, c.Key, storage.Standing{Scale: scale, Reputation: rep, Location: location, Faction: faction, Month: month, Handicap: handicap, TrackingJumps: jumps, System: system}); {
 	case errors.Is(err, sql.ErrNoRows):
 		http.Error(w, "This campaign hasn't been started.", http.StatusNotFound)
 		return
@@ -95,6 +121,12 @@ func (s *Server) setStanding(w http.ResponseWriter, r *http.Request) {
 	}
 	if handicap != run.Handicap {
 		changes = append(changes, map[bool]string{true: "the handicap rule on", false: "the handicap rule off"}[handicap])
+	}
+	if system != run.System {
+		changes = append(changes, map[bool]string{true: "the system to " + c.SystemLabel(system), false: "no system"}[system != ""])
+	}
+	if jumps != run.TrackingJumps {
+		changes = append(changes, map[bool]string{true: "Tracking Jumps on", false: "Tracking Jumps off"}[jumps])
 	}
 	if len(changes) > 0 {
 		s.logHistory(r, pt.ID, c.Key, storage.HistoryCorrections, 0, "Set "+joinNames(changes)+" (Advanced Management).")
