@@ -2,6 +2,7 @@ package site
 
 import (
 	"context"
+	"fmt"
 	"html"
 	"io"
 	"net/http"
@@ -10,13 +11,16 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/davidzech/Battletech/internal/hotspots"
+	"github.com/davidzech/Battletech/internal/starmap"
 	"github.com/davidzech/Battletech/internal/storage"
 )
 
 // contractForm is Sign contract's form: a 3-month Raid at a Scale, offered the book's simple contract (100% Base Pay, Independent, 50% salvage,
-// Straight/100% support, 100% transport), agreed as offered but for the changes given (term → step).
+// Straight/100% support, 100% transport), on Tikonov, agreed as offered but for the changes given (term → step).
 func contractForm(scale string, agreed map[string]string) url.Values {
-	v := url.Values{"campaign": {"hotspots"}, "name": {"Operation Sundown"}, "employer": {"Federated Suns"}, "kind": {"Raid"}, "months": {"3"}, "scale": {scale}}
+	v := url.Values{"campaign": {"hotspots"}, "name": {"Operation Sundown"}, "employer": {"Federated Suns"}, "kind": {"Raid"}, "months": {"3"}, "scale": {scale},
+		"system": {"Tikonov"}}
 	for k, step := range map[string]string{"base_pay": "7", "command": "11", "salvage": "8", "support": "8", "transport": "9"} {
 		v.Set("offered_"+k, step)
 		v.Set("agreed_"+k, step)
@@ -76,6 +80,8 @@ func TestHotSpotsContractLifeCycle(t *testing.T) {
 		{"a dash", contractForm("1", map[string]string{"command": "9"}), "Command has no step 9"},
 		{"no name", func() url.Values { v := contractForm("1", nil); v.Set("name", " "); return v }(), "Give the contract's name."},
 		{"Scale", contractForm("4", nil), "The Contract Scale is 1 to 3."},
+		{"no system", func() url.Values { v := contractForm("1", nil); v.Del("system"); return v }(), "Choose the star system"},
+		{"an unknown system", func() url.Values { v := contractForm("1", nil); v.Set("system", "Atlantis"); return v }(), "There is no system called Atlantis on the map"},
 	} {
 		if code, msg := send("/api/hotspots/contract/sign", tc.form); code != http.StatusBadRequest || !strings.Contains(msg, tc.want) {
 			t.Errorf("%s: %d %q", tc.name, code, msg)
@@ -146,7 +152,7 @@ func TestHotSpotsContractLifeCycle(t *testing.T) {
 	manage := html.UnescapeString(body(t, srv, "/classic/hotspots/1/manage/", cookie)) // the history is JSON in an attribute, its + escaped
 	for _, want := range []string{
 		`data-kind="contract"`,
-		"Signed Operation Sundown with Federated Suns (Raid, 3 months, Scale 2): Base Pay 110%, Command Independent, Salvage 60%, Support Straight/80%, Transportation 100%. Negotiated 2 steps up: 1 with Reputation, 1 by sacrificing 2.",
+		"Signed Operation Sundown with Federated Suns (Raid, 3 months, Scale 2): Base Pay 110%, Command Independent, Salvage 60%, Support Straight/80%, Transportation 100%. Negotiated 2 steps up: 1 with Reputation, 1 by sacrificing 2. To Tikonov.",
 		"April 3151: Base Pay +1,100 SP (Operation Sundown, month 1 of 3), maintenance −1,000 SP.",
 		"May 3151: Base Pay +1,100 SP (Operation Sundown, month 2 of 3), maintenance −1,000 SP.",
 		"Ended Operation Sundown in victory: Reputation +1 (now 2).",
@@ -207,5 +213,93 @@ func TestNextMonthPaysOneMonth(t *testing.T) {
 	}
 	if h := html.UnescapeString(body(t, srv, "/classic/hotspots/1/manage/", cookie)); strings.Contains(h, "April 3151: maintenance") || !strings.Contains(h, "May 3151: maintenance −500 SP, no contract.") {
 		t.Error("only May's maintenance is paid")
+	}
+}
+
+// A command that tracks jumps pays the route's transport to the contract's system, (50 SP + 50 SP per jump) × Scale less what the transportation term covers,
+// and moves there; ending the contract can take it back to the hiring hall it signed at, free, which breaking it can't.
+func TestHotSpotsContractJumps(t *testing.T) {
+	srv, store := newTestServer(t)
+	ctx := context.Background()
+	const seed = "henshintigers2028"
+	cookie := post(t, srv, "/api/seed", url.Values{"seed": {seed}}, nil, "").Cookies()[0]
+	post(t, srv, "/api/account", url.Values{"account": {"Arthur"}}, cookie, srv.URL)
+	start := startCommand("standard", "Draconis Reach", "BMKoshi_E")
+	start.Set("jumps", "1")
+	if r := post(t, srv, "/api/campaign/start", start, cookie, srv.URL); r.StatusCode != http.StatusNoContent {
+		t.Fatalf("start: %d", r.StatusCode)
+	}
+	pt := playthroughID(seed)
+	send := func(path string, v url.Values) (int, string) {
+		t.Helper()
+		res := post(t, srv, path, v, cookie, srv.URL)
+		b, _ := io.ReadAll(res.Body)
+		return res.StatusCode, strings.TrimSpace(string(b))
+	}
+	m, _ := starmap.Load()
+	route, ok := m.RouteIn(m.EraFor(3151), "Tybalt", "Proserpina")
+	if !ok || route.Jumps < 2 {
+		t.Fatalf("Tybalt to Proserpina: %+v", route)
+	}
+	// Transportation 50%: the command pays half the trip, rounded up.
+	var half int
+	for _, term := range hotspots.Terms {
+		if term.Key == hotspots.Transport {
+			for _, st := range term.Steps {
+				if st.Percent == 50 {
+					half = st.Step
+				}
+			}
+		}
+	}
+	form := contractForm("1", map[string]string{"transport": strconv.Itoa(half)})
+	form.Set("system", "proserpina")
+	if code, msg := send("/api/hotspots/contract/sign", form); code != http.StatusNoContent {
+		t.Fatalf("sign: %d %q", code, msg)
+	}
+	share := ((50+50*route.Jumps)*50 + 99) / 100
+	run, _, _ := store.Run(ctx, pt, "hotspots")
+	if run.System != "Proserpina" || run.Warchest != 3000-share { // April's maintenance and Base Pay (100%) cancel out
+		t.Errorf("after signing: at %q with %d SP, want Proserpina and %d SP", run.System, run.Warchest, 3000-share)
+	}
+	st, _ := store.HotSpots(ctx, pt, "hotspots")
+	if a := st.Active(); a == nil || a.Origin != "Tybalt" || a.Destination != "Proserpina" || a.Jumps != route.Jumps {
+		t.Errorf("the contract's trip: %+v", st.Active())
+	}
+	page := html.UnescapeString(body(t, srv, "/classic/hotspots/1/", cookie))
+	if !strings.Contains(page, `"trackingJumps":true`) || !strings.Contains(page, `"returnTo":"Tybalt"`) || !strings.Contains(page, `"destination":"Proserpina"`) {
+		t.Errorf("the contract section's data lacks the trip")
+	}
+	// Breaking it doesn't include the trip back.
+	if code, _ := send("/api/hotspots/contract/end", url.Values{"campaign": {"hotspots"}, "outcome": {"broken"}, "return": {"1"}}); code != http.StatusBadRequest {
+		t.Errorf("a broken contract's trip back: %d", code)
+	}
+	if code, msg := send("/api/hotspots/contract/end", url.Values{"campaign": {"hotspots"}, "outcome": {"victory"}, "return": {"1"}}); code != http.StatusNoContent {
+		t.Fatalf("end and return: %d %q", code, msg)
+	}
+	if run, _, _ := store.Run(ctx, pt, "hotspots"); run.System != "Tybalt" || run.Warchest != 3000-share {
+		t.Errorf("back at the hall: at %q with %d SP", run.System, run.Warchest)
+	}
+	manage := html.UnescapeString(body(t, srv, "/classic/hotspots/1/manage/", cookie))
+	for _, want := range []string{
+		fmt.Sprintf("To Proserpina from Tybalt: %d jumps, %.1f LY, ", route.Jumps, route.LY),
+		fmt.Sprintf("Transport −%d SP.", share),
+		"Ended Operation Sundown in victory: Reputation +1 (now 2). Returned to Tybalt.",
+	} {
+		if !strings.Contains(manage, want) {
+			t.Errorf("the history lacks %q", want)
+		}
+	}
+	// The route the dialog shows.
+	res, err := http.Get(srv.URL + "/api/starmap/route?era=3151&from=Tybalt&to=Proserpina")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(res.Body)
+	if res.StatusCode != http.StatusOK || !strings.Contains(string(b), fmt.Sprintf(`"jumps":%d`, route.Jumps)) {
+		t.Errorf("the route: %d %s", res.StatusCode, b)
+	}
+	if res, _ := http.Get(srv.URL + "/api/starmap/route?era=3151&from=Tybalt&to=Atlantis"); res.StatusCode != http.StatusNotFound {
+		t.Errorf("a route to nowhere: %d", res.StatusCode)
 	}
 }

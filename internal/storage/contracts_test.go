@@ -44,7 +44,7 @@ func hotSpotsContracts(t *testing.T, s *Store) {
 		t.Fatal(err)
 	}
 	april := 3151*12 + 3
-	if err := s.StartRunWith(ctx, id, "hotspots", RunStart{Hangar: testHangar("Tigers"), Warchest: 3000, Players: 1, Standing: Standing{Scale: 1, Reputation: 1, Month: april}}); err != nil {
+	if err := s.StartRunWith(ctx, id, "hotspots", RunStart{Hangar: testHangar("Tigers"), Warchest: 3000, Players: 1, Standing: Standing{Scale: 1, Reputation: 1, Month: april, System: "Tybalt"}}); err != nil {
 		t.Fatal(err)
 	}
 	if st, err := s.HotSpots(ctx, id, "hotspots"); err != nil || len(st.Contracts) != 0 || st.PaidMonth != 0 || st.Active() != nil {
@@ -55,12 +55,14 @@ func hotSpotsContracts(t *testing.T, s *Store) {
 	}
 	terms := hotspots.Steps{BasePay: 8, Command: 7, Salvage: 8, Support: 5, Transport: 8}
 	got, err := s.EditHotSpots(ctx, id, "hotspots", func(e *HotSpotsEdit) error {
-		if e.Warchest != 3000 || e.Month != april || e.Active != nil {
+		if e.Warchest != 3000 || e.Month != april || e.Active != nil || e.System != "Tybalt" {
 			t.Errorf("read: %+v", e)
 		}
 		e.Warchest -= 150
+		e.System = "Tikonov"
 		e.Scale, e.PaidMonth = 2, april
-		e.Sign = &Contract{Name: "Sundown", Employer: "Le Blanc", Kind: "Raid", Months: 3, Scale: 2, Offered: terms.Set(hotspots.BasePay, 7), Terms: terms, ReputationUsed: 1, SignedMonth: april, MonthsPaid: 1}
+		e.Sign = &Contract{Name: "Sundown", Employer: "Le Blanc", Kind: "Raid", Months: 3, Scale: 2, Offered: terms.Set(hotspots.BasePay, 7), Terms: terms, ReputationUsed: 1, SignedMonth: april, MonthsPaid: 1,
+			Origin: "Tybalt", Destination: "Tikonov", Jumps: 1}
 		return nil
 	})
 	if err != nil || got.Sign.Seq != 1 {
@@ -73,10 +75,11 @@ func hotSpotsContracts(t *testing.T, s *Store) {
 		t.Errorf("a second contract in force: %v", err)
 	}
 	st, err := s.HotSpots(ctx, id, "hotspots")
-	if a := st.Active(); err != nil || a == nil || a.Name != "Sundown" || a.Terms != terms || a.Offered.BasePay != 7 || a.MonthsLeft() != 2 || st.PaidMonth != april {
+	if a := st.Active(); err != nil || a == nil || a.Name != "Sundown" || a.Terms != terms || a.Offered.BasePay != 7 || a.MonthsLeft() != 2 || st.PaidMonth != april ||
+		a.Origin != "Tybalt" || a.Destination != "Tikonov" || a.Jumps != 1 {
 		t.Fatalf("in force: %+v %v", st, err)
 	}
-	if run, _, _ := s.Run(ctx, id, "hotspots"); run.Warchest != 2850 || run.Scale != 2 {
+	if run, _, _ := s.Run(ctx, id, "hotspots"); run.Warchest != 2850 || run.Scale != 2 || run.System != "Tikonov" {
 		t.Errorf("the run after signing: %+v", run)
 	}
 	if err := s.AddCheckpoint(ctx, id, "hotspots", "Signed"); err != nil {

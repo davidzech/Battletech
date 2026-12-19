@@ -1,8 +1,9 @@
 // A Hot Spots command's contract section on its force page (contracts.go): the campaign month, the contract in force with its terms and months, the ones
 // before, and the actions of the life cycle: Sign contract (a dialog: the terms offered and the terms agreed, step by step on the Contract Steps Table, with the
 // negotiation checked as it is set: one step up per Scale at most, sacrifices of 2 steps for 1 at most twice, then Reputation up to 2 × Scale), Next month
-// (maintenance, Base Pay), End contract (with or without a victory) and Break contract (the escape clause). The server checks it all again; each action
-// reloads the page.
+// (maintenance, Base Pay), End contract (with or without a victory, and the trip back to the hiring hall it was signed at) and Break contract (the escape
+// clause). Signing takes the command to the contract's star system: with Tracking Jumps its transport is the route's, (50 SP + 50 SP per jump) × Scale, shown
+// as the destination is chosen (/api/starmap/route). The server checks it all again; each action reloads the page.
 (function () {
   var box = document.getElementById('hotspots-contract');
   if (!box) return;
@@ -30,6 +31,9 @@
     return b;
   }
   function months(n) { return n === 1 ? '1 month' : n + ' months'; }
+  function jumps(n) { return n === 1 ? '1 jump' : n + ' jumps'; }
+  // How long a trip takes: every 4 jumps is a month of travel; 3 or fewer take less than a month.
+  function travel(n) { var m = Math.floor(n / 4); return m ? months(m) + ' of travel' : 'under a month'; }
   function termByKey(key) { return data.terms.filter(function (t) { return t.key === key; })[0]; }
   function stepOf(term, step) { return term.steps.filter(function (s) { return s.step === step; })[0]; }
   var outcomes = { victory: 'Victory', completed: 'No victory', broken: 'Broken' };
@@ -122,7 +126,7 @@
       data.past.forEach(function (c) {
         var li = el('li');
         li.appendChild(el('b', null, c.name));
-        li.appendChild(document.createTextNode((c.employer ? ' for ' + c.employer : '') + ' · ' + c.kind + ' · Scale ' + c.scale + ' · ' + c.signed + (c.ended && c.ended !== c.signed ? ' to ' + c.ended : '')));
+        li.appendChild(document.createTextNode((c.employer ? ' for ' + c.employer : '') + ' · ' + c.kind + (c.destination ? ' on ' + c.destination : '') + ' · Scale ' + c.scale + ' · ' + c.signed + (c.ended && c.ended !== c.signed ? ' to ' + c.ended : '')));
         li.appendChild(el('span', 'contract-outcome outcome-' + c.outcome, outcomes[c.outcome] || c.outcome));
         ul.appendChild(li);
       });
@@ -148,6 +152,7 @@
       dl.appendChild(dd);
     });
     card.appendChild(dl);
+    if (a.destination) card.appendChild(el('p', 'contract-trip', 'On ' + a.destination + (a.origin && a.origin !== a.destination ? ' (from ' + a.origin + (data.trackingJumps || a.jumps ? ', ' + jumps(a.jumps) : '') + ')' : '')));
     card.appendChild(el('p', 'muted', 'Base Pay ' + commas(a.basePay) + ' SP a month' + (a.reputationUsed ? ' · ' + a.reputationUsed + ' Reputation used negotiating' : '') + '.'));
     return card;
   }
@@ -190,9 +195,19 @@
       group.appendChild(l);
     });
     m.body.appendChild(group);
+    var back = null;
+    if (a.returnTo) { // a contract taken at a hiring hall includes the trip back
+      var bl = el('label', 'check themed-check contract-return');
+      back = document.createElement('input');
+      back.type = 'checkbox'; back.className = 'themed-box'; back.id = 'contract-return'; back.checked = true;
+      bl.appendChild(back);
+      bl.appendChild(document.createTextNode(' Return to ' + a.returnTo + ' '));
+      bl.appendChild(el('span', 'muted', '(free: the contract includes the trip back to the hiring hall)'));
+      m.body.appendChild(bl);
+    }
     var save = button('End contract', 'button');
     save.disabled = true;
-    save.addEventListener('click', function () { run(save, 'Ending', '/api/hotspots/contract/end', form({ outcome: chosen }), m); });
+    save.addEventListener('click', function () { run(save, 'Ending', '/api/hotspots/contract/end', form({ outcome: chosen, 'return': back && back.checked ? '1' : '' }), m); });
     m.actions.appendChild(save);
     m.actions.appendChild(button('Cancel', '', function () { m.close(); }));
     m.open();
@@ -250,13 +265,56 @@
     for (var i = 1; i <= data.maxScale; i++) scales.push({ value: i, label: 'Scale ' + i + ' (' + commas(3000 * i) + ' BV)' });
     var scale = select(scales, Math.max(1, Math.min(data.scale || 1, data.maxScale)));
     scale.id = 'contract-scale';
+    var dest = document.createElement('input');
+    dest.type = 'text'; dest.id = 'contract-system'; dest.placeholder = 'e.g. Tikonov'; dest.spellcheck = false;
+    var names = el('datalist');
+    names.id = 'contract-systems';
+    dest.setAttribute('list', names.id);
     var grid = el('div', 'contract-fields');
     grid.appendChild(field('Name', name));
     grid.appendChild(field('Employer', employer));
     grid.appendChild(field('Type', kind));
     grid.appendChild(field('Length (months)', length));
     grid.appendChild(field('Contract Scale', scale));
+    grid.appendChild(field('Destination system', dest, data.system ? 'The command is at ' + data.systemLabel + '.' : ''));
+    grid.appendChild(names);
     m.body.appendChild(grid);
+    var trip = el('p', 'contract-trip-plan');
+    trip.id = 'contract-trip';
+    trip.setAttribute('aria-live', 'polite');
+    m.body.appendChild(trip);
+    // The destination: a system on the map in the command's era (suggested from the star map's data), and with Tracking Jumps the route there from where the
+    // command is, asked of the server as it is typed.
+    var known = null, route = null, routeFor = '', routeError = '', asked = 0;
+    fetch(data.mapData).then(function (r) { return r.ok ? r.json() : null; }).then(function (D) {
+      if (!D) return;
+      var era = 0;
+      D.eras.forEach(function (e, i) { if (e.key === data.era) era = i; });
+      known = {};
+      var list = [];
+      D.systems.forEach(function (sys) {
+        var o = null;
+        sys.o.forEach(function (c) { if (c[0] <= era) o = c; });
+        if (o && o[1]) { known[sys.n.toLowerCase()] = sys.n; list.push(sys.n); }
+      });
+      list.sort();
+      list.forEach(function (n) { names.appendChild(el('option')).value = n; });
+      refresh();
+    }).catch(function () {});
+    function destName() {
+      var v = dest.value.trim();
+      return known ? known[v.toLowerCase()] || '' : v;
+    }
+    function plan() {
+      var to = destName();
+      if (!data.trackingJumps || !to || to === routeFor) return;
+      routeFor = to; route = null; routeError = '';
+      var n = ++asked;
+      fetch('/api/starmap/route?era=' + encodeURIComponent(data.era) + '&from=' + encodeURIComponent(data.system) + '&to=' + encodeURIComponent(to)).then(function (r) {
+        return r.ok ? r.json() : r.text().then(function (t) { throw new Error(t.trim()); });
+      }).then(function (rt) { if (n === asked) { route = rt; refresh(); } }, function (e) { if (n === asked) { routeError = e.message || 'No route.'; refresh(); } });
+      refresh();
+    }
 
     // The terms: a row each, the step offered (a dropdown, as the contract prints it) and the step agreed on a slider across the term's own rows of the Steps
     // Table. The dashes keep their room on the track but are never landed on (a slider on one is at the real step nearest it),
@@ -369,7 +427,21 @@
       summary.classList.toggle('form-error', !!n.problem);
       summary.hidden = !n.problem;
       if (n.problem) summary.textContent = n.problem;
-      var transport = 300 * sc * (100 - pct('transport')) / 100;
+      var to = destName(), full = data.trackingJumps ? (route ? (50 + 50 * route.jumps) * sc : null) : 300 * sc;
+      var transport = full === null ? 0 : Math.ceil(full * (100 - pct('transport')) / 100);
+      trip.textContent = '';
+      trip.classList.toggle('form-error', !!routeError);
+      if (dest.value.trim() && known && !to) trip.textContent = 'There is no system called ' + dest.value.trim() + ' on the map in ' + data.month.split(' ')[1] + '.';
+      else if (routeError) trip.textContent = routeError;
+      else if (to && data.trackingJumps && route) {
+        if (!route.jumps) trip.textContent = 'The command is already at ' + to + ': no jumps.';
+        else {
+          var via = route.path.slice(1, -1);
+          trip.appendChild(el('b', null, jumps(route.jumps)));
+          trip.appendChild(document.createTextNode(' from ' + data.systemLabel + ' · ' + route.ly.toFixed(1) + ' LY · ' + travel(route.jumps) + (via.length ? ' · via ' + via.join(', ') : '')));
+        }
+      } else if (to && data.trackingJumps) trip.textContent = 'Plotting the route…';
+      else if (to) trip.textContent = 'The command moves to ' + to + '.';
       var basePay = pct('base_pay') * 500 * sc / 100;
       var maintenance = data.paid ? 0 : 500 * sc;
       // A small ledger: what signing does to the warchest this month, then what every month of the contract brings.
@@ -381,7 +453,8 @@
         r.appendChild(el('span', 'contract-amount' + (text ? ' muted' : n < 0 ? ' minus' : ' plus'), text || sp(n)));
         money.appendChild(r);
       }
-      line('Transport, your share', -transport, transport ? '' : 'Covered by the employer');
+      line(data.trackingJumps ? 'Transport, your share' + (route && route.jumps ? ' (' + jumps(route.jumps) + ')' : '') : 'Transport, your share', -transport,
+        full === null ? 'Choose the destination' : transport ? '' : 'Covered by the employer');
       if (maintenance) line(data.month + ' maintenance', -maintenance);
       line(data.month + ' Base Pay', basePay);
       var after = data.warchest - transport - maintenance + basePay;
@@ -403,13 +476,14 @@
       nl.appendChild(nb);
       money.appendChild(nl);
       var len = +length.value;
-      save.disabled = !!n.problem || !name.value.trim() || !kind.value || !(len >= 1 && len <= data.maxMonths);
+      save.disabled = !!n.problem || !name.value.trim() || !kind.value || !(len >= 1 && len <= data.maxMonths) || !to || (data.trackingJumps && !route);
       m.error('');
     }
     [name, employer, length].forEach(function (x) { x.addEventListener('input', refresh); });
+    dest.addEventListener('input', function () { plan(); refresh(); });
     [kind, scale].forEach(function (x) { x.addEventListener('change', refresh); });
     save.addEventListener('click', function () {
-      var body = { name: name.value, employer: employer.value, kind: kind.value, months: length.value, scale: scale.value };
+      var body = { name: name.value, employer: employer.value, kind: kind.value, months: length.value, scale: scale.value, system: destName() };
       data.terms.forEach(function (t) { body['offered_' + t.key] = offered[t.key]; body['agreed_' + t.key] = agreed[t.key]; });
       run(save, 'Signing', '/api/hotspots/contract/sign', form(body), m);
     });

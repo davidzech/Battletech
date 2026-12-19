@@ -134,6 +134,10 @@ func (s *Server) startCampaign(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
+		if err := hotSpotsStartSystem(r, c, &start.Standing); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
 		start.Reputation = c.StartingReputation
 	}
 	pilots, err := parseStartingPilots(r, c)
@@ -197,9 +201,16 @@ func (s *Server) startCampaign(w http.ResponseWriter, r *http.Request) {
 		if start.Month > 0 {
 			when = " in " + content.MonthLabel(start.Month) + ","
 		}
-		line = fmt.Sprintf("Started %s %s (%s) in the %s%s at Scale %d, Reputation %d, with the named pilots %s and a warchest of %s SP.", as, forceName, content.FactionLabel(start.Faction), start.Location, when, start.Scale, start.Reputation, joinNames(names), format.Commas(c.StartingWarchest))
+		at := ""
+		if start.System != "" {
+			at = " at " + c.SystemLabel(start.System)
+		}
+		line = fmt.Sprintf("Started %s %s (%s)%s in the %s%s at Scale %d, Reputation %d, with the named pilots %s and a warchest of %s SP.", as, forceName, content.FactionLabel(start.Faction), at, start.Location, when, start.Scale, start.Reputation, joinNames(names), format.Commas(c.StartingWarchest))
 		if start.Handicap {
 			line += " It plays with the handicap rule."
+		}
+		if start.TrackingJumps {
+			line += " It tracks jumps."
 		}
 	}
 	s.logHistory(r, id, c.Key, storage.HistoryCampaign, c.StartingWarchest, line)
@@ -253,6 +264,22 @@ func hotSpotsStart(r *http.Request, c *content.Campaign, st *storage.Standing) (
 		st.Handicap = on
 	}
 	return c.ForFaction(st.Faction), nil
+}
+
+// hotSpotsStartSystem reads where a Hot Spots command starts (after hotSpotsStart, which set its region): the hiring hall, one of its region's start systems
+// sent as its star map name, and the optional Tracking Jumps rule. The start wizard's unit check doesn't need it.
+func hotSpotsStartSystem(r *http.Request, c *content.Campaign, st *storage.Standing) error {
+	// The hiring hall it starts at, one of its region's start systems (sent as its star map name), and the optional Tracking Jumps rule.
+	if c.TrackingJumps() {
+		sys, ok := c.StartSystem(st.Location, r.FormValue("system"))
+		if !ok {
+			return errors.New("Choose the hiring hall your command starts at.")
+		}
+		st.System, st.TrackingJumps = sys.System, r.FormValue("jumps") == "1"
+	} else if r.FormValue("jumps") == "1" {
+		return errors.New("This campaign doesn't track jumps.")
+	}
+	return nil
 }
 
 // joinNames lists names as prose: "A", "A and B", "A, B and C".

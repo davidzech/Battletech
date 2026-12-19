@@ -24,6 +24,13 @@ veteran:
   pilot_sp_max: 2000
 # Where a command may start: the regions of the Hot Spots books. A command moves between them by paying for the jumps.
 start_regions: [Hinterlands, Draconis Reach]
+# The optional Tracking Jumps rule (Hot Spots: Draconis Reach p. 26): a command that tracks jumps starts at one of its region's hiring halls (as the star map
+# names them) and pays for each jump to a contract. The Draconis Reach's halls are Tybalt and Proserpina (p. 26); the Hinterlands' is Kandersteg (Hot Spots:
+# Hinterlands p. 42), filed by the star map under Matahari (Almotacen, Stonarboi on the map, only becomes a hiring hall at the end of 3151).
+start_systems:
+  - {system: Tybalt, region: Draconis Reach, note: Federated Suns hiring hall}
+  - {system: Proserpina, region: Draconis Reach, note: Draconis Combine hiring hall}
+  - {system: Matahari, name: Kandersteg, region: Hinterlands, note: Lyran Commonwealth hiring hall}
 # Each region's 3:1 banner, shown on a command's pages while it is there.
 region_banners:
   Hinterlands: images/hinterlands-banner.jpg

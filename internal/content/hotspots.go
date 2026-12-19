@@ -9,6 +9,7 @@ import (
 
 	"github.com/davidzech/Battletech/internal/catalog"
 	"github.com/davidzech/Battletech/internal/format"
+	"github.com/davidzech/Battletech/internal/starmap"
 )
 
 // Hot Spots (Catalyst's Hot Spots: Hinterlands and Hot Spots: Draconis Reach) is a Chaos Campaign of mercenary commands: open-ended, played as contracts
@@ -33,8 +34,8 @@ func (c *Campaign) applyKind(meta introMeta) {
 	}
 	c.MaxScale, c.StartingReputation = meta.MaxScale, meta.StartingReputation
 	if !c.HotSpots() {
-		if c.MaxScale != 0 || c.StartingReputation != 0 || len(meta.StartRegions) > 0 || len(meta.Factions) > 0 || meta.StartDate != "" || meta.Veteran != nil || meta.HandicapOption {
-			c.Problems = append(c.Problems, "Intro.md: max_scale, starting_reputation, start_regions, factions, start_date, veteran and handicap_option are only for a Hot Spots campaign (kind: "+KindHotSpots+")")
+		if c.MaxScale != 0 || c.StartingReputation != 0 || len(meta.StartRegions) > 0 || len(meta.Factions) > 0 || meta.StartDate != "" || meta.Veteran != nil || meta.HandicapOption || len(meta.StartSystems) > 0 {
+			c.Problems = append(c.Problems, "Intro.md: max_scale, starting_reputation, start_regions, factions, start_date, veteran, handicap_option and start_systems are only for a Hot Spots campaign (kind: "+KindHotSpots+")")
 		}
 		c.MaxScale, c.StartingReputation = 0, 0
 		return
@@ -76,6 +77,74 @@ func (c *Campaign) applyKind(meta introMeta) {
 		c.Problems = append(c.Problems, "Intro.md: a Hot Spots campaign needs start_regions, where a command may start")
 	}
 	c.applyFactions(meta.Factions)
+	c.applyStartSystems(meta.StartSystems)
+}
+
+// StartSystem is a star system a Hot Spots command that tracks jumps may start at: its name on the star map (the Sarna kit's, internal/starmap), the name
+// the books know it by when that differs (the kit files Kandersteg under Matahari), the region it is in, and a note for the start wizard ("Lyran
+// hiring hall").
+type StartSystem struct {
+	System string `yaml:"system" json:"system"`
+	Name   string `yaml:"name" json:"name,omitempty"`
+	Region string `yaml:"region" json:"region"`
+	Note   string `yaml:"note" json:"note,omitempty"`
+}
+
+// Label is what players call the system: the books' name, with the star map's after it when the two differ ("Kandersteg (Matahari)").
+func (s StartSystem) Label() string {
+	if s.Name == "" || s.Name == s.System {
+		return s.System
+	}
+	return s.Name + " (" + s.System + ")"
+}
+
+// TrackingJumps says the campaign offers the optional Tracking Jumps rule: it names systems to start at.
+func (c *Campaign) TrackingJumps() bool { return c != nil && len(c.StartSystems) > 0 }
+
+// StartSystem finds the start system of a region by its star map name; false when the region has no such start.
+func (c *Campaign) StartSystem(region, system string) (StartSystem, bool) {
+	for _, s := range c.StartSystems {
+		if strings.EqualFold(s.Region, region) && strings.EqualFold(s.System, strings.TrimSpace(system)) {
+			return s, true
+		}
+	}
+	return StartSystem{}, false
+}
+
+// SystemLabel is how a system a command is at is shown: its start system's label when it is one ("Kandersteg (Matahari)"), else its star map name.
+func (c *Campaign) SystemLabel(system string) string {
+	for _, s := range c.StartSystems {
+		if s.System == system {
+			return s.Label()
+		}
+	}
+	return system
+}
+
+// applyStartSystems takes the systems a command may start at, each a system on the star map in one of the campaign's start regions.
+func (c *Campaign) applyStartSystems(list []StartSystem) {
+	m, err := starmap.Load()
+	if err != nil {
+		c.Problems = append(c.Problems, "start_systems: cannot read the star map: "+err.Error())
+		return
+	}
+	seen := map[string]bool{}
+	for _, s := range list {
+		name, ok := m.SystemNamed(s.System)
+		region, inRegion := c.StartRegion(s.Region)
+		switch {
+		case !ok:
+			c.Problems = append(c.Problems, fmt.Sprintf("Intro.md: start_systems: %q is not a system on the star map", s.System))
+		case !inRegion:
+			c.Problems = append(c.Problems, fmt.Sprintf("Intro.md: start_systems: %s is in %q, which is not one of start_regions", s.System, s.Region))
+		case seen[strings.ToLower(region+"|"+name)]:
+			c.Problems = append(c.Problems, fmt.Sprintf("Intro.md: start_systems lists %s more than once", s.System))
+		default:
+			seen[strings.ToLower(region+"|"+name)] = true
+			s.System, s.Region = name, region
+			c.StartSystems = append(c.StartSystems, s)
+		}
+	}
 }
 
 // CustomFaction is what a Hot Spots command of no faction is called: its purchases offer every unit of the campaign's era.

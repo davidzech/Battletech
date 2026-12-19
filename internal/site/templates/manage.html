@@ -9,6 +9,7 @@
 <div class="aces-stat" id="overview-reputation"><span class="aces-stat-label">Reputation</span><b class="aces-stat-value">{{.Run.Reputation}}</b></div>
 {{with .MonthText}}<div class="aces-stat" id="overview-month"><span class="aces-stat-label">Month</span><b class="aces-stat-value">{{.}}</b></div>{{end}}
 <div class="aces-stat" id="overview-region"><span class="aces-stat-label">Region</span><b class="aces-stat-value">{{.Run.Location}}</b></div>
+{{with .SystemLabel}}<div class="aces-stat" id="overview-system" title="The star system the command is at"><span class="aces-stat-label">System</span><b class="aces-stat-value"><a href="{{$.StarMapURL}}">{{.}}</a></b></div>{{end}}
 {{if .Run.Handicap}}<div class="aces-stat" id="overview-handicap" title="Your named pilots&rsquo; average handicap. In a track, each point the opposing side&rsquo;s average is higher is 20 BV more for yours."><span class="aces-stat-label">Handicap</span><b class="aces-stat-value">{{.AverageHandicap}}</b></div>{{end}}
 <div class="aces-stat" id="overview-faction"><span class="aces-stat-label">Faction</span><b class="aces-stat-value faction-value"><img src="{{.FactionIcon}}" alt="" width="28" height="28">{{or .Run.Faction "Custom"}}</b></div>
 {{else}}<div class="aces-stat" id="overview-missions"><span class="aces-stat-label">{{.Campaign.MissionTerm}}s</span><b class="aces-stat-value">{{.MissionsDone}}</b></div>{{end}}
@@ -229,6 +230,8 @@
     <label>Faction <select id="faction-input" name="faction">{{range .Campaign.Factions}}<option{{if eq .Name $.Run.Faction}} selected{{end}}>{{.Name}}</option>{{end}}<option{{if not .Run.Faction}} selected{{end}}>Custom</option></select></label>
     <label>Month <input type="month" id="month-input" name="month" placeholder="YYYY-MM" value="{{.MonthValue}}"></label>
     {{if .Campaign.HandicapOption}}<label class="check themed-check"><input type="checkbox" class="themed-box" id="handicap-input" name="handicap" value="1"{{if .Run.Handicap}} checked{{end}}> Handicap rule</label>{{end}}
+    {{if .Campaign.TrackingJumps}}<label>System <input type="text" id="system-input" name="system" autocomplete="off" spellcheck="false" placeholder="As the star map names it" value="{{.Run.System}}"></label>
+    <label class="check themed-check"><input type="checkbox" class="themed-box" id="jumps-input" name="jumps" value="1"{{if .Run.TrackingJumps}} checked{{end}}> Tracking Jumps</label>{{end}}
     <button type="submit" class="button" id="standing-save">Set standing</button>
   </form>{{end}}
   <ul class="records-list" id="records-list">
