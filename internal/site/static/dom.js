@@ -213,5 +213,14 @@
     return above;
   }
 
-  window.Dom = { el: el, commas: commas, visibleBox: visibleBox, onViewportChange: onViewportChange, place: place, capDigits: capDigits, ARROW: ARROW, REFRESH_ICON: REFRESH_ICON, statBox: statBox, portraitFate: portraitFate, players: players, costLine: costLine, scrollCue: scrollCue };
+  // Paints a slider (every input[type=range], styled in style.css): the track yellow up to its value and grey as far as it can go, at most reach (its max
+  // when left out), dark beyond. Call it whenever the value or the reach changes.
+  function slider(input, reach) {
+    var min = +input.min, max = +input.max, span = max - min;
+    function at(v) { return span > 0 ? Math.min(Math.max((v - min) / span, 0), 1) : 0; }
+    input.style.setProperty('--val', at(+input.value));
+    input.style.setProperty('--reach', at(reach === undefined ? max : reach));
+  }
+
+  window.Dom = { el: el, slider: slider, commas: commas, visibleBox: visibleBox, onViewportChange: onViewportChange, place: place, capDigits: capDigits, ARROW: ARROW, REFRESH_ICON: REFRESH_ICON, statBox: statBox, portraitFate: portraitFate, players: players, costLine: costLine, scrollCue: scrollCue };
 })();

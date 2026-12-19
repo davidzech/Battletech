@@ -64,6 +64,8 @@
     number.addEventListener('change', function () { number.value = base + p.sp[l.key]; });
     r.show = function () {
       slider.value = base + p.sp[l.key];
+      var left = o.free ? o.budget - p.sp[l.key] : Math.max(0, o.budget - spentOf(p, o.ladders)); // the SP this column could still take
+      Dom.slider(slider, base + p.sp[l.key] + left);
       if (!(o.base && document.activeElement === number)) number.value = base + p.sp[l.key];
       r.classList.toggle('changed', p.sp[l.key] > 0); // the number turns yellow while the column has a pending change
     };

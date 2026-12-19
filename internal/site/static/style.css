@@ -543,8 +543,18 @@ dialog .alloc-name {
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
+/* Every slider on the site (Dom.slider sets its colours): a square light thumb, the track yellow up to it, grey as far as it can go (--reach), dark beyond.
+   --val and --reach are fractions along the track; the 16px thumb's half width is allowed for so the colours meet at its centre. */
+input[type="range"] { display: block; -webkit-appearance: none; appearance: none; width: 100%; height: 1.5rem; margin: 0; background: transparent; cursor: pointer;
+  --fill: calc(var(--val, 0) * (100% - 16px) + 8px); --stop: calc(var(--reach, 1) * (100% - 16px) + 8px);
+  --track: linear-gradient(to right, var(--accent) 0 var(--fill), #6b6b6b var(--fill) var(--stop), #2a2a2a var(--stop) 100%); }
+input[type="range"]::-webkit-slider-runnable-track { height: 6px; background: var(--track); }
+input[type="range"]::-moz-range-track { height: 6px; background: var(--track); }
+input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -5px; background: var(--text); border: 0; border-radius: 0; }
+input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; background: var(--text); border: 0; border-radius: 0; }
+input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input[type="range"]:disabled { cursor: default; opacity: 0.5; }
 .alloc-name input { width: 6rem; } /* room for four digits and the spinner arrows */
-.alloc-row input[type="range"] { width: 100%; accent-color: var(--accent); }
 .wiz-hint { min-height: 1.4em; margin: 0.8rem 0 0; color: var(--accent); font-size: 0.9rem; }
 .wizard .wiz-hint + .form-error { min-height: 0; margin: 0; }
 dialog.wizard button.button:disabled { opacity: 0.4; cursor: not-allowed; filter: grayscale(0.5); }
@@ -2383,9 +2393,22 @@ a.button.button-outline.discord-button { background: transparent; color: #aab1ff
 .contract-card-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.8rem; margin-top: 1rem; }
 .contract-name { font: 700 1.25rem var(--display); letter-spacing: 0.03em; }
 .contract-progress { margin: 0.4rem 0 0.8rem; }
-.contract-terms, .contract-money { display: grid; grid-template-columns: max-content 1fr; gap: 0.3rem 1rem; margin: 0.6rem 0; }
-.contract-terms dt, .contract-money dt { color: var(--muted); }
-.contract-terms dd, .contract-money dd { margin: 0; }
+.contract-terms { display: grid; grid-template-columns: max-content 1fr; gap: 0.3rem 1rem; margin: 0.6rem 0; }
+.contract-terms dt { color: var(--muted); }
+.contract-terms dd { margin: 0; }
+/* Sign contract's money: a ledger box, amounts right-aligned and coloured by sign, the warchest after under a rule. */
+.contract-money { margin: 0.9rem 0 0; padding: 0.6rem 0.9rem; border: 1px solid var(--line); border-left: 4px solid var(--accent); }
+.contract-money-head { margin-bottom: 0.3rem; font: 700 0.8rem var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+.contract-money-line { display: flex; justify-content: space-between; gap: 1rem; padding: 0.15rem 0; }
+.contract-money-line > span:first-child { color: var(--muted); }
+.contract-amount { font-variant-numeric: tabular-nums; text-align: right; }
+.contract-amount.plus { color: var(--accent); }
+.contract-amount.minus, .contract-amount .minus { color: #e5534b; }
+.contract-money-total { align-items: baseline; margin-top: 0.35rem; padding-top: 0.45rem; border-top: 1px solid var(--line); }
+.contract-money-total > span:first-child { font: 700 0.9rem var(--display); letter-spacing: 0.06em; text-transform: uppercase; color: var(--text); }
+.contract-money-total b { font: 700 1.25rem var(--display); color: var(--text); }
+.contract-money-head + .contract-money-line { margin-top: 0; }
+.contract-money-total + .contract-money-head { margin-top: 0.9rem; }
 .contract-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 1rem; }
 .contract-past { list-style: none; padding: 0; margin: 0.5rem 0; }
 .contract-past li { padding: 0.45rem 0; border-bottom: 1px solid var(--line); }
@@ -2397,8 +2420,29 @@ a.button.button-outline.discord-button { background: transparent; color: #aab1ff
 .contract-field { display: grid; gap: 0.25rem; min-width: 0; }
 .contract-field input, .contract-field select { width: 100%; min-width: 0; margin-top: 0; }
 .contract-field-note { font-size: 0.85rem; }
-.contract-steps { display: table; width: 100%; margin: 0; border-collapse: collapse; }
-.contract-steps th, .contract-steps td { padding: 0.25rem 0.4rem; text-align: left; }
-.contract-steps select { width: 100%; margin: 0; }
-.contract-steps tr.over-cap th { color: #e5534b; }
 .contract-outcomes { display: grid; gap: 0.4rem; }
+/* Sign contract's terms: name, the step offered, the step agreed on a slider (a tick at the offer, --at its fraction along the track, the 16px thumb's half
+   width allowed for so it lines up with the thumb), and the step agreed with how far it moved. */
+.contract-power { padding: 0.6rem 0.9rem; border: 1px solid var(--line); border-left: 4px solid var(--accent); }
+.contract-power-left { font-size: 1.05rem; }
+.contract-power-left b { font: 700 1.5rem var(--display); color: var(--accent); margin-right: 0.2rem; }
+.contract-power.spent .contract-power-left b { color: var(--muted); }
+.contract-power .muted { font-size: 0.85rem; margin-top: 0.2rem; }
+.contract-terms-edit { display: grid; gap: 0.2rem; }
+.contract-term { display: grid; grid-template-columns: 8.5rem 10rem 1fr 8.5rem; gap: 0.4rem 0.9rem; align-items: center; padding: 0.35rem 0; border-bottom: 1px solid var(--line); }
+.contract-term-head { padding: 0; font: 700 0.8rem var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+.contract-term-name { font: 700 0.9rem var(--display); letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); }
+.contract-term select { width: 100%; margin: 0; }
+.contract-term-slider { display: grid; gap: 0.15rem; min-width: 0; }
+.contract-agreed { display: flex; align-items: baseline; gap: 0.4rem; }
+.contract-term.raised .contract-agreed b { color: var(--accent); }
+.contract-delta { font-size: 0.8rem; padding: 0 0.3rem; border: 1px solid transparent; }
+.contract-delta.up { color: var(--accent); border-color: var(--accent); }
+.contract-delta.down { color: #e5534b; border-color: #e5534b; }
+.contract-track { position: relative; }
+.contract-offer-mark { position: absolute; top: 50%; left: calc(var(--at, 0) * (100% - 16px) + 8px); width: 2px; height: 24px; margin: -12px 0 0 -1px; background: var(--text); opacity: 0.7; pointer-events: none; }
+@media (max-width: 640px) {
+  .contract-term { grid-template-columns: 1fr 1fr; }
+  .contract-term-head { display: none; }
+  .contract-term-slider { grid-column: 1 / -1; grid-row: 2; }
+}
