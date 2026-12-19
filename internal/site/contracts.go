@@ -1,0 +1,394 @@
+package site
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/davidzech/Battletech/internal/content"
+	"github.com/davidzech/Battletech/internal/format"
+	"github.com/davidzech/Battletech/internal/hotspots"
+	"github.com/davidzech/Battletech/internal/storage"
+)
+
+// A Hot Spots command's life cycle (Hot Spots: Draconis Reach pp. 25-29, 36, the monthly loop p. 14): it signs a contract (the terms offered and the terms it
+// negotiated, hotspots.Negotiate), paying its share of the transport; every month it pays maintenance (500 SP × Scale, under contract or not, at the last Contract
+// Scale between contracts) and, under contract, collects Base Pay; when the contract is over it ends it, victorious (+1 Reputation) or not, or breaks it (−3,
+// −1 under the escape clause). The month the contract is signed in is its first: signing pays that month's Base Pay, and its maintenance unless already paid.
+// The terms are entered by the players (the book's hot spots stay in the book). Tracks, combat pay, support and salvage come later. The warchest may go below
+// zero for maintenance and transport (the book's Warchest Debt, whose rules come later too).
+
+// contractProblem is a contract request refused, with its status and the message the page shows.
+type contractProblem struct {
+	status int
+	msg    string
+}
+
+func (p contractProblem) Error() string { return p.msg }
+
+func contractConflict(msg string) error { return contractProblem{http.StatusConflict, msg} }
+
+// editHotSpots runs a contract change for a Hot Spots command (runRequest's checks first) and answers a refusal; ok says it was made.
+func (s *Server) editHotSpots(w http.ResponseWriter, r *http.Request, c *content.Campaign, key string, playthroughID string, edit func(e *storage.HotSpotsEdit) error) (storage.HotSpotsEdit, bool) {
+	e, err := s.store.EditHotSpots(r.Context(), playthroughID, key, func(e *storage.HotSpotsEdit) error {
+		if e.Month == 0 { // a command from before months: it is in the campaign's first
+			e.Month = c.StartMonth
+		}
+		return edit(e)
+	})
+	var p contractProblem
+	switch {
+	case errors.As(err, &p):
+		http.Error(w, p.msg, p.status)
+		return e, false
+	case errors.Is(err, storage.ErrUnderContract):
+		http.Error(w, "The command is already under contract.", http.StatusConflict)
+		return e, false
+	case errors.Is(err, sql.ErrNoRows):
+		http.Error(w, "This campaign hasn't been started.", http.StatusNotFound)
+		return e, false
+	case err != nil:
+		http.Error(w, "could not save the contract", http.StatusInternalServerError)
+		return e, false
+	}
+	return e, true
+}
+
+// hotSpotsRequest is runRequest for a Hot Spots command's contract endpoints.
+func (s *Server) hotSpotsRequest(w http.ResponseWriter, r *http.Request) (storage.Playthrough, *content.Campaign, storage.CampaignRun, bool) {
+	pt, c, run, ok := s.runRequest(w, r)
+	if ok && !c.HotSpots() {
+		http.Error(w, "Only a Hot Spots command takes contracts.", http.StatusBadRequest)
+		return pt, c, run, false
+	}
+	return pt, c, run, ok
+}
+
+// contractText is a form field as one line, at most max characters (0 to max; required says it may not be empty).
+func contractText(r *http.Request, field, what string, max int, required bool) (string, error) {
+	v := strings.Join(strings.Fields(r.PostFormValue(field)), " ")
+	if required && v == "" {
+		return "", fmt.Errorf("Give the contract's %s.", what)
+	}
+	if utf8.RuneCountInString(v) > max {
+		return "", fmt.Errorf("The %s is at most %d characters.", what, max)
+	}
+	return v, nil
+}
+
+func formSteps(r *http.Request, prefix string) hotspots.Steps {
+	var s hotspots.Steps
+	for _, t := range hotspots.Terms {
+		n, _ := strconv.Atoi(strings.TrimSpace(r.PostFormValue(prefix + t.Key)))
+		s = s.Set(t.Key, n)
+	}
+	return s
+}
+
+// termsText lists a contract's terms: "Base Pay 110%, Command House, ...".
+func termsText(s hotspots.Steps) string {
+	parts := make([]string, 0, len(hotspots.Terms))
+	for _, t := range hotspots.Terms {
+		parts = append(parts, t.Name+" "+s.Label(t.Key))
+	}
+	return strings.Join(parts, ", ")
+}
+
+// signedSP is an SP amount with its sign, as history lines write it: "+1,100 SP", "−500 SP".
+func signedSP(n int) string {
+	if n < 0 {
+		return "−" + format.Commas(-n) + " SP"
+	}
+	return "+" + format.Commas(n) + " SP"
+}
+
+// signContract is POST /api/hotspots/contract/sign: name, employer, type, months, scale, and each term's step offered (offered_<term>) and agreed
+// (agreed_<term>).
+func (s *Server) signContract(w http.ResponseWriter, r *http.Request) {
+	pt, c, _, ok := s.hotSpotsRequest(w, r)
+	if !ok {
+		return
+	}
+	name, err := contractText(r, "name", "name", 60, true)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	employer, err := contractText(r, "employer", "employer", 60, false)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	kind, ok := hotspots.ValidContractType(r.PostFormValue("kind"))
+	if !ok {
+		http.Error(w, "Choose the contract's type.", http.StatusBadRequest)
+		return
+	}
+	months, err := strconv.Atoi(strings.TrimSpace(r.PostFormValue("months")))
+	if err != nil || months < 1 || months > hotspots.MaxContractMonths {
+		http.Error(w, fmt.Sprintf("A contract lasts 1 to %d months.", hotspots.MaxContractMonths), http.StatusBadRequest)
+		return
+	}
+	scale, err := strconv.Atoi(strings.TrimSpace(r.PostFormValue("scale")))
+	if err != nil || scale < 1 || scale > c.MaxScale {
+		http.Error(w, fmt.Sprintf("The Contract Scale is 1 to %d.", c.MaxScale), http.StatusBadRequest)
+		return
+	}
+	offered, agreed := formSteps(r, "offered_"), formSteps(r, "agreed_")
+	var transport, basePay, maintenance, month int
+	var neg hotspots.Negotiation
+	e, ok := s.editHotSpots(w, r, c, c.Key, pt.ID, func(e *storage.HotSpotsEdit) error {
+		if e.Active != nil {
+			return contractConflict("The command is already under contract: " + e.Active.Name + ".")
+		}
+		var err error
+		if neg, err = hotspots.Negotiate(offered, agreed, scale, e.Reputation); err != nil {
+			return contractProblem{http.StatusBadRequest, negotiationMessage(err)}
+		}
+		month = e.Month
+		transport, basePay = agreed.TransportCost(scale), agreed.MonthlyBasePay(scale)
+		if e.PaidMonth != month { // this month's maintenance, at the new Contract Scale
+			maintenance = hotspots.Maintenance(scale)
+			e.PaidMonth = month
+		}
+		e.Scale = scale
+		e.Warchest += basePay - transport - maintenance
+		e.Sign = &storage.Contract{Name: name, Employer: employer, Kind: kind, Months: months, Scale: scale, Offered: offered, Terms: agreed, ReputationUsed: neg.Reputation,
+			SignedMonth: month, MonthsPaid: 1}
+		return nil
+	})
+	if !ok {
+		return
+	}
+	with := ""
+	if employer != "" {
+		with = " with " + employer
+	}
+	line := fmt.Sprintf("Signed %s%s (%s, %s, Scale %d): %s.", name, with, kind, monthsText(months), scale, termsText(agreed))
+	if neg.Raised > 0 {
+		line += " " + negotiatedText(neg)
+	}
+	if transport > 0 {
+		line += fmt.Sprintf(" Transport %s.", signedSP(-transport))
+	}
+	s.logHistory(r, pt.ID, c.Key, storage.HistoryContract, -transport, line)
+	s.logHistory(r, pt.ID, c.Key, storage.HistoryContract, basePay-maintenance, monthText(month, e.Sign, maintenance, basePay))
+	s.recordCheckpoint(r.Context(), pt.ID, c.Key, "Signed "+name)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// negotiationMessage is a refused negotiation as the page says it.
+func negotiationMessage(err error) string {
+	msg := strings.TrimPrefix(err.Error(), hotspots.ErrNotNegotiable.Error()+": ")
+	return strings.ToUpper(msg[:1]) + msg[1:] + "."
+}
+
+func negotiatedText(n hotspots.Negotiation) string {
+	var parts []string
+	if n.Reputation > 0 {
+		parts = append(parts, fmt.Sprintf("%d with Reputation", n.Reputation))
+	}
+	if n.Sacrifices > 0 {
+		parts = append(parts, fmt.Sprintf("%d by sacrificing %d", n.Sacrifices, n.Lowered))
+	}
+	return fmt.Sprintf("Negotiated %d %s up: %s.", n.Raised, map[bool]string{true: "step", false: "steps"}[n.Raised == 1], strings.Join(parts, ", "))
+}
+
+func monthsText(n int) string {
+	if n == 1 {
+		return "1 month"
+	}
+	return fmt.Sprintf("%d months", n)
+}
+
+// monthText is the history line of a month paid: "May 3151: Base Pay +1,100 SP (Sundown, month 2 of 3), maintenance −1,000 SP." A contract given is the one
+// whose Base Pay it collected (its MonthsPaid already counting this month).
+func monthText(month int, ct *storage.Contract, maintenance, basePay int) string {
+	var parts []string
+	if ct != nil {
+		parts = append(parts, fmt.Sprintf("Base Pay %s (%s, month %d of %d)", signedSP(basePay), ct.Name, ct.MonthsPaid, ct.Months))
+	}
+	if maintenance > 0 {
+		parts = append(parts, "maintenance "+signedSP(-maintenance))
+	}
+	if ct == nil {
+		parts = append(parts, "no contract")
+	}
+	return content.MonthLabel(month) + ": " + strings.Join(parts, ", ") + "."
+}
+
+// nextMonth is POST /api/hotspots/month/next: the command's month moves on, paying its maintenance and collecting the contract's Base Pay. A month the
+// command waited in without paying (one it started in, between contracts) is paid first. Refused while a contract in force has no months left: it must be
+// ended first.
+func (s *Server) nextMonth(w http.ResponseWriter, r *http.Request) {
+	pt, c, _, ok := s.hotSpotsRequest(w, r)
+	if !ok {
+		return
+	}
+	var lines []string
+	var sps []int
+	e, ok := s.editHotSpots(w, r, c, c.Key, pt.ID, func(e *storage.HotSpotsEdit) error {
+		if a := e.Active; a != nil && a.MonthsLeft() == 0 {
+			return contractConflict(fmt.Sprintf("%s's %s are over: end the contract first.", a.Name, monthsText(a.Months)))
+		}
+		scale := max(e.Scale, 1)
+		if e.PaidMonth != e.Month { // the month waited in, between contracts
+			m := hotspots.Maintenance(scale)
+			e.Warchest -= m
+			lines, sps = append(lines, monthText(e.Month, nil, m, 0)), append(sps, -m)
+		}
+		e.Month++
+		e.PaidMonth = e.Month
+		m, pay := hotspots.Maintenance(scale), 0
+		if a := e.Active; a != nil {
+			pay = a.Terms.MonthlyBasePay(a.Scale)
+			a.MonthsPaid++
+		}
+		e.Warchest += pay - m
+		lines, sps = append(lines, monthText(e.Month, e.Active, m, pay)), append(sps, pay-m)
+		return nil
+	})
+	if !ok {
+		return
+	}
+	for i, l := range lines {
+		s.logHistory(r, pt.ID, c.Key, storage.HistoryContract, sps[i], l)
+	}
+	s.recordCheckpoint(r.Context(), pt.ID, c.Key, content.MonthLabel(e.Month))
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// endContract is POST /api/hotspots/contract/end: outcome victory (+1 Reputation), completed (no victory) or broken (−3 Reputation; escape=1 for the escape
+// clause, −1). A contract may end before its months are up (its tracks are done).
+func (s *Server) endContract(w http.ResponseWriter, r *http.Request) {
+	pt, c, _, ok := s.hotSpotsRequest(w, r)
+	if !ok {
+		return
+	}
+	outcome := r.PostFormValue("outcome")
+	escape := r.PostFormValue("escape") == "1"
+	delta := 0
+	switch outcome {
+	case storage.ContractVictory:
+		delta = hotspots.ReputationVictory
+	case storage.ContractCompleted:
+	case storage.ContractBroken:
+		delta = hotspots.ReputationBreak
+		if escape {
+			delta = hotspots.ReputationBreakEscaped
+		}
+	default:
+		http.Error(w, "Say how the contract ended: a victory, without one, or broken.", http.StatusBadRequest)
+		return
+	}
+	var ended storage.Contract
+	e, ok := s.editHotSpots(w, r, c, c.Key, pt.ID, func(e *storage.HotSpotsEdit) error {
+		if e.Active == nil {
+			return contractConflict("The command has no contract in force.")
+		}
+		e.Active.Outcome, e.Active.EndedMonth = outcome, e.Month
+		e.Reputation += delta
+		ended = *e.Active
+		return nil
+	})
+	if !ok {
+		return
+	}
+	var line string
+	switch {
+	case outcome == storage.ContractVictory:
+		line = fmt.Sprintf("Ended %s in victory: Reputation +%d (now %d).", ended.Name, delta, e.Reputation)
+	case outcome == storage.ContractCompleted:
+		line = fmt.Sprintf("Ended %s without a victory.", ended.Name)
+	case escape:
+		line = fmt.Sprintf("Broke %s under the escape clause: Reputation −%d (now %d).", ended.Name, -delta, e.Reputation)
+	default:
+		line = fmt.Sprintf("Broke %s: Reputation −%d (now %d).", ended.Name, -delta, e.Reputation)
+	}
+	s.logHistory(r, pt.ID, c.Key, storage.HistoryContract, 0, line)
+	s.recordCheckpoint(r.Context(), pt.ID, c.Key, "Ended "+ended.Name)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// contractView is a contract as the force page's script shows it.
+type contractView struct {
+	Seq            int            `json:"seq"`
+	Name           string         `json:"name"`
+	Employer       string         `json:"employer"`
+	Kind           string         `json:"kind"`
+	Months         int            `json:"months"`
+	MonthsPaid     int            `json:"monthsPaid"`
+	Scale          int            `json:"scale"`
+	Terms          []termView     `json:"terms"`
+	ReputationUsed int            `json:"reputationUsed"`
+	Signed         string         `json:"signed"` // its first month, "April 3151"
+	Ended          string         `json:"ended,omitempty"`
+	Outcome        string         `json:"outcome,omitempty"`
+	BasePay        int            `json:"basePay"` // a month's
+	Steps          hotspots.Steps `json:"steps"`
+}
+
+type termView struct {
+	Name    string `json:"name"`
+	Label   string `json:"label"`
+	Offered string `json:"offered"`
+}
+
+// hotSpotsView is the force page's contract section (contracts.js): the month and what moving on costs, the contract in force and the ones before, and what
+// the Sign contract dialog needs (the Steps Table, the types, the most Scale and the command's Reputation).
+type hotSpotsView struct {
+	Month       string          `json:"month"`
+	NextMonth   string          `json:"nextMonth"`
+	Paid        bool            `json:"paid"` // this month's maintenance is paid
+	Scale       int             `json:"scale"`
+	Reputation  int             `json:"reputation"`
+	Warchest    int             `json:"warchest"`
+	Maintenance int             `json:"maintenance"` // a month's, at the command's Scale
+	Active      *contractView   `json:"active"`
+	Past        []contractView  `json:"past"`
+	Terms       []hotspots.Term `json:"terms"`
+	Types       []string        `json:"types"`
+	MaxScale    int             `json:"maxScale"`
+	MaxMonths   int             `json:"maxMonths"`
+}
+
+func viewContract(ct storage.Contract) contractView {
+	v := contractView{Seq: ct.Seq, Name: ct.Name, Employer: ct.Employer, Kind: ct.Kind, Months: ct.Months, MonthsPaid: ct.MonthsPaid, Scale: ct.Scale,
+		ReputationUsed: ct.ReputationUsed, Signed: content.MonthLabel(ct.SignedMonth), Outcome: ct.Outcome, BasePay: ct.Terms.MonthlyBasePay(ct.Scale), Steps: ct.Terms}
+	if !ct.Active() {
+		v.Ended = content.MonthLabel(ct.EndedMonth)
+	}
+	for _, t := range hotspots.Terms {
+		v.Terms = append(v.Terms, termView{Name: t.Name, Label: ct.Terms.Label(t.Key), Offered: ct.Offered.Label(t.Key)})
+	}
+	return v
+}
+
+// ContractsJSON is the force page's contract section as JSON (hotSpotsView), or "" off a Hot Spots command's page.
+func (p Page) ContractsJSON() string {
+	if p.Contracts == nil || !p.Campaign.HotSpots() {
+		return ""
+	}
+	month := p.Run.Month
+	if month == 0 {
+		month = p.Campaign.StartMonth
+	}
+	v := hotSpotsView{Month: content.MonthLabel(month), NextMonth: content.MonthLabel(month + 1), Paid: p.Contracts.PaidMonth == month, Scale: p.Run.Scale,
+		Reputation: p.Run.Reputation, Warchest: p.Run.Warchest, Maintenance: hotspots.Maintenance(max(p.Run.Scale, 1)), Past: []contractView{}, Terms: hotspots.Terms,
+		Types: hotspots.ContractTypes, MaxScale: p.Campaign.MaxScale, MaxMonths: hotspots.MaxContractMonths}
+	for _, ct := range p.Contracts.Contracts {
+		if ct.Active() {
+			cv := viewContract(ct)
+			v.Active = &cv
+		} else {
+			v.Past = append(v.Past, viewContract(ct))
+		}
+	}
+	b, _ := json.Marshal(v)
+	return string(b)
+}

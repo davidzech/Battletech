@@ -108,6 +108,17 @@ var historyLabels = map[string]string{
 	storage.HistoryKeywords:    "Keywords",
 }
 
+// hotSpotsHistoryLabels are a Hot Spots command's: its contracts and months, and no keywords (it has none).
+var hotSpotsHistoryLabels = func() map[string]string {
+	m := map[string]string{storage.HistoryContract: "Contract"}
+	for k, v := range historyLabels {
+		if k != storage.HistoryKeywords {
+			m[k] = v
+		}
+	}
+	return m
+}()
+
 // historyFilter is one of the History dialog's filter buttons: every kind has one, disabled when the history holds none of it.
 type historyFilter struct {
 	Kind     string `json:"kind"`
@@ -116,7 +127,7 @@ type historyFilter struct {
 }
 
 // historyOrder is the order of the filter buttons.
-var historyOrder = []string{storage.HistoryMission, storage.HistoryPilot, storage.HistoryHangar, storage.HistoryCampaign, storage.HistoryKeywords, storage.HistoryCorrections}
+var historyOrder = []string{storage.HistoryContract, storage.HistoryMission, storage.HistoryPilot, storage.HistoryHangar, storage.HistoryCampaign, storage.HistoryKeywords, storage.HistoryCorrections}
 
 // portraitHistorySuffix ends the line logged when a pilot's portrait changes. Such lines are kept in the database but left out of
 // the History dialog, where they are noise.
@@ -129,7 +140,11 @@ func shownInHistory(e storage.HistoryEntry) bool {
 
 // historyViews reads a campaign's history for the History dialog, newest first (without the lines shownInHistory hides), and its filters (one per kind, disabled for a kind it doesn't hold).
 func (s *Server) historyViews(r *http.Request, playthroughID string, c *content.Campaign) ([]historyView, []historyFilter) {
-	return s.historyViewsOf(r, playthroughID, c.Key, historyLabels, startCheckpointLabel)
+	labels := historyLabels
+	if c.HotSpots() {
+		labels = hotSpotsHistoryLabels
+	}
+	return s.historyViewsOf(r, playthroughID, c.Key, labels, startCheckpointLabel)
 }
 
 // historyViewsOf is historyViews for any history: a Classic campaign's or an Aces force's (its key storage.AcesCampaign), with its own names for the kinds

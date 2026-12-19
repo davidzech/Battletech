@@ -16,7 +16,7 @@ import (
 )
 
 // Hot Spots mercenary commands (content.KindHotSpots) are Classic runs with a Scale, a Reputation, a location (the region they are in) and a faction
-// besides the warchest, named pilots and hangar. Contracts will change them; until then Advanced Management sets them by hand.
+// besides the warchest, named pilots and hangar. Contracts and months change the Scale, Reputation and month (contracts.go); Advanced Management corrects them.
 
 // The Reputation Advanced Management accepts (the Scale is 1 to the campaign's max_scale, the book's Scale table). Reputation can fall below zero (breaking
 // a contract costs at least 3).

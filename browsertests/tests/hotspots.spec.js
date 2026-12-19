@@ -128,3 +128,65 @@ test('starts a Hot Spots Veteran Command in a region', async ({ page }) => {
   await expect(page.locator('#overview-handicap .aces-stat-value')).toHaveText('29');
   await expect(page.locator('.pilot-handicap .pilot-mvp-value')).toHaveText(['48', '28', '28', '12']);
 });
+
+// A command's contract life cycle on its force page (contracts.js): Sign contract negotiates the terms as they are set (one step per Scale, sacrifices, then
+// Reputation), Next month pays maintenance and collects Base Pay, End contract records a victory, and the contract moves to the earlier ones.
+test('signs a contract, moves on a month and ends it in victory', async ({ page }) => {
+  await newAccount(page, 'Arthur');
+  const start = await page.request.post('/api/campaign/start', { form: {
+    campaign: 'hotspots', force_name: 'Henshin Tigers', command: 'standard', region: 'Draconis Reach', faction: 'Mercenary', unit: 'BMKoshi_E', players: '1',
+    pilot0_name: 'Aiko', pilot0_gunnery: '90', pilot0_edge_tokens: '60', pilot1_name: 'Damon', pilot1_gunnery: '90', pilot1_edge_tokens: '60',
+  } });
+  expect(start.ok()).toBeTruthy();
+  await page.goto('/classic/hotspots/1/');
+  const box = page.locator('#hotspots-contract');
+  await expect(box.locator('.contract-month')).toContainText('April 3151');
+  await expect(box).toContainText('No contract in force.');
+
+  await box.locator('#contract-sign').click();
+  const dlg = page.locator('dialog.contract-sign');
+  const sign = dlg.getByRole('button', { name: 'Sign contract' });
+  await expect(sign).toBeDisabled(); // no name or type yet
+  await dlg.locator('#contract-name').fill('Operation Sundown');
+  await dlg.locator('#contract-employer').fill('Federated Suns');
+  await dlg.locator('#contract-kind').selectOption('Raid');
+  await expect(dlg.locator('#contract-negotiation')).toHaveText('The terms as offered.');
+  // Two steps up at Scale 1 is over the cap.
+  await dlg.locator('#agreed-base_pay').selectOption('9');
+  await expect(dlg.locator('#contract-negotiation')).toContainText('rises at most 1 step above its offer (Base Pay)');
+  await expect(sign).toBeDisabled();
+  // At Scale 2: Base Pay 110% with Reputation, Salvage 60% by giving up 2 steps of Support.
+  await dlg.locator('#contract-scale').selectOption('2');
+  await dlg.locator('#agreed-base_pay').selectOption('8');
+  await dlg.locator('#agreed-salvage').selectOption('9');
+  await expect(dlg.locator('#contract-negotiation')).toContainText('That needs 2 Reputation');
+  await dlg.locator('#agreed-support').selectOption('6');
+  await expect(dlg.locator('#contract-negotiation')).toHaveText('2 steps up: 1 with Reputation (of 1), 1 by sacrifice.');
+  // Transport covered in full; April's maintenance (1,000) and Base Pay (1,100).
+  await expect(dlg.locator('#contract-money')).toContainText('3,000 → 3,100 SP');
+  await sign.click();
+
+  await expect(box.locator('#contract-active .contract-name')).toHaveText('Operation Sundown');
+  await expect(box.locator('#contract-active')).toContainText('Month 1 of 3');
+  await expect(box.locator('#contract-active .contract-terms')).toContainText('110% (offered 100%)');
+  await expect(page.locator('.overview-warchest').last()).toContainText('3,100 SP');
+
+  await box.locator('#contract-next').click();
+  const confirm = page.locator('dialog.confirm-dialog');
+  await expect(confirm.locator('#confirm-title')).toHaveText('Move on to May 3151?');
+  await expect(confirm).toContainText('3,100 → 3,200 SP');
+  await confirm.getByRole('button', { name: 'Next month' }).click();
+  await expect(box.locator('#contract-active')).toContainText('Month 2 of 3');
+  await expect(box.locator('.contract-month')).toContainText('May 3151');
+
+  await box.locator('#contract-end').click();
+  const end = page.locator('dialog.contract-dialog');
+  await expect(end).toContainText('still has 1 month to run');
+  await end.getByRole('radio', { name: /Victory/ }).check();
+  await end.getByRole('button', { name: 'End contract' }).click();
+  await expect(box).toContainText('No contract in force.');
+  await expect(box.locator('#contract-past li')).toHaveCount(1);
+  await expect(box.locator('#contract-past li')).toContainText('Operation Sundown');
+  await expect(box.locator('#contract-past .outcome-victory')).toHaveText('Victory');
+  await expect(page.locator('#overview-standing')).toContainText('Reputation 2');
+});

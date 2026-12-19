@@ -2375,3 +2375,30 @@ a.button.discord-button { background: #5865f2; border-color: #5865f2; color: #ff
 a.button.discord-button:hover, a.button.discord-button:focus-visible { background: #4752c4; border-color: #4752c4; }
 a.button.button-outline.discord-button { background: transparent; color: #aab1ff; }
 .discord-status b, .discord-row b { color: var(--text, #e8e3d3); }
+
+/* A Hot Spots command's contract section (contracts.js): the month, the contract in force as a panel with its terms, the actions, and the earlier contracts. */
+.contracts { margin-top: 2.5rem; }
+.contract-month { margin: 0.4rem 0 1rem; color: var(--muted); }
+.contract-month b { color: var(--text); }
+.contract-card-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.8rem; margin-top: 1rem; }
+.contract-name { font: 700 1.25rem var(--display); letter-spacing: 0.03em; }
+.contract-progress { margin: 0.4rem 0 0.8rem; }
+.contract-terms, .contract-money { display: grid; grid-template-columns: max-content 1fr; gap: 0.3rem 1rem; margin: 0.6rem 0; }
+.contract-terms dt, .contract-money dt { color: var(--muted); }
+.contract-terms dd, .contract-money dd { margin: 0; }
+.contract-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 1rem; }
+.contract-past { list-style: none; padding: 0; margin: 0.5rem 0; }
+.contract-past li { padding: 0.45rem 0; border-bottom: 1px solid var(--line); }
+.contract-outcome { margin-left: 0.6rem; padding: 0.05rem 0.45rem; font-size: 0.85rem; border: 1px solid var(--line); }
+.contract-outcome.outcome-victory { color: var(--accent); border-color: var(--accent); }
+.contract-outcome.outcome-broken { color: #e5534b; border-color: #e5534b; }
+.contract-dialog-body { display: grid; gap: 0.75rem; max-height: 70vh; overflow-y: auto; overflow-x: hidden; padding: 4px 0.5rem 4px 4px; margin-left: -4px; }
+.contract-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 0.6rem 1rem; align-items: start; }
+.contract-field { display: grid; gap: 0.25rem; min-width: 0; }
+.contract-field input, .contract-field select { width: 100%; min-width: 0; margin-top: 0; }
+.contract-field-note { font-size: 0.85rem; }
+.contract-steps { display: table; width: 100%; margin: 0; border-collapse: collapse; }
+.contract-steps th, .contract-steps td { padding: 0.25rem 0.4rem; text-align: left; }
+.contract-steps select { width: 100%; margin: 0; }
+.contract-steps tr.over-cap th { color: #e5534b; }
+.contract-outcomes { display: grid; gap: 0.4rem; }

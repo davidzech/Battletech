@@ -21,6 +21,7 @@ const (
 	HistoryPilot    = "pilot"    // recruited, SP, abilities, names, portraits (corrections are HistoryCorrections)
 	HistoryHangar   = "hangar"   // bought, sold, repaired, rearmed, reconfigured
 	HistoryKeywords = "keywords" // keywords edited by hand
+	HistoryContract = "contract" // a Hot Spots command's contracts signed and ended, and its months
 	// HistoryCorrections is every Advanced Management correction (the warchest, a pilot's SP, rank, abilities, killed in action, revived, deleted) and every
 	// rollback. It was "funds" when it held only the warchest; Store.init renames those lines.
 	HistoryCorrections = "corrections"

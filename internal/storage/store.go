@@ -183,6 +183,25 @@ func (s *Store) schemaStatements() []string {
 	PRIMARY KEY (pilot_id, ability)
 )`,
 		`CREATE INDEX IF NOT EXISTS named_pilots_by_run ON named_pilots (playthrough_id, campaign)`,
+		// A Hot Spots command's contracts (hotspots.go), one row each, numbered within the run; the one with no outcome is in force.
+		`CREATE TABLE IF NOT EXISTS hotspots_contracts (
+	playthrough_id  TEXT NOT NULL,
+	campaign        TEXT NOT NULL,
+	seq             INTEGER NOT NULL,
+	name            TEXT NOT NULL,
+	employer        TEXT NOT NULL DEFAULT '',
+	kind            TEXT NOT NULL DEFAULT '',
+	months          INTEGER NOT NULL,
+	scale           INTEGER NOT NULL,
+	offered         TEXT NOT NULL,
+	terms           TEXT NOT NULL,
+	reputation_used INTEGER NOT NULL DEFAULT 0,
+	signed_month    INTEGER NOT NULL DEFAULT 0,
+	months_paid     INTEGER NOT NULL DEFAULT 0,
+	ended_month     INTEGER NOT NULL DEFAULT 0,
+	outcome         TEXT NOT NULL DEFAULT '',
+	PRIMARY KEY (playthrough_id, campaign, seq)
+)`,
 	}
 }
 
@@ -315,6 +334,9 @@ func (s *Store) init() error {
 		return err
 	}
 	if err := s.ensureColumn("campaign_runs", "handicap", "INTEGER NOT NULL DEFAULT 0"); err != nil { // a Hot Spots command plays with the handicap rule
+		return err
+	}
+	if err := s.ensureColumn("campaign_runs", "paid_month", "INTEGER NOT NULL DEFAULT 0"); err != nil { // the last month a Hot Spots command paid maintenance for
 		return err
 	}
 	if err := s.ensureColumn("named_pilots", "mvps", "INTEGER NOT NULL DEFAULT 0"); err != nil { // missions the pilot was MVP of; from 0 when added
@@ -770,7 +792,7 @@ func (s *Store) DeleteRun(ctx context.Context, playthroughID, campaign string) (
 		playthroughID, campaign); err != nil {
 		return false, err
 	}
-	for _, table := range []string{"named_pilots", "mekbay_operations", "mekbay_links", "scenario_completions", "campaign_keywords", "campaign_checkpoints", "campaign_history"} {
+	for _, table := range []string{"named_pilots", "mekbay_operations", "mekbay_links", "scenario_completions", "campaign_keywords", "hotspots_contracts", "campaign_checkpoints", "campaign_history"} {
 		if _, err := tx.ExecContext(ctx, s.q("DELETE FROM "+table+" WHERE playthrough_id = ? AND campaign = ?"), playthroughID, campaign); err != nil {
 			return false, err
 		}
