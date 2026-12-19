@@ -145,7 +145,7 @@ func TestHotSpotsStartSystem(t *testing.T) {
 		t.Error("the command's page says where it is and opens the star map there")
 	}
 	// Between the force and the contract, a star map centred on it.
-	if !strings.Contains(page, `<h2 id="starmap-inline-title">At Kandersteg (Matahari)</h2>`) || !strings.Contains(page, `data-inline="1"`) || !strings.Contains(page, `data-here="Matahari" data-force="Henshin Tigers"`) ||
+	if !strings.Contains(page, `<h2 id="starmap-inline-title">Location: Kandersteg (Matahari)</h2>`) || !strings.Contains(page, `data-inline="1"`) || !strings.Contains(page, `data-here="Matahari" data-force="Henshin Tigers"`) ||
 		strings.Index(page, `id="force-overview"`) > strings.Index(page, `starmap-inline`) || strings.Index(page, `starmap-inline`) > strings.Index(page, `id="hotspots-contract"`) {
 		t.Error("the command's page shows the star map at it, between its force and its contract")
 	}

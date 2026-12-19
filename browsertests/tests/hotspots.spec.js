@@ -136,7 +136,7 @@ test('starts a Hot Spots Veteran Command in a region', async ({ page }) => {
   // Between the force and its contract, a star map centred on Kandersteg; a plain wheel scrolls the page, and a click on a system selects it in place, with a card that opens the full map there.
   const map = page.locator('#starmap');
   await expect(map).toHaveAttribute('data-ready', '1');
-  await expect(page.locator('#starmap-inline-title')).toHaveText('At Kandersteg (Matahari)');
+  await expect(page.locator('#starmap-inline-title')).toHaveText('Location: Kandersteg (Matahari)');
   await map.scrollIntoViewIfNeeded();
   const box = await map.boundingBox();
   const before = await page.evaluate(() => window.scrollY);
