@@ -255,7 +255,7 @@
     grid.appendChild(field('Employer', employer));
     grid.appendChild(field('Type', kind));
     grid.appendChild(field('Length (months)', length));
-    grid.appendChild(field('Contract Scale', scale, 'BV a track. Sets maintenance, Base Pay and transport.'));
+    grid.appendChild(field('Contract Scale', scale));
     m.body.appendChild(grid);
 
     // The terms: a row each with the step offered and the step agreed.
