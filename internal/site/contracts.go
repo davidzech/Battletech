@@ -20,6 +20,7 @@ import (
 // negotiated, hotspots.Negotiate), paying its share of the transport; every month it pays maintenance (500 SP × Scale, under contract or not, at the last Contract
 // Scale between contracts) and, under contract, collects Base Pay; when the contract is over it ends it, victorious (+1 Reputation) or not, or breaks it (−3,
 // −1 under the escape clause). The month the contract is signed in is its first: signing pays that month's Base Pay, and its maintenance unless already paid.
+// Next month pays only the month it moves into, so a command's first month costs nothing if it passes without a contract.
 // The terms are entered by the players (the book's hot spots stay in the book). Tracks, combat pay, support and salvage come later. The warchest may go below
 // zero for maintenance and transport (the book's Warchest Debt, whose rules come later too).
 
@@ -222,43 +223,36 @@ func monthText(month int, ct *storage.Contract, maintenance, basePay int) string
 	return content.MonthLabel(month) + ": " + strings.Join(parts, ", ") + "."
 }
 
-// nextMonth is POST /api/hotspots/month/next: the command's month moves on, paying its maintenance and collecting the contract's Base Pay. A month the
-// command waited in without paying (one it started in, between contracts) is paid first. Refused while a contract in force has no months left: it must be
-// ended first.
+// nextMonth is POST /api/hotspots/month/next: the command's month moves on, paying the new month's maintenance and collecting the contract's Base Pay. One
+// click is one month: the month the command is in was paid as it began, or when a contract was signed in it; the one month never paid is a command's first,
+// when it lets it pass without signing (a new command takes its first contract in its first month, p. 28, and one from before contracts had settled its months
+// by hand). Refused while a contract in force has no months left: it must be ended first.
 func (s *Server) nextMonth(w http.ResponseWriter, r *http.Request) {
 	pt, c, _, ok := s.hotSpotsRequest(w, r)
 	if !ok {
 		return
 	}
-	var lines []string
-	var sps []int
+	var line string
+	var sp int
 	e, ok := s.editHotSpots(w, r, c, c.Key, pt.ID, func(e *storage.HotSpotsEdit) error {
 		if a := e.Active; a != nil && a.MonthsLeft() == 0 {
 			return contractConflict(fmt.Sprintf("%s's %s are over: end the contract first.", a.Name, monthsText(a.Months)))
 		}
-		scale := max(e.Scale, 1)
-		if e.PaidMonth != e.Month { // the month waited in, between contracts
-			m := hotspots.Maintenance(scale)
-			e.Warchest -= m
-			lines, sps = append(lines, monthText(e.Month, nil, m, 0)), append(sps, -m)
-		}
 		e.Month++
 		e.PaidMonth = e.Month
-		m, pay := hotspots.Maintenance(scale), 0
+		m, pay := hotspots.Maintenance(max(e.Scale, 1)), 0
 		if a := e.Active; a != nil {
 			pay = a.Terms.MonthlyBasePay(a.Scale)
 			a.MonthsPaid++
 		}
 		e.Warchest += pay - m
-		lines, sps = append(lines, monthText(e.Month, e.Active, m, pay)), append(sps, pay-m)
+		line, sp = monthText(e.Month, e.Active, m, pay), pay-m
 		return nil
 	})
 	if !ok {
 		return
 	}
-	for i, l := range lines {
-		s.logHistory(r, pt.ID, c.Key, storage.HistoryContract, sps[i], l)
-	}
+	s.logHistory(r, pt.ID, c.Key, storage.HistoryContract, sp, line)
 	s.recordCheckpoint(r.Context(), pt.ID, c.Key, content.MonthLabel(e.Month))
 	w.WriteHeader(http.StatusNoContent)
 }

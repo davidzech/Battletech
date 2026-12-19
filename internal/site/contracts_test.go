@@ -186,3 +186,26 @@ func TestHotSpotsContractLifeCycle(t *testing.T) {
 		t.Errorf("a narrative campaign's month: %d", code)
 	}
 }
+
+// Next month pays one month, the one it moves into: a new command that lets its first month pass without a contract pays only the next one's maintenance.
+func TestNextMonthPaysOneMonth(t *testing.T) {
+	srv, store := newTestServer(t)
+	const seed = "henshintigers2027"
+	cookie := post(t, srv, "/api/seed", url.Values{"seed": {seed}}, nil, "").Cookies()[0]
+	post(t, srv, "/api/account", url.Values{"account": {"Arthur"}}, cookie, srv.URL)
+	if r := post(t, srv, "/api/campaign/start", startCommand("standard", "Draconis Reach", "BMKoshi_E"), cookie, srv.URL); r.StatusCode != http.StatusNoContent {
+		t.Fatalf("start: %d", r.StatusCode)
+	}
+	for i, want := range []int{2500, 2000} {
+		if r := post(t, srv, "/api/hotspots/month/next", url.Values{"campaign": {"hotspots"}}, cookie, srv.URL); r.StatusCode != http.StatusNoContent {
+			t.Fatalf("next month: %d", r.StatusCode)
+		}
+		run, _, _ := store.Run(context.Background(), playthroughID(seed), "hotspots")
+		if run.Warchest != want || run.Month != 3151*12+4+i {
+			t.Errorf("month %d: %+v, want %d SP", i+1, run, want)
+		}
+	}
+	if h := html.UnescapeString(body(t, srv, "/classic/hotspots/1/manage/", cookie)); strings.Contains(h, "April 3151: maintenance") || !strings.Contains(h, "May 3151: maintenance −500 SP, no contract.") {
+		t.Error("only May's maintenance is paid")
+	}
+}

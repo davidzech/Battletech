@@ -89,7 +89,7 @@
     box.appendChild(el('h2', null, 'Contract')).id = 'contract-title';
     var head = el('p', 'contract-month');
     head.appendChild(el('b', null, data.month));
-    head.appendChild(document.createTextNode(' · maintenance ' + commas(data.maintenance) + ' SP a month' + (data.paid ? ', paid' : ', due')));
+    head.appendChild(document.createTextNode(' · maintenance ' + commas(data.maintenance) + ' SP a month' + (data.paid ? ', paid' : ' (this month’s is paid if a contract is signed in it)')));
     box.appendChild(head);
     var a = data.active;
     var acts = el('p', 'contract-actions');
@@ -155,10 +155,6 @@
   // --- Next month ---
   function nextMonth() {
     var a = data.active, items = [], total = 0;
-    if (!data.paid) {
-      items.push({ label: data.month + ' maintenance', value: sp(-data.maintenance) });
-      total -= data.maintenance;
-    }
     if (a) {
       items.push({ label: 'Base Pay (' + a.name + ', month ' + (a.monthsPaid + 1) + ' of ' + a.months + ')', value: sp(a.basePay) });
       total += a.basePay;
