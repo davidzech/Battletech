@@ -185,7 +185,11 @@ test('signs a contract, moves on a month and ends it in victory', async ({ page 
   await box.locator('#contract-sign').click();
   const dlg = page.locator('dialog.contract-sign');
   const sign = dlg.getByRole('button', { name: 'Sign contract' });
-  await expect(sign).toBeDisabled(); // no name or type yet
+  await expect(sign).toBeDisabled(); // no name, type or destination yet
+  await dlg.locator('#contract-system').fill('Atlantis');
+  await expect(dlg.locator('#contract-trip')).toHaveText('There is no system called Atlantis on the map in 3151.');
+  await dlg.locator('#contract-system').fill('tikonov');
+  await expect(dlg.locator('#contract-trip')).toHaveText('The command moves to Tikonov.'); // no Tracking Jumps: the generic transport
   await dlg.locator('#contract-name').fill('Operation Sundown');
   await dlg.locator('#contract-employer').fill('Federated Suns');
   await dlg.locator('#contract-kind').selectOption('Raid');
@@ -214,6 +218,7 @@ test('signs a contract, moves on a month and ends it in victory', async ({ page 
   await expect(power).toHaveText('0 of 2 steps to raise left');
   // Dragged down with the mouse across Command's dashes, the step only ever comes down (it once bounced between Liaison and Independent).
   const command = dlg.locator('#agreed-command');
+  await command.scrollIntoViewIfNeeded();
   const cb = await command.boundingBox();
   await page.mouse.move(cb.x + cb.width - 8, cb.y + cb.height / 2);
   await page.mouse.down();
@@ -242,6 +247,8 @@ test('signs a contract, moves on a month and ends it in victory', async ({ page 
   await expect(box.locator('#contract-active .contract-name')).toHaveText('Operation Sundown');
   await expect(box.locator('#contract-active')).toContainText('Month 1 of 3');
   await expect(box.locator('#contract-active .contract-terms')).toContainText('110% (offered 100%)');
+  await expect(box.locator('#contract-active .contract-trip')).toHaveText('On Tikonov (from Tybalt)');
+  await expect(page.locator('#starmap-inline-title')).toHaveText('Location: Tikonov');
   await expect(page.locator('.overview-warchest').last()).toContainText('3,100 SP');
 
   await box.locator('#contract-next').click();
@@ -256,10 +263,39 @@ test('signs a contract, moves on a month and ends it in victory', async ({ page 
   const end = page.locator('dialog.contract-dialog');
   await expect(end).toContainText('still has 1 month to run');
   await end.getByRole('radio', { name: /Victory/ }).check();
+  await expect(end.locator('#contract-return')).toBeChecked(); // signed at Tybalt's hiring hall: the trip back is included
   await end.getByRole('button', { name: 'End contract' }).click();
   await expect(box).toContainText('No contract in force.');
+  await expect(page.locator('#starmap-inline-title')).toHaveText('Location: Tybalt');
   await expect(box.locator('#contract-past li')).toHaveCount(1);
   await expect(box.locator('#contract-past li')).toContainText('Operation Sundown');
   await expect(box.locator('#contract-past .outcome-victory')).toHaveText('Victory');
   await expect(page.locator('#overview-standing')).toContainText('Reputation 2');
+});
+
+// With Tracking Jumps, Sign contract plots the route to the destination as it is chosen and charges it: (50 SP + 50 SP per jump) × Scale, less what the
+// transportation term covers.
+test('charges the jumps to the contract\'s system for a command that tracks jumps', async ({ page }) => {
+  await newAccount(page, 'Arthur');
+  const start = await page.request.post('/api/campaign/start', { form: {
+    campaign: 'hotspots', force_name: 'Henshin Tigers', command: 'standard', region: 'Draconis Reach', system: 'Tybalt', jumps: '1', faction: 'Mercenary', unit: 'BMKoshi_E', players: '1',
+    pilot0_name: 'Aiko', pilot0_gunnery: '90', pilot0_edge_tokens: '60', pilot1_name: 'Damon', pilot1_gunnery: '90', pilot1_edge_tokens: '60',
+  } });
+  expect(start.ok()).toBeTruthy();
+  await page.goto('/classic/hotspots/1/');
+  const box = page.locator('#hotspots-contract');
+  await box.locator('#contract-sign').click();
+  const dlg = page.locator('dialog.contract-sign');
+  await dlg.locator('#contract-name').fill('Le Blanc Garrison');
+  await dlg.locator('#contract-kind').selectOption('Garrison');
+  await expect(dlg.locator('#contract-money')).toContainText('Choose the destination');
+  await dlg.locator('#contract-system').fill('Tikonov');
+  await expect(dlg.locator('#contract-trip')).toContainText(/^1 jump from Tybalt · [\d.]+ LY · under a month$/);
+  // Transportation offered at 75%: the command pays a quarter of (50 + 50) SP, 25 SP.
+  await dlg.locator('#offered-transport').selectOption({ label: '75%' });
+  await expect(dlg.locator('#contract-money')).toContainText('Transport, your share (1 jump)');
+  await expect(dlg.locator('#contract-money')).toContainText('−25 SP');
+  await dlg.getByRole('button', { name: 'Sign contract' }).click();
+  await expect(box.locator('#contract-active .contract-trip')).toHaveText('On Tikonov (from Tybalt, 1 jump)');
+  await expect(page.locator('.overview-warchest').last()).toContainText('2,975 SP');
 });

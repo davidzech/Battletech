@@ -2426,6 +2426,11 @@ a.button.button-outline.discord-button { background: transparent; color: #aab1ff
 .contract-field { display: grid; gap: 0.25rem; min-width: 0; }
 .contract-field input, .contract-field select { width: 100%; min-width: 0; margin-top: 0; }
 .contract-field-note { font-size: 0.85rem; }
+/* Sign contract's trip: the destination's route and what it takes (Tracking Jumps), under the fields. */
+.contract-trip-plan { margin: 0.5rem 0 0; min-height: 1.4em; font-size: 0.95rem; }
+.contract-trip-plan b { color: var(--accent); font-family: var(--display); letter-spacing: 0.04em; }
+.contract-trip { margin: 0.5rem 0 0; }
+.contract-return { display: block; margin-top: 0.75rem; }
 .contract-outcomes { display: grid; gap: 0.4rem; }
 /* Sign contract's terms: name, the step offered, the step agreed on a slider (a tick at the offer, --at its fraction along the track, the 16px thumb's half
    width allowed for so it lines up with the thumb), and the step agreed with how far it moved. */

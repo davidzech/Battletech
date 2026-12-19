@@ -87,3 +87,35 @@ func TestRunStandingMigration(t *testing.T) {
 		t.Fatalf("an old run after the migration: %+v %v %v", run, ok, err)
 	}
 }
+
+// Contracts from before trips get no origin, destination or jumps.
+func TestContractTripMigration(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "old.db")
+	s, err := OpenSQLite(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	id := testAccount
+	if _, err := s.EnsurePlaythrough(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.StartRun(ctx, id, "hotspots", testHangar("Old")); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{`ALTER TABLE hotspots_contracts DROP COLUMN origin`, `ALTER TABLE hotspots_contracts DROP COLUMN destination`, `ALTER TABLE hotspots_contracts DROP COLUMN jumps`,
+		`INSERT INTO hotspots_contracts (playthrough_id, campaign, seq, name, months, scale, offered, terms) VALUES ('` + id + `', 'hotspots', 1, 'Old', 3, 1, '{}', '{}')`} {
+		if _, err := s.db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.Close()
+	if s, err = OpenSQLite(path); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	st, err := s.HotSpots(ctx, id, "hotspots")
+	if err != nil || len(st.Contracts) != 1 || st.Contracts[0].Name != "Old" || st.Contracts[0].Origin != "" || st.Contracts[0].Destination != "" || st.Contracts[0].Jumps != 0 {
+		t.Fatalf("an old contract after the migration: %+v %v", st, err)
+	}
+}

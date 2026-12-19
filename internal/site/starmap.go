@@ -2,11 +2,14 @@ package site
 
 import (
 	"encoding/json"
+	"fmt"
 	"log"
 	"net/http"
 	"net/url"
 	"strings"
 
+	"github.com/davidzech/Battletech/internal/content"
+	"github.com/davidzech/Battletech/internal/hotspots"
 	"github.com/davidzech/Battletech/internal/starmap"
 )
 
@@ -118,16 +121,62 @@ func (p Page) StarMapURL() string {
 
 // CurrentSystem is the star system a Hot Spots command is at (the star map's name): its own, or for a command started before systems its region's first
 // hiring hall, where every command starts now (SystemAssumed); "" on any other run.
-func (p Page) CurrentSystem() string {
-	if p.Run.System != "" || !p.Campaign.HotSpots() {
-		return p.Run.System
+func (p Page) CurrentSystem() string { return commandSystem(p.Campaign, p.Run.System, p.Run.Location) }
+
+// commandSystem is where a Hot Spots command is: the system it was set to, or with none (a command from before systems) its region's first hiring hall; ""
+// off Hot Spots.
+func commandSystem(c *content.Campaign, system, region string) string {
+	if system != "" || c == nil || !c.HotSpots() {
+		return system
 	}
-	for _, s := range p.Campaign.StartSystems {
-		if s.Region == p.Run.Location {
+	for _, s := range c.StartSystems {
+		if s.Region == region {
 			return s.System
 		}
 	}
 	return ""
+}
+
+// eraAt is the star map's era for a campaign month (its year's), and the map; nil if the map can't be read.
+func eraAt(month int) (*starmap.Map, int) {
+	m, err := starmap.Load()
+	if err != nil {
+		return nil, 0
+	}
+	return m, m.EraFor(month / 12)
+}
+
+// starMapRoute is GET /api/starmap/route?era=&from=&to=: the jump route between two systems in an era (starmap.Route, plus the months of travel it takes), or
+// 404 with why not. The Sign contract dialog shows it; the server prices the trip again when the contract is signed.
+func (s *Server) starMapRoute(w http.ResponseWriter, r *http.Request) {
+	m, err := starmap.Load()
+	if err != nil {
+		http.Error(w, "the star map could not be read", http.StatusInternalServerError)
+		return
+	}
+	era := len(m.Eras) - 1
+	for i, e := range m.Eras {
+		if e.Key == r.URL.Query().Get("era") {
+			era = i
+		}
+	}
+	from, to := r.URL.Query().Get("from"), r.URL.Query().Get("to")
+	for _, n := range []string{from, to} {
+		if !m.Shown(n, era) {
+			http.Error(w, fmt.Sprintf("There is no system called %s on the map in %s.", strings.TrimSpace(n), m.Eras[era].Name), http.StatusNotFound)
+			return
+		}
+	}
+	rt, ok := m.RouteIn(era, from, to)
+	if !ok {
+		http.Error(w, fmt.Sprintf("%s can’t be reached from %s in jumps of %d LY or less.", to, from, starmap.JumpLY), http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(struct {
+		starmap.Route
+		TravelMonths int `json:"travelMonths"`
+	}{rt, hotspots.TravelMonths(rt.Jumps)})
 }
 
 // SystemAssumed says the command's system is its region's first hall, taken for a command started before systems, not one it was set to.

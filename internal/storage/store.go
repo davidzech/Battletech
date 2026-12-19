@@ -345,6 +345,12 @@ func (s *Store) init() error {
 	if err := s.ensureColumn("campaign_runs", "star_system", "TEXT NOT NULL DEFAULT ''"); err != nil { // the star system a command that tracks jumps is at
 		return err
 	}
+	// Where a Hot Spots contract was signed and where it took the command, and the jumps it took (Tracking Jumps; 0 without, or before systems).
+	for _, c := range [][2]string{{"origin", "TEXT NOT NULL DEFAULT ''"}, {"destination", "TEXT NOT NULL DEFAULT ''"}, {"jumps", "INTEGER NOT NULL DEFAULT 0"}} {
+		if err := s.ensureColumn("hotspots_contracts", c[0], c[1]); err != nil {
+			return err
+		}
+	}
 	if err := s.ensureColumn("campaign_runs", "paid_month", "INTEGER NOT NULL DEFAULT 0"); err != nil { // the last month a Hot Spots command paid maintenance for
 		return err
 	}

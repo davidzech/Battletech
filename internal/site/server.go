@@ -349,6 +349,7 @@ func NewHandler(contentRoot string, store *storage.Store, opts ...Option) http.H
 	mux.HandleFunc("GET /{$}", s.home)
 	mux.HandleFunc("GET /starmap/{$}", s.starMap)
 	mux.HandleFunc("GET /starmap/data.json", s.starMapData)
+	mux.HandleFunc("GET /api/starmap/route", s.starMapRoute)
 	// Classic campaigns: /classic/<campaign>/ lists the visitor's forces of it; each force's pages live under /classic/<campaign>/<force>/, and the
 	// campaign's preview under /classic/<campaign>/preview/ (pageCampaign). The campaign's files are served under /classic/<campaign>/ too.
 	mux.HandleFunc("GET /classic/{campaign}/{$}", s.campaignForces)

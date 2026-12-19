@@ -237,10 +237,30 @@ func (s Steps) MonthlyBasePay(scale int) int {
 	return s.Percent(BasePay) * BasePayPerScale * scale / 100
 }
 
-// TransportCost is the part of the transport the command pays itself, once, when it signs: the transportation term is the share the employer covers.
-func (s Steps) TransportCost(scale int) int {
-	return TransportPerScale * scale * (100 - s.Percent(Transport)) / 100
+// TransportCost is the part of the generic transport (300 SP × Scale) the command pays itself, once, when it signs: the transportation term is the share the
+// employer covers.
+func (s Steps) TransportCost(scale int) int { return s.TransportShare(TransportPerScale * scale) }
+
+// TransportShare is the command's part of a transport cost: what the transportation term leaves it, rounded up (the book doesn't say; a jump's 50 SP at 75%
+// leaves 12.5).
+func (s Steps) TransportShare(full int) int {
+	return (full*(100-s.Percent(Transport)) + 99) / 100
 }
+
+// Tracking Jumps (optional, p. 26): the transport is the route's, not the generic fee.
+const (
+	JumpTransportBase = 50 // per trip, × Scale
+	JumpTransportEach = 50 // per jump, × Scale
+	JumpsPerMonth     = 4  // every 4 jumps (rounded down) is a month of travel; 3 or fewer take less than a month
+)
+
+// JumpTransport is a trip's full transport cost under Tracking Jumps: (50 SP + 50 SP per jump) × Contract Scale.
+func JumpTransport(jumps, scale int) int {
+	return (JumpTransportBase + JumpTransportEach*jumps) * scale
+}
+
+// TravelMonths is how many months a trip of so many jumps takes: 0 for 3 jumps or fewer (that month is contract time).
+func TravelMonths(jumps int) int { return jumps / JumpsPerMonth }
 
 // Reputation changes at the end of a contract (p. 25, p. 36).
 const (

@@ -123,3 +123,38 @@ func TestGzip(t *testing.T) {
 		t.Errorf("Hash %q", Hash)
 	}
 }
+
+func TestRouteIn(t *testing.T) {
+	m, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	era := m.EraFor(3151)
+	r, ok := m.RouteIn(era, "Tybalt", "Tikonov")
+	if !ok || r.Jumps != 1 || len(r.Path) != 2 || r.Path[0] != "Tybalt" || r.Path[1] != "Tikonov" || r.LY <= 0 || r.LY > JumpLY {
+		t.Errorf("Tybalt to Tikonov: %+v %v, want one jump", r, ok)
+	}
+	if r, ok := m.RouteIn(era, "tybalt", "Tybalt"); !ok || r.Jumps != 0 || len(r.Path) != 1 {
+		t.Errorf("Tybalt to itself: %+v %v, want no jumps", r, ok)
+	}
+	r, ok = m.RouteIn(era, "Tybalt", "Proserpina")
+	if !ok || r.Jumps < 2 {
+		t.Fatalf("Tybalt to Proserpina: %+v %v", r, ok)
+	}
+	// Every hop is a jump of at most 30 LY between systems on the map then.
+	at := map[string]System{}
+	for _, s := range m.Systems {
+		at[s.Name] = s
+	}
+	for k := 1; k < len(r.Path); k++ {
+		if d := dist(at[r.Path[k-1]], at[r.Path[k]]); d > JumpLY {
+			t.Errorf("%s to %s is %.1f LY", r.Path[k-1], r.Path[k], d)
+		}
+		if !m.Shown(r.Path[k], era) {
+			t.Errorf("%s isn't on the map in 3151", r.Path[k])
+		}
+	}
+	if _, ok := m.RouteIn(era, "Tybalt", "Atlantis"); ok {
+		t.Error("a system the map doesn't have: no route")
+	}
+}
