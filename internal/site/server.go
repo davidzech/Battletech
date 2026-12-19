@@ -73,6 +73,7 @@ type Page struct {
 	DiscordName    string                 // the Discord user the visitor's seed is linked to, by name ("" if none)
 	Play           storage.Playthrough    // the visitor's playthrough (zero value if no seed)
 	Run            storage.CampaignRun    // the playthrough's run of this page's campaign (zero value until it is started)
+	Contracts      *storage.HotSpotsState // a Hot Spots command's contracts and the month it last paid, on its force page (contracts.go)
 	History        []historyView          // a started campaign's history, newest first (the campaign page's History dialog)
 	HistoryFilters []historyFilter        // the kinds the history holds, as the dialog's filter buttons
 	Pilots         []pilot.PilotView      // the run's named pilots
@@ -314,6 +315,9 @@ func NewHandler(contentRoot string, store *storage.Store, opts ...Option) http.H
 	mux.HandleFunc("POST /api/pilots/dismiss", s.dismissPilot)
 	mux.HandleFunc("POST /api/pilots/portrait", s.setPortrait)
 	mux.HandleFunc("GET /api/mekbay/hangar", s.hangarJSON)
+	mux.HandleFunc("POST /api/hotspots/contract/sign", s.signContract)
+	mux.HandleFunc("POST /api/hotspots/contract/end", s.endContract)
+	mux.HandleFunc("POST /api/hotspots/month/next", s.nextMonth)
 	mux.HandleFunc("POST /api/aces/force", s.createAcesForce)
 	mux.HandleFunc("POST /api/aces/force/settings", s.acesSettings)
 	mux.HandleFunc("POST /api/aces/force/delete", s.acesDeleteForce)
@@ -413,6 +417,13 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name
 					}
 					for _, v := range p.Pilots {
 						p.Memorial = p.Memorial || v.Fallen
+					}
+					if name == "campaign" && p.Campaign.HotSpots() {
+						if st, err := s.store.HotSpots(r.Context(), id, p.Campaign.Key); err != nil {
+							log.Printf("load the contracts: %v", err)
+						} else {
+							p.Contracts = &st
+						}
 					}
 					if name == "campaign" || name == "manage" {
 						ledger, ok := s.campaignLedger(r, id, p.Campaign) // read once for the chips and the dialog
