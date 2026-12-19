@@ -237,7 +237,7 @@
 
   function signContract() {
     var m = modal('Sign a contract', 'contract-sign');
-    m.body.appendChild(el('p', 'muted', 'Enter the contract as the hot spot or random contract offers it, then negotiate: each point of Reputation raises a term one step, and giving up 2 steps of one term raises another by 1 (at most twice). No term rises more than one step per Scale.'));
+    m.body.appendChild(el('p', 'muted', 'Enter the contract as the hot spot or random contract offers it, then negotiate with the Agreed sliders: Reputation raises terms, and pulling a term down frees steps for others.'));
     var name = document.createElement('input');
     name.type = 'text'; name.maxLength = 60; name.id = 'contract-name'; name.placeholder = 'e.g. Le Blanc Garrison';
     var employer = document.createElement('input');
@@ -258,41 +258,67 @@
     grid.appendChild(field('Contract Scale', scale));
     m.body.appendChild(grid);
 
-    // The terms: a row each with the step offered and the step agreed.
+    // The terms: a row each, the step offered (a dropdown, as the contract prints it) and the step agreed on a slider across the term's own rows of the Steps
+    // Table. The dashes keep their room on the track but are never landed on (a slider on one is at the real step nearest it),
+    // so House to Independent shows the 4 steps it costs. The part of a track out of reach (the cap of one step per Scale, or more than the
+    // negotiation power left pays for) is dark, and a slider pulled into it stops at the last step it can. Pulling a term below its offer frees power:
+    // each 2 steps given up on one term pay for 1 step elsewhere, at most twice.
     var offered = {}, agreed = {}, rows = {};
-    var table = el('table', 'contract-steps');
-    var thead = el('thead');
-    var hr = el('tr');
-    ['Term', 'Offered', 'Agreed'].forEach(function (h) { hr.appendChild(el('th', null, h)); });
-    thead.appendChild(hr);
-    table.appendChild(thead);
-    var tbody = el('tbody');
+    var power = el('div', 'contract-power');
+    power.id = 'contract-power';
+    power.setAttribute('aria-live', 'polite');
+    m.body.appendChild(power);
+    var list = el('div', 'contract-terms-edit');
+    var head = el('div', 'contract-term contract-term-head');
+    ['Term', 'Offered', 'Agreed', ''].forEach(function (h) { head.appendChild(el('span', null, h)); });
+    list.appendChild(head);
     data.terms.forEach(function (t) {
       offered[t.key] = agreed[t.key] = simple[t.key];
-      var opts = t.steps.map(function (s) { return { value: s.step, label: s.label + ' (step ' + s.step + ')' }; });
-      var o = select(opts, offered[t.key]), a = select(opts, agreed[t.key]);
-      o.id = 'offered-' + t.key; a.id = 'agreed-' + t.key;
+      var first = t.steps[0].step, last = t.steps[t.steps.length - 1].step;
+      var o = select(t.steps.map(function (s) { return { value: s.step, label: s.label }; }), offered[t.key]);
+      o.id = 'offered-' + t.key;
       o.setAttribute('aria-label', t.name + ' offered');
-      a.setAttribute('aria-label', t.name + ' agreed');
-      o.addEventListener('change', function () {
-        var was = offered[t.key];
-        offered[t.key] = +o.value;
-        if (agreed[t.key] === was) { agreed[t.key] = offered[t.key]; a.value = o.value; } // an untouched term follows its offer
+      var slider = document.createElement('input');
+      slider.type = 'range'; slider.min = first; slider.max = last; slider.step = 1; slider.value = agreed[t.key];
+      slider.id = 'agreed-' + t.key;
+      slider.setAttribute('aria-label', t.name + ' agreed');
+      var track = el('div', 'contract-track');
+      var mark = el('span', 'contract-offer-mark');
+      mark.title = 'Offered';
+      track.appendChild(slider);
+      track.appendChild(mark);
+      var value = el('div', 'contract-agreed');
+      var label = el('b'), delta = el('span', 'contract-delta');
+      value.appendChild(label);
+      value.appendChild(delta);
+      var row = el('div', 'contract-term');
+      row.appendChild(el('span', 'contract-term-name', t.name));
+      row.appendChild(o);
+      var mid = el('div', 'contract-term-slider');
+      mid.appendChild(track);
+      row.appendChild(mid);
+      row.appendChild(value);
+      list.appendChild(row);
+      rows[t.key] = { row: row, slider: slider, mark: mark, label: label, delta: delta, first: first, last: last, term: t };
+      o.addEventListener('change', function () { offered[t.key] = agreed[t.key] = +o.value; refresh(); });
+      slider.addEventListener('input', function () {
+        var v = +slider.value, prev = agreed[t.key];
+        if (!stepOf(t, v)) { // a dash: the nearest real step (a tie stays on the side the term was on), so dragging across dashes never bounces
+          var best = prev;
+          t.steps.forEach(function (s) {
+            var d = Math.abs(s.step - v), b = Math.abs(best - v);
+            if (d < b || (d === b && Math.abs(s.step - prev) < Math.abs(best - prev))) best = s.step;
+          });
+          v = best;
+        }
+        agreed[t.key] = Math.min(v, reach(t));
         refresh();
       });
-      a.addEventListener('change', function () { agreed[t.key] = +a.value; refresh(); });
-      var tr = el('tr');
-      tr.appendChild(el('th', null, t.name));
-      var td1 = el('td'); td1.appendChild(o); tr.appendChild(td1);
-      var td2 = el('td'); td2.appendChild(a); tr.appendChild(td2);
-      tbody.appendChild(tr);
-      rows[t.key] = tr;
     });
-    table.appendChild(tbody);
-    m.body.appendChild(table);
+    m.body.appendChild(list);
     var summary = el('p', 'contract-negotiation');
     summary.id = 'contract-negotiation';
-    var money = el('dl', 'contract-money');
+    var money = el('div', 'contract-money');
     money.id = 'contract-money';
     m.body.appendChild(summary);
     m.body.appendChild(money);
@@ -301,25 +327,81 @@
     m.actions.appendChild(button('Cancel', '', function () { m.close(); }));
 
     function pct(key) { var s = stepOf(termByKey(key), agreed[key]); return s ? s.percent : 0; }
+    // The highest step a term can be agreed at with the others as they are: the cap and the power left decide. When the terms already break the rules (the
+    // Scale was lowered after negotiating), a term can only come down.
+    function reach(t) {
+      var sc = +scale.value;
+      for (var i = t.steps.length - 1; i >= 0; i--) {
+        var test = Object.assign({}, agreed);
+        test[t.key] = t.steps[i].step;
+        if (!negotiate(offered, test, sc).problem) return t.steps[i].step;
+      }
+      return agreed[t.key];
+    }
+    // Where a step sits along its slider's track, as a fraction (the thumb's half width is allowed for in the CSS).
+    function along(r, step) { return r.last === r.first ? 0 : (step - r.first) / (r.last - r.first); }
     function refresh() {
       var sc = +scale.value;
       var n = negotiate(offered, agreed, sc);
-      data.terms.forEach(function (t) { rows[t.key].classList.toggle('over-cap', n.capped.indexOf(t.name) >= 0); });
+      var credits = 0;
+      data.terms.forEach(function (t) { credits += Math.floor(Math.max(0, offered[t.key] - agreed[t.key]) / 2); });
+      credits = Math.min(credits, 2);
+      var total = n.maxRep + credits, left = total - n.raised;
+      power.textContent = '';
+      power.classList.toggle('spent', left <= 0);
+      var big = el('div', 'contract-power-left');
+      big.appendChild(el('b', null, String(Math.max(left, 0))));
+      big.appendChild(document.createTextNode(' of ' + total + (total === 1 ? ' step' : ' steps') + ' to raise left'));
+      power.appendChild(big);
+      power.appendChild(el('div', 'muted', n.maxRep + ' from Reputation · ' + credits + ' from sacrifices · up to +' + sc + ' per term'));
+      data.terms.forEach(function (t) {
+        var r = rows[t.key], d = agreed[t.key] - offered[t.key];
+        r.slider.value = agreed[t.key];
+        Dom.slider(r.slider, reach(t)); // after the value is set back to the step agreed (a drag past the reach stops there)
+        r.label.textContent = stepOf(t, agreed[t.key]).label;
+        r.delta.textContent = d > 0 ? '+' + d : d < 0 ? '−' + (-d) : '';
+        r.delta.className = 'contract-delta' + (d > 0 ? ' up' : d < 0 ? ' down' : '');
+        r.row.classList.toggle('raised', d > 0);
+        r.row.classList.toggle('lowered', d < 0);
+        r.mark.style.setProperty('--at', along(r, offered[t.key]));
+      });
       summary.textContent = '';
       summary.classList.toggle('form-error', !!n.problem);
+      summary.hidden = !n.problem;
       if (n.problem) summary.textContent = n.problem;
-      else if (!n.raised) summary.textContent = n.lowered ? 'Terms given up, nothing raised.' : 'The terms as offered.';
-      else summary.textContent = n.raised + (n.raised === 1 ? ' step' : ' steps') + ' up: ' + [n.reputation ? n.reputation + ' with Reputation (of ' + n.maxRep + ')' : '', n.sacrifices ? n.sacrifices + ' by sacrifice' : ''].filter(Boolean).join(', ') + '.';
       var transport = 300 * sc * (100 - pct('transport')) / 100;
       var basePay = pct('base_pay') * 500 * sc / 100;
       var maintenance = data.paid ? 0 : 500 * sc;
+      // A small ledger: what signing does to the warchest this month, then what every month of the contract brings.
       money.textContent = '';
-      function row(label, value) { money.appendChild(el('dt', null, label)); money.appendChild(el('dd', null, value)); }
-      row('Transport (your share)', transport ? sp(-transport) : 'covered by the employer');
-      row('Base Pay a month', commas(basePay) + ' SP (maintenance ' + commas(500 * sc) + ' SP)');
-      if (maintenance) row(data.month + ' maintenance', sp(-maintenance));
-      row(data.month + ' Base Pay', sp(basePay));
-      row('Warchest', commas(data.warchest) + ' → ' + commas(data.warchest - transport - maintenance + basePay) + ' SP');
+      money.appendChild(el('div', 'contract-money-head', 'On signing'));
+      function line(label, n, text) {
+        var r = el('div', 'contract-money-line');
+        r.appendChild(el('span', null, label));
+        r.appendChild(el('span', 'contract-amount' + (text ? ' muted' : n < 0 ? ' minus' : ' plus'), text || sp(n)));
+        money.appendChild(r);
+      }
+      line('Transport, your share', -transport, transport ? '' : 'Covered by the employer');
+      if (maintenance) line(data.month + ' maintenance', -maintenance);
+      line(data.month + ' Base Pay', basePay);
+      var after = data.warchest - transport - maintenance + basePay;
+      var total = el('div', 'contract-money-line contract-money-total');
+      total.appendChild(el('span', null, 'Warchest'));
+      var t = el('span', 'contract-amount');
+      t.appendChild(document.createTextNode(commas(data.warchest) + ' → '));
+      t.appendChild(el('b', after < 0 ? 'minus' : null, commas(after) + ' SP'));
+      total.appendChild(t);
+      money.appendChild(total);
+      money.appendChild(el('div', 'contract-money-head', 'Monthly'));
+      line('Base Pay', basePay);
+      line('Maintenance', -500 * sc);
+      var net = basePay - 500 * sc;
+      var nl = el('div', 'contract-money-line contract-money-total');
+      nl.appendChild(el('span', null, 'Net'));
+      var nb = el('span', 'contract-amount');
+      nb.appendChild(el('b', net < 0 ? 'minus' : null, (net ? sp(net) : '0 SP') + ' a month'));
+      nl.appendChild(nb);
+      money.appendChild(nl);
       var len = +length.value;
       save.disabled = !!n.problem || !name.value.trim() || !kind.value || !(len >= 1 && len <= data.maxMonths);
       m.error('');

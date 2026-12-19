@@ -129,6 +129,11 @@ test('starts a Hot Spots Veteran Command in a region', async ({ page }) => {
   await expect(page.locator('.pilot-handicap .pilot-mvp-value')).toHaveText(['48', '28', '28', '12']);
 });
 
+// Moves a range input as a drag does: sets its value and fires input.
+async function slide(locator, value) {
+  await locator.evaluate((e, v) => { e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); }, String(value));
+}
+
 // A command's contract life cycle on its force page (contracts.js): Sign contract negotiates the terms as they are set (one step per Scale, sacrifices, then
 // Reputation), Next month pays maintenance and collects Base Pay, End contract records a victory, and the contract moves to the earlier ones.
 test('signs a contract, moves on a month and ends it in victory', async ({ page }) => {
@@ -150,18 +155,52 @@ test('signs a contract, moves on a month and ends it in victory', async ({ page 
   await dlg.locator('#contract-name').fill('Operation Sundown');
   await dlg.locator('#contract-employer').fill('Federated Suns');
   await dlg.locator('#contract-kind').selectOption('Raid');
-  await expect(dlg.locator('#contract-negotiation')).toHaveText('The terms as offered.');
-  // Two steps up at Scale 1 is over the cap.
-  await dlg.locator('#agreed-base_pay').selectOption('9');
-  await expect(dlg.locator('#contract-negotiation')).toContainText('rises at most 1 step above its offer (Base Pay)');
-  await expect(sign).toBeDisabled();
-  // At Scale 2: Base Pay 110% with Reputation, Salvage 60% by giving up 2 steps of Support.
+  // The pool: Reputation 1 at Scale 1, nothing given up yet.
+  const power = dlg.locator('#contract-power .contract-power-left');
+  await expect(power).toHaveText('1 of 1 step to raise left');
+  // Base Pay up with the keyboard: one step (the Reputation), then the slider stops: one step per Scale at most.
+  const basePay = dlg.locator('#agreed-base_pay');
+  await basePay.focus();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await expect(basePay).toHaveValue('8');
+  await expect(power).toHaveText('0 of 1 step to raise left');
+  await expect(dlg.locator('.contract-term', { hasText: 'Base Pay' })).toContainText('110%+1');
+  // At Scale 2: Support down 2 steps (Straight/100% to /80%) pays for Salvage up 1; Salvage can't go further, out of power.
   await dlg.locator('#contract-scale').selectOption('2');
-  await dlg.locator('#agreed-base_pay').selectOption('8');
-  await dlg.locator('#agreed-salvage').selectOption('9');
-  await expect(dlg.locator('#contract-negotiation')).toContainText('That needs 2 Reputation');
-  await dlg.locator('#agreed-support').selectOption('6');
-  await expect(dlg.locator('#contract-negotiation')).toHaveText('2 steps up: 1 with Reputation (of 1), 1 by sacrifice.');
+  await expect(power).toHaveText('0 of 1 step to raise left'); // Reputation 1 is all there is (the cap, 2 × Scale, is 4), spent on Base Pay
+  await slide(dlg.locator('#agreed-salvage'), 10);
+  await expect(dlg.locator('#agreed-salvage')).toHaveValue('8'); // nothing left after Base Pay
+  // The yellow tail stays at the knob, not where the drag went.
+  expect(await dlg.locator('#agreed-salvage').evaluate((e) => e.style.getPropertyValue('--val'))).toBe(await dlg.locator('#agreed-salvage').evaluate((e) => String((e.value - e.min) / (e.max - e.min))));
+  await slide(dlg.locator('#agreed-support'), 6);
+  await expect(power).toHaveText('1 of 2 steps to raise left');
+  await slide(dlg.locator('#agreed-salvage'), 10);
+  await expect(dlg.locator('#agreed-salvage')).toHaveValue('9'); // stopped where the power ran out
+  await expect(power).toHaveText('0 of 2 steps to raise left');
+  // Dragged down with the mouse across Command's dashes, the step only ever comes down (it once bounced between Liaison and Independent).
+  const command = dlg.locator('#agreed-command');
+  const cb = await command.boundingBox();
+  await page.mouse.move(cb.x + cb.width - 8, cb.y + cb.height / 2);
+  await page.mouse.down();
+  const seen = [];
+  for (let i = 1; i <= 30; i++) {
+    await page.mouse.move(cb.x + cb.width - 8 - i * (cb.width * 0.6) / 30, cb.y + cb.height / 2);
+    seen.push(+(await command.inputValue()));
+  }
+  await page.mouse.up();
+  expect(seen.every((v, i) => i === 0 || v <= seen[i - 1])).toBeTruthy();
+  expect(seen[seen.length - 1]).toBe(7); // House
+  await slide(command, 11);
+  // Command: Independent (11) pulled onto the dash next to it (10) stays; onto the one by Liaison (9), it is Liaison (8): 3 steps, the odd one paying for nothing.
+  await slide(dlg.locator('#agreed-command'), 10);
+  await expect(dlg.locator('#agreed-command')).toHaveValue('11');
+  await slide(dlg.locator('#agreed-command'), 9);
+  await expect(dlg.locator('#agreed-command')).toHaveValue('8');
+  await expect(dlg.locator('.contract-term', { hasText: 'Command' })).toContainText('Liaison−3');
+  await expect(power).toHaveText('1 of 3 steps to raise left'); // a second sacrifice
+  await slide(dlg.locator('#agreed-command'), 11); // back to its offer
+  await expect(power).toHaveText('0 of 2 steps to raise left');
   // Transport covered in full; April's maintenance (1,000) and Base Pay (1,100).
   await expect(dlg.locator('#contract-money')).toContainText('3,000 → 3,100 SP');
   await sign.click();
