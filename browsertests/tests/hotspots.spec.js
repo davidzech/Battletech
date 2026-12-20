@@ -182,13 +182,12 @@ test('signs a contract, moves on a month and ends it in victory', async ({ page 
   const box = page.locator('#hotspots-contract');
   await expect(page.locator('#starmap-date')).toHaveText('Date April 3151'); // the campaign month, over the map's corner
   await expect(box).toContainText('No contract in force.');
-  // Find a contract, beside Next month, opens the cards: Tybalt's random offer of the month pinned at the top, stamped with its month, then the Draconis
+  // Find a contract, beside Next month, opens the cards: Tybalt's random offer of the month pinned at the top, then the Draconis
   // Reach's hot spots in a list that scrolls, none of the Hinterlands'.
   const finder = page.locator('dialog.contract-offers-dialog');
   await box.locator('#contract-find').click();
   const random = finder.locator('.contract-offers-pinned .contract-offer-random');
   await expect(random.locator('.contract-offer-tag')).toHaveText('Random contract · monthly');
-  await expect(random.locator('.contract-offer-stamp')).toHaveText('Offered inApril 3151A new offer May');
   await expect(random).toContainText('Dobless Information Services, Tybalt hiring hall');
   await expect(finder.locator('#contract-offers .contract-offer-random')).toHaveCount(0);
   await expect(finder.locator('#contract-offers .contract-offer').first()).toHaveAttribute('data-offer', 'achernar');

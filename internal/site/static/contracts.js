@@ -155,13 +155,6 @@
       card.dataset.offer = o.id;
       var head = el('header', 'contract-offer-head');
       head.appendChild(el('span', 'contract-offer-tag', o.kind === 'random' ? 'Random contract · monthly' : 'Hot spot'));
-      if (o.kind === 'random') { // the month it is offered in, stamped in the corner: a new one comes next month
-        var stamp = el('div', 'contract-offer-stamp');
-        stamp.appendChild(el('span', null, 'Offered in'));
-        stamp.appendChild(el('b', null, data.month));
-        stamp.appendChild(el('span', null, 'A new offer ' + data.nextMonth.split(' ')[0]));
-        head.appendChild(stamp);
-      }
       head.appendChild(el('h3', null, o.name));
       var where = [o.planet ? o.planet + ' (' + o.systemLabel + ')' : o.systemLabel];
       if (o.terrain) where.push(o.terrain);
