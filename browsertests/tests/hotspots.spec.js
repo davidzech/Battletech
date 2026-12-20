@@ -256,6 +256,7 @@ test('signs a contract, moves on a month and ends it in victory', async ({ page 
 
   await expect(box.locator('#contract-active .contract-name')).toHaveText('Operation Sundown');
   await expect(box.locator('#contract-active')).toContainText('Month 1 of 3');
+  await expect(box.locator('#contract-tracks')).toContainText('2 tracks, as the mission brief sets them (Hot Spots: Draconis Reach, pp. 86-89).'); // a hot spot's
   await expect(box.locator('#contract-active .contract-terms')).toContainText('110% (offered 100%)');
   await expect(box.locator('#contract-active .contract-trip')).toHaveText('On Le Blanc (from Tybalt)');
   await expect(page.locator('#starmap-inline-title')).toHaveText('Location: Le Blanc');
@@ -320,4 +321,28 @@ test('charges the jumps to the contract\'s system for a command that tracks jump
   await dlg.getByRole('button', { name: 'Sign contract' }).click();
   await expect(box.locator('#contract-active .contract-trip')).toHaveText('On Le Blanc (from Tybalt, ' + n + ' jumps)');
   await expect(page.locator('.overview-warchest').last()).toContainText((3000 - share).toLocaleString('en-US') + ' SP');
+});
+
+// Signing a hiring hall's random contract rolls its tracks: the contract card lists them month by month, each with the command's role (or none at all).
+test('rolls a random contract\'s tracks when it is signed', async ({ page }) => {
+  await newAccount(page, 'Arthur');
+  const start = await page.request.post('/api/campaign/start', { form: {
+    campaign: 'hotspots', force_name: 'Henshin Tigers', command: 'standard', region: 'Draconis Reach', system: 'Tybalt', faction: 'Mercenary', unit: 'BMKoshi_E', players: '1',
+    pilot0_name: 'Aiko', pilot0_gunnery: '90', pilot0_edge_tokens: '60', pilot1_name: 'Damon', pilot1_gunnery: '90', pilot1_edge_tokens: '60',
+  } });
+  expect(start.ok()).toBeTruthy();
+  await page.goto('/classic/hotspots/1/');
+  const box = page.locator('#hotspots-contract');
+  await box.locator('#contract-find').click();
+  await page.locator('dialog.contract-offers-dialog .contract-offer-random').getByRole('button', { name: 'Negotiate' }).click();
+  await page.locator('dialog.contract-sign').getByRole('button', { name: 'Sign contract' }).click();
+  const tracks = box.locator('#contract-tracks');
+  await expect(tracks.locator('h4')).toHaveText('Tracks');
+  const rows = tracks.locator('.contract-track-list li');
+  if (await rows.count()) {
+    await expect(rows.first().locator('.contract-track-role')).toHaveText(/^(Attacker|Defender)$/);
+    await expect(rows.first().locator('.contract-track-month')).toHaveText(/^(April|May|June|July|August|September) 3151$/);
+  } else {
+    await expect(tracks).toContainText('None: the contract passes without a fight.');
+  }
 });

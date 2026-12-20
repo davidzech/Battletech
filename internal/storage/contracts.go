@@ -36,6 +36,9 @@ type Contract struct {
 	Jumps               int
 	// Offer is the offer it was signed from: a hot spot contract's id ("124704A") or a hall's random offer ("random:Tybalt:37812"); "" before offers.
 	Offer string
+	// Tracks are its tracks as rolled when it was signed (a random contract's); TracksRolled says they were (a hot spot's are its brief's, in the book).
+	Tracks       []hotspots.Track
+	TracksRolled bool
 }
 
 // Active reports whether the contract is in force.
@@ -60,20 +63,38 @@ func (h HotSpotsState) Active() *Contract {
 	return nil
 }
 
-const contractColumns = `seq, name, employer, kind, months, scale, offered, terms, reputation_used, signed_month, months_paid, ended_month, outcome, origin, destination, jumps, offer`
+const contractColumns = `seq, name, employer, kind, months, scale, offered, terms, reputation_used, signed_month, months_paid, ended_month, outcome, origin, destination, jumps, offer, tracks`
 
 type rowScanner interface{ Scan(dest ...any) error }
 
 func scanContract(r rowScanner) (Contract, error) {
 	var c Contract
-	var offered, terms string
-	if err := r.Scan(&c.Seq, &c.Name, &c.Employer, &c.Kind, &c.Months, &c.Scale, &offered, &terms, &c.ReputationUsed, &c.SignedMonth, &c.MonthsPaid, &c.EndedMonth, &c.Outcome, &c.Origin, &c.Destination, &c.Jumps, &c.Offer); err != nil {
+	var offered, terms, tracks string
+	if err := r.Scan(&c.Seq, &c.Name, &c.Employer, &c.Kind, &c.Months, &c.Scale, &offered, &terms, &c.ReputationUsed, &c.SignedMonth, &c.MonthsPaid, &c.EndedMonth, &c.Outcome, &c.Origin, &c.Destination, &c.Jumps, &c.Offer, &tracks); err != nil {
 		return c, err
 	}
 	if err := json.Unmarshal([]byte(offered), &c.Offered); err != nil {
 		return c, err
 	}
+	if tracks != "" {
+		if err := json.Unmarshal([]byte(tracks), &c.Tracks); err != nil {
+			return c, err
+		}
+		c.TracksRolled = true
+	}
 	return c, json.Unmarshal([]byte(terms), &c.Terms)
+}
+
+// tracksJSON is a contract's tracks as stored: "" when not rolled, else JSON (an empty list for none).
+func tracksJSON(c *Contract) string {
+	if !c.TracksRolled {
+		return ""
+	}
+	if c.Tracks == nil {
+		return "[]"
+	}
+	b, _ := json.Marshal(c.Tracks)
+	return string(b)
 }
 
 type queryer interface {
@@ -165,9 +186,9 @@ func (s *Store) EditHotSpots(ctx context.Context, playthroughID, campaign string
 		}
 		offered, _ := json.Marshal(n.Offered)
 		terms, _ := json.Marshal(n.Terms)
-		if _, err := tx.ExecContext(ctx, s.q(`INSERT INTO hotspots_contracts (playthrough_id, campaign, `+contractColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+		if _, err := tx.ExecContext(ctx, s.q(`INSERT INTO hotspots_contracts (playthrough_id, campaign, `+contractColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
 			playthroughID, campaign, n.Seq, n.Name, n.Employer, n.Kind, n.Months, n.Scale, string(offered), string(terms), n.ReputationUsed, n.SignedMonth, n.MonthsPaid, n.EndedMonth, n.Outcome,
-			n.Origin, n.Destination, n.Jumps, n.Offer); err != nil {
+			n.Origin, n.Destination, n.Jumps, n.Offer, tracksJSON(n)); err != nil {
 			return HotSpotsEdit{}, err
 		}
 	}

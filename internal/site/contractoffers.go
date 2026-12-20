@@ -50,6 +50,7 @@ type offerFrom struct {
 	offerContract
 	System string
 	Offer  string // the card's id
+	Random bool   // a hall's random contract (its tracks are rolled when it is signed)
 }
 
 // randomOfferID names a hall's random offer of a month.
@@ -156,7 +157,7 @@ func findOffer(c *content.Campaign, playthroughID string, run storage.CampaignRu
 		if takenOf(contracts, id) != nil {
 			return offerFrom{}, contractConflict("The command has already taken this month’s offer.")
 		}
-		return offerFrom{offerContract: randomContractView(id, rc), System: rc.System, Offer: id}, nil
+		return offerFrom{offerContract: randomContractView(id, rc), System: rc.System, Offer: id, Random: true}, nil
 	}
 	h, ct, ok := c.HotSpotContractByID(id)
 	if !ok {

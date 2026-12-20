@@ -161,6 +161,9 @@ func (s *Server) signContract(w http.ResponseWriter, r *http.Request) {
 		e.Sign = &storage.Contract{Name: name, Employer: employer, Kind: kind, Months: months, Scale: scale, Offered: offered, Terms: agreed, ReputationUsed: neg.Reputation,
 			SignedMonth: month, MonthsPaid: 1,
 			Origin: trip.from, Destination: trip.to, Jumps: trip.route.Jumps, Offer: offer.Offer}
+		if offer.Random { // its tracks, rolled now (a hot spot's are its mission brief's), the same for the same offer
+			e.Sign.Tracks, e.Sign.TracksRolled = hotspots.RollTracks(kind, months, hotspots.Seed(pt.ID, c.Key, offer.Offer, "tracks"))
+		}
 		return nil
 	})
 	if !ok {
@@ -178,10 +181,26 @@ func (s *Server) signContract(w http.ResponseWriter, r *http.Request) {
 	if transport > 0 {
 		line += fmt.Sprintf(" Transport %s.", signedSP(-transport))
 	}
+	if e.Sign.TracksRolled {
+		line += " " + tracksText(*e.Sign)
+	}
 	s.logHistory(r, pt.ID, c.Key, storage.HistoryContract, -transport, line)
 	s.logHistory(r, pt.ID, c.Key, storage.HistoryContract, basePay-maintenance, monthText(month, e.Sign, maintenance, basePay))
 	s.recordCheckpoint(r.Context(), pt.ID, c.Key, "Signed "+name)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// tracksText is a contract's tracks as rolled, in the Signed history line: "Tracks: none." or "Tracks: Recon as Attacker in May 3151, Strike as
+// Attacker in June 3151."
+func tracksText(ct storage.Contract) string {
+	if len(ct.Tracks) == 0 {
+		return "Tracks: none."
+	}
+	parts := make([]string, len(ct.Tracks))
+	for i, t := range ct.Tracks {
+		parts[i] = fmt.Sprintf("%s as %s in %s", t.Type, t.Role, content.MonthLabel(ct.SignedMonth+t.Month-1))
+	}
+	return "Tracks: " + strings.Join(parts, ", ") + "."
 }
 
 // tripInfo is the trip a contract takes a command on: from the system it is at to the contract's, and the jump route between them (a command that tracks
@@ -414,6 +433,20 @@ type contractView struct {
 	Destination    string         `json:"destination,omitempty"` // where it took the command
 	Jumps          int            `json:"jumps"`
 	ReturnTo       string         `json:"returnTo,omitempty"` // the hiring hall ending it can take the command back to
+	// Its tracks as rolled (a random contract's), or for a hot spot's the book's mission brief that sets them (Brief, with its intensity, BriefTracks).
+	Tracks       []trackView `json:"tracks,omitempty"`
+	TracksRolled bool        `json:"tracksRolled"`
+	Brief        string      `json:"brief,omitempty"`
+	BriefTracks  string      `json:"briefTracks,omitempty"`
+}
+
+// trackView is a track of a contract: its month, type, the command's role, and whether it is this month's or one gone by.
+type trackView struct {
+	Month string `json:"month"`
+	Type  string `json:"type"`
+	Role  string `json:"role"`
+	Now   bool   `json:"now"`
+	Past  bool   `json:"past"`
 }
 
 type termView struct {
@@ -463,6 +496,14 @@ func viewContract(c *content.Campaign, ct storage.Contract, at string) contractV
 	}
 	if !ct.Active() {
 		v.Ended = content.MonthLabel(ct.EndedMonth)
+	}
+	v.TracksRolled = ct.TracksRolled
+	for _, t := range ct.Tracks {
+		v.Tracks = append(v.Tracks, trackView{Month: content.MonthLabel(ct.SignedMonth + t.Month - 1), Type: t.Type, Role: t.Role,
+			Now: ct.Active() && t.Month == ct.MonthsPaid, Past: t.Month < ct.MonthsPaid})
+	}
+	if h, _, ok := c.HotSpotContractByID(ct.Offer); ok {
+		v.Brief, v.BriefTracks = h.Book()+", pp. "+h.Pages, h.Tracks
 	}
 	for _, t := range hotspots.Terms {
 		v.Terms = append(v.Terms, termView{Name: t.Name, Label: ct.Terms.Label(t.Key), Offered: ct.Offered.Label(t.Key)})

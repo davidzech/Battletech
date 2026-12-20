@@ -62,7 +62,7 @@ func hotSpotsContracts(t *testing.T, s *Store) {
 		e.System = "Tikonov"
 		e.Scale, e.PaidMonth = 2, april
 		e.Sign = &Contract{Name: "Sundown", Employer: "Le Blanc", Kind: "Raid", Months: 3, Scale: 2, Offered: terms.Set(hotspots.BasePay, 7), Terms: terms, ReputationUsed: 1, SignedMonth: april, MonthsPaid: 1,
-			Origin: "Tybalt", Destination: "Tikonov", Jumps: 1}
+			Origin: "Tybalt", Destination: "Tikonov", Jumps: 1, Tracks: []hotspots.Track{{Month: 2, Type: "Recon", Role: hotspots.Attacker}}, TracksRolled: true}
 		return nil
 	})
 	if err != nil || got.Sign.Seq != 1 {
@@ -76,7 +76,7 @@ func hotSpotsContracts(t *testing.T, s *Store) {
 	}
 	st, err := s.HotSpots(ctx, id, "hotspots")
 	if a := st.Active(); err != nil || a == nil || a.Name != "Sundown" || a.Terms != terms || a.Offered.BasePay != 7 || a.MonthsLeft() != 2 || st.PaidMonth != april ||
-		a.Origin != "Tybalt" || a.Destination != "Tikonov" || a.Jumps != 1 {
+		a.Origin != "Tybalt" || a.Destination != "Tikonov" || a.Jumps != 1 || !a.TracksRolled || len(a.Tracks) != 1 || a.Tracks[0].Type != "Recon" {
 		t.Fatalf("in force: %+v %v", st, err)
 	}
 	if run, _, _ := s.Run(ctx, id, "hotspots"); run.Warchest != 2850 || run.Scale != 2 || run.System != "Tikonov" {

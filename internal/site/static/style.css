@@ -2446,6 +2446,18 @@ a.button.button-outline.discord-button { background: transparent; color: #aab1ff
 .contract-term select { width: 100%; margin: 0; }
 .contract-term.fixed .contract-agreed::after { content: 'Fixed'; font: 700 0.7rem var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 .contract-sign-who { margin: 0 0 0.3rem; font-weight: 700; }
+.contract-tracks { margin-top: 0.8rem; }
+.contract-tracks h4 { margin: 0 0 0.3rem; font: 700 0.85rem var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+.contract-tracks p { margin: 0; }
+.contract-track-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.15rem; }
+.contract-track-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.8rem; padding: 0.3rem 0.5rem; border-left: 2px solid var(--line); }
+.contract-track-list li.now { border-left-color: var(--accent); background: rgb(242 184 0 / 0.08); }
+.contract-track-list li.past { opacity: 0.5; }
+.contract-track-month { min-width: 9rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.contract-track-role { font: 700 0.72rem var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.contract-track-role.role-attacker { color: #e5534b; }
+.contract-track-role.role-defender { color: #5aa0e0; }
+.contract-track-now { font: 700 0.72rem var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
 /* Sign contract beside a star map of the jump route there: [negotiation | map], the map held in view while the terms scroll; stacked, map first, when narrow. */
 dialog.wizard.contract-sign.with-map { width: min(84rem, calc(100vw - 2rem)); }
 .contract-sign-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.85fr); gap: 1.2rem; align-items: start; }

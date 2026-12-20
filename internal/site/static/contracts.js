@@ -210,7 +210,34 @@
     card.appendChild(dl);
     if (a.destination) card.appendChild(el('p', 'contract-trip', 'On ' + a.destination + (a.origin && a.origin !== a.destination ? ' (from ' + a.origin + (data.trackingJumps || a.jumps ? ', ' + jumps(a.jumps) : '') + ')' : '')));
     card.appendChild(el('p', 'muted', 'Base Pay ' + commas(a.basePay) + ' SP a month' + (a.reputationUsed ? ' · ' + a.reputationUsed + ' Reputation used negotiating' : '') + '.'));
+    card.appendChild(trackList(a));
     return card;
+  }
+
+  // A contract's tracks: a random contract's as rolled when it was signed, month by month, this month's marked; a hot spot's are its mission brief's.
+  function trackList(a) {
+    var wrap = el('div', 'contract-tracks');
+    wrap.id = 'contract-tracks';
+    wrap.appendChild(el('h4', null, 'Tracks'));
+    if (!a.tracksRolled) {
+      wrap.appendChild(el('p', 'muted', a.brief ? (a.briefTracks ? a.briefTracks + (a.briefTracks === '1' ? ' track' : ' tracks') + ', as' : 'As') + ' the mission brief sets them (' + a.brief + ').' : 'As the contract sets them.'));
+      return wrap;
+    }
+    if (!a.tracks || !a.tracks.length) {
+      wrap.appendChild(el('p', 'muted', 'None: the contract passes without a fight.'));
+      return wrap;
+    }
+    var ol = el('ol', 'contract-track-list');
+    a.tracks.forEach(function (t) {
+      var li = el('li', t.now ? 'now' : t.past ? 'past' : null);
+      li.appendChild(el('span', 'contract-track-month', t.month));
+      li.appendChild(el('b', null, t.type));
+      li.appendChild(el('span', 'contract-track-role role-' + t.role.toLowerCase(), t.role));
+      if (t.now) li.appendChild(el('span', 'contract-track-now', 'This month'));
+      ol.appendChild(li);
+    });
+    wrap.appendChild(ol);
+    return wrap;
   }
 
   // --- Next month ---

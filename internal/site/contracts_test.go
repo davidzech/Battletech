@@ -277,6 +277,9 @@ func TestHotSpotsContractJumps(t *testing.T) {
 		t.Errorf("the contract's trip: %+v", st.Active())
 	}
 	page := html.UnescapeString(body(t, srv, "/classic/hotspots/1/", cookie))
+	if !strings.Contains(page, `"tracksRolled":false,"brief":"Hot Spots: Draconis Reach, pp. 86-89","briefTracks":"2"`) {
+		t.Error("a hot spot's tracks aren't the brief's")
+	}
 	if !strings.Contains(page, `"trackingJumps":true`) || !strings.Contains(page, `"returnTo":"Tybalt"`) || !strings.Contains(page, `"destination":"Le Blanc"`) {
 		t.Errorf("the contract section's data lacks the trip")
 	}
@@ -347,9 +350,33 @@ func TestHotSpotsRandomOffer(t *testing.T) {
 	if a := st.Active(); run.System != rc.System || a == nil || a.Offer != id || a.Kind != rc.Kind || a.Months != rc.Months || a.Employer != rc.Employer || a.Offered != rc.Terms {
 		t.Errorf("the random contract signed: at %q, %+v", run.System, st.Active())
 	}
+	// Its tracks, rolled as it was signed: the same as the tables give for the offer, in the history and on the card.
+	want, _ := hotspots.RollTracks(rc.Kind, rc.Months, hotspots.Seed(pt, "hotspots", id, "tracks"))
+	if a := st.Active(); a == nil || !a.TracksRolled || len(a.Tracks) != len(want) || (len(want) > 0 && a.Tracks[0] != want[0]) {
+		t.Errorf("the tracks: %+v, want %+v", st.Active(), want)
+	}
+	manage := html.UnescapeString(body(t, srv, "/classic/hotspots/1/manage/", cookie))
+	if a := st.Active(); a != nil && !strings.Contains(manage, tracksText(*a)) {
+		t.Errorf("the history lacks %q", tracksText(*a))
+	}
+	if page := html.UnescapeString(body(t, srv, "/classic/hotspots/1/", cookie)); !strings.Contains(page, `"tracksRolled":true`) {
+		t.Error("the card lacks the tracks")
+	}
 	post(t, srv, "/api/hotspots/contract/end", url.Values{"campaign": {"hotspots"}, "outcome": {"completed"}}, cookie, srv.URL)
 	// Now away from the hall: no random offer.
 	if page := html.UnescapeString(body(t, srv, "/classic/hotspots/1/", cookie)); rc.System != "Tybalt" && strings.Contains(page, `"kind":"random"`) {
 		t.Error("a random offer away from a hiring hall")
+	}
+}
+
+// The tracks in the history line: none, or each with its role and month.
+func TestTracksText(t *testing.T) {
+	ct := storage.Contract{SignedMonth: 3151*12 + 3, TracksRolled: true}
+	if got := tracksText(ct); got != "Tracks: none." {
+		t.Errorf("none: %q", got)
+	}
+	ct.Tracks = []hotspots.Track{{Month: 2, Type: "Recon", Role: hotspots.Attacker}, {Month: 3, Type: "Pursuit", Role: hotspots.Defender}}
+	if got := tracksText(ct); got != "Tracks: Recon as Attacker in May 3151, Pursuit as Defender in June 3151." {
+		t.Errorf("two: %q", got)
 	}
 }

@@ -347,7 +347,8 @@ func (s *Store) init() error {
 	}
 	// Where a Hot Spots contract was signed and where it took the command, and the jumps it took (Tracking Jumps; 0 without, or before systems).
 	for _, c := range [][2]string{{"origin", "TEXT NOT NULL DEFAULT ''"}, {"destination", "TEXT NOT NULL DEFAULT ''"}, {"jumps", "INTEGER NOT NULL DEFAULT 0"},
-		{"offer", "TEXT NOT NULL DEFAULT ''"}} { // and the offer it was signed from (a hot spot's contract id, a random one's)
+		{"offer", "TEXT NOT NULL DEFAULT ''"},
+		{"tracks", "TEXT NOT NULL DEFAULT ''"}} { // and the offer it was signed from (a hot spot's contract id, a random one's), and its tracks as rolled (JSON; '' when not rolled)
 		if err := s.ensureColumn("hotspots_contracts", c[0], c[1]); err != nil {
 			return err
 		}
