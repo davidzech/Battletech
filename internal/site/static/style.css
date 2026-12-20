@@ -2471,11 +2471,25 @@ dialog .starmap-zoom button { display: grid; place-items: center; min-width: 0; 
 /* The contracts on offer: a scrolling list of cards, a hot spot's contracts side by side; one the command took is greyed. */
 dialog.wizard.contract-offers-dialog { width: min(62rem, calc(100vw - 2rem)); }
 .contract-offers-dialog .contract-dialog-body { overflow: visible; max-height: none; }
-.contract-offers { display: grid; gap: 0.8rem; max-height: 62vh; overflow-y: auto; padding-right: 0.3rem; }
+.contract-offers { display: grid; gap: 0.8rem; max-height: max(13rem, 100dvh - 44rem); overflow-y: auto; padding-right: 0.3rem; }
+.contract-offers-head { margin: 0.4rem 0 0; font: 700 0.85rem var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); }
 .contract-offer { padding: 0.9rem 1.1rem; }
 .contract-offer-head h3 { margin: 0.1rem 0 0.15rem; font-size: 1.35rem; }
 .contract-offer-tag { font: 700 0.72rem var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); }
-.contract-offer-random { border-color: var(--accent); background: linear-gradient(225deg, transparent 12.73px, var(--accent) 12.73px 13.73px, transparent 13.73px) top right / 18px 18px no-repeat border-box, var(--panel); } /* the corner's line too */
+.contract-offer-random { /* the hall's offer of the month: yellow edged (the corner's line too), warmed, with the month stamped in its corner */
+  border-color: var(--accent);
+  background: linear-gradient(225deg, transparent 12.73px, var(--accent) 12.73px 13.73px, transparent 13.73px) top right / 18px 18px no-repeat border-box,
+    linear-gradient(110deg, rgb(242 184 0 / 0.1), rgb(242 184 0 / 0) 55%), var(--panel);
+}
+.contract-offer-random .contract-offer-head { position: relative; padding-right: 11rem; }
+.contract-offer-random .contract-offer-tag { display: inline-block; padding: 0.15rem 0.45rem; color: #111; background: var(--accent); }
+.contract-offer-stamp { position: absolute; top: 0; right: 0.4rem; display: grid; justify-items: center; gap: 0.1rem; padding: 0.45rem 0.8rem; border: 2px dashed var(--accent); text-align: center; }
+.contract-offer-stamp span { font: 700 0.62rem var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.contract-offer-stamp b { font: 700 1.15rem var(--display); letter-spacing: 0.04em; color: var(--accent); text-transform: uppercase; }
+@media (max-width: 640px) {
+  .contract-offer-random .contract-offer-head { padding-right: 0; }
+  .contract-offer-stamp { position: static; justify-items: start; margin-top: 0.5rem; width: max-content; }
+}
 .contract-offer-where { margin: 0; font-size: 0.9rem; }
 .contract-offer-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 0.6rem 1.2rem; margin-top: 0.7rem; }
 .contract-offer-side { display: flex; flex-direction: column; align-items: flex-start; gap: 0.2rem; padding-top: 0.6rem; border-top: 1px solid var(--line); }

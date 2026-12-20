@@ -136,8 +136,8 @@
     }
   }
 
-  // --- The contracts on offer, in a dialog (Find a contract): a card per hot spot of the region (its contracts side by side) and the hall's random offer of
-  // the month, first. A hot spot the command took a contract of is greyed, with what came of it. Negotiate closes it for the Sign dialog.
+  // --- The contracts on offer, in a dialog (Find a contract): the hall's random offer of the month pinned at the top, then a scrolling list of a card per hot
+  // spot of the region (its contracts side by side). A hot spot the command took a contract of is greyed, with what came of it. Negotiate closes it for the Sign dialog.
   function termLine(steps) {
     return data.terms.map(function (t) { return t.name + ' ' + stepOf(t, steps[t.key]).label; }).join(' · ');
   }
@@ -150,11 +150,19 @@
     var list = el('div', 'contract-offers');
     list.id = 'contract-offers';
     var cue = Dom.scrollCue(list, '.contract-offer');
+    var pinned = el('div', 'contract-offers-pinned');
     data.offers.forEach(function (o) {
       var card = el('article', 'panel contract-offer contract-offer-' + o.kind + (o.done ? ' done' : ''));
       card.dataset.offer = o.id;
       var head = el('header', 'contract-offer-head');
-      head.appendChild(el('span', 'contract-offer-tag', o.kind === 'random' ? 'Random contract' : 'Hot spot'));
+      head.appendChild(el('span', 'contract-offer-tag', o.kind === 'random' ? 'Random contract · monthly' : 'Hot spot'));
+      if (o.kind === 'random') { // the month it is offered in, stamped in the corner: a new one comes next month
+        var stamp = el('div', 'contract-offer-stamp');
+        stamp.appendChild(el('span', null, 'Offered in'));
+        stamp.appendChild(el('b', null, data.month));
+        stamp.appendChild(el('span', null, 'A new offer ' + data.nextMonth.split(' ')[0]));
+        head.appendChild(stamp);
+      }
       head.appendChild(el('h3', null, o.name));
       var where = [o.planet ? o.planet + ' (' + o.systemLabel + ')' : o.systemLabel];
       if (o.terrain) where.push(o.terrain);
@@ -183,8 +191,10 @@
       });
       card.appendChild(sides);
       card.appendChild(el('p', 'muted contract-offer-source', o.source));
-      list.appendChild(card);
+      (o.kind === 'random' ? pinned : list).appendChild(card);
     });
+    if (pinned.firstChild) m.body.appendChild(pinned); // the month's offer, pinned above the hot spots, which scroll
+    m.body.appendChild(el('h3', 'contract-offers-head', 'Hot spots'));
     m.body.appendChild(cue.wrap);
     m.body.appendChild(cue.more);
     requestAnimationFrame(cue.update);
