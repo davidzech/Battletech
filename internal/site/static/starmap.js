@@ -10,9 +10,9 @@
 // The canvas is redrawn only when something changes (one frame at most per animation frame).
 //
 // Inline (data-inline, a Hot Spots command's page): no search, year or route panel; it opens centred on the command's system (data-here), marked with a glow,
-// rings and a tag of the force's name (data-force), a jump's reach around it; a click selects a system in place, drawing its route from the command's and a
-// small card (jumps and LY from there, Sarna, the full map at it); a click on a system opens the full map there (data-full), and the wheel zooms only with Ctrl
-// (or a trackpad's pinch), so the page still scrolls under it.
+// rings and a tag of the force's name (data-force), a jump's reach around it; a click selects a system in place with a small card (its owner and region,
+// Sarna, the full map at it: no route, since where a command goes is up to its contracts), and the wheel zooms only with Ctrl (or a trackpad's pinch), so
+// the page still scrolls under it.
 (function () {
   'use strict';
   var root = document.getElementById('starmap');
@@ -764,10 +764,6 @@
   }
   function select(i, fly) {
     selected = i;
-    if (inline) { // the way there from the command's system, drawn on the map
-      var path = i >= 0 && here >= 0 && i !== here ? jumps(here, i) : null;
-      route = path ? { path: path, total: pathLength(path) } : null;
-    }
     showSystem();
     if (i >= 0 && fly) flyTo(X[i], Y[i], Math.max(view.scale, 3), true);
     syncURL();
@@ -814,16 +810,10 @@
     }
     systemBox.appendChild(actions);
   }
-  // Inline, the card's last lines: how far the system is from the command's (jumps and LY), Sarna, and the full map at it.
+  // Inline, the card's last lines: You are here on the command's system, then the full map at it and Sarna.
   function inlineSystem(i) {
-    var s = D.systems[i], line = el('p', 'starmap-route-sum');
-    if (i === here) line.appendChild(el('b', null, 'You are here'));
-    else if (route) {
-      var n = route.path.length - 1;
-      line.appendChild(el('b', null, n + (n === 1 ? ' jump' : ' jumps')));
-      line.appendChild(document.createTextNode(' · ' + fmt(route.total) + ' LY from ' + D.systems[here].n));
-    } else line.appendChild(el('span', 'muted', 'Can’t be reached from ' + D.systems[here].n + ' in jumps of ' + JUMP + ' LY or less.'));
-    systemBox.appendChild(line);
+    var s = D.systems[i];
+    if (i === here) { var you = el('p', 'starmap-route-sum'); you.appendChild(el('b', null, 'You are here')); systemBox.appendChild(you); }
     var actions = el('div', 'starmap-actions');
     var full = el('a', null, 'Open on the star map');
     full.href = fullAt(i);
