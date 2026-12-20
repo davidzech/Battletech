@@ -2446,6 +2446,16 @@ a.button.button-outline.discord-button { background: transparent; color: #aab1ff
 .contract-term select { width: 100%; margin: 0; }
 .contract-term.fixed .contract-agreed::after { content: 'Fixed'; font: 700 0.7rem var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 .contract-sign-who { margin: 0 0 0.3rem; font-weight: 700; }
+/* Sign contract beside a star map of the jump route there: [negotiation | map], the map held in view while the terms scroll; stacked, map first, when narrow. */
+dialog.wizard.contract-sign.with-map { width: min(84rem, calc(100vw - 2rem)); }
+.contract-sign-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.85fr); gap: 1.2rem; align-items: start; }
+.contract-sign-terms { display: grid; gap: 0.75rem; min-width: 0; }
+.starmap.starmap-inline.contract-sign-map { position: sticky; top: 0; height: min(66vh, 40rem); }
+dialog .starmap-zoom button { display: grid; place-items: center; min-width: 0; color: var(--text); border: 1px solid var(--line); clip-path: none; }
+@media (max-width: 1100px) {
+  .contract-sign-cols { grid-template-columns: minmax(0, 1fr); }
+  .starmap.starmap-inline.contract-sign-map { position: relative; order: -1; height: 300px; }
+}
 /* The contracts on offer: a scrolling list of cards, a hot spot's contracts side by side; one the command took is greyed. */
 dialog.wizard.contract-offers-dialog { width: min(62rem, calc(100vw - 2rem)); }
 .contract-offers-dialog .contract-dialog-body { overflow: visible; max-height: none; }

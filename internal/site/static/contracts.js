@@ -1,7 +1,8 @@
 // A Hot Spots command's contract section on its force page (contracts.go): the monthly maintenance (the campaign month is over the star map's corner), the contract in force with its terms and months, the ones
 // before, the contracts on offer (Find a contract: a dialog of cards, a hot spot of the region each, the hiring hall's random offer of the month first; taken
 // ones greyed), and the actions
-// of the life cycle: Sign contract (a dialog: the terms offered and the terms agreed, step by step on the Contract Steps Table, within the contract's limits, with the
+// of the life cycle: Sign contract (a dialog: the terms offered and the terms agreed, step by step on the Contract Steps Table, within the contract's limits, beside a
+// star map of the jump route to the contract's system, with the
 // negotiation checked as it is set: one step up per Scale at most, sacrifices of 2 steps for 1 at most twice, then Reputation up to 2 × Scale), Next month
 // (maintenance, Base Pay), End contract (with or without a victory, and the trip back to the hiring hall it was signed at) and Break contract (the escape
 // clause). Signing takes the command to the contract's star system: with Tracking Jumps its transport is the route's, (50 SP + 50 SP per jump) × Scale, shown
@@ -304,10 +305,50 @@
 
   // The Sign dialog for a contract on offer: its terms as offered, negotiated on sliders within its limits (terms that aren't negotiable stay; floors hold),
   // at a Contract Scale (fixed when the contract says), and what signing does to the warchest, with the trip to its system.
+  // The jump route to a contract's system on a star map beside the negotiation (starmap.js's route map, data-to), from the force page's own map's data; null
+  // when the page has no map.
+  function routeMap(o) {
+    var page = document.getElementById('starmap');
+    if (!page || !window.StarMap) return null;
+    var map = el('div', 'starmap starmap-inline starmap-route contract-sign-map');
+    ['src', 'era', 'here', 'force', 'emblems', 'full'].forEach(function (k) { if (page.dataset[k] !== undefined) map.dataset[k] = page.dataset[k]; });
+    map.dataset.inline = '1';
+    map.dataset.to = o.system;
+    var canvas = el('canvas');
+    canvas.dataset.sm = 'canvas';
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', 'The jump route from ' + (data.systemLabel || 'the command') + ' to ' + o.systemLabel);
+    map.appendChild(canvas);
+    map.appendChild(el('div', 'target-frame')).setAttribute('aria-hidden', 'true');
+    var zoom = el('div', 'starmap-zoom');
+    zoom.setAttribute('role', 'group');
+    zoom.setAttribute('aria-label', 'Zoom');
+    [['zoom-in', '+', 'Zoom in'], ['zoom-out', '−', 'Zoom out'], ['fit', '⌂', 'The whole route']].forEach(function (z) {
+      var b = el('button', null, z[1]);
+      b.type = 'button';
+      b.dataset.sm = z[0];
+      b.setAttribute('aria-label', z[2]);
+      zoom.appendChild(b);
+    });
+    map.appendChild(zoom);
+    var loading = el('p', 'starmap-loading', 'Loading the map…');
+    loading.dataset.sm = 'loading';
+    map.appendChild(loading);
+    return map;
+  }
+
   function signContract(o, ct) {
     var m = modal('Sign ' + ct.name, 'contract-sign');
-    m.body.appendChild(el('p', 'contract-sign-who', ct.employer + ' · ' + ct.type + ' · ' + months(ct.months) + ' · ' + (o.planet ? o.planet + ' (' + o.systemLabel + ')' : o.systemLabel)));
-    m.body.appendChild(el('p', 'muted', 'Negotiate with the Agreed sliders: Reputation raises terms, and pulling a term down frees steps for others.'));
+    var side = el('div', 'contract-sign-terms'), map = routeMap(o);
+    if (map) {
+      var cols = el('div', 'contract-sign-cols');
+      cols.appendChild(side);
+      cols.appendChild(map);
+      m.body.appendChild(cols);
+      m.dlg.classList.add('with-map');
+    } else m.body.appendChild(side);
+    side.appendChild(el('p', 'contract-sign-who', ct.employer + ' · ' + ct.type + ' · ' + months(ct.months) + ' · ' + (o.planet ? o.planet + ' (' + o.systemLabel + ')' : o.systemLabel)));
+    side.appendChild(el('p', 'muted', 'Negotiate with the Agreed sliders: Reputation raises terms, and pulling a term down frees steps for others.'));
     var limits = ct.limits || {}, fixed = limits.fixed || [], floor = limits.floor || {};
     var scales = [];
     for (var i = 1; i <= data.maxScale; i++) if (!ct.scale || ct.scale === i) scales.push({ value: i, label: 'Scale ' + i + ' (' + commas(3000 * i) + ' BV)' });
@@ -316,11 +357,11 @@
     scale.disabled = scales.length === 1;
     var grid = el('div', 'contract-fields');
     grid.appendChild(field('Contract Scale', scale, ct.scale ? 'This contract must be taken at Scale ' + ct.scale + '.' : ''));
-    m.body.appendChild(grid);
+    side.appendChild(grid);
     var trip = el('p', 'contract-trip-plan');
     trip.id = 'contract-trip';
     trip.setAttribute('aria-live', 'polite');
-    m.body.appendChild(trip);
+    side.appendChild(trip);
     // With Tracking Jumps, the route to the contract's system from where the command is, asked of the server.
     var to = o.system, route = null, routeError = '';
     if (data.trackingJumps && data.system) {
@@ -338,7 +379,7 @@
     var power = el('div', 'contract-power');
     power.id = 'contract-power';
     power.setAttribute('aria-live', 'polite');
-    m.body.appendChild(power);
+    side.appendChild(power);
     var list = el('div', 'contract-terms-edit');
     var head = el('div', 'contract-term contract-term-head');
     ['Term', 'Offered', 'Agreed', ''].forEach(function (h) { head.appendChild(el('span', null, h)); });
@@ -385,13 +426,13 @@
         refresh();
       });
     });
-    m.body.appendChild(list);
+    side.appendChild(list);
     var summary = el('p', 'contract-negotiation');
     summary.id = 'contract-negotiation';
     var money = el('div', 'contract-money');
     money.id = 'contract-money';
-    m.body.appendChild(summary);
-    m.body.appendChild(money);
+    side.appendChild(summary);
+    side.appendChild(money);
     var save = button('Sign contract', 'button');
     m.actions.appendChild(save);
     m.actions.appendChild(button('Cancel', '', function () { m.close(); }));
@@ -506,6 +547,7 @@
     });
     refresh();
     m.open();
+    if (map) StarMap.mount(map);
   }
 
   draw();

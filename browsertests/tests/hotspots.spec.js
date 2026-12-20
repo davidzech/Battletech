@@ -289,7 +289,8 @@ test('signs a contract, moves on a month and ends it in victory', async ({ page 
   await expect(leBlanc.getByRole('button', { name: 'Negotiate' })).toHaveCount(0);
 });
 
-// With Tracking Jumps, the cards say how far each hot spot is, and Sign contract plots the route to the contract's system and charges it: (50 SP + 50 SP per
+// With Tracking Jumps, the cards say how far each hot spot is, and Sign contract plots the route to the contract's system (on a star map beside the terms) and
+// charges it: (50 SP + 50 SP per
 // jump) × Scale, less what the transportation term covers.
 test('charges the jumps to the contract\'s system for a command that tracks jumps', async ({ page }) => {
   await newAccount(page, 'Arthur');
@@ -309,6 +310,11 @@ test('charges the jumps to the contract\'s system for a command that tracks jump
   await expect(trip).toContainText(/^\d+ jumps from Tybalt · [\d.]+ LY · /);
   const n = +(await trip.textContent()).match(/^(\d+) jumps/)[1];
   const share = Math.ceil((50 + 50 * n) / 2);
+  // Beside the terms, a star map of the same route, framed to fit.
+  const map = dlg.locator('.contract-sign-map');
+  await expect(map).toHaveAttribute('data-ready', '1');
+  await expect(map).toHaveAttribute('data-jumps', String(n));
+  await expect(map.locator('canvas')).toHaveAttribute('aria-label', 'The jump route from Tybalt to Le Blanc');
   await expect(dlg.locator('#contract-money')).toContainText('Transport, your share (' + n + ' jumps)');
   await expect(dlg.locator('#contract-money')).toContainText('−' + share + ' SP');
   await dlg.getByRole('button', { name: 'Sign contract' }).click();
