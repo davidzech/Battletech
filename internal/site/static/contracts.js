@@ -146,7 +146,6 @@
     m.actions.appendChild(button('Close', '', function () { m.close(); }));
     m.open();
     if (!data.offers || !data.offers.length) { m.body.appendChild(el('p', 'muted', 'No contracts are on offer here.')); return; }
-    m.body.appendChild(el('p', 'muted', 'The hot spots of the region' + (data.offers[0].kind === 'random' ? ', and this month’s offer of the hiring hall' : '') + '. Pick a contract to negotiate its terms.'));
     var list = el('div', 'contract-offers');
     list.id = 'contract-offers';
     var cue = Dom.scrollCue(list, '.contract-offer');
