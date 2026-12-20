@@ -138,8 +138,15 @@
 
   // --- The contracts on offer, in a dialog (Find a contract), one scrolling list: the hall's random offer of the month first, then a card per hot spot of the
   // region (its contracts side by side). A hot spot the command took a contract of is greyed, with what came of it. Negotiate closes it for the Sign dialog.
+  // An offer's terms on one line, each term's name then its value in bold: Base Pay **110%** · Command **Independent** · ...
   function termLine(steps) {
-    return data.terms.map(function (t) { return t.name + ' ' + stepOf(t, steps[t.key]).label; }).join(' · ');
+    var line = el('span', 'contract-offer-terms');
+    data.terms.forEach(function (t, i) {
+      if (i) line.appendChild(document.createTextNode(' · '));
+      var term = line.appendChild(el('span', null, t.name + ' ')); // kept on one line
+      term.appendChild(el('b', null, stepOf(t, steps[t.key]).label));
+    });
+    return line;
   }
   // A card picked (clicked anywhere but its buttons, or Enter on it) shows its jump route on the map beside the list; the dialog opens with picked (an offer's
   // id, Back from Sign) or the first.
@@ -189,7 +196,7 @@
         who.appendChild(el('span', 'contract-offer-employer', ct.employer));
         who.appendChild(document.createTextNode(' · ' + ct.type + ' · ' + months(ct.months) + (ct.side ? ' · as ' + ct.side : '')));
         side.appendChild(who);
-        side.appendChild(el('span', 'contract-offer-terms', termLine(ct.offered)));
+        side.appendChild(termLine(ct.offered));
         var needs = [];
         if (ct.scale) needs.push('Contract Scale ' + ct.scale);
         if (ct.minBV) needs.push('at least ' + commas(ct.minBV) + ' BV of units');
