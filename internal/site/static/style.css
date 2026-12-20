@@ -2479,6 +2479,7 @@ dialog.wizard.contract-offers-dialog[open] { display: flex; flex-direction: colu
 .contract-offers-pinned { padding-right: 1rem; } /* lined up with the list's cards */
 .contract-offers-head { margin: 0.4rem 0 0; font: 700 0.85rem var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); }
 .contract-offer { padding: 0.75rem 1.1rem; }
+.contract-offer > :first-child { margin-top: 0; } /* not a panel's usual space above its heading */
 .contract-offer-head h3 { margin: 0.1rem 0 0.1rem; font-size: 1.25rem; }
 .contract-offer-tag { font: 700 0.72rem var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); }
 .contract-offer-random { /* the hall's offer of the month: yellow edged (the corner's line too), warmed */
