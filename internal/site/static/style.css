@@ -2469,22 +2469,50 @@ dialog .starmap-zoom button { display: grid; place-items: center; min-width: 0; 
   .starmap.starmap-inline.contract-sign-map { position: relative; order: -1; height: 300px; }
 }
 /* The contracts on offer: a scrolling list of cards, a hot spot's contracts side by side; one the command took is greyed. */
-/* Find a contract fills the window's height: the list of offers taking all but the actions at the foot. */
-dialog.wizard.contract-offers-dialog { width: min(62rem, calc(100vw - 2rem)); height: calc(100dvh - 2rem); max-height: none; }
-dialog.wizard.contract-offers-dialog[open] { display: flex; flex-direction: column; }
-.contract-offers-dialog form { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-.contract-offers-dialog .contract-dialog-body { display: flex; flex-direction: column; gap: 0.75rem; flex: 1; min-height: 0; overflow: visible; max-height: none; }
+/* Find a contract and Sign contract are the same size: the body 70vh tall, the list (and the map beside it) filling it, the actions at the foot. */
+dialog.wizard.contract-offers-dialog { width: min(62rem, calc(100vw - 2rem)); }
+dialog.wizard.contract-offers-dialog.with-map, dialog.wizard.contract-sign.with-map { width: min(84rem, calc(100vw - 2rem)); }
+dialog.wizard.contract-offers-dialog, dialog.wizard.contract-sign { padding-bottom: 1rem; }
+.contract-offers-dialog .contract-dialog-body { display: flex; flex-direction: column; gap: 0.75rem; height: 70vh; overflow: visible; }
+.contract-sign.with-map .contract-dialog-body { height: 70vh; }
 .contract-offers-dialog .scroll-cue { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.contract-offers-dialog .form-error:empty, .contract-sign .form-error:empty { display: none; } /* no space kept below for a message not shown */
+.contract-offers-dialog button.scroll-more { margin-bottom: 0; }
+/* With the map: the list on the left, the picked contract's jump route on the right, both as tall as the dialog allows. */
+.contract-offers-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.85fr); gap: 1.2rem; flex: 1; min-height: 0; }
+.contract-offers-left { display: flex; flex-direction: column; min-height: 0; }
+.starmap.starmap-inline.contract-sign-map.contract-offers-map { position: relative; top: auto; align-self: start; } /* as tall as Sign contract's, in the same place */
+@media (max-width: 1100px) {
+  .contract-offers-cols { grid-template-columns: minmax(0, 1fr); grid-template-rows: 220px minmax(0, 1fr); }
+  .starmap.starmap-inline.contract-sign-map.contract-offers-map { order: -1; height: 220px; }
+}
 .contract-offers { display: grid; align-content: start; gap: 0.8rem; flex: 1; min-height: 8rem; overflow-y: auto; padding-right: 1rem; } /* room for the scroll bar beside the cards */
 .contract-offers-head { margin: 0.2rem 0 -0.3rem; font: 700 0.85rem var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); }
-.contract-offer { padding: 0.75rem 1.1rem; }
+/* A card's edge, its cut corner's line included (clip-path cuts the border there, so a gradient redraws it), is --edge: hovered, focused and picked change it.
+   Picked is the accent, washed; the month's offer is yellow-washed always, its edge a dimmer yellow until picked. */
+.contract-offer {
+  --edge: var(--line);
+  --wash: transparent;
+  padding: 0.75rem 1.1rem;
+  border-color: var(--edge);
+  border-left-color: var(--accent);
+  background: linear-gradient(225deg, transparent 12.73px, var(--edge) 12.73px 13.73px, transparent 13.73px) top right / 18px 18px no-repeat border-box,
+    linear-gradient(var(--wash), var(--wash)), var(--panel);
+}
+.contract-offer[role=button] { cursor: pointer; }
+.contract-offer[role=button]:hover { --edge: #6b6a5c; }
+.contract-offer:focus-visible { outline: none; --edge: var(--text); }
+.contract-offer.picked { --edge: var(--accent); --wash: rgb(242 184 0 / 0.06); }
 .contract-offer > :first-child { margin-top: 0; } /* not a panel's usual space above its heading */
 .contract-offer-head h3 { margin: 0.1rem 0 0.1rem; font-size: 1.25rem; }
 .contract-offer-tag { font: 700 0.72rem var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); }
-.contract-offer-random { /* the hall's offer of the month: yellow edged (the corner's line too), warmed */
-  border-color: var(--accent);
-  background: linear-gradient(225deg, transparent 12.73px, var(--accent) 12.73px 13.73px, transparent 13.73px) top right / 18px 18px no-repeat border-box,
-    linear-gradient(110deg, rgb(242 184 0 / 0.1), rgb(242 184 0 / 0) 55%), var(--panel);
+.contract-offer-random { --edge: rgb(242 184 0 / 0.5); }
+.contract-offer-random[role=button]:hover { --edge: rgb(242 184 0 / 0.75); }
+.contract-offer-random:focus-visible { --edge: var(--text); }
+.contract-offer-random.picked { --edge: var(--accent); }
+.contract-offer-random {
+  background: linear-gradient(225deg, transparent 12.73px, var(--edge) 12.73px 13.73px, transparent 13.73px) top right / 18px 18px no-repeat border-box,
+    linear-gradient(var(--wash), var(--wash)), linear-gradient(110deg, rgb(242 184 0 / 0.1), rgb(242 184 0 / 0) 55%), var(--panel);
 }
 .contract-offer-random .contract-offer-tag { display: inline-block; padding: 0.15rem 0.45rem; color: #111; background: var(--accent); }
 

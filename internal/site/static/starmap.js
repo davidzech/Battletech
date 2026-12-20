@@ -13,7 +13,7 @@
 // rings and a tag of the force's name (data-force), a jump's reach around it; a click selects a system in place with a small card (its owner and region,
 // Sarna, the full map at it: no route, since where a command goes is up to its contracts), and the wheel zooms only with Ctrl (or a trackpad's pinch), so
 // the page still scrolls under it. With data-to (the Sign contract dialog's map, mounted by StarMap.mount on a root whose parts are marked data-sm) it shows
-// the jump route from the command's system to that one instead, framed to fit, and takes no clicks.
+// the jump route from the command's system to that one instead, framed to fit, and takes no clicks; mount's routeTo moves its destination.
 (function () {
   'use strict';
   // Every map on a page is mounted on its root: the page's own (#starmap) at once, and others (the Sign contract dialog's) by StarMap.mount.
@@ -22,7 +22,7 @@
   if (pageMap) mount(pageMap);
 
   function mount(root) {
-    if (!root || !window.Delaunator) return;
+    if (!root || !window.Delaunator) return null;
     // A part of this map: by data-sm inside its root, or for the page's own map its id (starmap-<name>, some outside the root).
     function part(name) { return root.querySelector('[data-sm="' + name + '"]') || (root.id === 'starmap' ? document.getElementById('starmap-' + name) : null); }
     var routeDest = root.dataset.to || ''; // inline, a map of the jump route from the command's system to this one (the Sign contract dialog's): no clicks
@@ -79,14 +79,7 @@
       new ResizeObserver(function () { resize(); }).observe(root);
       if (inline) {
         here = byName(root.dataset.here);
-        var dest = byName(routeDest);
-        var path = here >= 0 && dest >= 0 ? jumps(here, dest) : null;
-        if (path && path.length > 1) {
-          selected = dest;
-          route = { path: path, total: pathLength(path) };
-          root.dataset.jumps = path.length - 1;
-          showRoute(false);
-        } else home(false);
+        if (routeDest) routeToSystem(routeDest, false); else home(false);
       } else {
         fit(false);
         var sys = byName(q.get('sys')), from = byName(q.get('from')), to = byName(q.get('to'));
@@ -894,6 +887,25 @@
       row.appendChild(action('Clear', function () { routeFrom = routeTo = -1; fromInput.value = toInput.value = ''; plot(); syncURL(); redraw(); }));
       routeResult.appendChild(row);
     }
+    // A route map's destination: the jump route from the command's system to it, framed (Find a contract moves it as a contract is picked). Before the data
+    // is in, it is kept for init.
+    function routeToSystem(name, animate) {
+      routeDest = name;
+      root.dataset.to = name;
+      if (!D) return;
+      var dest = byName(name);
+      var path = here >= 0 && dest >= 0 ? jumps(here, dest) : null;
+      selected = dest;
+      root.dataset.jumps = path ? path.length - 1 : '';
+      if (path && path.length > 1) {
+        route = { path: path, total: pathLength(path) };
+        showRoute(animate);
+      } else {
+        route = null;
+        home(animate);
+      }
+      redraw();
+    }
     function showRoute(animate) {
       var minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9;
       route.path.forEach(function (i) { minX = Math.min(minX, X[i]); maxX = Math.max(maxX, X[i]); minY = Math.min(minY, Y[i]); maxY = Math.max(maxY, Y[i]); });
@@ -951,5 +963,7 @@
       if (routeTo >= 0) q.set('to', D.systems[routeTo].n);
       history.replaceState(null, '', location.pathname + '?' + q.toString());
     }
+
+    return { routeTo: function (name) { routeToSystem(name, true); } };
   }
 })();

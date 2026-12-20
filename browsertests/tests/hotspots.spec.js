@@ -202,8 +202,9 @@ test('signs a contract, moves on a month and ends it in victory', async ({ page 
   await expect(finder).toHaveCount(0);
   let dlg = page.locator('dialog.contract-sign');
   await expect(dlg.locator('#agreed-command')).toBeDisabled();
-  await dlg.getByRole('button', { name: 'Cancel' }).click();
-  await box.locator('#contract-find').click();
+  // Back returns to the list with Dahar picked.
+  await dlg.getByRole('button', { name: 'Back' }).click();
+  await expect(finder.locator('.contract-offer[data-offer="dahar"]')).toHaveClass(/picked/);
 
   await leBlanc.locator('[data-contract="124704A"]').click();
   dlg = page.locator('dialog.contract-sign');
@@ -308,6 +309,16 @@ test('charges the jumps to the contract\'s system for a command that tracks jump
   await box.locator('#contract-find').click();
   const leBlanc = page.locator('dialog.contract-offers-dialog .contract-offer[data-offer="le_blanc"]');
   await expect(leBlanc.locator('.contract-offer-where')).toContainText(/\d+ jumps away/);
+  // Beside the list, a map of the picked contract's jump route: the month's offer's at first, then the card clicked.
+  const offersMap = page.locator('dialog.contract-offers-dialog .contract-offers-map');
+  await expect(offersMap).toHaveAttribute('data-ready', '1');
+  await expect(page.locator('dialog.contract-offers-dialog .contract-offer').first()).toHaveClass(/picked/);
+  await leBlanc.locator('h3').click();
+  await expect(leBlanc).toHaveClass(/picked/);
+  await expect(offersMap).toHaveAttribute('data-to', 'Le Blanc');
+  await expect(offersMap.locator('canvas')).toHaveAttribute('aria-label', 'The jump route from Tybalt to Le Blanc');
+  const n0 = +(await leBlanc.locator('.contract-offer-where').textContent()).match(/(\d+) jumps away/)[1];
+  await expect(offersMap).toHaveAttribute('data-jumps', String(n0));
   await leBlanc.locator('[data-contract="124704B"]').click(); // Le Blanc Garrison: Transportation 50%
   const dlg = page.locator('dialog.contract-sign');
   const trip = dlg.locator('#contract-trip');

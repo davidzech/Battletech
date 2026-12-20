@@ -141,17 +141,36 @@
   function termLine(steps) {
     return data.terms.map(function (t) { return t.name + ' ' + stepOf(t, steps[t.key]).label; }).join(' · ');
   }
-  function offerList() {
+  // A card picked (clicked anywhere but its buttons, or Enter on it) shows its jump route on the map beside the list; the dialog opens with picked (an offer's
+  // id, Back from Sign) or the first.
+  function offerList(picked) {
     var m = modal('Find a contract', 'contract-offers-dialog');
     m.actions.appendChild(button('Close', '', function () { m.close(); }));
     m.open();
     if (!data.offers || !data.offers.length) { m.body.appendChild(el('p', 'muted', 'No contracts are on offer here.')); return; }
+    var map = routeMap(data.offers.filter(function (o) { return o.id === picked; })[0] || data.offers[0]), mapView = null;
+    if (map) map.classList.add('contract-offers-map');
+    var cards = [];
+    function pick(o, card) {
+      cards.forEach(function (c) { c.classList.toggle('picked', c === card); c.setAttribute('aria-pressed', c === card ? 'true' : 'false'); });
+      if (!map) return;
+      map.querySelector('canvas').setAttribute('aria-label', 'The jump route from ' + (data.systemLabel || 'the command') + ' to ' + o.systemLabel);
+      if (mapView) mapView.routeTo(o.system);
+    }
     var list = el('div', 'contract-offers');
     list.id = 'contract-offers';
     var cue = Dom.scrollCue(list, '.contract-offer');
     data.offers.forEach(function (o) {
       var card = el('article', 'panel contract-offer contract-offer-' + o.kind + (o.done ? ' done' : ''));
       card.dataset.offer = o.id;
+      if (map) {
+        card.tabIndex = 0;
+        card.setAttribute('role', 'button');
+        card.setAttribute('aria-label', 'Show the route to ' + o.name);
+        card.addEventListener('click', function (e) { if (!e.target.closest('button')) pick(o, card); });
+        card.addEventListener('keydown', function (e) { if (e.target === card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pick(o, card); } });
+      }
+      cards.push(card);
       var head = el('header', 'contract-offer-head');
       head.appendChild(el('span', 'contract-offer-tag', o.kind === 'random' ? 'Random contract · monthly' : 'Hot spot'));
       head.appendChild(el('h3', null, o.name));
@@ -187,9 +206,22 @@
       if (o.kind !== 'random' && !list.querySelector('.contract-offer-hotspot')) list.appendChild(el('h3', 'contract-offers-head', 'Hot spots'));
       list.appendChild(card);
     });
-    m.body.appendChild(cue.wrap);
-    m.body.appendChild(cue.more);
+    var left = m.body;
+    if (map) {
+      var cols = el('div', 'contract-offers-cols');
+      left = el('div', 'contract-offers-left');
+      cols.appendChild(left);
+      cols.appendChild(map);
+      m.body.appendChild(cols);
+      m.dlg.classList.add('with-map');
+    }
+    left.appendChild(cue.wrap);
+    left.appendChild(cue.more);
+    var first = cards.filter(function (c) { return c.dataset.offer === picked; })[0] || cards[0];
+    pick(data.offers[cards.indexOf(first)], first);
+    if (picked) first.scrollIntoView({ block: 'nearest' });
     requestAnimationFrame(cue.update);
+    if (map) mapView = StarMap.mount(map);
   }
 
   function activeCard(a) {
@@ -464,7 +496,7 @@
     side.appendChild(money);
     var save = button('Sign contract', 'button');
     m.actions.appendChild(save);
-    m.actions.appendChild(button('Cancel', '', function () { m.close(); }));
+    m.actions.appendChild(button('Back', '', function () { m.close(); offerList(o.id); })); // to the contracts on offer, this one picked
 
     function pct(key) { var s = stepOf(termByKey(key), agreed[key]); return s ? s.percent : 0; }
     // The highest step a term can be agreed at with the others as they are: the cap and the power left decide. When the terms already break the rules (the
