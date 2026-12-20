@@ -204,6 +204,7 @@ func (p Page) StartSystemsJSON() string {
 // and the full map's URL there.
 type inlineStarMap struct {
 	DataURL, Era, Here, HereLabel, Force, Full string
+	Date                                       string // the campaign month, over the map's bottom right corner
 	Assumed                                    bool
 	Emblems                                    string
 }
@@ -224,6 +225,7 @@ func (p Page) InlineStarMap() *inlineStarMap {
 	if month == 0 {
 		month = p.Campaign.StartMonth
 	}
+	im.Date = content.MonthLabel(month)
 	im.Era = m.Eras[len(m.Eras)-1].Key
 	if month != 0 {
 		im.Era = m.Eras[m.EraFor(month/12)].Key

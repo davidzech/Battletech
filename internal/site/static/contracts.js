@@ -1,4 +1,4 @@
-// A Hot Spots command's contract section on its force page (contracts.go): the campaign month, the contract in force with its terms and months, the ones
+// A Hot Spots command's contract section on its force page (contracts.go): the monthly maintenance (the campaign month is over the star map's corner), the contract in force with its terms and months, the ones
 // before, and the actions of the life cycle: Sign contract (a dialog: the terms offered and the terms agreed, step by step on the Contract Steps Table, with the
 // negotiation checked as it is set: one step up per Scale at most, sacrifices of 2 steps for 1 at most twice, then Reputation up to 2 × Scale), Next month
 // (maintenance, Base Pay), End contract (with or without a victory, and the trip back to the hiring hall it was signed at) and Break contract (the escape
@@ -92,8 +92,7 @@
     box.textContent = '';
     box.appendChild(el('h2', null, 'Contract')).id = 'contract-title';
     var head = el('p', 'contract-month');
-    head.appendChild(el('b', null, data.month));
-    head.appendChild(document.createTextNode(' · maintenance ' + commas(data.maintenance) + ' SP a month' + (data.paid ? ', paid' : ' (this month’s is paid if a contract is signed in it)')));
+    head.appendChild(document.createTextNode('Maintenance ' + commas(data.maintenance) + ' SP a month' + (data.paid ? ', this month’s paid' : ' (this month’s is paid if a contract is signed in it)') + '.'));
     box.appendChild(head);
     var a = data.active;
     var acts = el('p', 'contract-actions');

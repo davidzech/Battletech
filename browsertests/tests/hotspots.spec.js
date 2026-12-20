@@ -179,7 +179,7 @@ test('signs a contract, moves on a month and ends it in victory', async ({ page 
   expect(start.ok()).toBeTruthy();
   await page.goto('/classic/hotspots/1/');
   const box = page.locator('#hotspots-contract');
-  await expect(box.locator('.contract-month')).toContainText('April 3151');
+  await expect(page.locator('#starmap-date')).toHaveText('Date April 3151'); // the campaign month, over the map's corner
   await expect(box).toContainText('No contract in force.');
 
   await box.locator('#contract-sign').click();
@@ -257,7 +257,7 @@ test('signs a contract, moves on a month and ends it in victory', async ({ page 
   await expect(confirm).toContainText('3,100 → 3,200 SP');
   await confirm.getByRole('button', { name: 'Next month' }).click();
   await expect(box.locator('#contract-active')).toContainText('Month 2 of 3');
-  await expect(box.locator('.contract-month')).toContainText('May 3151');
+  await expect(page.locator('#starmap-date')).toHaveText('Date May 3151');
 
   await box.locator('#contract-end').click();
   const end = page.locator('dialog.contract-dialog');
