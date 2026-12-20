@@ -167,8 +167,10 @@
       o.contracts.forEach(function (ct) {
         var side = el('div', 'contract-offer-side');
         side.appendChild(el('b', 'contract-name', ct.name));
-        side.appendChild(el('span', 'contract-offer-employer', ct.employer));
-        side.appendChild(el('span', 'muted', ct.type + ' · ' + months(ct.months) + (ct.side ? ' · as ' + ct.side : '')));
+        var who = el('span', 'contract-offer-who');
+        who.appendChild(el('span', 'contract-offer-employer', ct.employer));
+        who.appendChild(document.createTextNode(' · ' + ct.type + ' · ' + months(ct.months) + (ct.side ? ' · as ' + ct.side : '')));
+        side.appendChild(who);
         side.appendChild(el('span', 'contract-offer-terms', termLine(ct.offered)));
         var needs = [];
         if (ct.scale) needs.push('Contract Scale ' + ct.scale);

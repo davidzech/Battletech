@@ -2469,13 +2469,17 @@ dialog .starmap-zoom button { display: grid; place-items: center; min-width: 0; 
   .starmap.starmap-inline.contract-sign-map { position: relative; order: -1; height: 300px; }
 }
 /* The contracts on offer: a scrolling list of cards, a hot spot's contracts side by side; one the command took is greyed. */
-dialog.wizard.contract-offers-dialog { width: min(62rem, calc(100vw - 2rem)); }
-.contract-offers-dialog .contract-dialog-body { overflow: visible; max-height: none; }
-.contract-offers { display: grid; gap: 0.8rem; max-height: max(13rem, 100dvh - 44rem); overflow-y: auto; padding-right: 1rem; } /* room for the scroll bar beside the cards */
+/* Find a contract fills the window's height: the month's offer pinned, the hot spots' list taking the rest, the actions at the foot. */
+dialog.wizard.contract-offers-dialog { width: min(62rem, calc(100vw - 2rem)); height: calc(100dvh - 2rem); max-height: none; }
+dialog.wizard.contract-offers-dialog[open] { display: flex; flex-direction: column; }
+.contract-offers-dialog form { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.contract-offers-dialog .contract-dialog-body { display: flex; flex-direction: column; gap: 0.75rem; flex: 1; min-height: 0; overflow: visible; max-height: none; }
+.contract-offers-dialog .scroll-cue { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.contract-offers { display: grid; align-content: start; gap: 0.8rem; flex: 1; min-height: 8rem; overflow-y: auto; padding-right: 1rem; } /* room for the scroll bar beside the cards */
 .contract-offers-pinned { padding-right: 1rem; } /* lined up with the list's cards */
 .contract-offers-head { margin: 0.4rem 0 0; font: 700 0.85rem var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); }
-.contract-offer { padding: 0.9rem 1.1rem; }
-.contract-offer-head h3 { margin: 0.1rem 0 0.15rem; font-size: 1.35rem; }
+.contract-offer { padding: 0.75rem 1.1rem; }
+.contract-offer-head h3 { margin: 0.1rem 0 0.1rem; font-size: 1.25rem; }
 .contract-offer-tag { font: 700 0.72rem var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); }
 .contract-offer-random { /* the hall's offer of the month: yellow edged (the corner's line too), warmed */
   border-color: var(--accent);
@@ -2485,13 +2489,15 @@ dialog.wizard.contract-offers-dialog { width: min(62rem, calc(100vw - 2rem)); }
 .contract-offer-random .contract-offer-tag { display: inline-block; padding: 0.15rem 0.45rem; color: #111; background: var(--accent); }
 
 .contract-offer-where { margin: 0; font-size: 0.9rem; }
-.contract-offer-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 0.6rem 1.2rem; margin-top: 0.7rem; }
-.contract-offer-side { display: flex; flex-direction: column; align-items: flex-start; gap: 0.2rem; padding-top: 0.6rem; border-top: 1px solid var(--line); }
-.contract-offer-side .contract-name { font-size: 1.1rem; }
+.contract-offer-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 0.5rem 1.2rem; margin-top: 0.5rem; }
+.contract-offer-side { display: flex; flex-direction: column; align-items: flex-start; gap: 0.15rem; padding-top: 0.5rem; border-top: 1px solid var(--line); }
+.contract-offer-side .contract-name { font-size: 1.05rem; }
+.contract-offer-who { font-size: 0.9rem; color: var(--muted); }
+.contract-offer-who .contract-offer-employer { color: var(--text); }
 .contract-offer-terms { font-size: 0.85rem; color: var(--muted); }
 .contract-offer-needs { font-size: 0.85rem; color: var(--accent); }
-.contract-offer-side .button { margin: 0.4rem 0 0; }
-.contract-offer-source { margin: 0.6rem 0 0; font-size: 0.78rem; }
+.contract-offer-side .button { margin: 0.3rem 0 0; padding: 0.35rem 0.9rem; font-size: 0.8rem; }
+.contract-offer-source { margin: 0.4rem 0 0; font-size: 0.78rem; }
 .contract-offer-done { margin: 0.4rem 0 0; font-weight: 700; color: var(--muted); }
 .contract-offer.done { opacity: 0.45; filter: grayscale(1); }
 .contract-term-slider { display: grid; gap: 0.15rem; min-width: 0; }

@@ -189,6 +189,7 @@ test('signs a contract, moves on a month and ends it in victory', async ({ page 
   const random = finder.locator('.contract-offers-pinned .contract-offer-random');
   await expect(random.locator('.contract-offer-tag')).toHaveText('Random contract · monthly');
   await expect(random).toContainText('Dobless Information Services, Tybalt hiring hall');
+  await expect(finder.getByRole('button', { name: 'Close' })).toBeInViewport();
   await expect(finder.locator('#contract-offers .contract-offer-random')).toHaveCount(0);
   await expect(finder.locator('#contract-offers .contract-offer').first()).toHaveAttribute('data-offer', 'achernar');
   const leBlanc = finder.locator('.contract-offer[data-offer="le_blanc"]');
