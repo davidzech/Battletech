@@ -2469,15 +2469,14 @@ dialog .starmap-zoom button { display: grid; place-items: center; min-width: 0; 
   .starmap.starmap-inline.contract-sign-map { position: relative; order: -1; height: 300px; }
 }
 /* The contracts on offer: a scrolling list of cards, a hot spot's contracts side by side; one the command took is greyed. */
-/* Find a contract fills the window's height: the month's offer pinned, the hot spots' list taking the rest, the actions at the foot. */
+/* Find a contract fills the window's height: the list of offers taking all but the actions at the foot. */
 dialog.wizard.contract-offers-dialog { width: min(62rem, calc(100vw - 2rem)); height: calc(100dvh - 2rem); max-height: none; }
 dialog.wizard.contract-offers-dialog[open] { display: flex; flex-direction: column; }
 .contract-offers-dialog form { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .contract-offers-dialog .contract-dialog-body { display: flex; flex-direction: column; gap: 0.75rem; flex: 1; min-height: 0; overflow: visible; max-height: none; }
 .contract-offers-dialog .scroll-cue { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .contract-offers { display: grid; align-content: start; gap: 0.8rem; flex: 1; min-height: 8rem; overflow-y: auto; padding-right: 1rem; } /* room for the scroll bar beside the cards */
-.contract-offers-pinned { padding-right: 1rem; } /* lined up with the list's cards */
-.contract-offers-head { margin: 0.4rem 0 0; font: 700 0.85rem var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); }
+.contract-offers-head { margin: 0.2rem 0 -0.3rem; font: 700 0.85rem var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); }
 .contract-offer { padding: 0.75rem 1.1rem; }
 .contract-offer > :first-child { margin-top: 0; } /* not a panel's usual space above its heading */
 .contract-offer-head h3 { margin: 0.1rem 0 0.1rem; font-size: 1.25rem; }

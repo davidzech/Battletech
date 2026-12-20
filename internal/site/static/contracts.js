@@ -136,8 +136,8 @@
     }
   }
 
-  // --- The contracts on offer, in a dialog (Find a contract): the hall's random offer of the month pinned at the top, then a scrolling list of a card per hot
-  // spot of the region (its contracts side by side). A hot spot the command took a contract of is greyed, with what came of it. Negotiate closes it for the Sign dialog.
+  // --- The contracts on offer, in a dialog (Find a contract), one scrolling list: the hall's random offer of the month first, then a card per hot spot of the
+  // region (its contracts side by side). A hot spot the command took a contract of is greyed, with what came of it. Negotiate closes it for the Sign dialog.
   function termLine(steps) {
     return data.terms.map(function (t) { return t.name + ' ' + stepOf(t, steps[t.key]).label; }).join(' · ');
   }
@@ -149,7 +149,6 @@
     var list = el('div', 'contract-offers');
     list.id = 'contract-offers';
     var cue = Dom.scrollCue(list, '.contract-offer');
-    var pinned = el('div', 'contract-offers-pinned');
     data.offers.forEach(function (o) {
       var card = el('article', 'panel contract-offer contract-offer-' + o.kind + (o.done ? ' done' : ''));
       card.dataset.offer = o.id;
@@ -185,10 +184,9 @@
       });
       card.appendChild(sides);
       card.appendChild(el('p', 'muted contract-offer-source', o.source));
-      (o.kind === 'random' ? pinned : list).appendChild(card);
+      if (o.kind !== 'random' && !list.querySelector('.contract-offer-hotspot')) list.appendChild(el('h3', 'contract-offers-head', 'Hot spots'));
+      list.appendChild(card);
     });
-    if (pinned.firstChild) m.body.appendChild(pinned); // the month's offer, pinned above the hot spots, which scroll
-    m.body.appendChild(el('h3', 'contract-offers-head', 'Hot spots'));
     m.body.appendChild(cue.wrap);
     m.body.appendChild(cue.more);
     requestAnimationFrame(cue.update);
