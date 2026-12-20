@@ -2453,7 +2453,7 @@ dialog.wizard.contract-offers-dialog { width: min(62rem, calc(100vw - 2rem)); }
 .contract-offer { padding: 0.9rem 1.1rem; }
 .contract-offer-head h3 { margin: 0.1rem 0 0.15rem; font-size: 1.35rem; }
 .contract-offer-tag { font: 700 0.72rem var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); }
-.contract-offer-random { border-color: var(--accent); }
+.contract-offer-random { border-color: var(--accent); background: linear-gradient(225deg, transparent 12.73px, var(--accent) 12.73px 13.73px, transparent 13.73px) top right / 18px 18px no-repeat border-box, var(--panel); } /* the corner's line too */
 .contract-offer-where { margin: 0; font-size: 0.9rem; }
 .contract-offer-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 0.6rem 1.2rem; margin-top: 0.7rem; }
 .contract-offer-side { display: flex; flex-direction: column; align-items: flex-start; gap: 0.2rem; padding-top: 0.6rem; border-top: 1px solid var(--line); }
