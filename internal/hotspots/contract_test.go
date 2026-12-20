@@ -95,3 +95,28 @@ func TestMoney(t *testing.T) {
 		t.Error("maintenance is 500 SP × Scale")
 	}
 }
+
+func TestJumpTransport(t *testing.T) {
+	if got := JumpTransport(2, 1); got != 150 {
+		t.Errorf("2 jumps at Scale 1: %d, want 150", got)
+	}
+	if got := JumpTransport(6, 2); got != 700 {
+		t.Errorf("6 jumps at Scale 2: %d, want 700", got)
+	}
+	var s Steps
+	s = s.Set(Transport, 9) // 100%: the employer pays it all
+	if got := s.TransportShare(700); got != 0 {
+		t.Errorf("100%% transport: share %d, want 0", got)
+	}
+	for _, st := range Terms[4].Steps {
+		if st.Percent == 75 {
+			s = s.Set(Transport, st.Step)
+		}
+	}
+	if got := s.TransportShare(150); got != 38 {
+		t.Errorf("75%% transport of 150: share %d, want 38 (37.5 rounded up)", got)
+	}
+	if TravelMonths(3) != 0 || TravelMonths(4) != 1 || TravelMonths(9) != 2 {
+		t.Error("travel months: every 4 jumps, rounded down")
+	}
+}

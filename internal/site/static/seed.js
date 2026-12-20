@@ -195,7 +195,7 @@
     openDialog(hasSeed && !configured ? 'setup' : 'seed');
   });
 
-  if (!skipped()) {
+  if (!skipped() && !dialog.dataset.quiet) { // a page that needs no account (the star map) doesn't ask
     if (!hasSeed) openDialog('seed');
     else if (!configured) openDialog('setup');
   }

@@ -1,0 +1,152 @@
+package content
+
+import (
+	"fmt"
+	"path/filepath"
+	"regexp"
+	"strings"
+
+	"github.com/davidzech/Battletech/internal/hotspots"
+	"github.com/davidzech/Battletech/internal/starmap"
+)
+
+// The books' hot spots (a Hot Spots campaign's HotSpots.md front matter): each a star system offering ready-made contracts, usually two on opposite sides, with
+// their terms as steps on the Contract Steps Table. Only names and numbers: the books' briefs stay in the books.
+
+// HotSpot is one hot spot of the books.
+type HotSpot struct {
+	ID     string `yaml:"id" json:"id"`
+	Name   string `yaml:"name" json:"name"`
+	Region string `yaml:"region" json:"region"`
+	Pages  string `yaml:"pages" json:"pages"`
+	// System is the star map's name of its system; Planet the place the book names when that differs (a numbered planet, a continent).
+	System    string            `yaml:"system" json:"system"`
+	Planet    string            `yaml:"planet" json:"planet,omitempty"`
+	Terrain   string            `yaml:"terrain" json:"terrain"`
+	Tracks    string            `yaml:"tracks" json:"tracks"`
+	Contracts []HotSpotContract `yaml:"contracts" json:"contracts"`
+}
+
+// HotSpotContract is one of a hot spot's contracts, as the book offers it.
+type HotSpotContract struct {
+	ID       string         `yaml:"id" json:"id"`
+	Name     string         `yaml:"name" json:"name"`
+	Employer string         `yaml:"employer" json:"employer"`
+	Side     string         `yaml:"side" json:"side,omitempty"`
+	Type     string         `yaml:"type" json:"type"`
+	Months   int            `yaml:"months" json:"months"`
+	Terms    hotspots.Steps `yaml:"terms" json:"terms"`
+	Fixed    []string       `yaml:"fixed" json:"fixed,omitempty"`
+	Floor    map[string]int `yaml:"floor" json:"floor,omitempty"`
+	Scale    int            `yaml:"scale" json:"scale,omitempty"`  // a Contract Scale it must be taken at
+	MinBV    int            `yaml:"min_bv" json:"minBV,omitempty"` // the BV of units the command must start it with
+}
+
+// Limits are the contract's nonnegotiable terms and floors.
+func (c HotSpotContract) Limits() hotspots.Limits {
+	return hotspots.Limits{Fixed: c.Fixed, Floor: c.Floor}
+}
+
+// Book is the book a region's hot spots are in.
+func (h HotSpot) Book() string { return "Hot Spots: " + h.Region }
+
+type hotSpotsMeta struct {
+	HotSpots []HotSpot `yaml:"hot_spots"`
+}
+
+var hotSpotID = regexp.MustCompile(`^[a-z0-9_]+$`)
+
+// loadHotSpots reads dir/HotSpots.md (a Hot Spots campaign's) and checks it: unique ids, regions the campaign starts in, systems on the star map, terms on the
+// Steps Table, known limits.
+func (c *Campaign) loadHotSpots(dir string) {
+	var meta hotSpotsMeta
+	if _, err := readMarkdown(filepath.Join(dir, "HotSpots.md"), &meta); err != nil {
+		c.Problems = append(c.Problems, "HotSpots.md: "+err.Error())
+		return
+	}
+	if len(meta.HotSpots) > 0 && !c.HotSpots() {
+		c.Problems = append(c.Problems, "HotSpots.md: hot spots are only for a Hot Spots campaign (kind: "+KindHotSpots+")")
+		return
+	}
+	m, err := starmap.Load()
+	if err != nil {
+		c.Problems = append(c.Problems, "HotSpots.md: cannot read the star map: "+err.Error())
+		return
+	}
+	seen := map[string]bool{}
+	for _, h := range meta.HotSpots {
+		bad := func(f string, a ...any) {
+			c.Problems = append(c.Problems, "HotSpots.md: "+h.Name+": "+fmt.Sprintf(f, a...))
+		}
+		if !hotSpotID.MatchString(h.ID) || seen["h:"+h.ID] {
+			bad("id %q is not lowercase snake_case, or not unique", h.ID)
+			continue
+		}
+		seen["h:"+h.ID] = true
+		region, ok := c.StartRegion(h.Region)
+		if !ok {
+			bad("region %q is not one of start_regions", h.Region)
+			continue
+		}
+		h.Region = region
+		name, ok := m.SystemNamed(h.System)
+		if !ok {
+			bad("%q is not a system on the star map", h.System)
+			continue
+		}
+		h.System = name
+		if len(h.Contracts) == 0 {
+			bad("no contracts")
+			continue
+		}
+		ok = true
+		for _, ct := range h.Contracts {
+			switch {
+			case ct.ID == "" || seen["c:"+ct.ID]:
+				bad("contract id %q is empty or not unique", ct.ID)
+			case strings.TrimSpace(ct.Name) == "" || strings.TrimSpace(ct.Type) == "":
+				bad("contract %s needs a name and a type", ct.ID)
+			case ct.Months < 1:
+				bad("contract %s needs its months", ct.ID)
+			case ct.Scale < 0 || ct.Scale > c.MaxScale:
+				bad("contract %s: scale %d is not 1 to max_scale", ct.ID, ct.Scale)
+			default:
+				if err := ct.Terms.Valid(); err != nil {
+					bad("contract %s: %v", ct.ID, err)
+				} else if err := ct.Limits().Valid(); err != nil {
+					bad("contract %s: %v", ct.ID, err)
+				} else {
+					seen["c:"+ct.ID] = true
+					continue
+				}
+			}
+			ok = false
+		}
+		if ok {
+			c.HotSpotList = append(c.HotSpotList, h)
+		}
+	}
+}
+
+// HotSpotsIn are the hot spots of a region, in the books' order.
+func (c *Campaign) HotSpotsIn(region string) []HotSpot {
+	var out []HotSpot
+	for _, h := range c.HotSpotList {
+		if strings.EqualFold(h.Region, region) {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+// HotSpotContractByID finds a hot spot's contract by its id.
+func (c *Campaign) HotSpotContractByID(id string) (HotSpot, HotSpotContract, bool) {
+	for _, h := range c.HotSpotList {
+		for _, ct := range h.Contracts {
+			if ct.ID == id {
+				return h, ct, true
+			}
+		}
+	}
+	return HotSpot{}, HotSpotContract{}, false
+}

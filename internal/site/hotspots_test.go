@@ -34,6 +34,7 @@ func startCommand(kind, region string, units ...string) url.Values {
 	if region != "" {
 		v.Set("region", region)
 	}
+	v.Set("system", map[string]string{"hinterlands": "Matahari", "draconis reach": "Tybalt"}[strings.ToLower(region)]) // the region's first hiring hall
 	v.Set("faction", "Mercenary")
 	return v
 }
@@ -145,14 +146,14 @@ func TestStartHotSpotsCommand(t *testing.T) {
 		t.Fatalf("start: %d %q", res.StatusCode, res.Header.Get("Location"))
 	}
 	run, ok, err := store.Run(ctx, playthroughID(seed), "hotspots")
-	if err != nil || !ok || run.Standing != (storage.Standing{Scale: 1, Reputation: 1, Location: "Hinterlands", Faction: "Clan Jade Falcon", Month: 3151*12 + 3}) || run.Warchest != 3000 || run.ForceName != "Henshin Tigers" {
+	if err != nil || !ok || run.Standing != (storage.Standing{Scale: 1, Reputation: 1, Location: "Hinterlands", Faction: "Clan Jade Falcon", Month: 3151*12 + 3, System: "Matahari"}) || run.Warchest != 3000 || run.ForceName != "Henshin Tigers" {
 		t.Fatalf("the command: %+v %v %v", run, ok, err)
 	}
 	if h := runHangar(t, store, seed, "hotspots"); len(h.Units) != 2 {
 		t.Errorf("its hangar: %+v", h)
 	}
 	hist, err := store.History(ctx, playthroughID(seed), "hotspots")
-	if err != nil || len(hist) != 1 || hist[0].Text != "Started the command Henshin Tigers (Clan Jade Falcon) in the Hinterlands in April 3151, at Scale 1, Reputation 1, with the named pilots Aiko and Damon and a warchest of 3,000 SP." {
+	if err != nil || len(hist) != 1 || hist[0].Text != "Started the command Henshin Tigers (Clan Jade Falcon) at Kandersteg (Matahari) in the Hinterlands in April 3151, at Scale 1, Reputation 1, with the named pilots Aiko and Damon and a warchest of 3,000 SP." {
 		t.Errorf("its history: %+v %v", hist, err)
 	}
 
@@ -170,7 +171,7 @@ func TestStartHotSpotsCommand(t *testing.T) {
 	if vet.RunID != "2" {
 		vet = runs[1]
 	}
-	if vet.Standing != (storage.Standing{Scale: 3, Reputation: 5, Location: "Draconis Reach", Faction: "Mercenary", Month: 3151*12 + 3, Handicap: true}) || vet.Warchest != 6000 {
+	if vet.Standing != (storage.Standing{Scale: 3, Reputation: 5, Location: "Draconis Reach", Faction: "Mercenary", Month: 3151*12 + 3, Handicap: true, System: "Tybalt"}) || vet.Warchest != 6000 {
 		t.Errorf("the Veteran Command: %+v", vet)
 	}
 	pilots, err := store.Pilots(ctx, playthroughID(seed), vet.Campaign)
@@ -180,7 +181,7 @@ func TestStartHotSpotsCommand(t *testing.T) {
 	if h := runHangar(t, store, seed, vet.Campaign); len(h.Units) != 8 {
 		t.Errorf("its hangar: %d units", len(h.Units))
 	}
-	if hist, _ := store.History(ctx, playthroughID(seed), vet.Campaign); len(hist) != 1 || !strings.HasPrefix(hist[0].Text, "Started the Veteran Command Henshin Tigers (Mercenary) in the Draconis Reach in April 3151, at Scale 3, Reputation 5, with the named pilots Aiko, Damon, Kenji and Mira") ||
+	if hist, _ := store.History(ctx, playthroughID(seed), vet.Campaign); len(hist) != 1 || !strings.HasPrefix(hist[0].Text, "Started the Veteran Command Henshin Tigers (Mercenary) at Tybalt in the Draconis Reach in April 3151, at Scale 3, Reputation 5, with the named pilots Aiko, Damon, Kenji and Mira") ||
 		!strings.HasSuffix(hist[0].Text, "It plays with the handicap rule.") {
 		t.Errorf("its history: %+v", hist)
 	}
@@ -286,7 +287,7 @@ func TestHotSpotsPages(t *testing.T) {
 		t.Fatalf("set the standing: %d", code)
 	}
 	run, _, _ := store.Run(ctx, playthroughID(seed), "hotspots")
-	if run.Standing != (storage.Standing{Scale: 3, Reputation: -2, Location: "Hinterlands", Month: 3151*12 + 3}) {
+	if run.Standing != (storage.Standing{Scale: 3, Reputation: -2, Location: "Hinterlands", Month: 3151*12 + 3, System: "Tybalt"}) {
 		t.Errorf("the standing: %+v", run)
 	}
 	if p := body(t, srv, "/classic/hotspots/1/", cookie); !strings.Contains(p, `src="/classic/hotspots/images/hinterlands-banner.jpg"`) || strings.Contains(p, "draconis-reach-banner") {

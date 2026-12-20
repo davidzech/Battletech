@@ -11,11 +11,11 @@ import (
 
 // Steps are a contract's five terms, each a step (row) on the Contract Steps Table.
 type Steps struct {
-	BasePay   int `json:"base_pay"`
-	Command   int `json:"command"`
-	Salvage   int `json:"salvage"`
-	Support   int `json:"support"`
-	Transport int `json:"transport"`
+	BasePay   int `json:"base_pay" yaml:"base_pay"`
+	Command   int `json:"command" yaml:"command"`
+	Salvage   int `json:"salvage" yaml:"salvage"`
+	Support   int `json:"support" yaml:"support"`
+	Transport int `json:"transport" yaml:"transport"`
 }
 
 // Step is one row a term can take: its number, as the table shows it ("110%", "House"), and its percentage where it has one (Base Pay, Salvage, the
@@ -215,6 +215,55 @@ func Negotiate(offered, agreed Steps, scale, reputation int) (Negotiation, error
 	return n, nil
 }
 
+// Limits are what a contract says of its terms beyond the table (the books' hot spots): terms printed as nonnegotiable, which stay as offered, and terms that
+// "cannot be decreased" below a step.
+type Limits struct {
+	Fixed []string       `json:"fixed,omitempty" yaml:"fixed"`
+	Floor map[string]int `json:"floor,omitempty" yaml:"floor"`
+}
+
+// IsFixed says a term is nonnegotiable.
+func (l Limits) IsFixed(key string) bool {
+	for _, k := range l.Fixed {
+		if k == key {
+			return true
+		}
+	}
+	return false
+}
+
+// Check refuses terms agreed that break the limits.
+func (l Limits) Check(offered, agreed Steps) error {
+	for _, t := range Terms {
+		if l.IsFixed(t.Key) && agreed.Get(t.Key) != offered.Get(t.Key) {
+			return fmt.Errorf("%w: %s is not negotiable", ErrNotNegotiable, t.Name)
+		}
+		if f, ok := l.Floor[t.Key]; ok && agreed.Get(t.Key) < f {
+			st, _ := t.At(t.Nearest(f))
+			return fmt.Errorf("%w: %s can't go below %s", ErrNotNegotiable, t.Name, st.Label)
+		}
+	}
+	return nil
+}
+
+// Valid says the limits name real terms and steps.
+func (l Limits) Valid() error {
+	for _, k := range l.Fixed {
+		if _, ok := TermByKey(k); !ok {
+			return fmt.Errorf("fixed: %q is not a term", k)
+		}
+	}
+	for k, v := range l.Floor {
+		if _, ok := TermByKey(k); !ok {
+			return fmt.Errorf("floor: %q is not a term", k)
+		}
+		if v < 1 || v > MaxStep {
+			return fmt.Errorf("floor: %s %d is not a step", k, v)
+		}
+	}
+	return nil
+}
+
 func plural(n int, one, many string) string {
 	if n == 1 {
 		return one
@@ -237,10 +286,30 @@ func (s Steps) MonthlyBasePay(scale int) int {
 	return s.Percent(BasePay) * BasePayPerScale * scale / 100
 }
 
-// TransportCost is the part of the transport the command pays itself, once, when it signs: the transportation term is the share the employer covers.
-func (s Steps) TransportCost(scale int) int {
-	return TransportPerScale * scale * (100 - s.Percent(Transport)) / 100
+// TransportCost is the part of the generic transport (300 SP × Scale) the command pays itself, once, when it signs: the transportation term is the share the
+// employer covers.
+func (s Steps) TransportCost(scale int) int { return s.TransportShare(TransportPerScale * scale) }
+
+// TransportShare is the command's part of a transport cost: what the transportation term leaves it, rounded up (the book doesn't say; a jump's 50 SP at 75%
+// leaves 12.5).
+func (s Steps) TransportShare(full int) int {
+	return (full*(100-s.Percent(Transport)) + 99) / 100
 }
+
+// Tracking Jumps (optional, p. 26): the transport is the route's, not the generic fee.
+const (
+	JumpTransportBase = 50 // per trip, × Scale
+	JumpTransportEach = 50 // per jump, × Scale
+	JumpsPerMonth     = 4  // every 4 jumps (rounded down) is a month of travel; 3 or fewer take less than a month
+)
+
+// JumpTransport is a trip's full transport cost under Tracking Jumps: (50 SP + 50 SP per jump) × Contract Scale.
+func JumpTransport(jumps, scale int) int {
+	return (JumpTransportBase + JumpTransportEach*jumps) * scale
+}
+
+// TravelMonths is how many months a trip of so many jumps takes: 0 for 3 jumps or fewer (that month is contract time).
+func TravelMonths(jumps int) int { return jumps / JumpsPerMonth }
 
 // Reputation changes at the end of a contract (p. 25, p. 36).
 const (
@@ -248,19 +317,3 @@ const (
 	ReputationBreak        = -3 // breaking a contract
 	ReputationBreakEscaped = -1 // breaking it under the escape clause: the command can field under two-thirds of its Scale's BV
 )
-
-// Contract types (pp. 28-29): not negotiable, a hint at which terms are worth most.
-var ContractTypes = []string{"Raid", "Expedition", "Pirate Hunt", "Garrison", "Cadre", "Invasion", "Retainer"}
-
-// ValidContractType says whether a type is one of ContractTypes, returning its spelling.
-func ValidContractType(s string) (string, bool) {
-	for _, t := range ContractTypes {
-		if strings.EqualFold(strings.TrimSpace(s), t) {
-			return t, true
-		}
-	}
-	return "", false
-}
-
-// MaxContractMonths is the longest contract the site takes (the book's run from 1 to 12 months).
-const MaxContractMonths = 36

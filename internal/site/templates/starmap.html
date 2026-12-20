@@ -1,0 +1,33 @@
+{{define "content"}}{{with .StarMap}}<section class="starmap" id="starmap" data-src="{{.DataURL}}" data-era="{{.Era}}" data-emblems="{{.Emblems}}" aria-label="Star map">
+  <canvas id="starmap-canvas" role="img" aria-label="Map of the Inner Sphere's star systems and the factions' territories"></canvas>
+  <div class="starmap-bar">
+    <div class="starmap-search">
+      <input id="starmap-search" type="search" placeholder="Find a system" autocomplete="off" spellcheck="false" aria-label="Find a system" aria-autocomplete="list" aria-controls="starmap-results" aria-expanded="false" role="combobox">
+      <ul id="starmap-results" class="starmap-results" role="listbox" hidden></ul>
+    </div>
+    <label class="starmap-era"><span>Year</span>
+      <select id="starmap-era" aria-label="Year">{{range .Eras}}<option value="{{.Key}}"{{if eq .Key $.StarMap.Era}} selected{{end}}>{{.Key}} · {{.Name}}</option>{{end}}</select>
+    </label>
+  </div>
+  <aside class="starmap-panel" id="starmap-panel" aria-live="polite">
+    <div id="starmap-system" hidden></div>
+    <div class="starmap-route" id="starmap-route">
+      <h2>Jump route</h2>
+      <div class="starmap-route-ends">
+        <div class="starmap-search"><input id="starmap-from" type="search" placeholder="From" autocomplete="off" spellcheck="false" aria-label="Route from" role="combobox" aria-autocomplete="list" aria-expanded="false"><ul class="starmap-results" role="listbox" hidden></ul></div>
+        <div class="starmap-search"><input id="starmap-to" type="search" placeholder="To" autocomplete="off" spellcheck="false" aria-label="Route to" role="combobox" aria-autocomplete="list" aria-expanded="false"><ul class="starmap-results" role="listbox" hidden></ul></div>
+      </div>
+      <div id="starmap-route-result"></div>
+    </div>
+  </aside>
+  <div class="starmap-zoom" role="group" aria-label="Zoom">
+    <button type="button" id="starmap-zoom-in" aria-label="Zoom in">+</button>
+    <button type="button" id="starmap-zoom-out" aria-label="Zoom out">−</button>
+    <button type="button" id="starmap-fit" aria-label="Show the Inner Sphere">⌂</button>
+  </div>
+  <p class="starmap-credit">Systems and borders: <a href="https://github.com/sarna-net/sarna-maps" target="_blank" rel="noopener noreferrer">Sarna Unified Cartography Kit</a> {{.Version}}, by the <a href="https://www.sarna.net" target="_blank" rel="noopener noreferrer">Sarna.net</a> community.</p>
+  <p class="starmap-loading" id="starmap-loading">Loading the map&hellip;</p>
+</section>
+<script src="/static/delaunator.min.js" defer></script>
+<script src="/static/starmap.js" defer></script>
+{{end}}{{end}}

@@ -99,7 +99,11 @@
   var maxPilots = Math.max(basePilots, veteran ? veteran.namedPilots : 0);
   // ...and in one of the campaign's regions (data-regions), asked for when there are several.
   var regions = JSON.parse(wiz.dataset.regions || 'null') || [];
-  var asksRegion = regions.length > 1;
+  // ...and, on that step, starts at one of the region's hiring halls (data-start-systems: [{system, name, region, note}]; the star map's name is what is
+  // sent), and may play with the optional Tracking Jumps rule (paying for each jump to a contract).
+  var startSystems = JSON.parse(wiz.dataset.startSystems || 'null') || [];
+  var jumps = false, system = '';
+  var asksRegion = regions.length > 1 || startSystems.length > 0;
   var region = regions.length === 1 ? regions[0] : '';
   // ...and of a faction (data-factions: [{name, era, regions, icon}], rows with their emblems of those of the region it starts in, the book's backgrounds,
   // or with its box ticked of both books) whose units its purchases offer, or Custom (every unit of the campaign's era, data-era).
@@ -246,9 +250,26 @@
     body.textContent = '';
     body.appendChild(el('p', 'muted', 'Choose the region your command starts in and takes its first contract. You can move to another later by paying for the jumps.'));
     optionRows('wiz-region', 'Starting region', regions.map(function (name) { return { name: name, sub: 'Hot Spots: ' + name }; }), region, function (name) {
-      region = name; updateNext(); saveState();
+      region = name;
+      if (system && !regionSystems().some(function (s) { return s.system === system; })) system = '';
+      renderRegionStep(); updateNext(); saveState();
     });
+    if (!startSystems.length) return;
+    if (region) {
+      body.appendChild(el('p', 'muted wiz-system-head', 'The hiring hall your command starts at:'));
+      optionRows('wiz-system', 'Starting system', regionSystems().map(function (s) {
+        return { name: s.system, label: s.name || s.system, sub: (s.note || '') + (s.name && s.name !== s.system ? (s.note ? ' \u00b7 ' : '') + s.system + ' on the star map' : '') };
+      }), system, function (name) { system = name; updateNext(); saveState(); });
+    }
+    var box = el('label', 'check themed-check wiz-jumps');
+    var tick = document.createElement('input');
+    tick.type = 'checkbox'; tick.className = 'themed-box'; tick.id = 'wiz-jumps'; tick.checked = jumps;
+    tick.addEventListener('change', function () { jumps = tick.checked; saveState(); });
+    box.appendChild(tick);
+    box.appendChild(el('span', null, 'Track jumps (optional rule): pay for each jump on the star map to a contract, instead of the flat transport.'));
+    body.appendChild(box);
   }
+  function regionSystems() { return startSystems.filter(function (s) { return s.region === region; }); }
 
   // optionRows puts a choice of one as rows (an emblem when given, a name and a line under it) in a list that scrolls on its own (Dom.scrollCue), so a
   // long list keeps the dialog's height; onPick gets the name picked.
@@ -851,7 +872,7 @@
   function problem() { return problemAt(step); }
   function problemAt(step) {
     if (step === 0) return forceName.trim() ? '' : 'Name your force.';
-    if (step === regionStep) return region ? '' : 'Choose where your command starts.';
+    if (step === regionStep) return !region ? 'Choose where your command starts.' : startSystems.length && !system ? 'Choose the hiring hall your command starts at.' : '';
     if (step === factionStep) return faction && factionOffered() ? '' : 'Choose your faction, or Custom.';
     if (step === commandStep) return command ? '' : 'Choose the kind of command.';
     if (step === playersStep) return '';
@@ -882,6 +903,8 @@
     if (asksCommand) parts.push('command=' + command);
     if (handicap) parts.push('handicap=1');
     if (region) parts.push('region=' + encodeURIComponent(region));
+    if (system) parts.push('system=' + encodeURIComponent(system));
+    if (jumps) parts.push('jumps=1');
     if (faction) parts.push('faction=' + encodeURIComponent(faction));
     if (hangarMode === 'build') picks.forEach(function (u) { parts.push('unit=' + encodeURIComponent(u.unit)); });
     else parts.push('hangar=' + encodeURIComponent(canonicalHangar(hangar) || hangar.trim()));
@@ -920,7 +943,7 @@
   document.addEventListener('visibilitychange', function () { if (!document.hidden) comingBack(); });
 
   // ---- The wizard in the URL (#start=...)
-  // { v: 1, s: step, f: force name, n: players, c: a Hot Spots command's kind ('standard' or 'veteran'), hc: 1 when it plays with the handicap rule, r: its region, fa: its faction, ar: 1 when it offers both books' backgrounds, p: [{ n: name, i: portrait, a: [SP per ladder, in the ladders' order], e: [Edge abilities], h: a Veteran's pilot's share }], m: 'b' (build) or
+  // { v: 1, s: step, f: force name, n: players, c: a Hot Spots command's kind ('standard' or 'veteran'), hc: 1 when it plays with the handicap rule, r: its region, tj: 1 when it tracks jumps, sy: the system it starts at, fa: its faction, ar: 1 when it offers both books' backgrounds, p: [{ n: name, i: portrait, a: [SP per ladder, in the ladders' order], e: [Edge abilities], h: a Veteran's pilot's share }], m: 'b' (build) or
   // 'l' (link), u: [[unit ID, how many], ...] (the picks in order, runs of one ID counted), l: the link, q: the search's query, all: 1 when the faction box is
   // unticked }.
   function encode(o) { return btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
@@ -938,6 +961,8 @@
     if (asksCommand && command) o.c = command;
     if (handicap) o.hc = 1;
     if (asksRegion && region) o.r = region;
+    if (jumps) o.tj = 1;
+    if (system) o.sy = system;
     if (asksFaction && faction) o.fa = faction;
     if (anyRegion) o.ar = 1;
     o.p = pilots.map(function (p) {
@@ -976,6 +1001,8 @@
     if (asksCommand) command = d.c === 'standard' || d.c === 'veteran' ? d.c : '';
     handicap = handicapOption && !!d.hc;
     if (asksRegion) region = regions.indexOf(d.r) >= 0 ? d.r : '';
+    jumps = startSystems.length > 0 && !!d.tj;
+    system = regionSystems().some(function (s) { return s.system === d.sy; }) ? d.sy : '';
     anyRegion = !!d.ar;
     if (asksFaction) faction = d.fa === 'Custom' || factions.some(function (f) { return f.name === d.fa; }) ? d.fa : '';
     var saved = Array.isArray(d.p) ? d.p : [];

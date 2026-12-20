@@ -40,6 +40,22 @@ func TestHotSpotsCampaign(t *testing.T) {
 		c.RegionBannerURL("Periphery") != "" {
 		t.Errorf("region banners: %v", c.RegionBanners)
 	}
+	// The optional Tracking Jumps rule starts a command at one of its region's hiring halls, named as the star map names them.
+	if !c.TrackingJumps() || len(c.StartSystems) != 3 {
+		t.Errorf("start systems %+v", c.StartSystems)
+	}
+	if s, ok := c.StartSystem("hinterlands", "matahari"); !ok || s.Label() != "Kandersteg (Matahari)" || s.System != "Matahari" {
+		t.Errorf("Kandersteg: %+v %v", s, ok)
+	}
+	if s, ok := c.StartSystem("Draconis Reach", "Tybalt"); !ok || s.Label() != "Tybalt" {
+		t.Errorf("Tybalt: %+v %v", s, ok)
+	}
+	if _, ok := c.StartSystem("Hinterlands", "Tybalt"); ok {
+		t.Error("Tybalt is not a Hinterlands start")
+	}
+	if c.SystemLabel("Matahari") != "Kandersteg (Matahari)" || c.SystemLabel("Galatea") != "Galatea" {
+		t.Error("system labels")
+	}
 	if r, ok := c.StartRegion(" hinterlands "); !ok || r != "Hinterlands" {
 		t.Errorf("a region is found whatever its case: %q %v", r, ok)
 	}
@@ -147,6 +163,8 @@ func TestHotSpotsSettingsAreChecked(t *testing.T) {
 	mk("vetkey", "---\nkind: hot_spots\nmax_scale: 3\nstart_regions: [Galatea]\nveteran: {scale: 3, edge: 2}\n---\n", false)
 	mk("narrativevet", "---\nstart_date: 3151-04\n---\n", true)
 	mk("empty", "---\nmin_players: 1\n---\n", false)
+	mk("systems", "---\nkind: hot_spots\nmax_scale: 1\nstart_regions: [Galatea]\nstart_systems: [{system: Atlantis, region: Galatea}, {system: Tybalt, region: Terra}, {system: galatea, region: galatea}, {system: Galatea, region: Galatea}, {system: Galatea, region: Galatea, hall: B}]\n---\n", false)
+	mk("narrativesystems", "---\nstart_systems: [{system: Galatea, region: Galatea}]\n---\n", true)
 	lib := Library{Root: root}
 	problem := func(slug, want string) {
 		t.Helper()
@@ -173,6 +191,11 @@ func TestHotSpotsSettingsAreChecked(t *testing.T) {
 	problem("vetpool", "pilot_sp that named_pilots can share")
 	problem("vetkey", "field edge not found")
 	problem("narrativevet", "only for a Hot Spots campaign")
+	problem("systems", `start_systems: "Atlantis" is not a system on the star map`)
+	problem("systems", `start_systems: Tybalt is in "Terra", which is not one of start_regions`)
+	problem("systems", "start_systems lists Galatea more than once")
+	problem("systems", "field hall not found")
+	problem("narrativesystems", "only for a Hot Spots campaign")
 	for _, slug := range []string{"veteran", "vetpool"} {
 		if c, _ := lib.Campaign(slug); c.Veteran != nil {
 			t.Errorf("%s: a Veteran Command with a problem isn't offered", slug)

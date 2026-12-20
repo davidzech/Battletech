@@ -13,15 +13,32 @@
 {{end}}{{if not .Seed}}<p class="muted">Choose a seed (top right) to track your progress through this campaign.</p>
 {{else if not .Play.Configured}}<p class="muted">Name your account (top right) to start this campaign.</p>
 {{else if .Run.Started}}<section class="mekbay overview" id="force-overview" data-manage-url="{{.Campaign.Base}}manage/" data-campaign="{{.Campaign.Key}}" data-pilots="{{.PilotsJSON}}" data-abilities="{{.Abilities}}">
-<div class="overview-head"><h2>{{.Run.ForceLabel}}</h2>{{if .Campaign.HotSpots}}<span class="overview-warchest overview-standing" id="overview-standing">Scale <b>{{.Run.Scale}}</b> &middot; Reputation <b>{{.Run.Reputation}}</b>{{with .MonthText}} &middot; <b>{{.}}</b>{{end}}</span>{{end}}<span class="overview-warchest">Warchest <b>{{.Run.WarchestText}} SP</b></span></div>
+<div class="overview-head"><h2>{{.Run.ForceLabel}}</h2>{{if .Campaign.HotSpots}}<span class="overview-warchest overview-standing" id="overview-standing">Scale <b>{{.Run.Scale}}</b> &middot; Reputation <b>{{.Run.Reputation}}</b>{{with .MonthText}} &middot; <b>{{.}}</b>{{end}}{{with .SystemLabel}} &middot; at <a id="overview-system" href="{{$.StarMapURL}}">{{.}}</a>{{end}}</span>{{end}}<span class="overview-warchest">Warchest <b>{{.Run.WarchestText}} SP</b></span></div>
 <ul class="roster">
 {{range .Pilots}}{{if not .Fallen}}<li class="roster-pilot" data-name="{{.Name}}" data-pilot-id="{{.ID}}"><img src="{{.PortraitURL}}" alt="" width="72" height="72"><div class="roster-name"><b>{{.Name}}</b><span>{{if .Rank}}{{.Rank}} &middot; {{end}}{{.Earned}} SP earned</span></div><div class="stat-boxes"><div class="stat-box"><span class="stat-label">Gunnery</span><span class="stat-value">{{.Gunnery}}</span></div><div class="stat-box"><span class="stat-label">Piloting</span><span class="stat-value">{{.Piloting}}</span></div><div class="stat-box"><span class="stat-label">Edge</span><span class="stat-value">{{.EdgeTokens}}</span></div><div class="stat-box"><span class="stat-label">Abilities</span><span class="stat-value">{{.Abilities}}</span></div></div></li>
 {{end}}{{end}}</ul>
 <div id="force-units" class="force-units" aria-live="polite" data-hangar="{{.ForceJSON}}"><p class="muted">Reading your hangar&hellip;</p></div>
 {{if not .Campaign.HotSpots}}{{template "keywords" .}}{{end}}
-<p class="downloads"><a class="button" href="{{.Campaign.Base}}manage/">Manage force</a></p>
+<p class="downloads"><a class="button" href="{{.Campaign.Base}}manage/">Manage force</a>{{if and .Campaign.HotSpots (not .InlineStarMap)}} <a class="button button-outline" id="starmap-link" href="{{.StarMapURL}}">Star map</a>{{end}}</p>
 </section>
-{{with .ContractsJSON}}<section class="contracts" id="hotspots-contract" aria-labelledby="contract-title" data-campaign="{{$.Campaign.Key}}" data-contracts="{{.}}"><h2 id="contract-title">Contract</h2><p class="muted">Loading the contract&hellip;</p></section>
+{{with .InlineStarMap}}<section class="starmap-block" aria-labelledby="starmap-inline-title"><div class="starmap-block-head"><h2 id="starmap-inline-title">Location: {{.HereLabel}}</h2><a class="button button-outline" id="starmap-link" href="{{.Full}}">Open star map</a></div>
+<div class="starmap starmap-inline" id="starmap" data-inline="1" data-src="{{.DataURL}}" data-era="{{.Era}}" data-here="{{.Here}}" data-force="{{.Force}}" data-full="{{.Full}}" data-emblems="{{.Emblems}}">
+  <canvas id="starmap-canvas" role="img" aria-label="{{.Force}} at {{.HereLabel}} on the star map"></canvas>
+  <div class="target-frame" aria-hidden="true"></div>
+  <aside class="starmap-panel" aria-live="polite"><div id="starmap-system" hidden></div></aside>
+  <div class="starmap-zoom" role="group" aria-label="Zoom">
+    <button type="button" id="starmap-zoom-in" aria-label="Zoom in">+</button>
+    <button type="button" id="starmap-zoom-out" aria-label="Zoom out">−</button>
+    <button type="button" id="starmap-fit" aria-label="Back to {{.HereLabel}}">⌂</button>
+  </div>
+  {{with .Date}}<p class="starmap-date" id="starmap-date"><span>Date</span> <b>{{.}}</b></p>{{end}}
+  <p class="starmap-loading" id="starmap-loading">Loading the map&hellip;</p>
+</div>
+{{if .Assumed}}<p class="muted starmap-assumed">Your command was started before systems were kept, so it is taken to be at its region&rsquo;s hiring hall. Set where it is in <a href="{{$.Campaign.Base}}manage/">Manage</a>&rsquo;s Advanced Management.</p>{{end}}
+</section>
+<script src="/static/delaunator.min.js" defer></script>
+<script src="/static/starmap.js" defer></script>
+{{end}}{{with .ContractsJSON}}<section class="contracts" id="hotspots-contract" aria-labelledby="contract-title" data-campaign="{{$.Campaign.Key}}" data-contracts="{{.}}"><h2 id="contract-title">Contract</h2><p class="muted">Loading the contract&hellip;</p></section>
 <script src="/static/contracts.js" defer></script>
 {{end}}<script src="/static/mechrow.js" defer></script>
 <script src="/static/unitcard.js" defer></script>

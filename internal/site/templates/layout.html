@@ -22,10 +22,10 @@
   {{if and .Campaign .Run.Started (not .OnManagePage)}}<a class="chip manage-chip" href="{{.Campaign.Base}}manage/">Manage Force</a>{{end}}
   <button id="seed-btn" type="button" class="chip account-chip" aria-haspopup="dialog"><svg class="account-icon" viewBox="3 3 18 18.5" width="16" height="16" fill="currentColor" aria-hidden="true"><circle cx="12" cy="7.5" r="4.5"/><path d="M3 21.5c0-5 4-8.5 9-8.5s9 3.5 9 8.5z"/></svg>{{if not .Seed}}Set seed{{else if not .Play.Configured}}Finish setup{{else}}<span class="account">{{.Play.AccountName}}</span>{{end}}</button>
 </header>
-<main>
+<main{{if .Full}} class="full"{{end}}>
 {{template "content" .}}
 </main>
-<dialog id="seed-dialog" aria-labelledby="seed-title" data-seed="{{.Seed}}" data-configured="{{if .Play.Configured}}1{{end}}">
+<dialog id="seed-dialog" aria-labelledby="seed-title" data-seed="{{.Seed}}"{{if .StarMap}} data-quiet="1"{{end}} data-configured="{{if .Play.Configured}}1{{end}}">
   <form id="seed-form" autocomplete="off" novalidate>
     <h2 id="seed-title">{{if .Seed}}Your seed{{else}}Choose a seed{{end}}</h2>
     <p>Your seed is the key to your campaign progress: anyone who has it can see and change your playthrough, so keep it somewhere safe. Enter the same seed on another device to continue there{{if .Discord}}, or sign in with Discord there{{end}}.</p>

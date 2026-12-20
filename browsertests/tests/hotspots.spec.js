@@ -7,7 +7,8 @@ test('starts a Hot Spots Veteran Command in a region', async ({ page }) => {
   await page.goto('/');
   const section = page.locator('#hotspots-campaigns');
   await expect(page.locator('h2.section-title').last()).toHaveText('Hot Spots');
-  await expect(section.locator('.card')).toHaveCount(1);
+  await expect(section.locator('.card')).toHaveCount(2); // the campaign, and the star map
+  await expect(section.locator('.card').last()).toHaveAttribute('href', '/starmap/');
   await section.getByRole('link', { name: /Hot Spots Mercenaries Campaign/ }).click();
   await expect(page).toHaveURL(/\/classic\/hotspots\/$/);
   await expect(page.locator('#preview-open')).toHaveCount(0); // nothing to preview: the campaign has no path
@@ -23,8 +24,20 @@ test('starts a Hot Spots Veteran Command in a region', async ({ page }) => {
   await expect(wiz.locator('#wiz-title')).toHaveText('Where do you start?');
   await expect(next).toBeDisabled();
   await expect(wiz.locator('#wiz-region .option-row b')).toHaveText(['Hinterlands', 'Draconis Reach']);
+  await wiz.getByRole('radio', { name: /Draconis Reach/ }).click();
+  // It starts at one of the region's hiring halls, which must be chosen.
+  await expect(next).toBeDisabled();
+  await expect(wiz.locator('#wiz-system .option-row b')).toHaveText(['Tybalt', 'Proserpina']);
+  await wiz.getByRole('radio', { name: /Proserpina/ }).click();
+  await expect(next).toBeEnabled();
+  // Another region offers its own halls; the one chosen is dropped.
   await wiz.getByRole('radio', { name: /Hinterlands/ }).click();
   await expect(wiz.getByRole('radio', { name: /Hinterlands/ })).toHaveAttribute('aria-checked', 'true');
+  await expect(wiz.locator('#wiz-system .option-row b')).toHaveText(['Kandersteg']);
+  await expect(wiz.locator('#wiz-system .option-row')).toContainText('Matahari on the star map');
+  await expect(next).toBeDisabled();
+  await wiz.locator('#wiz-jumps').check(); // the optional Tracking Jumps rule
+  await wiz.getByRole('radio', { name: /Kandersteg/ }).click();
   await next.click();
 
   // Its faction, or Custom, from rows (with emblems) of the backgrounds of the starting region's book; the box offers both books'.
@@ -118,7 +131,28 @@ test('starts a Hot Spots Veteran Command in a region', async ({ page }) => {
 
   await expect(page).toHaveURL(/\/classic\/hotspots\/1\/$/);
   await expect(page.locator('#force-overview h2')).toHaveText('Henshin Tigers');
-  await expect(page.locator('#overview-standing')).toHaveText('Scale 3 · Reputation 5 · April 3151'); // the region is the title's and the banner's
+  await expect(page.locator('#overview-standing')).toHaveText('Scale 3 · Reputation 5 · April 3151 · at Kandersteg (Matahari)'); // the region is the title's and the banner's
+  await expect(page.locator('#overview-system')).toHaveAttribute('href', '/starmap/?era=3151&sys=Matahari');
+  // Between the force and its contract, a star map centred on Kandersteg; a plain wheel scrolls the page, and a click on a system selects it in place, with a card that opens the full map there.
+  const map = page.locator('#starmap');
+  await expect(map).toHaveAttribute('data-ready', '1');
+  await expect(page.locator('#starmap-inline-title')).toHaveText('Location: Kandersteg (Matahari)');
+  await map.scrollIntoViewIfNeeded();
+  const box = await map.boundingBox();
+  const before = await page.evaluate(() => window.scrollY);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, 150);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(before);
+  const at = await map.boundingBox();
+  await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2); // Matahari is at the centre
+  const card = page.locator('#starmap-system');
+  await expect(card.locator('h2')).toHaveText('Matahari');
+  await expect(card).toContainText('You are here');
+  await expect(page).toHaveURL(/\/classic\/hotspots\/[^/]+\/$/); // still on the force's page
+  await card.getByRole('link', { name: 'Open on the star map' }).click();
+  await expect(page).toHaveURL(/\/starmap\/\?era=3151&sys=Matahari$/);
+  await expect(page.locator('#starmap-system h2')).toHaveText('Matahari');
+  await page.goBack();
   await expect(page.locator('.page-head .page-banner')).toHaveAttribute('src', '/classic/hotspots/images/hinterlands-banner.jpg');
   await expect(page.locator('.overview-warchest').last()).toContainText('6,000 SP');
   await expect(page.locator('h2', { hasText: 'Scenarios' })).toHaveCount(0);
@@ -134,27 +168,46 @@ async function slide(locator, value) {
   await locator.evaluate((e, v) => { e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); }, String(value));
 }
 
-// A command's contract life cycle on its force page (contracts.js): Sign contract negotiates the terms as they are set (one step per Scale, sacrifices, then
-// Reputation), Next month pays maintenance and collects Base Pay, End contract records a victory, and the contract moves to the earlier ones.
+// A command's contract life cycle on its force page (contracts.js): Find a contract shows the contracts on offer as cards in a dialog (the hall's random
+// offer first, then the region's hot spots); Negotiate opens Sign contract on a contract's offered terms, negotiated as they are set (one step per Scale, sacrifices, then Reputation); Next month
+// pays maintenance and collects Base Pay, End contract records a victory, the contract moves to the earlier ones and its hot spot is greyed.
 test('signs a contract, moves on a month and ends it in victory', async ({ page }) => {
   await newAccount(page, 'Arthur');
   const start = await page.request.post('/api/campaign/start', { form: {
-    campaign: 'hotspots', force_name: 'Henshin Tigers', command: 'standard', region: 'Draconis Reach', faction: 'Mercenary', unit: 'BMKoshi_E', players: '1',
+    campaign: 'hotspots', force_name: 'Henshin Tigers', command: 'standard', region: 'Draconis Reach', system: 'Tybalt', faction: 'Mercenary', unit: 'BMKoshi_E', players: '1',
     pilot0_name: 'Aiko', pilot0_gunnery: '90', pilot0_edge_tokens: '60', pilot1_name: 'Damon', pilot1_gunnery: '90', pilot1_edge_tokens: '60',
   } });
   expect(start.ok()).toBeTruthy();
   await page.goto('/classic/hotspots/1/');
   const box = page.locator('#hotspots-contract');
-  await expect(box.locator('.contract-month')).toContainText('April 3151');
+  await expect(page.locator('#starmap-date')).toHaveText('Date April 3151'); // the campaign month, over the map's corner
   await expect(box).toContainText('No contract in force.');
+  // Find a contract, beside Next month, opens the cards: Tybalt's random offer first, then the Draconis Reach's hot spots, none of the Hinterlands'.
+  const finder = page.locator('dialog.contract-offers-dialog');
+  await box.locator('#contract-find').click();
+  const offers = finder.locator('#contract-offers .contract-offer');
+  await expect(offers.first()).toHaveClass(/contract-offer-random/);
+  await expect(offers.first().locator('.contract-offer-tag')).toHaveText('Random contract');
+  await expect(offers.first()).toContainText('Dobless Information Services, Tybalt hiring hall');
+  const leBlanc = finder.locator('.contract-offer[data-offer="le_blanc"]');
+  await expect(leBlanc.locator('h3')).toHaveText('Le Blanc');
+  await expect(leBlanc.locator('.contract-offer-side')).toHaveCount(2);
+  await expect(leBlanc).toContainText('Base Pay 100% · Command Liaison · Salvage Exchange · Support Battle/10% · Transportation 50%');
+  await expect(finder.locator('.contract-offer[data-offer="alyina"]')).toHaveCount(0);
+  // Dahar Garrison's Command isn't negotiable: its slider is fixed. Negotiate swaps the list for the Sign dialog.
+  await finder.locator('[data-contract="105112A"]').click();
+  await expect(finder).toHaveCount(0);
+  let dlg = page.locator('dialog.contract-sign');
+  await expect(dlg.locator('#agreed-command')).toBeDisabled();
+  await dlg.getByRole('button', { name: 'Cancel' }).click();
+  await box.locator('#contract-find').click();
 
-  await box.locator('#contract-sign').click();
-  const dlg = page.locator('dialog.contract-sign');
+  await leBlanc.locator('[data-contract="124704A"]').click();
+  dlg = page.locator('dialog.contract-sign');
+  await expect(dlg.locator('h2')).toHaveText('Sign Operation Sundown');
+  await expect(dlg.locator('#contract-trip')).toHaveText('The command moves to Le Blanc.'); // no Tracking Jumps: the generic transport
+  await expect(dlg.locator('#offered-salvage')).toHaveText('Exchange');
   const sign = dlg.getByRole('button', { name: 'Sign contract' });
-  await expect(sign).toBeDisabled(); // no name or type yet
-  await dlg.locator('#contract-name').fill('Operation Sundown');
-  await dlg.locator('#contract-employer').fill('Federated Suns');
-  await dlg.locator('#contract-kind').selectOption('Raid');
   // The pool: Reputation 1 at Scale 1, nothing given up yet.
   const power = dlg.locator('#contract-power .contract-power-left');
   await expect(power).toHaveText('1 of 1 step to raise left');
@@ -166,66 +219,105 @@ test('signs a contract, moves on a month and ends it in victory', async ({ page 
   await expect(basePay).toHaveValue('8');
   await expect(power).toHaveText('0 of 1 step to raise left');
   await expect(dlg.locator('.contract-term', { hasText: 'Base Pay' })).toContainText('110%+1');
-  // At Scale 2: Support down 2 steps (Straight/100% to /80%) pays for Salvage up 1; Salvage can't go further, out of power.
+  // At Scale 2: Support down 2 steps (Battle/10% to Straight/90%) pays for Salvage up 1; Salvage can't go further, out of power.
   await dlg.locator('#contract-scale').selectOption('2');
   await expect(power).toHaveText('0 of 1 step to raise left'); // Reputation 1 is all there is (the cap, 2 × Scale, is 4), spent on Base Pay
-  await slide(dlg.locator('#agreed-salvage'), 10);
-  await expect(dlg.locator('#agreed-salvage')).toHaveValue('8'); // nothing left after Base Pay
+  await slide(dlg.locator('#agreed-salvage'), 6);
+  await expect(dlg.locator('#agreed-salvage')).toHaveValue('3'); // nothing left after Base Pay
   // The yellow tail stays at the knob, not where the drag went.
   expect(await dlg.locator('#agreed-salvage').evaluate((e) => e.style.getPropertyValue('--val'))).toBe(await dlg.locator('#agreed-salvage').evaluate((e) => String((e.value - e.min) / (e.max - e.min))));
-  await slide(dlg.locator('#agreed-support'), 6);
+  await slide(dlg.locator('#agreed-support'), 7);
   await expect(power).toHaveText('1 of 2 steps to raise left');
-  await slide(dlg.locator('#agreed-salvage'), 10);
-  await expect(dlg.locator('#agreed-salvage')).toHaveValue('9'); // stopped where the power ran out
+  await slide(dlg.locator('#agreed-salvage'), 6);
+  await expect(dlg.locator('#agreed-salvage')).toHaveValue('4'); // stopped where the power ran out
   await expect(power).toHaveText('0 of 2 steps to raise left');
-  // Dragged down with the mouse across Command's dashes, the step only ever comes down (it once bounced between Liaison and Independent).
+  // Dragged down with the mouse from Liaison across Command's dashes, the step only ever comes down (it once bounced between steps).
   const command = dlg.locator('#agreed-command');
+  await command.scrollIntoViewIfNeeded();
   const cb = await command.boundingBox();
-  await page.mouse.move(cb.x + cb.width - 8, cb.y + cb.height / 2);
+  const from = cb.x + 8 + (cb.width - 16) * (8 - 3) / (11 - 3);
+  await page.mouse.move(from, cb.y + cb.height / 2);
   await page.mouse.down();
   const seen = [];
   for (let i = 1; i <= 30; i++) {
-    await page.mouse.move(cb.x + cb.width - 8 - i * (cb.width * 0.6) / 30, cb.y + cb.height / 2);
+    await page.mouse.move(from - i * (from - cb.x) / 30, cb.y + cb.height / 2);
     seen.push(+(await command.inputValue()));
   }
   await page.mouse.up();
   expect(seen.every((v, i) => i === 0 || v <= seen[i - 1])).toBeTruthy();
-  expect(seen[seen.length - 1]).toBe(7); // House
-  await slide(command, 11);
-  // Command: Independent (11) pulled onto the dash next to it (10) stays; onto the one by Liaison (9), it is Liaison (8): 3 steps, the odd one paying for nothing.
-  await slide(dlg.locator('#agreed-command'), 10);
-  await expect(dlg.locator('#agreed-command')).toHaveValue('11');
-  await slide(dlg.locator('#agreed-command'), 9);
-  await expect(dlg.locator('#agreed-command')).toHaveValue('8');
-  await expect(dlg.locator('.contract-term', { hasText: 'Command' })).toContainText('Liaison−3');
+  expect(seen[seen.length - 1]).toBe(3); // Integrated
+  await expect(dlg.locator('.contract-term', { hasText: 'Command' })).toContainText('Integrated−5');
   await expect(power).toHaveText('1 of 3 steps to raise left'); // a second sacrifice
-  await slide(dlg.locator('#agreed-command'), 11); // back to its offer
+  await slide(command, 8); // back to its offer
   await expect(power).toHaveText('0 of 2 steps to raise left');
-  // Transport covered in full; April's maintenance (1,000) and Base Pay (1,100).
-  await expect(dlg.locator('#contract-money')).toContainText('3,000 → 3,100 SP');
+  // Half the transport (300); April's maintenance (1,000) and Base Pay (1,100).
+  await expect(dlg.locator('#contract-money')).toContainText('3,000 → 2,800 SP');
   await sign.click();
 
   await expect(box.locator('#contract-active .contract-name')).toHaveText('Operation Sundown');
   await expect(box.locator('#contract-active')).toContainText('Month 1 of 3');
   await expect(box.locator('#contract-active .contract-terms')).toContainText('110% (offered 100%)');
-  await expect(page.locator('.overview-warchest').last()).toContainText('3,100 SP');
+  await expect(box.locator('#contract-active .contract-trip')).toHaveText('On Le Blanc (from Tybalt)');
+  await expect(page.locator('#starmap-inline-title')).toHaveText('Location: Le Blanc');
+  await expect(page.locator('.overview-warchest').last()).toContainText('2,800 SP');
+  await expect(box.locator('#contract-find')).toHaveCount(0); // no offers while under contract
 
   await box.locator('#contract-next').click();
   const confirm = page.locator('dialog.confirm-dialog');
   await expect(confirm.locator('#confirm-title')).toHaveText('Move on to May 3151?');
-  await expect(confirm).toContainText('3,100 → 3,200 SP');
+  await expect(confirm).toContainText('2,800 → 2,900 SP');
   await confirm.getByRole('button', { name: 'Next month' }).click();
   await expect(box.locator('#contract-active')).toContainText('Month 2 of 3');
-  await expect(box.locator('.contract-month')).toContainText('May 3151');
+  await expect(page.locator('#starmap-date')).toHaveText('Date May 3151');
 
   await box.locator('#contract-end').click();
   const end = page.locator('dialog.contract-dialog');
   await expect(end).toContainText('still has 1 month to run');
   await end.getByRole('radio', { name: /Victory/ }).check();
+  await expect(end.locator('#contract-return')).toBeChecked(); // signed at Tybalt's hiring hall: the trip back is included
   await end.getByRole('button', { name: 'End contract' }).click();
   await expect(box).toContainText('No contract in force.');
+  await expect(page.locator('#starmap-inline-title')).toHaveText('Location: Tybalt');
   await expect(box.locator('#contract-past li')).toHaveCount(1);
   await expect(box.locator('#contract-past li')).toContainText('Operation Sundown');
   await expect(box.locator('#contract-past .outcome-victory')).toHaveText('Victory');
   await expect(page.locator('#overview-standing')).toContainText('Reputation 2');
+  // Le Blanc is done: greyed, with what came of it, and no Negotiate.
+  await box.locator('#contract-find').click();
+  await expect(leBlanc).toHaveClass(/done/);
+  await expect(leBlanc.locator('.contract-offer-done')).toHaveText('Taken: Operation Sundown, a victory, May 3151');
+  await expect(leBlanc.getByRole('button', { name: 'Negotiate' })).toHaveCount(0);
+});
+
+// With Tracking Jumps, the cards say how far each hot spot is, and Sign contract plots the route to the contract's system (on a star map beside the terms) and
+// charges it: (50 SP + 50 SP per
+// jump) × Scale, less what the transportation term covers.
+test('charges the jumps to the contract\'s system for a command that tracks jumps', async ({ page }) => {
+  await newAccount(page, 'Arthur');
+  const start = await page.request.post('/api/campaign/start', { form: {
+    campaign: 'hotspots', force_name: 'Henshin Tigers', command: 'standard', region: 'Draconis Reach', system: 'Tybalt', jumps: '1', faction: 'Mercenary', unit: 'BMKoshi_E', players: '1',
+    pilot0_name: 'Aiko', pilot0_gunnery: '90', pilot0_edge_tokens: '60', pilot1_name: 'Damon', pilot1_gunnery: '90', pilot1_edge_tokens: '60',
+  } });
+  expect(start.ok()).toBeTruthy();
+  await page.goto('/classic/hotspots/1/');
+  const box = page.locator('#hotspots-contract');
+  await box.locator('#contract-find').click();
+  const leBlanc = page.locator('dialog.contract-offers-dialog .contract-offer[data-offer="le_blanc"]');
+  await expect(leBlanc.locator('.contract-offer-where')).toContainText(/\d+ jumps away/);
+  await leBlanc.locator('[data-contract="124704B"]').click(); // Le Blanc Garrison: Transportation 50%
+  const dlg = page.locator('dialog.contract-sign');
+  const trip = dlg.locator('#contract-trip');
+  await expect(trip).toContainText(/^\d+ jumps from Tybalt · [\d.]+ LY · /);
+  const n = +(await trip.textContent()).match(/^(\d+) jumps/)[1];
+  const share = Math.ceil((50 + 50 * n) / 2);
+  // Beside the terms, a star map of the same route, framed to fit.
+  const map = dlg.locator('.contract-sign-map');
+  await expect(map).toHaveAttribute('data-ready', '1');
+  await expect(map).toHaveAttribute('data-jumps', String(n));
+  await expect(map.locator('canvas')).toHaveAttribute('aria-label', 'The jump route from Tybalt to Le Blanc');
+  await expect(dlg.locator('#contract-money')).toContainText('Transport, your share (' + n + ' jumps)');
+  await expect(dlg.locator('#contract-money')).toContainText('−' + share + ' SP');
+  await dlg.getByRole('button', { name: 'Sign contract' }).click();
+  await expect(box.locator('#contract-active .contract-trip')).toHaveText('On Le Blanc (from Tybalt, ' + n + ' jumps)');
+  await expect(page.locator('.overview-warchest').last()).toContainText((3000 - share).toLocaleString('en-US') + ' SP');
 });
