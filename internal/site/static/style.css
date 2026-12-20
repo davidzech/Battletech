@@ -2447,7 +2447,9 @@ a.button.button-outline.discord-button { background: transparent; color: #aab1ff
 .contract-term.fixed .contract-agreed::after { content: 'Fixed'; font: 700 0.7rem var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 .contract-sign-who { margin: 0 0 0.3rem; font-weight: 700; }
 /* The contracts on offer: a scrolling list of cards, a hot spot's contracts side by side; one the command took is greyed. */
-.contract-offers { display: grid; gap: 0.8rem; max-height: 36rem; overflow-y: auto; padding-right: 0.3rem; margin: 0.5rem 0 0.3rem; }
+dialog.wizard.contract-offers-dialog { width: min(62rem, calc(100vw - 2rem)); }
+.contract-offers-dialog .contract-dialog-body { overflow: visible; max-height: none; }
+.contract-offers { display: grid; gap: 0.8rem; max-height: 62vh; overflow-y: auto; padding-right: 0.3rem; }
 .contract-offer { padding: 0.9rem 1.1rem; }
 .contract-offer-head h3 { margin: 0.1rem 0 0.15rem; font-size: 1.35rem; }
 .contract-offer-tag { font: 700 0.72rem var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); }
@@ -2462,9 +2464,6 @@ a.button.button-outline.discord-button { background: transparent; color: #aab1ff
 .contract-offer-source { margin: 0.6rem 0 0; font-size: 0.78rem; }
 .contract-offer-done { margin: 0.4rem 0 0; font-weight: 700; color: var(--muted); }
 .contract-offer.done { opacity: 0.45; filter: grayscale(1); }
-.contracts button.scroll-more { display: block; margin: 0 auto 0.5rem; padding: 0.2rem 0.7rem; font: 700 0.72rem var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); background: none; border: 0; cursor: pointer; }
-.contracts button.scroll-more:hover { color: var(--accent); }
-.contracts button.scroll-more[hidden] { display: none; }
 .contract-term-slider { display: grid; gap: 0.15rem; min-width: 0; }
 .contract-agreed { display: flex; align-items: baseline; gap: 0.4rem; }
 .contract-term.raised .contract-agreed b { color: var(--accent); }

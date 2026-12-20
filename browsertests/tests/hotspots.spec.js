@@ -168,8 +168,8 @@ async function slide(locator, value) {
   await locator.evaluate((e, v) => { e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); }, String(value));
 }
 
-// A command's contract life cycle on its force page (contracts.js): the contracts on offer are cards (the hall's random offer first, then the region's hot
-// spots); Negotiate opens Sign contract on a contract's offered terms, negotiated as they are set (one step per Scale, sacrifices, then Reputation); Next month
+// A command's contract life cycle on its force page (contracts.js): Find a contract shows the contracts on offer as cards in a dialog (the hall's random
+// offer first, then the region's hot spots); Negotiate opens Sign contract on a contract's offered terms, negotiated as they are set (one step per Scale, sacrifices, then Reputation); Next month
 // pays maintenance and collects Base Pay, End contract records a victory, the contract moves to the earlier ones and its hot spot is greyed.
 test('signs a contract, moves on a month and ends it in victory', async ({ page }) => {
   await newAccount(page, 'Arthur');
@@ -182,21 +182,25 @@ test('signs a contract, moves on a month and ends it in victory', async ({ page 
   const box = page.locator('#hotspots-contract');
   await expect(page.locator('#starmap-date')).toHaveText('Date April 3151'); // the campaign month, over the map's corner
   await expect(box).toContainText('No contract in force.');
-  // The cards: Tybalt's random offer first, then the Draconis Reach's hot spots, none of the Hinterlands'.
-  const offers = box.locator('#contract-offers .contract-offer');
+  // Find a contract, beside Next month, opens the cards: Tybalt's random offer first, then the Draconis Reach's hot spots, none of the Hinterlands'.
+  const finder = page.locator('dialog.contract-offers-dialog');
+  await box.locator('#contract-find').click();
+  const offers = finder.locator('#contract-offers .contract-offer');
   await expect(offers.first()).toHaveClass(/contract-offer-random/);
   await expect(offers.first().locator('.contract-offer-tag')).toHaveText('Random contract');
   await expect(offers.first()).toContainText('Dobless Information Services, Tybalt hiring hall');
-  const leBlanc = box.locator('.contract-offer[data-offer="le_blanc"]');
+  const leBlanc = finder.locator('.contract-offer[data-offer="le_blanc"]');
   await expect(leBlanc.locator('h3')).toHaveText('Le Blanc');
   await expect(leBlanc.locator('.contract-offer-side')).toHaveCount(2);
   await expect(leBlanc).toContainText('Base Pay 100% · Command Liaison · Salvage Exchange · Support Battle/10% · Transportation 50%');
-  await expect(box.locator('.contract-offer[data-offer="alyina"]')).toHaveCount(0);
-  // Dahar Garrison's Command isn't negotiable: its slider is fixed.
-  await box.locator('[data-contract="105112A"]').click();
+  await expect(finder.locator('.contract-offer[data-offer="alyina"]')).toHaveCount(0);
+  // Dahar Garrison's Command isn't negotiable: its slider is fixed. Negotiate swaps the list for the Sign dialog.
+  await finder.locator('[data-contract="105112A"]').click();
+  await expect(finder).toHaveCount(0);
   let dlg = page.locator('dialog.contract-sign');
   await expect(dlg.locator('#agreed-command')).toBeDisabled();
   await dlg.getByRole('button', { name: 'Cancel' }).click();
+  await box.locator('#contract-find').click();
 
   await leBlanc.locator('[data-contract="124704A"]').click();
   dlg = page.locator('dialog.contract-sign');
@@ -256,7 +260,7 @@ test('signs a contract, moves on a month and ends it in victory', async ({ page 
   await expect(box.locator('#contract-active .contract-trip')).toHaveText('On Le Blanc (from Tybalt)');
   await expect(page.locator('#starmap-inline-title')).toHaveText('Location: Le Blanc');
   await expect(page.locator('.overview-warchest').last()).toContainText('2,800 SP');
-  await expect(box.locator('#contract-offers')).toHaveCount(0); // no offers while under contract
+  await expect(box.locator('#contract-find')).toHaveCount(0); // no offers while under contract
 
   await box.locator('#contract-next').click();
   const confirm = page.locator('dialog.confirm-dialog');
@@ -279,6 +283,7 @@ test('signs a contract, moves on a month and ends it in victory', async ({ page 
   await expect(box.locator('#contract-past .outcome-victory')).toHaveText('Victory');
   await expect(page.locator('#overview-standing')).toContainText('Reputation 2');
   // Le Blanc is done: greyed, with what came of it, and no Negotiate.
+  await box.locator('#contract-find').click();
   await expect(leBlanc).toHaveClass(/done/);
   await expect(leBlanc.locator('.contract-offer-done')).toHaveText('Taken: Operation Sundown, a victory, May 3151');
   await expect(leBlanc.getByRole('button', { name: 'Negotiate' })).toHaveCount(0);
@@ -295,7 +300,8 @@ test('charges the jumps to the contract\'s system for a command that tracks jump
   expect(start.ok()).toBeTruthy();
   await page.goto('/classic/hotspots/1/');
   const box = page.locator('#hotspots-contract');
-  const leBlanc = box.locator('.contract-offer[data-offer="le_blanc"]');
+  await box.locator('#contract-find').click();
+  const leBlanc = page.locator('dialog.contract-offers-dialog .contract-offer[data-offer="le_blanc"]');
   await expect(leBlanc.locator('.contract-offer-where')).toContainText(/\d+ jumps away/);
   await leBlanc.locator('[data-contract="124704B"]').click(); // Le Blanc Garrison: Transportation 50%
   const dlg = page.locator('dialog.contract-sign');

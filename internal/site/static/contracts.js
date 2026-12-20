@@ -1,5 +1,6 @@
 // A Hot Spots command's contract section on its force page (contracts.go): the monthly maintenance (the campaign month is over the star map's corner), the contract in force with its terms and months, the ones
-// before, the contracts on offer (a card per hot spot of the region, the hiring hall's random offer of the month first; taken ones greyed), and the actions
+// before, the contracts on offer (Find a contract: a dialog of cards, a hot spot of the region each, the hiring hall's random offer of the month first; taken
+// ones greyed), and the actions
 // of the life cycle: Sign contract (a dialog: the terms offered and the terms agreed, step by step on the Contract Steps Table, within the contract's limits, with the
 // negotiation checked as it is set: one step up per Scale at most, sacrifices of 2 steps for 1 at most twice, then Reputation up to 2 × Scale), Next month
 // (maintenance, Base Pay), End contract (with or without a victory, and the trip back to the hiring hall it was signed at) and Break contract (the escape
@@ -110,8 +111,10 @@
       brk.id = 'contract-break';
       acts.appendChild(brk);
     } else {
-      box.appendChild(el('p', 'muted', 'No contract in force. Pick one to negotiate: the hot spots of the region, and a hiring hall’s offer of the month. Between contracts the command still pays maintenance every month, at its last Contract Scale.'));
-      offerList();
+      box.appendChild(el('p', 'muted', 'No contract in force. Between contracts the command still pays maintenance every month, at its last Contract Scale.'));
+      var find = button('Find a contract', 'button', offerList);
+      find.id = 'contract-find';
+      acts.appendChild(find);
       var wait = button('Next month', 'button button-outline', nextMonth);
       wait.id = 'contract-next';
       acts.appendChild(wait);
@@ -132,13 +135,17 @@
     }
   }
 
-  // --- The contracts on offer: a card per hot spot of the region (its contracts side by side) and the hall's random offer of the month, first. A hot spot
-  // the command took a contract of is greyed, with what came of it.
+  // --- The contracts on offer, in a dialog (Find a contract): a card per hot spot of the region (its contracts side by side) and the hall's random offer of
+  // the month, first. A hot spot the command took a contract of is greyed, with what came of it. Negotiate closes it for the Sign dialog.
   function termLine(steps) {
     return data.terms.map(function (t) { return t.name + ' ' + stepOf(t, steps[t.key]).label; }).join(' · ');
   }
   function offerList() {
-    if (!data.offers || !data.offers.length) { box.appendChild(el('p', 'muted', 'No contracts are on offer here.')); return; }
+    var m = modal('Find a contract', 'contract-offers-dialog');
+    m.actions.appendChild(button('Close', '', function () { m.close(); }));
+    m.open();
+    if (!data.offers || !data.offers.length) { m.body.appendChild(el('p', 'muted', 'No contracts are on offer here.')); return; }
+    m.body.appendChild(el('p', 'muted', 'The hot spots of the region' + (data.offers[0].kind === 'random' ? ', and this month’s offer of the hiring hall' : '') + '. Pick a contract to negotiate its terms.'));
     var list = el('div', 'contract-offers');
     list.id = 'contract-offers';
     var cue = Dom.scrollCue(list, '.contract-offer');
@@ -167,7 +174,7 @@
         if (ct.minBV) needs.push('at least ' + commas(ct.minBV) + ' BV of units');
         if (needs.length) side.appendChild(el('span', 'contract-offer-needs', 'Needs ' + needs.join(' and ') + '.'));
         if (!o.done) {
-          var take = button('Negotiate', 'button button-outline', function () { signContract(o, ct); });
+          var take = button('Negotiate', 'button button-outline', function () { m.close(); signContract(o, ct); });
           take.dataset.contract = ct.id;
           side.appendChild(take);
         }
@@ -177,8 +184,8 @@
       card.appendChild(el('p', 'muted contract-offer-source', o.source));
       list.appendChild(card);
     });
-    box.appendChild(cue.wrap);
-    box.appendChild(cue.more);
+    m.body.appendChild(cue.wrap);
+    m.body.appendChild(cue.more);
     requestAnimationFrame(cue.update);
   }
 
