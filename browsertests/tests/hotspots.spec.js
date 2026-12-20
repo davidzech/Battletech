@@ -168,8 +168,9 @@ async function slide(locator, value) {
   await locator.evaluate((e, v) => { e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); }, String(value));
 }
 
-// A command's contract life cycle on its force page (contracts.js): Sign contract negotiates the terms as they are set (one step per Scale, sacrifices, then
-// Reputation), Next month pays maintenance and collects Base Pay, End contract records a victory, and the contract moves to the earlier ones.
+// A command's contract life cycle on its force page (contracts.js): the contracts on offer are cards (the hall's random offer first, then the region's hot
+// spots); Negotiate opens Sign contract on a contract's offered terms, negotiated as they are set (one step per Scale, sacrifices, then Reputation); Next month
+// pays maintenance and collects Base Pay, End contract records a victory, the contract moves to the earlier ones and its hot spot is greyed.
 test('signs a contract, moves on a month and ends it in victory', async ({ page }) => {
   await newAccount(page, 'Arthur');
   const start = await page.request.post('/api/campaign/start', { form: {
@@ -181,18 +182,28 @@ test('signs a contract, moves on a month and ends it in victory', async ({ page 
   const box = page.locator('#hotspots-contract');
   await expect(page.locator('#starmap-date')).toHaveText('Date April 3151'); // the campaign month, over the map's corner
   await expect(box).toContainText('No contract in force.');
+  // The cards: Tybalt's random offer first, then the Draconis Reach's hot spots, none of the Hinterlands'.
+  const offers = box.locator('#contract-offers .contract-offer');
+  await expect(offers.first()).toHaveClass(/contract-offer-random/);
+  await expect(offers.first().locator('.contract-offer-tag')).toHaveText('Random contract');
+  await expect(offers.first()).toContainText('Dobless Information Services, Tybalt hiring hall');
+  const leBlanc = box.locator('.contract-offer[data-offer="le_blanc"]');
+  await expect(leBlanc.locator('h3')).toHaveText('Le Blanc');
+  await expect(leBlanc.locator('.contract-offer-side')).toHaveCount(2);
+  await expect(leBlanc).toContainText('Base Pay 100% · Command Liaison · Salvage Exchange · Support Battle/10% · Transportation 50%');
+  await expect(box.locator('.contract-offer[data-offer="alyina"]')).toHaveCount(0);
+  // Dahar Garrison's Command isn't negotiable: its slider is fixed.
+  await box.locator('[data-contract="105112A"]').click();
+  let dlg = page.locator('dialog.contract-sign');
+  await expect(dlg.locator('#agreed-command')).toBeDisabled();
+  await dlg.getByRole('button', { name: 'Cancel' }).click();
 
-  await box.locator('#contract-sign').click();
-  const dlg = page.locator('dialog.contract-sign');
+  await leBlanc.locator('[data-contract="124704A"]').click();
+  dlg = page.locator('dialog.contract-sign');
+  await expect(dlg.locator('h2')).toHaveText('Sign Operation Sundown');
+  await expect(dlg.locator('#contract-trip')).toHaveText('The command moves to Le Blanc.'); // no Tracking Jumps: the generic transport
+  await expect(dlg.locator('#offered-salvage')).toHaveText('Exchange');
   const sign = dlg.getByRole('button', { name: 'Sign contract' });
-  await expect(sign).toBeDisabled(); // no name, type or destination yet
-  await dlg.locator('#contract-system').fill('Atlantis');
-  await expect(dlg.locator('#contract-trip')).toHaveText('There is no system called Atlantis on the map in 3151.');
-  await dlg.locator('#contract-system').fill('tikonov');
-  await expect(dlg.locator('#contract-trip')).toHaveText('The command moves to Tikonov.'); // no Tracking Jumps: the generic transport
-  await dlg.locator('#contract-name').fill('Operation Sundown');
-  await dlg.locator('#contract-employer').fill('Federated Suns');
-  await dlg.locator('#contract-kind').selectOption('Raid');
   // The pool: Reputation 1 at Scale 1, nothing given up yet.
   const power = dlg.locator('#contract-power .contract-power-left');
   await expect(power).toHaveText('1 of 1 step to raise left');
@@ -204,57 +215,53 @@ test('signs a contract, moves on a month and ends it in victory', async ({ page 
   await expect(basePay).toHaveValue('8');
   await expect(power).toHaveText('0 of 1 step to raise left');
   await expect(dlg.locator('.contract-term', { hasText: 'Base Pay' })).toContainText('110%+1');
-  // At Scale 2: Support down 2 steps (Straight/100% to /80%) pays for Salvage up 1; Salvage can't go further, out of power.
+  // At Scale 2: Support down 2 steps (Battle/10% to Straight/90%) pays for Salvage up 1; Salvage can't go further, out of power.
   await dlg.locator('#contract-scale').selectOption('2');
   await expect(power).toHaveText('0 of 1 step to raise left'); // Reputation 1 is all there is (the cap, 2 × Scale, is 4), spent on Base Pay
-  await slide(dlg.locator('#agreed-salvage'), 10);
-  await expect(dlg.locator('#agreed-salvage')).toHaveValue('8'); // nothing left after Base Pay
+  await slide(dlg.locator('#agreed-salvage'), 6);
+  await expect(dlg.locator('#agreed-salvage')).toHaveValue('3'); // nothing left after Base Pay
   // The yellow tail stays at the knob, not where the drag went.
   expect(await dlg.locator('#agreed-salvage').evaluate((e) => e.style.getPropertyValue('--val'))).toBe(await dlg.locator('#agreed-salvage').evaluate((e) => String((e.value - e.min) / (e.max - e.min))));
-  await slide(dlg.locator('#agreed-support'), 6);
+  await slide(dlg.locator('#agreed-support'), 7);
   await expect(power).toHaveText('1 of 2 steps to raise left');
-  await slide(dlg.locator('#agreed-salvage'), 10);
-  await expect(dlg.locator('#agreed-salvage')).toHaveValue('9'); // stopped where the power ran out
+  await slide(dlg.locator('#agreed-salvage'), 6);
+  await expect(dlg.locator('#agreed-salvage')).toHaveValue('4'); // stopped where the power ran out
   await expect(power).toHaveText('0 of 2 steps to raise left');
-  // Dragged down with the mouse across Command's dashes, the step only ever comes down (it once bounced between Liaison and Independent).
+  // Dragged down with the mouse from Liaison across Command's dashes, the step only ever comes down (it once bounced between steps).
   const command = dlg.locator('#agreed-command');
   await command.scrollIntoViewIfNeeded();
   const cb = await command.boundingBox();
-  await page.mouse.move(cb.x + cb.width - 8, cb.y + cb.height / 2);
+  const from = cb.x + 8 + (cb.width - 16) * (8 - 3) / (11 - 3);
+  await page.mouse.move(from, cb.y + cb.height / 2);
   await page.mouse.down();
   const seen = [];
   for (let i = 1; i <= 30; i++) {
-    await page.mouse.move(cb.x + cb.width - 8 - i * (cb.width * 0.6) / 30, cb.y + cb.height / 2);
+    await page.mouse.move(from - i * (from - cb.x) / 30, cb.y + cb.height / 2);
     seen.push(+(await command.inputValue()));
   }
   await page.mouse.up();
   expect(seen.every((v, i) => i === 0 || v <= seen[i - 1])).toBeTruthy();
-  expect(seen[seen.length - 1]).toBe(7); // House
-  await slide(command, 11);
-  // Command: Independent (11) pulled onto the dash next to it (10) stays; onto the one by Liaison (9), it is Liaison (8): 3 steps, the odd one paying for nothing.
-  await slide(dlg.locator('#agreed-command'), 10);
-  await expect(dlg.locator('#agreed-command')).toHaveValue('11');
-  await slide(dlg.locator('#agreed-command'), 9);
-  await expect(dlg.locator('#agreed-command')).toHaveValue('8');
-  await expect(dlg.locator('.contract-term', { hasText: 'Command' })).toContainText('Liaison−3');
+  expect(seen[seen.length - 1]).toBe(3); // Integrated
+  await expect(dlg.locator('.contract-term', { hasText: 'Command' })).toContainText('Integrated−5');
   await expect(power).toHaveText('1 of 3 steps to raise left'); // a second sacrifice
-  await slide(dlg.locator('#agreed-command'), 11); // back to its offer
+  await slide(command, 8); // back to its offer
   await expect(power).toHaveText('0 of 2 steps to raise left');
-  // Transport covered in full; April's maintenance (1,000) and Base Pay (1,100).
-  await expect(dlg.locator('#contract-money')).toContainText('3,000 → 3,100 SP');
+  // Half the transport (300); April's maintenance (1,000) and Base Pay (1,100).
+  await expect(dlg.locator('#contract-money')).toContainText('3,000 → 2,800 SP');
   await sign.click();
 
   await expect(box.locator('#contract-active .contract-name')).toHaveText('Operation Sundown');
   await expect(box.locator('#contract-active')).toContainText('Month 1 of 3');
   await expect(box.locator('#contract-active .contract-terms')).toContainText('110% (offered 100%)');
-  await expect(box.locator('#contract-active .contract-trip')).toHaveText('On Tikonov (from Tybalt)');
-  await expect(page.locator('#starmap-inline-title')).toHaveText('Location: Tikonov');
-  await expect(page.locator('.overview-warchest').last()).toContainText('3,100 SP');
+  await expect(box.locator('#contract-active .contract-trip')).toHaveText('On Le Blanc (from Tybalt)');
+  await expect(page.locator('#starmap-inline-title')).toHaveText('Location: Le Blanc');
+  await expect(page.locator('.overview-warchest').last()).toContainText('2,800 SP');
+  await expect(box.locator('#contract-offers')).toHaveCount(0); // no offers while under contract
 
   await box.locator('#contract-next').click();
   const confirm = page.locator('dialog.confirm-dialog');
   await expect(confirm.locator('#confirm-title')).toHaveText('Move on to May 3151?');
-  await expect(confirm).toContainText('3,100 → 3,200 SP');
+  await expect(confirm).toContainText('2,800 → 2,900 SP');
   await confirm.getByRole('button', { name: 'Next month' }).click();
   await expect(box.locator('#contract-active')).toContainText('Month 2 of 3');
   await expect(page.locator('#starmap-date')).toHaveText('Date May 3151');
@@ -271,10 +278,14 @@ test('signs a contract, moves on a month and ends it in victory', async ({ page 
   await expect(box.locator('#contract-past li')).toContainText('Operation Sundown');
   await expect(box.locator('#contract-past .outcome-victory')).toHaveText('Victory');
   await expect(page.locator('#overview-standing')).toContainText('Reputation 2');
+  // Le Blanc is done: greyed, with what came of it, and no Negotiate.
+  await expect(leBlanc).toHaveClass(/done/);
+  await expect(leBlanc.locator('.contract-offer-done')).toHaveText('Taken: Operation Sundown, a victory, May 3151');
+  await expect(leBlanc.getByRole('button', { name: 'Negotiate' })).toHaveCount(0);
 });
 
-// With Tracking Jumps, Sign contract plots the route to the destination as it is chosen and charges it: (50 SP + 50 SP per jump) × Scale, less what the
-// transportation term covers.
+// With Tracking Jumps, the cards say how far each hot spot is, and Sign contract plots the route to the contract's system and charges it: (50 SP + 50 SP per
+// jump) × Scale, less what the transportation term covers.
 test('charges the jumps to the contract\'s system for a command that tracks jumps', async ({ page }) => {
   await newAccount(page, 'Arthur');
   const start = await page.request.post('/api/campaign/start', { form: {
@@ -284,18 +295,17 @@ test('charges the jumps to the contract\'s system for a command that tracks jump
   expect(start.ok()).toBeTruthy();
   await page.goto('/classic/hotspots/1/');
   const box = page.locator('#hotspots-contract');
-  await box.locator('#contract-sign').click();
+  const leBlanc = box.locator('.contract-offer[data-offer="le_blanc"]');
+  await expect(leBlanc.locator('.contract-offer-where')).toContainText(/\d+ jumps away/);
+  await leBlanc.locator('[data-contract="124704B"]').click(); // Le Blanc Garrison: Transportation 50%
   const dlg = page.locator('dialog.contract-sign');
-  await dlg.locator('#contract-name').fill('Le Blanc Garrison');
-  await dlg.locator('#contract-kind').selectOption('Garrison');
-  await expect(dlg.locator('#contract-money')).toContainText('Choose the destination');
-  await dlg.locator('#contract-system').fill('Tikonov');
-  await expect(dlg.locator('#contract-trip')).toContainText(/^1 jump from Tybalt · [\d.]+ LY · under a month$/);
-  // Transportation offered at 75%: the command pays a quarter of (50 + 50) SP, 25 SP.
-  await dlg.locator('#offered-transport').selectOption({ label: '75%' });
-  await expect(dlg.locator('#contract-money')).toContainText('Transport, your share (1 jump)');
-  await expect(dlg.locator('#contract-money')).toContainText('−25 SP');
+  const trip = dlg.locator('#contract-trip');
+  await expect(trip).toContainText(/^\d+ jumps from Tybalt · [\d.]+ LY · /);
+  const n = +(await trip.textContent()).match(/^(\d+) jumps/)[1];
+  const share = Math.ceil((50 + 50 * n) / 2);
+  await expect(dlg.locator('#contract-money')).toContainText('Transport, your share (' + n + ' jumps)');
+  await expect(dlg.locator('#contract-money')).toContainText('−' + share + ' SP');
   await dlg.getByRole('button', { name: 'Sign contract' }).click();
-  await expect(box.locator('#contract-active .contract-trip')).toHaveText('On Tikonov (from Tybalt, 1 jump)');
-  await expect(page.locator('.overview-warchest').last()).toContainText('2,975 SP');
+  await expect(box.locator('#contract-active .contract-trip')).toHaveText('On Le Blanc (from Tybalt, ' + n + ' jumps)');
+  await expect(page.locator('.overview-warchest').last()).toContainText((3000 - share).toLocaleString('en-US') + ' SP');
 });

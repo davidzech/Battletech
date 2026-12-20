@@ -34,6 +34,8 @@ type Contract struct {
 	// systems); Jumps the jumps of the trip, under Tracking Jumps (0 without the rule).
 	Origin, Destination string
 	Jumps               int
+	// Offer is the offer it was signed from: a hot spot contract's id ("124704A") or a hall's random offer ("random:Tybalt:37812"); "" before offers.
+	Offer string
 }
 
 // Active reports whether the contract is in force.
@@ -58,14 +60,14 @@ func (h HotSpotsState) Active() *Contract {
 	return nil
 }
 
-const contractColumns = `seq, name, employer, kind, months, scale, offered, terms, reputation_used, signed_month, months_paid, ended_month, outcome, origin, destination, jumps`
+const contractColumns = `seq, name, employer, kind, months, scale, offered, terms, reputation_used, signed_month, months_paid, ended_month, outcome, origin, destination, jumps, offer`
 
 type rowScanner interface{ Scan(dest ...any) error }
 
 func scanContract(r rowScanner) (Contract, error) {
 	var c Contract
 	var offered, terms string
-	if err := r.Scan(&c.Seq, &c.Name, &c.Employer, &c.Kind, &c.Months, &c.Scale, &offered, &terms, &c.ReputationUsed, &c.SignedMonth, &c.MonthsPaid, &c.EndedMonth, &c.Outcome, &c.Origin, &c.Destination, &c.Jumps); err != nil {
+	if err := r.Scan(&c.Seq, &c.Name, &c.Employer, &c.Kind, &c.Months, &c.Scale, &offered, &terms, &c.ReputationUsed, &c.SignedMonth, &c.MonthsPaid, &c.EndedMonth, &c.Outcome, &c.Origin, &c.Destination, &c.Jumps, &c.Offer); err != nil {
 		return c, err
 	}
 	if err := json.Unmarshal([]byte(offered), &c.Offered); err != nil {
@@ -163,9 +165,9 @@ func (s *Store) EditHotSpots(ctx context.Context, playthroughID, campaign string
 		}
 		offered, _ := json.Marshal(n.Offered)
 		terms, _ := json.Marshal(n.Terms)
-		if _, err := tx.ExecContext(ctx, s.q(`INSERT INTO hotspots_contracts (playthrough_id, campaign, `+contractColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+		if _, err := tx.ExecContext(ctx, s.q(`INSERT INTO hotspots_contracts (playthrough_id, campaign, `+contractColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
 			playthroughID, campaign, n.Seq, n.Name, n.Employer, n.Kind, n.Months, n.Scale, string(offered), string(terms), n.ReputationUsed, n.SignedMonth, n.MonthsPaid, n.EndedMonth, n.Outcome,
-			n.Origin, n.Destination, n.Jumps); err != nil {
+			n.Origin, n.Destination, n.Jumps, n.Offer); err != nil {
 			return HotSpotsEdit{}, err
 		}
 	}

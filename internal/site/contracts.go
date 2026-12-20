@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/davidzech/Battletech/internal/content"
 	"github.com/davidzech/Battletech/internal/format"
@@ -22,7 +21,7 @@ import (
 // Scale between contracts) and, under contract, collects Base Pay; when the contract is over it ends it, victorious (+1 Reputation) or not, or breaks it (−3,
 // −1 under the escape clause). The month the contract is signed in is its first: signing pays that month's Base Pay, and its maintenance unless already paid.
 // Next month pays only the month it moves into, so a command's first month costs nothing if it passes without a contract.
-// The terms are entered by the players (the book's hot spots stay in the book). Tracks, combat pay, support and salvage come later. The warchest may go below
+// A contract is signed from an offer: a hot spot of the books (HotSpots.md) or a hiring hall's random contract of the month (contractoffers.go). Tracks, combat pay, support and salvage come later. The warchest may go below
 // zero for maintenance and transport (the book's Warchest Debt, whose rules come later too).
 
 // contractProblem is a contract request refused, with its status and the message the page shows.
@@ -71,18 +70,6 @@ func (s *Server) hotSpotsRequest(w http.ResponseWriter, r *http.Request) (storag
 	return pt, c, run, ok
 }
 
-// contractText is a form field as one line, at most max characters (0 to max; required says it may not be empty).
-func contractText(r *http.Request, field, what string, max int, required bool) (string, error) {
-	v := strings.Join(strings.Fields(r.PostFormValue(field)), " ")
-	if required && v == "" {
-		return "", fmt.Errorf("Give the contract's %s.", what)
-	}
-	if utf8.RuneCountInString(v) > max {
-		return "", fmt.Errorf("The %s is at most %d characters.", what, max)
-	}
-	return v, nil
-}
-
 func formSteps(r *http.Request, prefix string) hotspots.Steps {
 	var s hotspots.Steps
 	for _, t := range hotspots.Terms {
@@ -109,32 +96,13 @@ func signedSP(n int) string {
 	return "+" + format.Commas(n) + " SP"
 }
 
-// signContract is POST /api/hotspots/contract/sign: name, employer, type, months, scale, the star system it takes the command to (system), and each term's
-// step offered (offered_<term>) and agreed (agreed_<term>). The command moves there. Its transport is the generic 300 SP × Scale or, for a command that
-// tracks jumps, the route's (50 SP + 50 SP per jump) × Scale from where it is; either way the transportation term covers its share.
+// signContract is POST /api/hotspots/contract/sign: the contract (a hot spot's contract id, or this month's random offer at the hall the command is at), the
+// Contract Scale, and each term's step agreed (agreed_<term>), negotiated from the steps offered within the contract's limits. The command moves to the
+// contract's system. Its transport is the generic 300 SP × Scale or, for a command that tracks jumps, the route's (50 SP + 50 SP per jump) × Scale from where
+// it is; either way the transportation term covers its share.
 func (s *Server) signContract(w http.ResponseWriter, r *http.Request) {
 	pt, c, run, ok := s.hotSpotsRequest(w, r)
 	if !ok {
-		return
-	}
-	name, err := contractText(r, "name", "name", 60, true)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-	employer, err := contractText(r, "employer", "employer", 60, false)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-	kind, ok := hotspots.ValidContractType(r.PostFormValue("kind"))
-	if !ok {
-		http.Error(w, "Choose the contract's type.", http.StatusBadRequest)
-		return
-	}
-	months, err := strconv.Atoi(strings.TrimSpace(r.PostFormValue("months")))
-	if err != nil || months < 1 || months > hotspots.MaxContractMonths {
-		http.Error(w, fmt.Sprintf("A contract lasts 1 to %d months.", hotspots.MaxContractMonths), http.StatusBadRequest)
 		return
 	}
 	scale, err := strconv.Atoi(strings.TrimSpace(r.PostFormValue("scale")))
@@ -142,12 +110,16 @@ func (s *Server) signContract(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, fmt.Sprintf("The Contract Scale is 1 to %d.", c.MaxScale), http.StatusBadRequest)
 		return
 	}
-	offered, agreed := formSteps(r, "offered_"), formSteps(r, "agreed_")
-	dest := strings.Join(strings.Fields(r.PostFormValue("system")), " ")
-	if dest == "" {
-		http.Error(w, "Choose the star system the contract takes the command to.", http.StatusBadRequest)
+	agreed := formSteps(r, "agreed_")
+	state, err := s.store.HotSpots(r.Context(), pt.ID, c.Key)
+	if err != nil {
+		http.Error(w, "could not read the contracts", http.StatusInternalServerError)
 		return
 	}
+	var offer offerFrom
+	var name, employer, kind string
+	var months int
+	var offered hotspots.Steps
 	tracking := c.TrackingJumps() && run.TrackingJumps
 	var transport, basePay, maintenance, month int
 	var neg hotspots.Negotiation
@@ -157,11 +129,22 @@ func (s *Server) signContract(w http.ResponseWriter, r *http.Request) {
 			return contractConflict("The command is already under contract: " + e.Active.Name + ".")
 		}
 		var err error
+		month = e.Month
+		at := commandSystem(c, e.System, run.Location)
+		if offer, err = findOffer(c, pt.ID, run, at, month, state.Contracts, r.PostFormValue("contract")); err != nil {
+			return err
+		}
+		name, employer, kind, months, offered = offer.Name, offer.Employer, offer.Type, offer.Months, offer.Offered
+		if offer.Scale > 0 && scale != offer.Scale {
+			return contractProblem{http.StatusBadRequest, fmt.Sprintf("%s must be taken at Contract Scale %d.", name, offer.Scale)}
+		}
+		if err = offer.Limits.Check(offered, agreed); err != nil {
+			return contractProblem{http.StatusBadRequest, negotiationMessage(err)}
+		}
 		if neg, err = hotspots.Negotiate(offered, agreed, scale, e.Reputation); err != nil {
 			return contractProblem{http.StatusBadRequest, negotiationMessage(err)}
 		}
-		month = e.Month
-		if trip, err = planTrip(c, commandSystem(c, e.System, run.Location), dest, month, tracking); err != nil {
+		if trip, err = planTrip(c, at, offer.System, month, tracking); err != nil {
 			return err
 		}
 		transport, basePay = agreed.TransportCost(scale), agreed.MonthlyBasePay(scale)
@@ -177,7 +160,7 @@ func (s *Server) signContract(w http.ResponseWriter, r *http.Request) {
 		e.Warchest += basePay - transport - maintenance
 		e.Sign = &storage.Contract{Name: name, Employer: employer, Kind: kind, Months: months, Scale: scale, Offered: offered, Terms: agreed, ReputationUsed: neg.Reputation,
 			SignedMonth: month, MonthsPaid: 1,
-			Origin: trip.from, Destination: trip.to, Jumps: trip.route.Jumps}
+			Origin: trip.from, Destination: trip.to, Jumps: trip.route.Jumps, Offer: offer.Offer}
 		return nil
 	})
 	if !ok {
@@ -452,9 +435,8 @@ type hotSpotsView struct {
 	Active      *contractView   `json:"active"`
 	Past        []contractView  `json:"past"`
 	Terms       []hotspots.Term `json:"terms"`
-	Types       []string        `json:"types"`
 	MaxScale    int             `json:"maxScale"`
-	MaxMonths   int             `json:"maxMonths"`
+	Offers      []offerView     `json:"offers"` // the contracts it can sign (contractoffers.go)
 	// Where the command is (the star map's name and as players know it), the star map's era for its month, its data (for the destination's suggestions) and
 	// whether the command tracks jumps (the transport is then the route's).
 	System        string `json:"system"`
@@ -499,8 +481,8 @@ func (p Page) ContractsJSON() string {
 	}
 	v := hotSpotsView{Month: content.MonthLabel(month), NextMonth: content.MonthLabel(month + 1), Paid: p.Contracts.PaidMonth == month, Scale: p.Run.Scale,
 		Reputation: p.Run.Reputation, Warchest: p.Run.Warchest, Maintenance: hotspots.Maintenance(max(p.Run.Scale, 1)), Past: []contractView{}, Terms: hotspots.Terms,
-		Types: hotspots.ContractTypes, MaxScale: p.Campaign.MaxScale, MaxMonths: hotspots.MaxContractMonths,
-		System: p.CurrentSystem(), SystemLabel: p.SystemLabel(), MapData: "/starmap/data.json?v=" + starmap.Hash, TrackingJumps: p.Campaign.TrackingJumps() && p.Run.TrackingJumps}
+		MaxScale: p.Campaign.MaxScale,
+		System:   p.CurrentSystem(), SystemLabel: p.SystemLabel(), MapData: "/starmap/data.json?v=" + starmap.Hash, TrackingJumps: p.Campaign.TrackingJumps() && p.Run.TrackingJumps}
 	if m, era := eraAt(month); m != nil {
 		v.Era = m.Eras[era].Key
 	}
@@ -511,6 +493,9 @@ func (p Page) ContractsJSON() string {
 		} else {
 			v.Past = append(v.Past, viewContract(p.Campaign, ct, v.System))
 		}
+	}
+	if v.Active == nil {
+		v.Offers = contractOffers(p.Campaign, p.Play.ID, p.Run, v.System, month, p.Contracts.Contracts)
 	}
 	b, _ := json.Marshal(v)
 	return string(b)

@@ -88,7 +88,7 @@ func TestRunStandingMigration(t *testing.T) {
 	}
 }
 
-// Contracts from before trips get no origin, destination or jumps.
+// Contracts from before trips and offers get no origin, destination, jumps or offer.
 func TestContractTripMigration(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "old.db")
 	s, err := OpenSQLite(path)
@@ -103,7 +103,7 @@ func TestContractTripMigration(t *testing.T) {
 	if err := s.StartRun(ctx, id, "hotspots", testHangar("Old")); err != nil {
 		t.Fatal(err)
 	}
-	for _, q := range []string{`ALTER TABLE hotspots_contracts DROP COLUMN origin`, `ALTER TABLE hotspots_contracts DROP COLUMN destination`, `ALTER TABLE hotspots_contracts DROP COLUMN jumps`,
+	for _, q := range []string{`ALTER TABLE hotspots_contracts DROP COLUMN origin`, `ALTER TABLE hotspots_contracts DROP COLUMN destination`, `ALTER TABLE hotspots_contracts DROP COLUMN jumps`, `ALTER TABLE hotspots_contracts DROP COLUMN offer`,
 		`INSERT INTO hotspots_contracts (playthrough_id, campaign, seq, name, months, scale, offered, terms) VALUES ('` + id + `', 'hotspots', 1, 'Old', 3, 1, '{}', '{}')`} {
 		if _, err := s.db.Exec(q); err != nil {
 			t.Fatal(err)
@@ -115,7 +115,7 @@ func TestContractTripMigration(t *testing.T) {
 	}
 	defer s.Close()
 	st, err := s.HotSpots(ctx, id, "hotspots")
-	if err != nil || len(st.Contracts) != 1 || st.Contracts[0].Name != "Old" || st.Contracts[0].Origin != "" || st.Contracts[0].Destination != "" || st.Contracts[0].Jumps != 0 {
+	if err != nil || len(st.Contracts) != 1 || st.Contracts[0].Name != "Old" || st.Contracts[0].Origin != "" || st.Contracts[0].Destination != "" || st.Contracts[0].Jumps != 0 || st.Contracts[0].Offer != "" {
 		t.Fatalf("an old contract after the migration: %+v %v", st, err)
 	}
 }

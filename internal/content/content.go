@@ -175,6 +175,8 @@ type Campaign struct {
 	// StartSystems are the star systems a Hot Spots command that tracks jumps (the optional Tracking Jumps rule, Hot Spots: Draconis Reach p. 26) may start
 	// at (Intro.md start_systems: each region's hiring halls); a campaign with none doesn't offer the rule. See StartSystem.
 	StartSystems []StartSystem
+	// HotSpotList are the books' hot spots (HotSpots.md), whose contracts a command picks from; see hotspotcontracts.go.
+	HotSpotList []HotSpot
 	// RegionBanners are each region's 3:1 banner (Intro.md region_banners, files in images/), shown on a command's pages while it is in that region.
 	RegionBanners map[string]string
 	// RecruitPilotSP is the SP a pilot recruited after the start has to allocate (Intro.md recruit_pilot_sp; the starting pilots' starting_pilot_sp when not
@@ -653,6 +655,7 @@ func (l Library) load(name string) (*Campaign, bool) {
 	c.IntroHTML = renderBriefing(intro)
 	c.loadKeywords(dir)
 	c.loadNames(dir)
+	c.loadHotSpots(dir)
 	c.checkGrants()
 	c.checkPromotions()
 	c.checkScenarios()
