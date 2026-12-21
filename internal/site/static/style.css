@@ -1939,6 +1939,14 @@ fieldset.battle-lock-scope:disabled button:not(.button) { opacity: 0.45; cursor:
 .aces-stat-label { display: block; color: var(--muted); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; }
 .aces-stat-value { font-family: var(--display); font-size: 1.25rem; color: var(--accent); }
 .aces-tools { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+/* A Hot Spots command's standing on Manage: four even columns across the page, money and standing above, faction, where and when below (the location, its
+   system and region, spanning two unless the handicap takes one). */
+.command-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.command-stats .aces-stat { min-width: 0; }
+.command-stats .command-location { grid-column: span 2; }
+.command-stats.with-handicap .command-location { grid-column: auto; }
+.command-region { color: var(--text); font-family: var(--body, inherit); font-size: 1rem; }
+@media (max-width: 640px) { .command-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .command-stats .command-location, .command-stats.with-handicap .command-location { grid-column: span 2; order: 1; } }
 .aces-section { margin: 1.75rem 0; }
 .aces-unit-list { display: grid; gap: 0.4rem; }
 .aces-boxes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.4rem; }
