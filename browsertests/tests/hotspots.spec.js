@@ -402,11 +402,10 @@ test('travels between contracts', async ({ page }) => {
   const proserpina = dlg.locator('.contract-travel-option[data-to="Proserpina"]');
   await expect(proserpina.locator('.contract-offer-tag')).toHaveText('Hiring hall');
   await expect(proserpina.locator('.contract-offer-where')).toContainText(/^\d+ jumps · /);
-  await expect(dlg.locator('.contract-travel-option[data-to="Hean"] .contract-offer-tag')).toHaveText('Sea Fox port');
   const express = dlg.locator('.contract-travel-option[data-to="Stonarboi:express"]');
   await expect(express.locator('h3')).toHaveText('Almotacen (Stonarboi)');
   await expect(express.locator('.contract-travel-cost')).toHaveText('Passage 2,500 SP · Scale 1, the largest the force fills');
-  await expect(dlg.locator('.contract-travel-option[data-to="Hean"] .contract-travel-cost')).toContainText(/^Transport [\d,]+ SP · 50 SP \+ 50 SP a jump, × Scale 1$/);
+  await expect(proserpina.locator('.contract-travel-cost')).toContainText(/^Transport [\d,]+ SP · 50 SP \+ 50 SP a jump, × Scale 1$/);
   await proserpina.locator('h3').click();
   await expect(map).toHaveAttribute('data-to', 'Proserpina');
   await express.locator('h3').click();

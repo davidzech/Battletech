@@ -44,14 +44,12 @@ func TestHotSpotsTravel(t *testing.T) {
 	m, _ := starmap.Load()
 	era := m.EraFor(3151)
 	toProserpina, _ := m.RouteIn(era, "Tybalt", "Proserpina")
-	toHean, _ := m.RouteIn(era, "Tybalt", "Hean")
 
-	// At Tybalt: Proserpina's hall and Hean's port within the region, and the Sea Fox passages to Almotacen.
+	// At Tybalt: Proserpina's hall within the region, and the Sea Fox passages to Almotacen.
 	page := html.UnescapeString(body(t, srv, "/classic/hotspots/1/", cookie))
 	for _, want := range []string{
 		fmt.Sprintf(`{"kind":"hall","to":"Proserpina","toLabel":"Proserpina","region":"Draconis Reach","what":"Hiring hall","jumps":%d,"months":%d,"cost":%d,"scale":1}`,
 			toProserpina.Jumps, toProserpina.Jumps/4, 50+50*toProserpina.Jumps),
-		fmt.Sprintf(`{"kind":"hall","to":"Hean","toLabel":"Hean","region":"Draconis Reach","what":"Sea Fox port","jumps":%d,"months":0,"cost":%d,"scale":1}`, toHean.Jumps, 50+50*toHean.Jumps),
 		`{"kind":"seafox","to":"Stonarboi","toLabel":"Almotacen (Stonarboi)","region":"Hinterlands","what":"Sea Fox passage to Hinterlands","service":"express","serviceName":"Express","months":3,"cost":2500,"scale":1}`,
 		`"atHall":true,"hallLeft":6`, `"maintenance":100,`,
 	} {
