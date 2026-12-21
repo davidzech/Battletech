@@ -83,6 +83,9 @@ type Scenario struct {
 	Aftermath     []AftermathText
 	// NextStepsHTML is the `## Next Steps` section of Outcome.md: what the players do next, and the choice when the mission branches, shown with the Next missions.
 	NextStepsHTML template.HTML
+	// Track marks a Hot Spots track standing in for a scenario (the site's tracks.go makes it from the planned track): its battle is deployed and fought as a
+	// scenario's, its OpFor the force the players' link points at rather than .mul files.
+	Track bool
 }
 
 // ReadoutRow is one line of the technical readout drawn over a scenario's image.

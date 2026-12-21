@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/davidzech/Battletech/internal/content"
+	"github.com/davidzech/Battletech/internal/hotspots"
 	"github.com/davidzech/Battletech/internal/mekbay"
 	"github.com/davidzech/Battletech/internal/pilot"
 	"github.com/davidzech/Battletech/internal/storage"
@@ -219,6 +220,10 @@ func (s *Server) checkPlan(w http.ResponseWriter, r *http.Request) (*builtPlan, 
 		crews[i] = crew
 		res.Players = append(res.Players, pp)
 		res.TotalBV += pp.BV
+	}
+	if sc.Track && len(pilotUsed) > hotspots.MaxTrackPilots { // a Hot Spots track takes at most 4 named pilots (p. 30)
+		http.Error(w, fmt.Sprintf("A track takes at most %d named pilots.", hotspots.MaxTrackPilots), http.StatusBadRequest)
+		return nil, false
 	}
 	if msg := sc.RulesProblem(units, crews); msg != "" {
 		http.Error(w, msg, http.StatusBadRequest)

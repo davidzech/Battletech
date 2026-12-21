@@ -399,8 +399,15 @@ func monthText(month int, ct *storage.Contract, maintenance, basePay int) string
 // Reputation. Refused while a contract in force has no months left: it must be ended first. travel=1 moves through all the trip's travel months at once, to
 // the month the command arrives in (Travel).
 func (s *Server) nextMonth(w http.ResponseWriter, r *http.Request) {
-	pt, c, _, ok := s.hotSpotsRequest(w, r)
+	pt, c, run, ok := s.hotSpotsRequest(w, r)
 	if !ok {
+		return
+	}
+	if msg, err := s.tracksDue(r.Context(), pt.ID, c, run.Month, true); err != nil {
+		http.Error(w, "could not read the tracks", http.StatusInternalServerError)
+		return
+	} else if msg != "" {
+		http.Error(w, msg, http.StatusConflict)
 		return
 	}
 	travel := r.PostFormValue("travel") == "1"
@@ -488,6 +495,13 @@ func advanceMonth(c *content.Campaign, e *storage.HotSpotsEdit) (string, int) {
 func (s *Server) endContract(w http.ResponseWriter, r *http.Request) {
 	pt, c, run, ok := s.hotSpotsRequest(w, r)
 	if !ok {
+		return
+	}
+	if msg, err := s.tracksDue(r.Context(), pt.ID, c, run.Month, false); err != nil {
+		http.Error(w, "could not read the tracks", http.StatusInternalServerError)
+		return
+	} else if msg != "" {
+		http.Error(w, msg, http.StatusConflict)
 		return
 	}
 	outcome := r.PostFormValue("outcome")
@@ -604,6 +618,9 @@ type contractView struct {
 	TracksRolled bool        `json:"tracksRolled"`
 	Brief        string      `json:"brief,omitempty"`
 	BriefTracks  string      `json:"briefTracks,omitempty"`
+	// Played are its tracks prepared and fought (tracks.go), oldest first; Complications the roll before each, by its Command rights ("" for none).
+	Played        []playedTrack `json:"played"`
+	Complications string        `json:"complications,omitempty"`
 }
 
 // trackView is a track of a contract: its month, type, the command's role, and whether it is this month's or one gone by.
@@ -714,9 +731,12 @@ func (p Page) ContractsJSON() string {
 	for _, ct := range p.Contracts.Contracts {
 		if ct.Active() {
 			cv := viewContract(p.Campaign, ct, v.System)
+			cv.Played, cv.Complications = playedTracks(p.Campaign, ct, p.Contracts.Tracks), contractComplications(p.Campaign, ct)
 			v.Active = &cv
 		} else {
-			v.Past = append(v.Past, viewContract(p.Campaign, ct, v.System))
+			pv := viewContract(p.Campaign, ct, v.System)
+			pv.Played = playedTracks(p.Campaign, ct, p.Contracts.Tracks)
+			v.Past = append(v.Past, pv)
 		}
 	}
 	scale := max(p.Run.Scale, 1)

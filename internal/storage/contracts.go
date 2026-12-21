@@ -59,6 +59,7 @@ type HotSpotsState struct {
 	Trip      *Trip                  // the command's journey between contracts, nil when it isn't travelling
 	Hall      hotspots.HallAllowance // its reduced maintenance at the hiring halls
 	Market    MarketState            // what it bought from its monthly market
+	Tracks    []Track                // its tracks, newest first (their OpFor left out: only a track's own page and its battle need it)
 }
 
 // Trip is a Hot Spots command's journey between contracts (campaign_runs.trip, JSON; ” for none): the trip back to a hiring hall a random contract
@@ -171,7 +172,12 @@ func (s *Store) hotSpotsState(ctx context.Context, q queryer, playthroughID, cam
 		}
 		st.Contracts = append(st.Contracts, c)
 	}
-	return st, rows.Err()
+	if err := rows.Err(); err != nil {
+		return st, err
+	}
+	rows.Close()
+	st.Tracks, err = s.tracks(ctx, q, playthroughID, campaign, false)
+	return st, err
 }
 
 // HotSpots reads a Hot Spots command's contracts and the last month it paid for. sql.ErrNoRows if the run doesn't exist.

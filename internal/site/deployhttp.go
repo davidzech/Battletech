@@ -24,13 +24,15 @@ func (s *Server) mekbayRequest(w http.ResponseWriter, r *http.Request) (pt stora
 		http.Error(w, "unknown campaign", http.StatusNotFound)
 		return
 	}
-	sc, found = c.Scenario(r.FormValue("scenario"))
-	if !found || len(sc.Forces) == 0 {
-		http.Error(w, "unknown scenario, or it has no OpFor to deploy against", http.StatusNotFound)
+	if pt, run, ok = s.startedRun(w, r, seed, c); !ok {
 		return
 	}
-	pt, run, ok = s.startedRun(w, r, seed, c)
-	return pt, run, c, sc, ok
+	sc, found = s.scenarioFor(r.Context(), pt.ID, c, r.FormValue("scenario"))
+	if !found || (len(sc.Forces) == 0 && !sc.Track) {
+		http.Error(w, "unknown scenario, or it has no OpFor to deploy against", http.StatusNotFound)
+		return pt, run, c, nil, false
+	}
+	return pt, run, c, sc, true
 }
 
 // hangarJSON lists the player's hangar for the deploy popup, with the scenario's BV limit.

@@ -90,6 +90,16 @@ func (f *fakeMekBay) StartBattle(_ context.Context, req mekbay.BattleRequest) (m
 	if res.OpForInstance == "" {
 		res.OpForInstance = mekbay.NewID()
 	}
+	if req.OpFor.Copy != nil { // a copied OpFor (a Hot Spots track's) reads back as it was copied
+		data, err := json.Marshal(req.OpFor.Copy)
+		if err != nil {
+			return mekbay.BattleResult{}, err
+		}
+		if f.forces == nil {
+			f.forces = map[string][]byte{}
+		}
+		f.forces[res.OpForInstance] = data
+	}
 	if len(req.Allies.Groups) > 0 {
 		res.AlliesInstance = mekbay.NewID()
 	}

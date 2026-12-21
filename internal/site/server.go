@@ -62,6 +62,7 @@ type Page struct {
 	Campaign       *content.Campaign
 	OnManagePage   bool // the Manage force page itself, which has no Manage force button in its header
 	Scenario       *content.Scenario
+	TrackPage      *trackPageView // on a Hot Spots track's page (tracks.go): the track, its contract and its OpFor
 	Cards          []Card
 	HasLocked      bool                   // some scenario cards are locked and hidden, so the campaign page offers 'Show all scenarios'
 	GraphLanes     int                    // how many lanes the path graph needs (the campaign page's, or a scenario page's Next missions)
@@ -257,7 +258,7 @@ func NewHandler(contentRoot string, store *storage.Store, opts ...Option) http.H
 		s.onProxy(s.proxy)
 	}
 	s.placeCommands()
-	for _, name := range []string{"home", "classic", "campaign", "manage", "scenario", "notfound", "aces", "acesforce", "acesoverview", "acesbooksortie", "starmap"} {
+	for _, name := range []string{"home", "classic", "campaign", "manage", "scenario", "notfound", "aces", "acesforce", "acesoverview", "acesbooksortie", "starmap", "track"} {
 		s.pages[name] = template.Must(template.ParseFS(assets, "templates/layout.html", "templates/"+name+".html"))
 	}
 
@@ -324,6 +325,10 @@ func NewHandler(contentRoot string, store *storage.Store, opts ...Option) http.H
 	mux.HandleFunc("POST /api/hotspots/month/next", s.nextMonth)
 	mux.HandleFunc("POST /api/hotspots/debt/pay", s.payDebt)
 	mux.HandleFunc("POST /api/hotspots/travel", s.travel)
+	mux.HandleFunc("POST /api/hotspots/track/plan", s.planTrack)
+	mux.HandleFunc("POST /api/hotspots/track/cancel", s.cancelTrack)
+	mux.HandleFunc("POST /api/hotspots/track/report", s.trackReportHandler)
+	mux.HandleFunc("POST /api/hotspots/track/complete", s.completeTrack)
 	mux.HandleFunc("POST /api/aces/force", s.createAcesForce)
 	mux.HandleFunc("POST /api/aces/force/settings", s.acesSettings)
 	mux.HandleFunc("POST /api/aces/force/delete", s.acesDeleteForce)
@@ -417,7 +422,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name
 					p.CanRecruit, p.RecruitNote = recruitStatus(p.Campaign, p.Run, alive)
 					limit := p.Campaign.PilotLimit()
 					p.Ranks = p.Campaign.Ranks
-					if name == "campaign" || name == "scenario" || name == "manage" {
+					if name == "campaign" || name == "scenario" || name == "manage" || name == "track" {
 						if h, err := s.loadHangar(r.Context(), id, p.Campaign.Key); err != nil {
 							log.Printf("load the hangar: %v", err)
 						} else {
@@ -668,6 +673,10 @@ func (s *Server) scenario(w http.ResponseWriter, r *http.Request) {
 	}
 	sc, ok := c.Scenario(r.PathValue("scenario"))
 	if !ok {
+		if _, _, track := storage.ParseTrackID(r.PathValue("scenario")); track && c.HotSpots() && !c.Preview() {
+			s.trackPage(w, r, c)
+			return
+		}
 		s.notFound(w, r)
 		return
 	}

@@ -59,6 +59,7 @@
   var limit = parseInt(dialog.dataset.limit, 10) || 0;
   var unitLimit = parseInt(dialog.dataset.unitLimit, 10) || 0;      // the most mechs in all (a scenario rule), 0 for none
   var needPilots = dialog.dataset.pilotsRequired === '1';           // every mech taken needs a named pilot (a scenario rule)
+  var maxPilots = parseInt(dialog.dataset.maxPilots, 10) || 0;      // the most named pilots in all (a Hot Spots track's 4), 0 for no limit
   var choosesCommander = dialog.dataset.commander === '1';          // the scenario has one of the deployed named pilots command the force
   var commander = '';     // the named pilot chosen on the Commander step (a name), '' until one is chosen
   var aces = dialog.dataset.mode === 'aces';
@@ -301,6 +302,7 @@
     var p = pilotNamed(name);
     if (!p || pilotElsewhere(p.name)) return;
     if (!canFly(p, unitById(unitId))) { error.textContent = p.name + ' is a ' + (p.rank || p.type) + ' pilot and can only pilot units of that type.'; held = ''; render(); return; }
+    if (maxPilots && !unitOf(p.name) && pilotsAssigned() >= maxPilots) { error.textContent = 'At most ' + maxPilots + ' named pilots take part.'; held = ''; render(); return; }
     if (!cur().selected[unitId]) {
       var u = unitById(unitId);
       if (!u || u.destroyed || u.unknown || takenElsewhere(unitId) || blocked(u)) return;
@@ -312,6 +314,12 @@
     held = '';
     error.textContent = '';
     render();
+  }
+  // Named pilots assigned in all, by every player.
+  function pilotsAssigned() {
+    var n = 0;
+    for (var i = 0; i < playerCount; i++) for (var id in plan(i).crew) if (plan(i).crew[id]) n++;
+    return n;
   }
   function unassign(name) {
     var id = unitOf(name);
@@ -691,6 +699,7 @@
     var parts = [];
     if (unitLimit) parts.push('Take up to ' + unitLimit + ' mechs in all' + (playerCount > 1 ? ', at least one for each player' : ''));
     if (needPilots) parts.push('every mech needs a named pilot');
+    if (maxPilots) parts.push('at most ' + maxPilots + ' named pilots');
     // Over the BV limit, the force can still go on to the review, where omnimechs can be reconfigured to bring it under.
     var overText = overBV() ? (aces ? 'The force is over the sortie\u2019s PV limit: take fewer units, or reconfigure OMNI units. Start ' + term + ' waits until it fits.' : 'The force is over the BV limit: take fewer mechs, or reconfigure omnimechs on the review. Start ' + term + ' waits until it fits.') : '';
     // Every later player needs a mech to take (this holds Next back).

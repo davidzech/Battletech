@@ -98,7 +98,7 @@ func (s *Server) startBattle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// A locked mission can't be fought: the page disables its Deploy force button, and this refuses a request made without the page.
-	if _, available := s.progress(r, bp.c); !available[bp.sc.Slug] {
+	if _, available := s.progress(r, bp.c); !bp.sc.Track && !available[bp.sc.Slug] {
 		http.Error(w, "That mission isn't available: it doesn't follow your last completed mission.", http.StatusConflict)
 		return
 	}
@@ -146,11 +146,22 @@ func (s *Server) startBattle(w http.ResponseWriter, r *http.Request) {
 	}
 	seed := currentSeed(r)
 	account := mekbay.AccountUID(seed, mekbay.SlotHangar)
-	draft, err := opForDraft(bp.c, bp.sc)
-	if err != nil {
-		log.Printf("build the OpFor for %s: %v", bp.sc.ID, err)
-		http.Error(w, "could not read the scenario's OpFor", http.StatusInternalServerError)
-		return
+	opfor := mekbay.BattleOpFor{}
+	if bp.sc.Track { // a Hot Spots track's OpFor: the force read from the players' link when it was planned, copied as it is
+		var err error
+		if opfor.Copy, err = s.trackOpFor(ctx, bp.pt.ID, bp.c, bp.sc.ID); err != nil {
+			log.Printf("read the OpFor of %s: %v", bp.sc.ID, err)
+			http.Error(w, "could not read the track's OpFor", http.StatusInternalServerError)
+			return
+		}
+	} else {
+		draft, err := opForDraft(bp.c, bp.sc)
+		if err != nil {
+			log.Printf("build the OpFor for %s: %v", bp.sc.ID, err)
+			http.Error(w, "could not read the scenario's OpFor", http.StatusInternalServerError)
+			return
+		}
+		opfor.Draft = draft
 	}
 	allies, err := alliesDraft(bp.c, bp.sc)
 	if err != nil {
@@ -163,7 +174,7 @@ func (s *Server) startBattle(w http.ResponseWriter, r *http.Request) {
 		Account:       account,
 		Hangar:        hangarData,
 		Provided:      bp.sc.Provides(),
-		OpFor:         mekbay.BattleOpFor{Draft: draft},
+		OpFor:         opfor,
 		OperationName: operationName(bp.c, bp.sc),
 	}
 	battleIDs := map[string]string{} // a provided mech's ID → its unit's in the battle (playerDraft)
@@ -330,8 +341,8 @@ func (s *Server) abortBattle(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	sc, found := c.Scenario(r.PostFormValue("scenario"))
-	if !found || len(sc.Forces) == 0 {
+	sc, found := s.scenarioFor(r.Context(), pt.ID, c, r.PostFormValue("scenario"))
+	if !found || (len(sc.Forces) == 0 && !sc.Track) {
 		http.Error(w, "unknown scenario, or it has no OpFor to deploy against", http.StatusNotFound)
 		return
 	}

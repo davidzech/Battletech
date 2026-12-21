@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/davidzech/Battletech/internal/hotspots"
 )
@@ -57,7 +58,16 @@ func scanTrack(r interface{ Scan(...any) error }) (Track, error) {
 
 // Tracks are a command's tracks, newest first.
 func (s *Store) Tracks(ctx context.Context, playthroughID, campaign string) ([]Track, error) {
-	rows, err := s.db.QueryContext(ctx, s.q(`SELECT `+trackColumns+` FROM hotspots_tracks WHERE playthrough_id = ? AND campaign = ? ORDER BY contract_seq DESC, num DESC`), playthroughID, campaign)
+	return s.tracks(ctx, s.db, playthroughID, campaign, true)
+}
+
+// tracks reads a command's tracks, newest first, with their OpFor's force or without it.
+func (s *Store) tracks(ctx context.Context, q queryer, playthroughID, campaign string, opfor bool) ([]Track, error) {
+	cols := trackColumns
+	if !opfor {
+		cols = strings.Replace(cols, "opfor,", "'' AS opfor,", 1)
+	}
+	rows, err := q.QueryContext(ctx, s.q(`SELECT `+cols+` FROM hotspots_tracks WHERE playthrough_id = ? AND campaign = ? ORDER BY contract_seq DESC, num DESC`), playthroughID, campaign)
 	if err != nil {
 		return nil, err
 	}
@@ -147,7 +157,7 @@ type TrackPilot struct {
 // salvage bought, units the other side salvaged.
 type TrackDone struct {
 	ID        string
-	Result    string
+	Result    func() string // the record, read once the write-back has run (it may note what the write-back did)
 	Pilots    []TrackPilot
 	Gain      int
 	Spend     int
@@ -175,8 +185,8 @@ func (s *Store) CompleteTrack(ctx context.Context, playthroughID, campaign strin
 	if err := s.lockRun(ctx, tx, playthroughID, campaign); err != nil {
 		return TrackLedger{}, err
 	}
-	res, err := tx.ExecContext(ctx, s.q(`UPDATE hotspots_tracks SET status = ?, result = ? WHERE playthrough_id = ? AND campaign = ? AND contract_seq = ? AND num = ? AND status = ?`),
-		TrackCompleted, d.Result, playthroughID, campaign, seq, num, TrackPlanned)
+	res, err := tx.ExecContext(ctx, s.q(`UPDATE hotspots_tracks SET status = ? WHERE playthrough_id = ? AND campaign = ? AND contract_seq = ? AND num = ? AND status = ?`),
+		TrackCompleted, playthroughID, campaign, seq, num, TrackPlanned)
 	if err != nil {
 		return TrackLedger{}, err
 	}
@@ -224,6 +234,12 @@ func (s *Store) CompleteTrack(ctx context.Context, playthroughID, campaign strin
 			}
 		}
 	}
+	if d.Result != nil {
+		if _, err := tx.ExecContext(ctx, s.q(`UPDATE hotspots_tracks SET result = ? WHERE playthrough_id = ? AND campaign = ? AND contract_seq = ? AND num = ?`),
+			d.Result(), playthroughID, campaign, seq, num); err != nil {
+			return TrackLedger{}, err
+		}
+	}
 	var l hotspots.Ledger
 	var since, month int
 	if err := tx.QueryRowContext(ctx, s.q(`SELECT warchest, debt, debt_since, month FROM campaign_runs WHERE playthrough_id = ? AND campaign = ?`), playthroughID, campaign).
@@ -266,4 +282,11 @@ func (s *Store) RepairCredit(ctx context.Context, playthroughID, campaign string
 		return 0, err
 	}
 	return credit, nil
+}
+
+// SpendRepairCredit takes SP from a command's Exchange salvage credit for repairs in a month (never below zero).
+func (s *Store) SpendRepairCredit(ctx context.Context, playthroughID, campaign string, month, sp int) error {
+	_, err := s.db.ExecContext(ctx, s.q(`UPDATE campaign_runs SET repair_credit = CASE WHEN repair_credit > ? THEN repair_credit - ? ELSE 0 END WHERE playthrough_id = ? AND campaign = ? AND repair_credit_month = ?`),
+		sp, sp, playthroughID, campaign, month)
+	return err
 }

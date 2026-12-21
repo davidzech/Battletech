@@ -55,7 +55,7 @@ func TestHotSpotsTracks(t *testing.T) {
 	if _, err := s.CompleteTrack(ctx, id, "hotspots", TrackDone{ID: "track-1-1", Gain: 100, Spend: 10}); !errors.Is(err, ErrInDebt) {
 		t.Errorf("buying in debt: %v", err)
 	}
-	l, err := s.CompleteTrack(ctx, id, "hotspots", TrackDone{ID: "track-1-1", Result: `{"result":"successful"}`, Gain: 500, Credit: 150,
+	l, err := s.CompleteTrack(ctx, id, "hotspots", TrackDone{ID: "track-1-1", Result: func() string { return `{"result":"successful"}` }, Gain: 500, Credit: 150,
 		Pilots: []TrackPilot{{ID: aiko.ID, SP: 120, MVP: true, Wounded: true}}})
 	if err != nil || l.ToDebt != 100 || l.Debt != 0 || l.Warchest != 1400 {
 		t.Fatalf("complete: %+v %v", l, err)

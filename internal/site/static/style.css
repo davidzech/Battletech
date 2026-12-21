@@ -2688,3 +2688,38 @@ main.full { max-width: none; padding: 0; }
 .market-warchest { margin-left: auto; display: flex; align-items: baseline; gap: 0.5rem; }
 .market-warchest span { color: var(--muted); font-size: 0.75rem; letter-spacing: 0.1em; text-transform: uppercase; }
 .market-warchest b { font-size: 1.15rem; color: var(--accent, #f2b800); }
+
+/* Hot Spots tracks: the contract card's tracks fought, a track's page, Complete track (tracks.go, trackcomplete.js). */
+.contract-played { margin: 0.6rem 0 0; padding: 0; list-style: none; display: grid; gap: 0.15rem; }
+.contract-played li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.8rem; padding: 0.3rem 0.5rem; border-left: 2px solid #5fc47e; }
+.contract-played li.open { border-left-color: var(--accent); background: rgb(242 184 0 / 0.08); }
+.contract-played-name { font-weight: 700; }
+.contract-played-state { margin-left: auto; font: 700 0.75rem var(--display); letter-spacing: 0.06em; text-transform: uppercase; color: #5fc47e; }
+.contract-played-state.live { color: var(--accent); }
+.contract-track-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; margin: 0.7rem 0 0; }
+.track-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 640px) { .track-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.track-complications { margin: 1rem 0; padding: 0.8rem 1rem; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--accent); }
+.track-complications p { margin: 0.4rem 0 0; }
+.track-roll { font: 700 1.25rem var(--display); color: var(--accent); letter-spacing: 0.04em; }
+.track-opfor-list, .track-units, .track-pilots { margin: 0.5rem 0 0; padding: 0; list-style: none; display: grid; gap: 0.3rem; }
+.track-unit, .track-pilot { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.8rem; }
+.track-unit > :first-child { flex: 1 1 16rem; min-width: 0; }
+.track-unit-value { font-variant-numeric: tabular-nums; color: var(--muted); }
+.track-pilot { padding: 0.35rem 0.5rem; background: var(--panel-2); border: 1px solid var(--line); }
+.track-pilot-who { display: grid; flex: 1 1 auto; }
+.track-pilot-state { font: 700 0.75rem var(--display); letter-spacing: 0.06em; text-transform: uppercase; color: #5fc47e; }
+.track-pilot-state.warn { color: var(--accent); }
+.track-pilot-state.bad { color: var(--alert); }
+.track-results { display: grid; gap: 0.35rem; margin: 0.6rem 0 1rem; }
+.track-result-pick { display: grid; grid-template-columns: auto 1fr auto; align-items: baseline; gap: 0.1rem 0.6rem; padding: 0.45rem 0.6rem; background: var(--panel-2); border: 1px solid var(--line); }
+.track-result-pick .outcome-help { grid-column: 2 / -1; }
+.track-result-pay { font-variant-numeric: tabular-nums; font-weight: 700; }
+.track-opfor-won { margin: 0 0 1rem; }
+.track-bonus input { max-width: 9rem; }
+.track-review { display: grid; gap: 0.2rem; margin: 0.5rem 0 1rem; }
+.track-review > div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.2rem 0; border-bottom: 1px solid var(--line); }
+.track-review dt { color: var(--muted); }
+.track-review dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 700; }
+.track-review .track-review-total dd { color: var(--accent); }
+.track-review .bad dd { color: var(--alert); }

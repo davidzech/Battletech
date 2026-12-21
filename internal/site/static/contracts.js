@@ -351,30 +351,102 @@
     return card;
   }
 
-  // A contract's tracks: a random contract's as rolled when it was signed, month by month, this month's marked; a hot spot's are its mission brief's.
+  // A contract's tracks: a random contract's as rolled when it was signed, month by month, this month's marked; a hot spot's are its mission brief's. Then the
+  // tracks prepared and fought (each links to its page), and Prepare track, with the Command Complications roll to make before each.
   function trackList(a) {
     var wrap = el('div', 'contract-tracks');
     wrap.id = 'contract-tracks';
     wrap.appendChild(el('h4', null, 'Tracks'));
     if (!a.tracksRolled) {
       wrap.appendChild(el('p', 'muted', a.brief ? (a.briefTracks ? a.briefTracks + (a.briefTracks === '1' ? ' track' : ' tracks') + ', as' : 'As') + ' the mission brief sets them (' + a.brief + ').' : 'As the contract sets them.'));
-      return wrap;
-    }
-    if (!a.tracks || !a.tracks.length) {
+    } else if (!a.tracks || !a.tracks.length) {
       wrap.appendChild(el('p', 'muted', 'None: the contract passes without a fight.'));
-      return wrap;
+    } else {
+      var ol = el('ol', 'contract-track-list');
+      a.tracks.forEach(function (t) {
+        var li = el('li', t.now ? 'now' : t.past ? 'past' : null);
+        li.appendChild(el('span', 'contract-track-month', t.month));
+        li.appendChild(el('b', null, t.type));
+        li.appendChild(el('span', 'contract-track-role role-' + t.role.toLowerCase(), t.role));
+        if (t.now) li.appendChild(el('span', 'contract-track-now', 'This month'));
+        ol.appendChild(li);
+      });
+      wrap.appendChild(ol);
     }
-    var ol = el('ol', 'contract-track-list');
-    a.tracks.forEach(function (t) {
-      var li = el('li', t.now ? 'now' : t.past ? 'past' : null);
-      li.appendChild(el('span', 'contract-track-month', t.month));
-      li.appendChild(el('b', null, t.type));
-      li.appendChild(el('span', 'contract-track-role role-' + t.role.toLowerCase(), t.role));
-      if (t.now) li.appendChild(el('span', 'contract-track-now', 'This month'));
-      ol.appendChild(li);
-    });
-    wrap.appendChild(ol);
+    var played = a.played || [];
+    if (played.length) {
+      var ul = el('ul', 'contract-played');
+      ul.id = 'contract-played';
+      played.forEach(function (t) {
+        var li = el('li', t.done ? 'done' : 'open');
+        var link = el('a', 'contract-played-name', 'Track ' + t.num + ': ' + t.name);
+        link.href = t.url;
+        li.appendChild(link);
+        li.appendChild(el('span', 'muted', t.kind + (t.role ? ' · ' + t.role : '') + ' · Scale ' + t.scale + ' · ' + t.month));
+        li.appendChild(el('span', 'contract-played-state' + (t.done ? '' : ' live'), t.done ? t.result + (t.warchest ? ', ' + sp(t.warchest) : '') : 'Prepared'));
+        ul.appendChild(li);
+      });
+      wrap.appendChild(ul);
+    }
+    if (a === data.active && a.monthsPaid > a.travel) {
+      var open = played.filter(function (t) { return !t.done; })[0];
+      var p = el('p', 'contract-track-actions');
+      if (open) {
+        var go = el('a', 'button', 'Go to Track ' + open.num);
+        go.href = open.url;
+        go.id = 'track-go';
+        p.appendChild(go);
+      } else {
+        var prep = button('Prepare track', 'button', function () { prepareTrack(a); });
+        prep.id = 'track-prepare';
+        p.appendChild(prep);
+      }
+      if (a.complications) p.appendChild(el('span', 'muted', 'Before each track every player rolls ' + a.complications + ' on the Command Complications table.'));
+      wrap.appendChild(p);
+    }
     return wrap;
+  }
+
+  // Prepare track: its name and type (this month's rolled track's, for a random contract), the command's role, its Scale (up to the Contract Scale) and the
+  // OpFor's MekBay link, which the site reads and copies. It opens the track's page.
+  function prepareTrack(a) {
+    var m = modal('Prepare track', 'track-prepare-dialog');
+    var now = (a.tracks || []).filter(function (t) { return t.now; })[0];
+    var name = document.createElement('input');
+    name.type = 'text'; name.maxLength = 60; name.id = 'track-name'; name.placeholder = now ? now.type : 'The book’s track name';
+    var kind = document.createElement('input');
+    kind.type = 'text'; kind.maxLength = 40; kind.id = 'track-kind'; kind.value = now ? now.type : '';
+    var role = select([{ value: 'Attacker', label: 'Attacker' }, { value: 'Defender', label: 'Defender' }, { value: '', label: 'Neither' }], now ? now.role : 'Attacker');
+    role.id = 'track-role';
+    var scales = [];
+    for (var i = 1; i <= a.scale; i++) scales.push({ value: i, label: 'Scale ' + i + ' · ' + commas(3640 * i) + ' BV, ' + 3 * i + ' units' });
+    var scale = select(scales, a.scale);
+    scale.id = 'track-scale';
+    var link = document.createElement('input');
+    link.type = 'url'; link.id = 'track-opfor'; link.placeholder = 'https://mekbay.com/?instance=…';
+    m.body.appendChild(el('p', 'muted', 'Build the OpFor the book’s track sets in MekBay, then paste its link here: the site copies it into the battle, so later changes in MekBay don’t reach it.'));
+    m.body.appendChild(field('Name', name, 'As the book names the track (optional).'));
+    m.body.appendChild(field('Type', kind));
+    m.body.appendChild(field('Your role', role));
+    m.body.appendChild(field('Track Scale', scale, 'Up to the Contract Scale. The BV limit includes the 32 Battlefield Support Points a Scale, at 20 BV each.'));
+    m.body.appendChild(field('OpFor link', link));
+    var save = button('Prepare track', 'button');
+    save.id = 'track-prepare-go';
+    save.addEventListener('click', function () {
+      if (!kind.value.trim()) { m.error('Name the track’s type.'); return; }
+      save.disabled = true; save.textContent = 'Reading the OpFor';
+      m.error('');
+      fetch('/api/hotspots/track/plan', {
+        method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, credentials: 'same-origin',
+        body: 'campaign=' + encodeURIComponent(box.dataset.campaign) + '&' + form({ name: name.value.trim(), kind: kind.value.trim(), role: role.value, scale: scale.value, opfor: link.value.trim() })
+      }).then(function (res) {
+        if (res.ok) return res.json().then(function (j) { location.href = j.url; });
+        return res.text().then(function (t) { throw new Error(t.trim() || 'Could not prepare the track.'); });
+      }).catch(function (e) { save.disabled = false; save.textContent = 'Prepare track'; m.error(e.message === 'Failed to fetch' ? 'Could not reach the server.' : e.message); });
+    });
+    m.actions.appendChild(save);
+    m.actions.appendChild(button('Cancel', '', function () { m.close(); }));
+    m.open();
   }
 
   // --- Next month ---
