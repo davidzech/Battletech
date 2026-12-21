@@ -232,9 +232,9 @@ func (t Term) Nearest(step int) int {
 			return step
 		}
 		switch {
-		case step < 7:
+		case step < StandardStep:
 			step++
-		case step > 7:
+		case step > StandardStep:
 			step--
 		default: // a term with no Step 7 (none has): the nearest real one
 			return t.Steps[0].Step

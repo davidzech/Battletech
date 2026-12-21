@@ -11,6 +11,7 @@ import (
 	"github.com/davidzech/Battletech/internal/content"
 	"github.com/davidzech/Battletech/internal/hotspots"
 	"github.com/davidzech/Battletech/internal/starmap"
+	"github.com/davidzech/Battletech/internal/storage"
 )
 
 // starMapPage is what the star map page (/starmap/) needs: where its data is (starmap.json, named by its hash so browsers keep it), the eras for its
@@ -119,8 +120,8 @@ func (p Page) StarMapURL() string {
 	return "/starmap/?" + q.Encode()
 }
 
-// CurrentSystem is the star system a Hot Spots command is at (the star map's name): its own, or for a command started before systems its region's first
-// hiring hall, where every command starts now (SystemAssumed); "" on any other run.
+// CurrentSystem is the star system a Hot Spots command is at (the star map's name): its own, or with none (a checkpoint from before systems, rolled back
+// to; startup places every command, placeCommands) its region's first hiring hall, where every command starts now; "" on any other run.
 func (p Page) CurrentSystem() string { return commandSystem(p.Campaign, p.Run.System, p.Run.Location) }
 
 // commandSystem is where a Hot Spots command is: the system it was set to, or with none (a command from before systems) its region's first hiring hall; ""
@@ -179,9 +180,6 @@ func (s *Server) starMapRoute(w http.ResponseWriter, r *http.Request) {
 	}{rt, hotspots.TravelMonths(rt.Jumps)})
 }
 
-// SystemAssumed says the command's system is its region's first hall, taken for a command started before systems, not one it was set to.
-func (p Page) SystemAssumed() bool { return p.Run.System == "" && p.CurrentSystem() != "" }
-
 // SystemLabel is the star system a Hot Spots command is at, as players know it ("Kandersteg (Matahari)"); "" when it has none.
 func (p Page) SystemLabel() string {
 	sys := p.CurrentSystem()
@@ -205,8 +203,10 @@ func (p Page) StartSystemsJSON() string {
 type inlineStarMap struct {
 	DataURL, Era, Here, HereLabel, Force, Full string
 	Date                                       string // the campaign month, over the map's bottom right corner
-	Assumed                                    bool
 	Emblems                                    string
+	// To is where the command is travelling to (a contract's system, while its travel months last; the map then draws the route there), ToLabel as players
+	// know it; "" when it isn't under way.
+	To, ToLabel string
 }
 
 // InlineStarMap is the star map a Hot Spots command's page shows between its force and its contract; nil on any other page, or when the command is nowhere
@@ -220,7 +220,18 @@ func (p Page) InlineStarMap() *inlineStarMap {
 		return nil
 	}
 	im := &inlineStarMap{DataURL: "/starmap/data.json?v=" + starmap.Hash, Full: p.StarMapURL(), Emblems: (&starMapPage{}).Emblems(),
-		Here: p.CurrentSystem(), HereLabel: p.SystemLabel(), Force: p.Run.ForceLabel(), Assumed: p.SystemAssumed()}
+		Here: p.CurrentSystem(), HereLabel: p.SystemLabel(), Force: p.Run.ForceLabel()}
+	if p.Contracts != nil {
+		switch a, t := p.Contracts.Active(), p.Contracts.Trip; {
+		case a != nil && a.Travelling() && a.Destination != "" && a.Destination != im.Here:
+			im.To, im.ToLabel = a.Destination, p.Campaign.SystemLabel(a.Destination)
+		case a == nil && t != nil:
+			im.ToLabel = p.Campaign.SystemLabel(t.To)
+			if t.Kind != storage.TripSeaFox { // a Sea Fox passage crosses to the other region: no jump route to draw
+				im.To = t.To
+			}
+		}
+	}
 	month := p.Run.Month
 	if month == 0 {
 		month = p.Campaign.StartMonth

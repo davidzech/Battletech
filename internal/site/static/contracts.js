@@ -37,9 +37,32 @@
   function jumps(n) { return n === 1 ? '1 jump' : n + ' jumps'; }
   // How long a trip takes: every 4 jumps is a month of travel; 3 or fewer take less than a month.
   function travel(n) { var m = Math.floor(n / 4); return m ? months(m) + ' of travel' : 'under a month'; }
+  // The money rules the server keeps (hotspots.Ledger, ContractMonthPay), for the dialogs' previews: what the command gains goes half to Warchest Debt while
+  // there is one, then maintenance and transport come from the warchest and beyond it into debt; a contract's travel months pay Base Pay at the transport
+  // percentage for up to a third of its length, then nothing until it begins.
+  function settle(warchest, debt, gain, cost) {
+    var toDebt = Math.min(Math.ceil(gain / 2), debt);
+    debt -= toDebt; warchest += gain - toDebt;
+    var paid = Math.min(cost, Math.max(warchest, 0));
+    return { warchest: warchest - paid, debt: debt + cost - paid };
+  }
+  function monthPay(i, travel, length, monthly, travelPay) {
+    if (i > travel) return monthly;
+    return i <= Math.min(travel, Math.floor(length / 3)) ? travelPay : 0;
+  }
   function termByKey(key) { return data.terms.filter(function (t) { return t.key === key; })[0]; }
   function stepOf(term, step) { return term.steps.filter(function (s) { return s.step === step; })[0]; }
-  var outcomes = { victory: 'Victory', completed: 'No victory', broken: 'Broken' };
+  // A term's value against the standard terms (the Steps Table's Step 7): better for the command green with ▲, worse red with ▼ (the arrows drawn by the
+  // stylesheet), standard as it is. Sets box's text and class (a new <b> if none is given).
+  function stepValue(label, step, box) {
+    box = box || el('b');
+    var d = step - (data.standard || 7);
+    box.textContent = label;
+    box.className = 'term-value' + (d > 0 ? ' term-better' : d < 0 ? ' term-worse' : '');
+    box.title = d > 0 ? 'Better than standard' : d < 0 ? 'Worse than standard' : 'Standard';
+    return box;
+  }
+  var outcomes = { victory: 'Victory', completed: 'Completed', broken: 'Broken' };
 
   // A dialog in the wizard style: a title, a body, an error line and the actions. close() removes it.
   function modal(title, cls) {
@@ -94,16 +117,16 @@
   function draw() {
     box.textContent = '';
     box.appendChild(el('h2', null, 'Contract')).id = 'contract-title';
-    var head = el('p', 'contract-month');
-    head.appendChild(document.createTextNode('Maintenance ' + commas(data.maintenance) + ' SP a month' + (data.paid ? ', this month’s paid' : ' (this month’s is paid if a contract is signed in it)') + '.'));
-    box.appendChild(head);
+    if (data.debt) box.appendChild(debtBanner());
     var a = data.active;
     var acts = el('p', 'contract-actions');
     if (a) {
-      box.appendChild(activeCard(a));
-      var next = button('Next month', 'button', nextMonth);
+      var card = activeCard(a);
+      box.appendChild(card);
+      var under = data.trip && data.trip.length; // under way: the button is the whole trip
+      var next = button(under ? 'Travel' : 'Next month', 'button', under ? travelAll : nextMonth);
       next.id = 'contract-next';
-      if (a.monthsPaid >= a.months) { next.disabled = true; next.title = a.name + '’s ' + months(a.months) + ' are over: end the contract first.'; }
+      if (a.monthsPaid >= a.travel + a.months) { next.disabled = true; next.title = a.name + '’s ' + months(a.months) + ' are over: end the contract first.'; }
       acts.appendChild(next);
       var end = button('End contract', 'button button-outline', function () { endContract(a); });
       end.id = 'contract-end';
@@ -111,50 +134,117 @@
       var brk = button('Break contract', 'button button-outline danger', function () { breakContract(a); });
       brk.id = 'contract-break';
       acts.appendChild(brk);
+      card.appendChild(acts); // inside its panel, as Not under contract's
+    } else if (data.journey) {
+      // On a journey between contracts: the same panel, saying where to, and Travel the only action.
+      var j = data.journey;
+      var going = el('div', 'contract-idle contract-journey');
+      going.id = 'contract-idle';
+      var jstamp = el('div', 'contract-idle-stamp');
+      jstamp.appendChild(el('span', 'contract-idle-label', 'Status'));
+      jstamp.appendChild(el('b', null, 'En route'));
+      going.appendChild(jstamp);
+      going.appendChild(el('p', 'contract-idle-cost', (j.kind === 'seafox' ? 'Clan Sea Fox ' + j.service.toLowerCase() + ' passage to ' + j.toLabel + ', in the ' + j.region :
+        j.kind === 'return' ? 'Back to ' + j.toLabel + ', the contract’s trip home' : 'To ' + j.toLabel) + ' · month ' + (j.done + 1) + ' of ' + j.months));
+      var go = button('Travel', 'button', travelAll);
+      go.id = 'contract-next';
+      acts.appendChild(go);
+      going.appendChild(acts);
+      box.appendChild(going);
     } else {
-      box.appendChild(el('p', 'muted', 'No contract in force. Between contracts the command still pays maintenance every month, at its last Contract Scale.'));
+      // Not under contract: a stamped, hazard-striped panel with what waiting costs, and the actions inside it.
+      var idle = el('div', 'contract-idle');
+      idle.id = 'contract-idle';
+      var stamp = el('div', 'contract-idle-stamp');
+      stamp.appendChild(el('span', 'contract-idle-label', 'Status'));
+      stamp.appendChild(el('b', null, 'Not under contract'));
+      idle.appendChild(stamp);
+      var cost = el('p', 'contract-idle-cost');
+      cost.appendChild(document.createTextNode((data.systemLabel ? 'Waiting at ' + data.systemLabel + ' · ' : '') + 'maintenance '));
+      cost.appendChild(el('b', null, commas(data.maintenance) + ' SP'));
+      cost.appendChild(document.createTextNode(' a month'));
+      if (data.atHall) cost.appendChild(document.createTextNode(data.hallLeft ? ' (the hiring hall’s reduced rate: ' + months(data.hallLeft) + ' of it left)' : ' (the hiring hall’s reduced rate is used up for now)'));
+      idle.appendChild(cost);
       var find = button('Find a contract', 'button', offerList);
       find.id = 'contract-find';
       acts.appendChild(find);
+      if (data.destinations && data.destinations.length) {
+        var trav = button('Travel', 'button button-outline', travelDialog);
+        trav.id = 'contract-travel';
+        acts.appendChild(trav);
+      }
       var wait = button('Next month', 'button button-outline', nextMonth);
       wait.id = 'contract-next';
       acts.appendChild(wait);
+      idle.appendChild(acts);
+      box.appendChild(idle);
     }
-    box.appendChild(acts);
     if (data.past.length) {
       box.appendChild(el('h3', null, 'Earlier contracts'));
       var ul = el('ul', 'contract-past');
       ul.id = 'contract-past';
+      // A row each, as columns: the outcome, the name over its kind, system and employer, the Scale, the months.
       data.past.forEach(function (c) {
         var li = el('li');
-        li.appendChild(el('b', null, c.name));
-        li.appendChild(document.createTextNode((c.employer ? ' for ' + c.employer : '') + ' · ' + c.kind + (c.destination ? ' on ' + c.destination : '') + ' · Scale ' + c.scale + ' · ' + c.signed + (c.ended && c.ended !== c.signed ? ' to ' + c.ended : '')));
         li.appendChild(el('span', 'contract-outcome outcome-' + c.outcome, outcomes[c.outcome] || c.outcome));
+        var what = el('span', 'contract-past-what');
+        what.appendChild(el('b', null, c.name));
+        var where = c.kind + (c.destination ? ' on ' + c.destination : '');
+        var sub = [where === c.name ? '' : where, c.employer].filter(Boolean).join(' · '); // a random contract's name is its kind and system already
+        if (sub) what.appendChild(el('span', 'contract-past-sub', sub));
+        li.appendChild(what);
+        li.appendChild(el('span', 'contract-past-scale', 'Scale ' + c.scale));
+        li.appendChild(el('span', 'contract-past-when', c.signed + (c.ended && c.ended !== c.signed ? ' – ' + c.ended : '')));
         ul.appendChild(li);
       });
       box.appendChild(ul);
     }
   }
 
-  // --- The contracts on offer, in a dialog (Find a contract): a card per hot spot of the region (its contracts side by side) and the hall's random offer of
-  // the month, first. A hot spot the command took a contract of is greyed, with what came of it. Negotiate closes it for the Sign dialog.
+  // --- The contracts on offer, in a dialog (Find a contract), one scrolling list: the hall's random offer of the month first, then a card per hot spot of the
+  // region (its contracts side by side). A hot spot the command took a contract of is greyed, with what came of it. Negotiate closes it for the Sign dialog.
+  // An offer's terms on one line, each term's name then its value in bold: Base Pay **110%** · Command **Independent** · ...
   function termLine(steps) {
-    return data.terms.map(function (t) { return t.name + ' ' + stepOf(t, steps[t.key]).label; }).join(' · ');
+    var line = el('span', 'contract-offer-terms');
+    data.terms.forEach(function (t, i) {
+      if (i) line.appendChild(document.createTextNode(' · '));
+      var term = line.appendChild(el('span', null, t.name + ' ')); // kept on one line
+      term.appendChild(stepValue(stepOf(t, steps[t.key]).label, steps[t.key]));
+    });
+    return line;
   }
-  function offerList() {
+  // A card picked (clicked anywhere but its buttons, or Enter on it) shows its jump route on the map beside the list; the dialog opens with picked (an offer's
+  // id, Back from Sign) or the first.
+  function offerList(picked) {
     var m = modal('Find a contract', 'contract-offers-dialog');
     m.actions.appendChild(button('Close', '', function () { m.close(); }));
     m.open();
     if (!data.offers || !data.offers.length) { m.body.appendChild(el('p', 'muted', 'No contracts are on offer here.')); return; }
-    m.body.appendChild(el('p', 'muted', 'The hot spots of the region' + (data.offers[0].kind === 'random' ? ', and this month’s offer of the hiring hall' : '') + '. Pick a contract to negotiate its terms.'));
+    var map = routeMap(data.offers.filter(function (o) { return o.id === picked; })[0] || data.offers[0]), mapView = null;
+    if (map) map.classList.add('contract-offers-map');
+    var cards = [];
+    function pick(o, card) {
+      cards.forEach(function (c) { c.classList.toggle('picked', c === card); c.setAttribute('aria-pressed', c === card ? 'true' : 'false'); });
+      if (!map) return;
+      map.querySelector('canvas').setAttribute('aria-label', 'The jump route from ' + (data.systemLabel || 'the command') + ' to ' + o.systemLabel);
+      if (mapView) mapView.routeTo(o.system);
+    }
     var list = el('div', 'contract-offers');
     list.id = 'contract-offers';
     var cue = Dom.scrollCue(list, '.contract-offer');
     data.offers.forEach(function (o) {
       var card = el('article', 'panel contract-offer contract-offer-' + o.kind + (o.done ? ' done' : ''));
       card.dataset.offer = o.id;
+      if (map) {
+        card.tabIndex = 0;
+        card.setAttribute('role', 'button');
+        card.setAttribute('aria-label', 'Show the route to ' + o.name);
+        card.addEventListener('click', function (e) { if (!e.target.closest('button')) pick(o, card); });
+        card.addEventListener('keydown', function (e) { if (e.target === card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pick(o, card); } });
+      }
+      cards.push(card);
       var head = el('header', 'contract-offer-head');
-      head.appendChild(el('span', 'contract-offer-tag', o.kind === 'random' ? 'Random contract' : 'Hot spot'));
+      head.appendChild(el('span', 'contract-offer-tag', o.kind === 'random' ? 'Random contract · monthly' : 'Hot spot'));
       head.appendChild(el('h3', null, o.name));
       var where = [o.planet ? o.planet + ' (' + o.systemLabel + ')' : o.systemLabel];
       if (o.terrain) where.push(o.terrain);
@@ -167,9 +257,11 @@
       o.contracts.forEach(function (ct) {
         var side = el('div', 'contract-offer-side');
         side.appendChild(el('b', 'contract-name', ct.name));
-        side.appendChild(el('span', 'contract-offer-employer', ct.employer));
-        side.appendChild(el('span', 'muted', ct.type + ' · ' + months(ct.months) + (ct.side ? ' · as ' + ct.side : '')));
-        side.appendChild(el('span', 'contract-offer-terms', termLine(ct.offered)));
+        var who = el('span', 'contract-offer-who');
+        who.appendChild(el('span', 'contract-offer-employer', ct.employer));
+        who.appendChild(document.createTextNode(' · ' + ct.type + ' · ' + months(ct.months) + (ct.side ? ' · as ' + ct.side : '')));
+        side.appendChild(who);
+        side.appendChild(termLine(ct.offered));
         var needs = [];
         if (ct.scale) needs.push('Contract Scale ' + ct.scale);
         if (ct.minBV) needs.push('at least ' + commas(ct.minBV) + ' BV of units');
@@ -183,49 +275,233 @@
       });
       card.appendChild(sides);
       card.appendChild(el('p', 'muted contract-offer-source', o.source));
+      if (o.kind !== 'random' && !list.querySelector('.contract-offer-hotspot')) list.appendChild(el('h3', 'contract-offers-head', 'Hot spots'));
       list.appendChild(card);
     });
-    m.body.appendChild(cue.wrap);
-    m.body.appendChild(cue.more);
+    var left = m.body;
+    if (map) {
+      var cols = el('div', 'contract-offers-cols');
+      left = el('div', 'contract-offers-left');
+      cols.appendChild(left);
+      cols.appendChild(map);
+      m.body.appendChild(cols);
+      m.dlg.classList.add('with-map');
+    }
+    left.appendChild(cue.wrap);
+    left.appendChild(cue.more);
+    var first = cards.filter(function (c) { return c.dataset.offer === picked; })[0] || cards[0];
+    pick(data.offers[cards.indexOf(first)], first);
+    if (picked) first.scrollIntoView({ block: 'nearest' });
     requestAnimationFrame(cue.update);
+    if (map) mapView = StarMap.mount(map);
+  }
+
+  // Warchest Debt (p. 36): what it is, since when, what it blocks, and Pay debt (from the warchest, as much as it holds).
+  function debtBanner() {
+    var d = el('div', 'contract-debt');
+    d.id = 'contract-debt';
+    var head = el('p', 'contract-debt-head');
+    head.appendChild(el('span', 'contract-debt-label', 'Warchest Debt'));
+    head.appendChild(el('b', null, commas(data.debt) + ' SP'));
+    head.appendChild(el('span', 'contract-debt-since', 'since ' + data.debtSince + ' · ' + months(data.debtMonths) + ' of ' + data.debtLimit + ' before it costs Reputation'));
+    d.appendChild(head);
+    d.appendChild(el('p', 'contract-debt-note', 'Half of all SP gained goes to it. No purchases, repairs or pilot improvements until it is paid.'));
+    if (data.warchest > 0) {
+      var paid = Math.min(data.warchest, data.debt);
+      var pay = button('Pay ' + commas(paid) + ' SP', 'button button-outline', function () {
+        Confirm.ask({ title: 'Pay ' + commas(paid) + ' SP of the debt?', items: [{ label: 'Warchest', value: commas(data.warchest) + ' → ' + commas(data.warchest - paid) + ' SP' }, { label: 'Warchest Debt', value: commas(data.debt) + ' → ' + commas(data.debt - paid) + ' SP' }],
+          confirmLabel: 'Pay debt', busyLabel: 'Paying',
+          action: function () { return post('/api/hotspots/debt/pay', '').then(function (msg) { if (!msg) window.location.reload(); return msg; }); } });
+      });
+      pay.id = 'contract-pay-debt';
+      d.appendChild(pay);
+    }
+    return d;
   }
 
   function activeCard(a) {
-    var card = el('div', 'panel contract-card');
+    var card = el('div', 'panel contract-card contract-under');
     card.id = 'contract-active';
+    // Under contract: the Not under contract panel's counterpart, stamped the same, framed solid rather than striped.
+    var stamp = el('div', 'contract-idle-stamp');
+    stamp.appendChild(el('span', 'contract-idle-label', 'Status'));
+    stamp.appendChild(el('b', null, 'Under contract'));
+    card.appendChild(stamp);
     var title = el('div', 'contract-card-head');
     title.appendChild(el('b', 'contract-name', a.name));
     title.appendChild(el('span', 'muted', (a.employer ? 'for ' + a.employer + ' · ' : '') + a.kind + ' · Scale ' + a.scale));
     card.appendChild(title);
-    var left = a.months - a.monthsPaid;
-    card.appendChild(el('p', 'contract-progress', 'Month ' + Math.min(a.monthsPaid, a.months) + ' of ' + a.months + ' (signed ' + a.signed + ')' +
+    var left = a.travel + a.months - a.monthsPaid;
+    if (a.monthsPaid <= a.travel) card.appendChild(el('p', 'contract-progress contract-travelling', 'Travelling: month ' + a.monthsPaid + ' of ' + a.travel + ' (signed ' + a.signed + ') · then ' + months(a.months) + ' of contract'));
+    else card.appendChild(el('p', 'contract-progress', 'Month ' + Math.min(a.monthsPaid - a.travel, a.months) + ' of ' + a.months + ' (signed ' + a.signed + (a.travel ? ', after ' + months(a.travel) + ' of travel' : '') + ')' +
       (left > 0 ? ' · ' + months(left) + ' left' : ' · its months are over')));
     var dl = el('dl', 'contract-terms');
     a.terms.forEach(function (t) {
       dl.appendChild(el('dt', null, t.name));
-      var dd = el('dd', null, t.label);
+      var dd = el('dd');
+      dd.appendChild(stepValue(t.label, t.step));
       if (t.offered !== t.label) dd.appendChild(el('span', 'muted', ' (offered ' + t.offered + ')'));
       dl.appendChild(dd);
     });
     card.appendChild(dl);
-    if (a.destination) card.appendChild(el('p', 'contract-trip', 'On ' + a.destination + (a.origin && a.origin !== a.destination ? ' (from ' + a.origin + (data.trackingJumps || a.jumps ? ', ' + jumps(a.jumps) : '') + ')' : '')));
-    card.appendChild(el('p', 'muted', 'Base Pay ' + commas(a.basePay) + ' SP a month' + (a.reputationUsed ? ' · ' + a.reputationUsed + ' Reputation used negotiating' : '') + '.'));
+    if (a.destination) card.appendChild(el('p', 'contract-trip', (a.monthsPaid <= a.travel ? 'En route to ' : 'On ') + a.destination + (a.origin && a.origin !== a.destination ? ' (from ' + a.origin + (data.trackingJumps || a.jumps ? ', ' + jumps(a.jumps) : '') + ')' : '')));
+    card.appendChild(el('p', 'muted', 'Base Pay ' + commas(a.basePay) + ' SP a month' + (a.travel ? ' (travelling: ' + (a.travelPaid ? commas(a.travelPay) + ' SP for ' + (a.travelPaid === a.travel ? 'each month' : 'the first ' + months(a.travelPaid)) + (a.travelPaid < a.travel ? ', then nothing' : '') : 'nothing') + ')' : '') +
+      (a.reputationUsed ? ' · ' + a.reputationUsed + ' Reputation used negotiating' : '') + '.'));
+    card.appendChild(trackList(a));
     return card;
   }
 
+  // A contract's tracks: a random contract's as rolled when it was signed, month by month, this month's marked; a hot spot's are its mission brief's.
+  function trackList(a) {
+    var wrap = el('div', 'contract-tracks');
+    wrap.id = 'contract-tracks';
+    wrap.appendChild(el('h4', null, 'Tracks'));
+    if (!a.tracksRolled) {
+      wrap.appendChild(el('p', 'muted', a.brief ? (a.briefTracks ? a.briefTracks + (a.briefTracks === '1' ? ' track' : ' tracks') + ', as' : 'As') + ' the mission brief sets them (' + a.brief + ').' : 'As the contract sets them.'));
+      return wrap;
+    }
+    if (!a.tracks || !a.tracks.length) {
+      wrap.appendChild(el('p', 'muted', 'None: the contract passes without a fight.'));
+      return wrap;
+    }
+    var ol = el('ol', 'contract-track-list');
+    a.tracks.forEach(function (t) {
+      var li = el('li', t.now ? 'now' : t.past ? 'past' : null);
+      li.appendChild(el('span', 'contract-track-month', t.month));
+      li.appendChild(el('b', null, t.type));
+      li.appendChild(el('span', 'contract-track-role role-' + t.role.toLowerCase(), t.role));
+      if (t.now) li.appendChild(el('span', 'contract-track-now', 'This month'));
+      ol.appendChild(li);
+    });
+    wrap.appendChild(ol);
+    return wrap;
+  }
+
   // --- Next month ---
+  // Travel: the rest of the trip at once, each month's maintenance and pay listed, then the totals; the last month arrives, and the contract begins.
+  function travelAll() {
+    var a = data.active, j = data.journey, items = [], w = data.warchest, d = data.debt, gained = 0, spent = 0, penalties = 0, dm = data.debtMonths;
+    var dest = j ? j.toLabel : a.destination, seaFox = j && j.kind === 'seafox';
+    data.trip.forEach(function (t, k) {
+      var last = k === data.trip.length - 1;
+      items.push({ label: t.month + (last ? ': arrives at ' + t.at : seaFox ? ': in transit' : ': jumps to ' + t.at), value: (a ? (t.pay ? sp(t.pay) : 'no pay') + ', ' : '') + sp(-t.maintenance) });
+      if (d) { dm++; if (dm % data.debtLimit === 0) penalties++; } // as the server: a month further into debt, each 6th costing 1 Reputation
+      var after = settle(w, d, t.pay, t.maintenance);
+      if (!d || !after.debt) dm = 0; // out of debt, or newly into it this month
+      w = after.warchest; d = after.debt; gained += t.pay; spent += t.maintenance;
+    });
+    if (data.trip.length > 1) { // the totals, when there's more than the one month to add up
+      if (a) items.push({ label: 'Pay, ' + months(data.trip.length), value: sp(gained) });
+      items.push({ label: 'Maintenance, ' + months(data.trip.length), value: sp(-spent) });
+    }
+    items.push({ label: 'Warchest', value: commas(data.warchest) + ' → ' + commas(w) + ' SP' });
+    if (data.debt || d) items.push({ label: 'Warchest Debt', value: commas(data.debt) + ' → ' + commas(d) + ' SP' });
+    if (penalties) items.push({ label: 'Months in debt', value: 'Reputation −' + penalties });
+    Confirm.ask({
+      title: 'Travel to ' + dest + '?',
+      message: (seaFox ? 'Clan Sea Fox carries the command to ' + dest + ', in the ' + j.region + ',' : 'The command jumps to ' + dest) + ' over ' + months(data.trip.length) + ', arriving in ' +
+        data.trip[data.trip.length - 1].month + (a ? ', when ' + a.name + ' begins.' : '.') + ' Maintenance is paid every month of it.',
+      items: items, confirmLabel: 'Travel', busyLabel: 'Travelling',
+      action: function () { return post('/api/hotspots/month/next', form({ travel: '1' })).then(function (msg) { if (!msg) window.location.reload(); return msg; }); }
+    });
+  }
+
+  // Travel between contracts: the region's other hiring halls and Sea Fox ports, and from a port Clan Sea Fox's passages to the other region, as cards beside
+  // a star map of the picked one's route.
+  function travelDialog() {
+    var m = modal('Travel', 'contract-offers-dialog contract-travel-dialog');
+    m.actions.appendChild(button('Close', '', function () { m.close(); }));
+    m.open();
+    var map = routeMap({ system: data.destinations[0].to, systemLabel: data.destinations[0].toLabel }), mapView = null;
+    if (map) map.classList.add('contract-offers-map');
+    var cards = [];
+    function pick(o, card) {
+      cards.forEach(function (c) { c.classList.toggle('picked', c === card); c.setAttribute('aria-pressed', c === card ? 'true' : 'false'); });
+      if (!map) return;
+      var sea = o.kind === 'seafox'; // a passage to the other region: no jump route to draw
+      map.querySelector('canvas').setAttribute('aria-label', sea ? 'The command at ' + data.systemLabel : 'The jump route from ' + (data.systemLabel || 'the command') + ' to ' + o.toLabel);
+      if (mapView) mapView.routeTo(sea ? data.system : o.to);
+    }
+    var list = el('div', 'contract-offers');
+    list.id = 'travel-options';
+    var cue = Dom.scrollCue(list, '.contract-offer');
+    data.destinations.forEach(function (o) {
+      var card = el('article', 'panel contract-offer contract-travel-option' + (o.kind === 'seafox' ? ' contract-offer-random' : ''));
+      card.dataset.to = o.to + (o.service ? ':' + o.service : '');
+      if (map) {
+        card.tabIndex = 0;
+        card.setAttribute('role', 'button');
+        card.setAttribute('aria-label', 'Show the route to ' + o.toLabel);
+        card.addEventListener('click', function (e) { if (!e.target.closest('button')) pick(o, card); });
+        card.addEventListener('keydown', function (e) { if (e.target === card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pick(o, card); } });
+      }
+      cards.push(card);
+      var head = el('header', 'contract-offer-head');
+      head.appendChild(el('span', 'contract-offer-tag', o.kind === 'seafox' ? 'Clan Sea Fox · ' + o.serviceName : o.what));
+      head.appendChild(el('h3', null, o.toLabel));
+      var how = [];
+      if (o.kind === 'seafox') how.push('to the ' + o.region);
+      else if (o.jumps != null) how.push(jumps(o.jumps));
+      how.push(o.months ? months(o.months) + (o.kind === 'seafox' ? '' : ' of travel') : 'under a month');
+      head.appendChild(el('p', 'muted contract-offer-where', how.join(' · ')));
+      card.appendChild(head);
+      // The cost, then how it's worked out: Sea Fox's fare by the Scale the force fills; Tracking Jumps' 50 SP + 50 SP a jump; else the generic 300 SP, by Scale.
+      var price = el('p', 'contract-travel-cost');
+      price.appendChild(document.createTextNode(o.kind === 'seafox' ? 'Passage ' : 'Transport '));
+      price.appendChild(el('b', null, commas(o.cost) + ' SP'));
+      price.appendChild(el('span', 'muted', o.kind === 'seafox' ? ' · Scale ' + o.scale + ', the largest the force fills' :
+        o.jumps != null && data.trackingJumps ? ' · 50 SP + 50 SP a jump, × Scale ' + o.scale : ' · 300 SP × Scale ' + o.scale));
+      card.appendChild(price);
+      var go = button('Travel', 'button button-outline', function () { m.close(); setOut(o); });
+      go.dataset.travel = card.dataset.to;
+      card.appendChild(go);
+      list.appendChild(card);
+    });
+    var left = m.body;
+    if (map) {
+      var cols = el('div', 'contract-offers-cols');
+      left = el('div', 'contract-offers-left');
+      cols.appendChild(left);
+      cols.appendChild(map);
+      m.body.appendChild(cols);
+      m.dlg.classList.add('with-map');
+    }
+    left.appendChild(cue.wrap);
+    left.appendChild(cue.more);
+    pick(data.destinations[0], cards[0]);
+    requestAnimationFrame(cue.update);
+    if (map) mapView = StarMap.mount(map);
+  }
+
+  function setOut(o) {
+    var after = settle(data.warchest, data.debt, 0, o.cost);
+    var items = [{ label: 'Transport', value: sp(-o.cost) }, { label: 'Warchest', value: commas(data.warchest) + ' → ' + commas(after.warchest) + ' SP' }];
+    if (data.debt || after.debt) items.push({ label: 'Warchest Debt', value: commas(data.debt) + ' → ' + commas(after.debt) + ' SP' });
+    if (o.months) items.push({ label: 'Then', value: months(o.months) + ' of travel, maintenance paid each' });
+    Confirm.ask({
+      title: (o.kind === 'seafox' ? 'Book the ' + o.serviceName.toLowerCase() + ' passage to ' : 'Travel to ') + o.toLabel + '?',
+      message: o.kind === 'seafox' ? 'Clan Sea Fox carries the command to ' + o.toLabel + ', in the ' + o.region + ', in ' + months(o.months) + '. It signs no contract on the way.' :
+        o.months ? 'The command sets out now and arrives in ' + months(o.months) + ' (Travel). It signs no contract on the way.' : 'The command is there within the month.',
+      items: items, confirmLabel: 'Travel', busyLabel: 'Travelling',
+      action: function () { return post('/api/hotspots/travel', form({ to: o.to, service: o.service || '' })).then(function (msg) { if (!msg) window.location.reload(); return msg; }); }
+    });
+  }
+
   function nextMonth() {
-    var a = data.active, items = [], total = 0;
+    var a = data.active, items = [], pay = 0;
     if (a) {
-      items.push({ label: 'Base Pay (' + a.name + ', month ' + (a.monthsPaid + 1) + ' of ' + a.months + ')', value: sp(a.basePay) });
-      total += a.basePay;
+      var i = a.monthsPaid + 1;
+      pay = monthPay(i, a.travel, a.months, a.basePay, a.travelPay);
+      items.push({ label: i <= a.travel ? 'Travelling to ' + a.name + ' (month ' + i + ' of ' + a.travel + ')' : 'Base Pay (' + a.name + ', month ' + (i - a.travel) + ' of ' + a.months + ')', value: pay ? sp(pay) : 'nothing' });
     }
     items.push({ label: data.nextMonth + ' maintenance', value: sp(-data.maintenance) });
-    total -= data.maintenance;
-    items.push({ label: 'Warchest', value: commas(data.warchest) + ' → ' + commas(data.warchest + total) + ' SP' });
+    var after = settle(data.warchest, data.debt, pay, data.maintenance);
+    items.push({ label: 'Warchest', value: commas(data.warchest) + ' → ' + commas(after.warchest) + ' SP' });
+    if (data.debt || after.debt) items.push({ label: 'Warchest Debt', value: commas(data.debt) + ' → ' + commas(after.debt) + ' SP' });
+    if (data.debt && after.debt && (data.debtMonths + 1) % data.debtLimit === 0) items.push({ label: 'In debt ' + months(data.debtMonths + 1), value: 'Reputation −1' });
     Confirm.ask({
       title: 'Move on to ' + data.nextMonth + '?',
-      message: a ? 'The month’s maintenance is paid and ' + a.name + '’s Base Pay collected.' : 'Without a contract the command pays its maintenance and collects nothing.',
+      message: a ? 'The month’s maintenance is paid and what ' + a.name + ' pays collected.' : 'Without a contract the command pays its maintenance and collects nothing.',
       items: items, confirmLabel: 'Next month', busyLabel: 'Paying',
       action: function () { return post('/api/hotspots/month/next', '').then(function (msg) { if (!msg) window.location.reload(); return msg; }); }
     });
@@ -234,13 +510,13 @@
   // --- End and break ---
   function endContract(a) {
     var m = modal('End ' + a.name + '?');
-    var left = a.months - a.monthsPaid;
+    var left = a.travel + a.months - a.monthsPaid;
     if (left > 0) m.body.appendChild(el('p', 'form-note', a.name + ' still has ' + months(left) + ' to run. End it now only if its tracks are done.'));
     m.body.appendChild(el('p', 'muted', 'Whether the contract was a victory is the mission briefing’s to say. A victory raises the Reputation by 1.'));
     var group = el('div', 'contract-outcomes');
     group.setAttribute('role', 'radiogroup');
     var chosen = '';
-    [{ v: 'victory', label: 'Victory', note: 'Reputation +1' }, { v: 'completed', label: 'No victory', note: 'Reputation unchanged' }].forEach(function (o) {
+    [{ v: 'victory', label: 'Victory', note: 'Reputation +1' }, { v: 'completed', label: 'Completed', note: 'No victory: Reputation unchanged' }].forEach(function (o) {
       var l = el('label', 'check themed-check');
       var r = document.createElement('input');
       r.type = 'radio'; r.name = 'contract-outcome'; r.value = o.v; r.className = 'themed-box';
@@ -339,10 +615,13 @@
 
   function signContract(o, ct) {
     var m = modal('Sign ' + ct.name, 'contract-sign');
-    var side = el('div', 'contract-sign-terms'), map = routeMap(o);
-    if (map) {
+    var side = el('div', 'contract-sign-terms'), map = routeMap(o), cue = null;
+    if (map) { // the terms scroll on their own beside the map, with the edge shadows and "▾ N more" of every list that scrolls
       var cols = el('div', 'contract-sign-cols');
-      cols.appendChild(side);
+      var left = el('div', 'contract-sign-left');
+      cue = Dom.scrollCue(side);
+      left.appendChild(cue.wrap); // its shadows only: the terms aren't a list of items to count (no "▾ N more")
+      cols.appendChild(left);
       cols.appendChild(map);
       m.body.appendChild(cols);
       m.dlg.classList.add('with-map');
@@ -387,7 +666,8 @@
     data.terms.forEach(function (t) {
       offered[t.key] = agreed[t.key] = ct.offered[t.key];
       var first = t.steps[0].step, last = t.steps[t.steps.length - 1].step;
-      var offer = el('span', 'contract-offered', stepOf(t, offered[t.key]).label);
+      var offer = el('span', 'contract-offered');
+      offer.appendChild(stepValue(stepOf(t, offered[t.key]).label, offered[t.key]));
       offer.id = 'offered-' + t.key;
       var slider = document.createElement('input');
       slider.type = 'range'; slider.min = first; slider.max = last; slider.step = 1; slider.value = agreed[t.key];
@@ -435,7 +715,7 @@
     side.appendChild(money);
     var save = button('Sign contract', 'button');
     m.actions.appendChild(save);
-    m.actions.appendChild(button('Cancel', '', function () { m.close(); }));
+    m.actions.appendChild(button('Back', '', function () { m.close(); offerList(o.id); })); // to the contracts on offer, this one picked
 
     function pct(key) { var s = stepOf(termByKey(key), agreed[key]); return s ? s.percent : 0; }
     // The highest step a term can be agreed at with the others as they are: the cap and the power left decide. When the terms already break the rules (the
@@ -478,7 +758,7 @@
         var r = rows[t.key], d = agreed[t.key] - offered[t.key];
         r.slider.value = agreed[t.key];
         Dom.slider(r.slider, reach(t)); // after the value is set back to the step agreed (a drag past the reach stops there)
-        r.label.textContent = stepOf(t, agreed[t.key]).label;
+        stepValue(stepOf(t, agreed[t.key]).label, agreed[t.key], r.label);
         r.delta.textContent = d > 0 ? '+' + d : d < 0 ? '−' + (-d) : '';
         r.delta.className = 'contract-delta' + (d > 0 ? ' up' : d < 0 ? ' down' : '');
         r.row.classList.toggle('raised', d > 0);
@@ -504,7 +784,9 @@
       } else if (data.trackingJumps && data.system) trip.textContent = 'Plotting the route…';
       else trip.textContent = 'The command moves to ' + o.systemLabel + '.';
       var basePay = pct('base_pay') * 500 * sc / 100;
-      var maintenance = data.paid ? 0 : 500 * sc;
+      var tmonths = data.trackingJumps && route ? Math.floor(route.jumps / 4) : 0; // months of travel before the contract's own
+      var tpay = Math.floor(basePay * pct('transport') / 100);
+      var firstPay = monthPay(1, tmonths, ct.months, basePay, tpay);
       // A small ledger: what signing does to the warchest this month, then what every month of the contract brings.
       money.textContent = '';
       money.appendChild(el('div', 'contract-money-head', 'On signing'));
@@ -516,16 +798,18 @@
       }
       line(data.trackingJumps ? 'Transport, your share' + (route && route.jumps ? ' (' + jumps(route.jumps) + ')' : '') : 'Transport, your share', -transport,
         full === null ? 'Plotting the route' : transport ? '' : 'Covered by the employer');
-      if (maintenance) line(data.month + ' maintenance', -maintenance);
-      line(data.month + ' Base Pay', basePay);
-      var after = data.warchest - transport - maintenance + basePay;
+      if (tmonths) line(data.month + ', travelling', firstPay, firstPay ? '' : 'No Base Pay');
+      else line(data.month + ' Base Pay', basePay);
+      var after = settle(data.warchest, data.debt, firstPay, transport);
       var total = el('div', 'contract-money-line contract-money-total');
       total.appendChild(el('span', null, 'Warchest'));
       var t = el('span', 'contract-amount');
       t.appendChild(document.createTextNode(commas(data.warchest) + ' → '));
-      t.appendChild(el('b', after < 0 ? 'minus' : null, commas(after) + ' SP'));
+      t.appendChild(el('b', null, commas(after.warchest) + ' SP'));
       total.appendChild(t);
       money.appendChild(total);
+      if (data.debt || after.debt) line('Warchest Debt', 0, commas(data.debt) + ' → ' + commas(after.debt) + ' SP');
+      if (tmonths) line(months(tmonths) + ' of travel', 0, tpay && Math.min(tmonths, Math.floor(ct.months / 3)) ? commas(tpay) + ' SP for ' + months(Math.min(tmonths, Math.floor(ct.months / 3))) + ' (transportation term)' : 'No Base Pay');
       money.appendChild(el('div', 'contract-money-head', 'Monthly'));
       line('Base Pay', basePay);
       line('Maintenance', -500 * sc);
@@ -547,6 +831,7 @@
     });
     refresh();
     m.open();
+    if (cue) { requestAnimationFrame(cue.update); new ResizeObserver(cue.update).observe(side); }
     if (map) StarMap.mount(map);
   }
 

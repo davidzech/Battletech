@@ -81,8 +81,9 @@ func TestHotSpotsStarMapLink(t *testing.T) {
 		t.Fatalf("start: %d", r.StatusCode)
 	}
 	b, _ := io.ReadAll(get(t, srv, "/classic/hotspots/1/", cookie).Body)
-	if !strings.Contains(string(b), `id="starmap-link" href="/starmap/?era=3151&amp;sys=Tybalt"`) {
-		t.Error("the command's page should link the star map at 3151, at its hiring hall")
+	// The inline map's system card opens the star map (data-full); its head's button is the market's.
+	if !strings.Contains(string(b), `data-full="/starmap/?era=3151&amp;sys=Tybalt"`) || !strings.Contains(string(b), `id="market-open" data-market-open>View market</button>`) {
+		t.Error("the command's page should link the star map at 3151, at its hiring hall, and open its market")
 	}
 }
 
@@ -140,9 +141,9 @@ func TestHotSpotsStartSystem(t *testing.T) {
 		t.Errorf("the start's line: %q", hist[0].Text)
 	}
 	page := body(t, srv, "/classic/hotspots/1/", cookie)
-	if !strings.Contains(page, `at <a id="overview-system" href="/starmap/?era=3151&amp;sys=Matahari">Kandersteg (Matahari)</a>`) ||
-		!strings.Contains(page, `id="starmap-link" href="/starmap/?era=3151&amp;sys=Matahari"`) {
-		t.Error("the command's page says where it is and opens the star map there")
+	// The map's heading says where it is, not the overview's standing too.
+	if strings.Contains(page, `id="overview-system"`) || !strings.Contains(page, `data-full="/starmap/?era=3151&amp;sys=Matahari"`) {
+		t.Error("the command's page says where it is once, and opens the star map there")
 	}
 	// Between the force and the contract, a star map centred on it.
 	if !strings.Contains(page, `<h2 id="starmap-inline-title">Location: Kandersteg (Matahari)</h2>`) || !strings.Contains(page, `<p class="starmap-date" id="starmap-date"><span>Date</span> <b>April 3151</b></p>`) || !strings.Contains(page, `data-inline="1"`) || !strings.Contains(page, `data-here="Matahari" data-force="Henshin Tigers"`) ||
@@ -155,10 +156,6 @@ func TestHotSpotsStartSystem(t *testing.T) {
 	standing := url.Values{"campaign": {"hotspots"}, "scale": {"1"}, "reputation": {"1"}, "location": {"Hinterlands"}, "faction": {"Mercenary"}, "jumps": {"1"}, "system": {"Atlantis"}}
 	if code := post(t, srv, "/api/campaign/standing", standing, cookie, srv.URL).StatusCode; code != http.StatusBadRequest {
 		t.Errorf("moving to a system not on the map: %d", code)
-	}
-	standing.Set("system", "")
-	if code := post(t, srv, "/api/campaign/standing", standing, cookie, srv.URL).StatusCode; code != http.StatusBadRequest {
-		t.Errorf("tracking jumps nowhere: %d", code)
 	}
 	standing.Set("system", " galatea ")
 	if code := post(t, srv, "/api/campaign/standing", standing, cookie, srv.URL).StatusCode; code != http.StatusNoContent {
@@ -180,12 +177,20 @@ func TestHotSpotsStartSystem(t *testing.T) {
 	if hist, _ := store.History(ctx, playthroughID(seed), "hotspots"); hist[len(hist)-1].Text != "Set Tracking Jumps off (Advanced Management)." {
 		t.Errorf("the line logged: %q", hist[len(hist)-1].Text)
 	}
-	// A command from before systems: taken to be at its region's first hiring hall, and told so.
+	// No system named: the command goes to its region's first hiring hall.
 	standing.Set("system", "")
 	if code := post(t, srv, "/api/campaign/standing", standing, cookie, srv.URL).StatusCode; code != http.StatusNoContent {
 		t.Fatal(code)
 	}
-	if page := body(t, srv, "/classic/hotspots/1/", cookie); !strings.Contains(page, `data-here="Matahari"`) || !strings.Contains(page, `class="muted starmap-assumed"`) {
-		t.Error("a command with no system: at its region's hall, assumed")
+	if run, _, _ := store.Run(ctx, playthroughID(seed), "hotspots"); run.System != "Matahari" {
+		t.Errorf("no system: at %q", run.System)
+	}
+	// A command from before systems, when the site starts: placed at its region's first hiring hall, with no note.
+	if _, err := store.DB().ExecContext(ctx, `UPDATE campaign_runs SET star_system = ''`); err != nil {
+		t.Fatal(err)
+	}
+	NewHandler(plainScenario001Root(t), store)
+	if run, _, _ := store.Run(ctx, playthroughID(seed), "hotspots"); run.System != "Matahari" {
+		t.Errorf("placed at %q", run.System)
 	}
 }

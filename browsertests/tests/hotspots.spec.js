@@ -131,8 +131,8 @@ test('starts a Hot Spots Veteran Command in a region', async ({ page }) => {
 
   await expect(page).toHaveURL(/\/classic\/hotspots\/1\/$/);
   await expect(page.locator('#force-overview h2')).toHaveText('Henshin Tigers');
-  await expect(page.locator('#overview-standing')).toHaveText('Scale 3 · Reputation 5 · April 3151 · at Kandersteg (Matahari)'); // the region is the title's and the banner's
-  await expect(page.locator('#overview-system')).toHaveAttribute('href', '/starmap/?era=3151&sys=Matahari');
+  await expect(page.locator('#overview-standing')).toHaveText('Scale 3 · Reputation 5 · April 3151'); // the region is the title's and the banner's, the system the map's
+  await expect(page.locator('#starmap-inline-title')).toHaveText('Location: Kandersteg (Matahari)');
   // Between the force and its contract, a star map centred on Kandersteg; a plain wheel scrolls the page, and a click on a system selects it in place, with a card that opens the full map there.
   const map = page.locator('#starmap');
   await expect(map).toHaveAttribute('data-ready', '1');
@@ -181,14 +181,18 @@ test('signs a contract, moves on a month and ends it in victory', async ({ page 
   await page.goto('/classic/hotspots/1/');
   const box = page.locator('#hotspots-contract');
   await expect(page.locator('#starmap-date')).toHaveText('Date April 3151'); // the campaign month, over the map's corner
-  await expect(box).toContainText('No contract in force.');
-  // Find a contract, beside Next month, opens the cards: Tybalt's random offer first, then the Draconis Reach's hot spots, none of the Hinterlands'.
+  await expect(box.locator('#contract-idle')).toContainText('Not under contract');
+  await expect(box.locator('#contract-idle .contract-idle-cost')).toHaveText('Waiting at Tybalt · maintenance 100 SP a month (the hiring hall’s reduced rate: 6 months of it left)');
+  // Find a contract, beside Next month, opens the cards: Tybalt's random offer of the month first, then the Draconis Reach's hot spots, none of the
+  // Hinterlands'.
   const finder = page.locator('dialog.contract-offers-dialog');
   await box.locator('#contract-find').click();
-  const offers = finder.locator('#contract-offers .contract-offer');
-  await expect(offers.first()).toHaveClass(/contract-offer-random/);
-  await expect(offers.first().locator('.contract-offer-tag')).toHaveText('Random contract');
-  await expect(offers.first()).toContainText('Dobless Information Services, Tybalt hiring hall');
+  const random = finder.locator('#contract-offers .contract-offer').first();
+  await expect(random).toHaveClass(/contract-offer-random/);
+  await expect(random.locator('.contract-offer-tag')).toHaveText('Random contract · monthly');
+  await expect(random).toContainText('Dobless Information Services, Tybalt hiring hall');
+  await expect(finder.getByRole('button', { name: 'Close' })).toBeInViewport();
+  await expect(finder.locator('#contract-offers .contract-offer').nth(1)).toHaveAttribute('data-offer', 'achernar');
   const leBlanc = finder.locator('.contract-offer[data-offer="le_blanc"]');
   await expect(leBlanc.locator('h3')).toHaveText('Le Blanc');
   await expect(leBlanc.locator('.contract-offer-side')).toHaveCount(2);
@@ -199,8 +203,9 @@ test('signs a contract, moves on a month and ends it in victory', async ({ page 
   await expect(finder).toHaveCount(0);
   let dlg = page.locator('dialog.contract-sign');
   await expect(dlg.locator('#agreed-command')).toBeDisabled();
-  await dlg.getByRole('button', { name: 'Cancel' }).click();
-  await box.locator('#contract-find').click();
+  // Back returns to the list with Dahar picked.
+  await dlg.getByRole('button', { name: 'Back' }).click();
+  await expect(finder.locator('.contract-offer[data-offer="dahar"]')).toHaveClass(/picked/);
 
   await leBlanc.locator('[data-contract="124704A"]').click();
   dlg = page.locator('dialog.contract-sign');
@@ -250,22 +255,24 @@ test('signs a contract, moves on a month and ends it in victory', async ({ page 
   await expect(power).toHaveText('1 of 3 steps to raise left'); // a second sacrifice
   await slide(command, 8); // back to its offer
   await expect(power).toHaveText('0 of 2 steps to raise left');
-  // Half the transport (300); April's maintenance (1,000) and Base Pay (1,100).
-  await expect(dlg.locator('#contract-money')).toContainText('3,000 → 2,800 SP');
+  // Half the transport (300) and April's Base Pay (1,100); April's maintenance was paid as the command began.
+  await expect(dlg.locator('#contract-money')).toContainText('3,000 → 3,800 SP');
   await sign.click();
 
   await expect(box.locator('#contract-active .contract-name')).toHaveText('Operation Sundown');
   await expect(box.locator('#contract-active')).toContainText('Month 1 of 3');
+  await expect(box.locator('#contract-active .contract-idle-stamp b')).toHaveText('Under contract');
+  await expect(box.locator('#contract-tracks')).toContainText('2 tracks, as the mission brief sets them (Hot Spots: Draconis Reach, pp. 86-89).'); // a hot spot's
   await expect(box.locator('#contract-active .contract-terms')).toContainText('110% (offered 100%)');
   await expect(box.locator('#contract-active .contract-trip')).toHaveText('On Le Blanc (from Tybalt)');
   await expect(page.locator('#starmap-inline-title')).toHaveText('Location: Le Blanc');
-  await expect(page.locator('.overview-warchest').last()).toContainText('2,800 SP');
+  await expect(page.locator('.overview-warchest').last()).toContainText('3,800 SP');
   await expect(box.locator('#contract-find')).toHaveCount(0); // no offers while under contract
 
   await box.locator('#contract-next').click();
   const confirm = page.locator('dialog.confirm-dialog');
   await expect(confirm.locator('#confirm-title')).toHaveText('Move on to May 3151?');
-  await expect(confirm).toContainText('2,800 → 2,900 SP');
+  await expect(confirm).toContainText('3,800 → 3,900 SP');
   await confirm.getByRole('button', { name: 'Next month' }).click();
   await expect(box.locator('#contract-active')).toContainText('Month 2 of 3');
   await expect(page.locator('#starmap-date')).toHaveText('Date May 3151');
@@ -274,10 +281,10 @@ test('signs a contract, moves on a month and ends it in victory', async ({ page 
   const end = page.locator('dialog.contract-dialog');
   await expect(end).toContainText('still has 1 month to run');
   await end.getByRole('radio', { name: /Victory/ }).check();
-  await expect(end.locator('#contract-return')).toBeChecked(); // signed at Tybalt's hiring hall: the trip back is included
+  await expect(end.locator('#contract-return')).toHaveCount(0); // a hot spot's contract: no trip back (only a hall's random contract has one)
   await end.getByRole('button', { name: 'End contract' }).click();
-  await expect(box).toContainText('No contract in force.');
-  await expect(page.locator('#starmap-inline-title')).toHaveText('Location: Tybalt');
+  await expect(box.locator('#contract-idle')).toContainText('Not under contract');
+  await expect(page.locator('#starmap-inline-title')).toHaveText('Location: Le Blanc'); // it stays where the contract was
   await expect(box.locator('#contract-past li')).toHaveCount(1);
   await expect(box.locator('#contract-past li')).toContainText('Operation Sundown');
   await expect(box.locator('#contract-past .outcome-victory')).toHaveText('Victory');
@@ -304,6 +311,16 @@ test('charges the jumps to the contract\'s system for a command that tracks jump
   await box.locator('#contract-find').click();
   const leBlanc = page.locator('dialog.contract-offers-dialog .contract-offer[data-offer="le_blanc"]');
   await expect(leBlanc.locator('.contract-offer-where')).toContainText(/\d+ jumps away/);
+  // Beside the list, a map of the picked contract's jump route: the month's offer's at first, then the card clicked.
+  const offersMap = page.locator('dialog.contract-offers-dialog .contract-offers-map');
+  await expect(offersMap).toHaveAttribute('data-ready', '1');
+  await expect(page.locator('dialog.contract-offers-dialog .contract-offer').first()).toHaveClass(/picked/);
+  await leBlanc.locator('h3').click();
+  await expect(leBlanc).toHaveClass(/picked/);
+  await expect(offersMap).toHaveAttribute('data-to', 'Le Blanc');
+  await expect(offersMap.locator('canvas')).toHaveAttribute('aria-label', 'The jump route from Tybalt to Le Blanc');
+  const n0 = +(await leBlanc.locator('.contract-offer-where').textContent()).match(/(\d+) jumps away/)[1];
+  await expect(offersMap).toHaveAttribute('data-jumps', String(n0));
   await leBlanc.locator('[data-contract="124704B"]').click(); // Le Blanc Garrison: Transportation 50%
   const dlg = page.locator('dialog.contract-sign');
   const trip = dlg.locator('#contract-trip');
@@ -317,7 +334,132 @@ test('charges the jumps to the contract\'s system for a command that tracks jump
   await expect(map.locator('canvas')).toHaveAttribute('aria-label', 'The jump route from Tybalt to Le Blanc');
   await expect(dlg.locator('#contract-money')).toContainText('Transport, your share (' + n + ' jumps)');
   await expect(dlg.locator('#contract-money')).toContainText('−' + share + ' SP');
+  // 4 jumps or more take months of travel: April pays Base Pay at the 50% transportation term (250 SP), for a third of the 3 months at most.
+  const travel = Math.floor(n / 4), first = travel ? 250 : 500;
+  if (travel) await expect(dlg.locator('#contract-money')).toContainText(travel + (travel === 1 ? ' month' : ' months') + ' of travel');
+  await expect(dlg.locator('#contract-money')).toContainText('3,000 → ' + (3000 - share + first).toLocaleString('en-US') + ' SP');
   await dlg.getByRole('button', { name: 'Sign contract' }).click();
+  await expect(page.locator('.overview-warchest').last()).toContainText((3000 - share + first).toLocaleString('en-US') + ' SP');
+  expect(travel).toBeGreaterThan(0);
+  // Signing sets out: the command is still at Tybalt, the map drawing its route on, and the month's button is Travel.
+  await expect(box.locator('#contract-active .contract-trip')).toHaveText('En route to Le Blanc (from Tybalt, ' + n + ' jumps)');
+  await expect(box.locator('#contract-active .contract-travelling')).toContainText('Travelling: month 1 of ' + travel);
+  await expect(page.locator('#starmap-inline-title')).toHaveText('En route to Le Blanc');
+  await expect(page.locator('#starmap')).toHaveAttribute('data-jumps', String(n));
+  // Travel is the whole trip at once: each month's pay and maintenance listed, then the totals.
+  await box.locator('#contract-next').filter({ hasText: 'Travel' }).click();
+  const confirm = page.locator('dialog.confirm-dialog');
+  await expect(confirm.locator('#confirm-title')).toHaveText('Travel to Le Blanc?');
+  await expect(confirm).toContainText('May 3151: arrives at Le Blanc');
+  await expect(confirm).toContainText('−500 SP');
+  await confirm.getByRole('button', { name: 'Travel' }).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(page.locator('#starmap-inline-title')).toHaveText('Location: Le Blanc');
   await expect(box.locator('#contract-active .contract-trip')).toHaveText('On Le Blanc (from Tybalt, ' + n + ' jumps)');
-  await expect(page.locator('.overview-warchest').last()).toContainText((3000 - share).toLocaleString('en-US') + ' SP');
+  await expect(box.locator('#contract-next')).toHaveText('Next month');
+});
+
+// Signing a hiring hall's random contract rolls its tracks: the contract card lists them month by month, each with the command's role (or none at all).
+test('rolls a random contract\'s tracks when it is signed', async ({ page }) => {
+  await newAccount(page, 'Arthur');
+  const start = await page.request.post('/api/campaign/start', { form: {
+    campaign: 'hotspots', force_name: 'Henshin Tigers', command: 'standard', region: 'Draconis Reach', system: 'Tybalt', faction: 'Mercenary', unit: 'BMKoshi_E', players: '1',
+    pilot0_name: 'Aiko', pilot0_gunnery: '90', pilot0_edge_tokens: '60', pilot1_name: 'Damon', pilot1_gunnery: '90', pilot1_edge_tokens: '60',
+  } });
+  expect(start.ok()).toBeTruthy();
+  await page.goto('/classic/hotspots/1/');
+  const box = page.locator('#hotspots-contract');
+  await box.locator('#contract-find').click();
+  await page.locator('dialog.contract-offers-dialog .contract-offer-random').getByRole('button', { name: 'Negotiate' }).click();
+  await page.locator('dialog.contract-sign').getByRole('button', { name: 'Sign contract' }).click();
+  const tracks = box.locator('#contract-tracks');
+  await expect(tracks.locator('h4')).toHaveText('Tracks');
+  const rows = tracks.locator('.contract-track-list li');
+  if (await rows.count()) {
+    await expect(rows.first().locator('.contract-track-role')).toHaveText(/^(Attacker|Defender)$/);
+    await expect(rows.first().locator('.contract-track-month')).toHaveText(/^(April|May|June|July|August|September) 3151$/);
+  } else {
+    await expect(tracks).toContainText('None: the contract passes without a fight.');
+  }
+});
+
+// Between contracts the command waits at a hiring hall on its reduced maintenance, or travels: the Travel dialog lists the region's other halls and Sea Fox
+// ports (the route on the map beside them) and, from a port, Clan Sea Fox's passages to the other region; a journey of months makes the panel En route, and
+// Travel takes it there at once.
+test('travels between contracts', async ({ page }) => {
+  await newAccount(page, 'Arthur');
+  const start = await page.request.post('/api/campaign/start', { form: {
+    campaign: 'hotspots', force_name: 'Henshin Tigers', command: 'standard', region: 'Draconis Reach', system: 'Tybalt', jumps: '1', faction: 'Mercenary', unit: 'BMKoshi_E', players: '1',
+    pilot0_name: 'Aiko', pilot0_gunnery: '90', pilot0_edge_tokens: '60', pilot1_name: 'Damon', pilot1_gunnery: '90', pilot1_edge_tokens: '60',
+  } });
+  expect(start.ok()).toBeTruthy();
+  await page.goto('/classic/hotspots/1/');
+  const box = page.locator('#hotspots-contract');
+  await expect(box.locator('#contract-idle .contract-idle-cost')).toContainText('maintenance 100 SP a month (the hiring hall’s reduced rate: 6 months of it left)');
+  await box.locator('#contract-travel').click();
+  const dlg = page.locator('dialog.contract-travel-dialog');
+  const map = dlg.locator('.contract-offers-map');
+  await expect(map).toHaveAttribute('data-ready', '1');
+  const proserpina = dlg.locator('.contract-travel-option[data-to="Proserpina"]');
+  await expect(proserpina.locator('.contract-offer-tag')).toHaveText('Hiring hall');
+  await expect(proserpina.locator('.contract-offer-where')).toContainText(/^\d+ jumps · /);
+  const express = dlg.locator('.contract-travel-option[data-to="Stonarboi:express"]');
+  await expect(express.locator('h3')).toHaveText('Almotacen (Stonarboi)');
+  await expect(express.locator('.contract-travel-cost')).toHaveText('Passage 2,500 SP · Scale 1, the largest the force fills');
+  await expect(proserpina.locator('.contract-travel-cost')).toContainText(/^Transport [\d,]+ SP · 50 SP \+ 50 SP a jump, × Scale 1$/);
+  await proserpina.locator('h3').click();
+  await expect(map).toHaveAttribute('data-to', 'Proserpina');
+  await express.locator('h3').click();
+  await expect(map).toHaveAttribute('data-to', 'Tybalt'); // a passage to the other region: no jump route
+  await express.getByRole('button', { name: 'Travel' }).click();
+  const confirm = page.locator('dialog.confirm-dialog');
+  await expect(confirm.locator('#confirm-title')).toHaveText('Book the express passage to Almotacen (Stonarboi)?');
+  await expect(confirm).toContainText('3,000 → 500 SP');
+  await confirm.getByRole('button', { name: 'Travel' }).click();
+  await expect(box.locator('#contract-idle')).toContainText('En route');
+  await expect(box.locator('#contract-idle .contract-idle-cost')).toHaveText('Clan Sea Fox express passage to Almotacen (Stonarboi), in the Hinterlands · month 1 of 3');
+  await expect(page.locator('#starmap-inline-title')).toHaveText('En route to Almotacen (Stonarboi)');
+  await expect(box.locator('#contract-find')).toHaveCount(0);
+  await box.locator('#contract-next').filter({ hasText: 'Travel' }).click();
+  await expect(confirm.locator('#confirm-title')).toHaveText('Travel to Almotacen (Stonarboi)?');
+  await expect(confirm).toContainText('arrives at Almotacen (Stonarboi)');
+  await expect(confirm).toContainText('Maintenance, 3 months');
+  await confirm.getByRole('button', { name: 'Travel' }).click();
+  await expect(page.locator('#starmap-inline-title')).toHaveText('Location: Almotacen (Stonarboi)');
+  await expect(page.locator('h1')).toContainText('Hinterlands'); // now in the other region
+});
+
+// A Hot Spots command buys from its market: View market beside its star map (and Manage's Purchase New Units) lists what is for sale where it is this month;
+// buying one asks first, and it is then marked Bought.
+test('buys from the month\'s market', async ({ page }) => {
+  await newAccount(page, 'Arthur');
+  const start = await page.request.post('/api/campaign/start', { form: {
+    campaign: 'hotspots', force_name: 'Henshin Tigers', command: 'veteran', region: 'Draconis Reach', system: 'Tybalt', faction: 'Mercenary', unit: 'BMKoshi_E', players: '1',
+    pilot0_name: 'Aiko', pilot0_gunnery: '1000', pilot1_name: 'Damon', pilot1_gunnery: '1000', pilot2_name: 'Kenji', pilot2_gunnery: '1000', pilot3_name: 'Mira', pilot3_gunnery: '1000',
+  } });
+  expect(start.ok()).toBeTruthy();
+  await page.goto('/classic/hotspots/1/');
+  await expect(page.locator('#starmap-link')).toHaveCount(0); // View market takes Open star map's place
+  await page.locator('#market-open').click();
+  const dlg = page.locator('dialog.market-dialog');
+  await expect(dlg.locator('#market-title')).toHaveText('Market');
+  await expect(dlg.locator('.market-month')).toHaveText('April 3151');
+  await expect(dlg.locator('.market-where')).toHaveText('Tybalt hiring hall · Clan Sea Fox Purchase Options');
+  await expect(dlg.locator('.market-roll')).toContainText(/^Rolled \d+ on 2D6 \(2\+ one, 7\+ two, 10\+ three\)\. Hot Spots: Draconis Reach, p\. 176\.$/);
+  const first = dlg.locator('#market-list .mech-row').first();
+  await expect(first).toBeVisible();
+  await first.getByRole('button', { name: 'Buy' }).click();
+  const confirm = page.locator('dialog.confirm-dialog');
+  await expect(confirm.locator('#confirm-title')).toHaveText(/^Buy the .+\?$/);
+  await confirm.getByRole('button', { name: 'Buy' }).click();
+  await page.waitForLoadState('load');
+  await page.locator('#market-open').click();
+  await expect(page.locator('dialog.market-dialog #market-list .mech-row').first()).toContainText('Bought');
+  await expect(page.locator('dialog.market-dialog #market-list .mech-row').first().getByRole('button', { name: 'Buy' })).toHaveCount(0);
+  await page.locator('dialog.market-dialog').getByRole('button', { name: 'Close' }).click();
+  // Manage's Purchase New Units opens the same market.
+  await page.goto('/classic/hotspots/1/manage/');
+  await page.locator('#market-open').click();
+  await expect(page.locator('dialog.market-dialog .market-where')).toHaveText('Tybalt hiring hall · Clan Sea Fox Purchase Options');
+  await expect(page.locator('#purchase-dialog')).toBeHidden(); // the free search isn't a Hot Spots command's
 });

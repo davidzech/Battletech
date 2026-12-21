@@ -2,16 +2,15 @@
 <h1 class="bt-title force-name" id="force-name"><span class="force-name-value" id="force-name-value">{{.Run.ForceLabel}}</span><button type="button" class="force-name-edit" id="force-name-edit" data-name="{{.Run.ForceName}}" title="Rename force" aria-label="Rename force"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button></h1></div>
 {{template "battlelock" .}}
 <section class="manage-top" id="manage-top">
-<div class="aces-stats">
+<div class="aces-stats{{if .Campaign.HotSpots}} command-stats{{if .Run.Handicap}} with-handicap{{end}}{{end}}">
 <div class="aces-stat" id="overview-warchest"><span class="aces-stat-label">Warchest</span><b class="aces-stat-value">{{.Run.WarchestText}} SP</b></div>
 <div class="aces-stat" id="overview-bv"><span class="aces-stat-label">Total BV</span><b class="aces-stat-value">{{.HangarBVText}}</b></div>
 {{if .Campaign.HotSpots}}<div class="aces-stat" id="overview-scale"><span class="aces-stat-label">Scale</span><b class="aces-stat-value">{{.Run.Scale}}</b></div>
 <div class="aces-stat" id="overview-reputation"><span class="aces-stat-label">Reputation</span><b class="aces-stat-value">{{.Run.Reputation}}</b></div>
-{{with .MonthText}}<div class="aces-stat" id="overview-month"><span class="aces-stat-label">Month</span><b class="aces-stat-value">{{.}}</b></div>{{end}}
-<div class="aces-stat" id="overview-region"><span class="aces-stat-label">Region</span><b class="aces-stat-value">{{.Run.Location}}</b></div>
-{{with .SystemLabel}}<div class="aces-stat" id="overview-system" title="The star system the command is at"><span class="aces-stat-label">System</span><b class="aces-stat-value"><a href="{{$.StarMapURL}}">{{.}}</a></b></div>{{end}}
-{{if .Run.Handicap}}<div class="aces-stat" id="overview-handicap" title="Your named pilots&rsquo; average handicap. In a track, each point the opposing side&rsquo;s average is higher is 20 BV more for yours."><span class="aces-stat-label">Handicap</span><b class="aces-stat-value">{{.AverageHandicap}}</b></div>{{end}}
 <div class="aces-stat" id="overview-faction"><span class="aces-stat-label">Faction</span><b class="aces-stat-value faction-value"><img src="{{.FactionIcon}}" alt="" width="28" height="28">{{or .Run.Faction "Custom"}}</b></div>
+<div class="aces-stat command-location" id="overview-region"><span class="aces-stat-label">Location</span><b class="aces-stat-value">{{with .SystemLabel}}<a id="overview-system" href="{{$.StarMapURL}}" title="The star system the command is at: open the star map">{{.}}</a><span class="command-region">, {{end}}{{.Run.Location}}{{if .SystemLabel}}</span>{{end}}</b></div>
+{{with .MonthText}}<div class="aces-stat" id="overview-month"><span class="aces-stat-label">Month</span><b class="aces-stat-value">{{.}}</b></div>{{end}}
+{{if .Run.Handicap}}<div class="aces-stat" id="overview-handicap" title="Your named pilots&rsquo; average handicap. In a track, each point the opposing side&rsquo;s average is higher is 20 BV more for yours."><span class="aces-stat-label">Handicap</span><b class="aces-stat-value">{{.AverageHandicap}}</b></div>{{end}}
 {{else}}<div class="aces-stat" id="overview-missions"><span class="aces-stat-label">{{.Campaign.MissionTerm}}s</span><b class="aces-stat-value">{{.MissionsDone}}</b></div>{{end}}
 </div>
 <div class="aces-tools"><button type="button" class="button button-outline" id="settings-open">Settings</button><button type="button" class="button button-outline" id="history-open">History</button></div>
@@ -105,7 +104,8 @@
 <div class="hangar-units-summary" id="hangar-units-summary"></div>
 <p class="muted">{{.Run.ForceLabel}}&rsquo;s hangar holds your mechs, and scenarios deploy from it.</p>
 <div class="mech-list" id="hangar-units-list"><p class="muted">Reading your hangar&hellip;</p></div>
-<p class="recruit" id="campaign-run" data-campaign="{{.Campaign.Key}}"><button type="button" class="button" id="purchase-open">Purchase New Units</button></p>
+<p class="recruit" id="campaign-run" data-campaign="{{.Campaign.Key}}">{{if .MarketJSON}}<button type="button" class="button" id="market-open" data-market-open>Purchase New Units</button>{{else}}<button type="button" class="button" id="purchase-open">Purchase New Units</button>{{end}}</p>
+{{with .MarketJSON}}<div id="market-data" hidden data-market="{{.}}" data-campaign="{{$.Campaign.Key}}" data-warchest="{{$.Run.Warchest}}" data-debt="{{if $.Run.InDebt}}1{{end}}"></div>{{end}}
 </section>
 
 </fieldset>
@@ -255,6 +255,8 @@
 <script src="/static/hangarlist.js" defer></script>
 <script src="/static/unitsearch.js" defer></script>
 <script src="/static/purchase.js" defer></script>
+{{if .MarketJSON}}<script src="/static/market.js" defer></script>
+{{end}}
 <script src="/static/portraitpicker.js" defer></script>
 <script src="/static/allocator.js" defer></script>
 <script src="/static/pilotnames.js" data-names="{{.Campaign.NamesJSON}}" defer></script>

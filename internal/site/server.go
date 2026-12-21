@@ -2,6 +2,7 @@ package site
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"embed"
 	"encoding/hex"
@@ -255,6 +256,7 @@ func NewHandler(contentRoot string, store *storage.Store, opts ...Option) http.H
 	if s.onProxy != nil {
 		s.onProxy(s.proxy)
 	}
+	s.placeCommands()
 	for _, name := range []string{"home", "classic", "campaign", "manage", "scenario", "notfound", "aces", "acesforce", "acesoverview", "acesbooksortie", "starmap"} {
 		s.pages[name] = template.Must(template.ParseFS(assets, "templates/layout.html", "templates/"+name+".html"))
 	}
@@ -320,6 +322,8 @@ func NewHandler(contentRoot string, store *storage.Store, opts ...Option) http.H
 	mux.HandleFunc("POST /api/hotspots/contract/sign", s.signContract)
 	mux.HandleFunc("POST /api/hotspots/contract/end", s.endContract)
 	mux.HandleFunc("POST /api/hotspots/month/next", s.nextMonth)
+	mux.HandleFunc("POST /api/hotspots/debt/pay", s.payDebt)
+	mux.HandleFunc("POST /api/hotspots/travel", s.travel)
 	mux.HandleFunc("POST /api/aces/force", s.createAcesForce)
 	mux.HandleFunc("POST /api/aces/force/settings", s.acesSettings)
 	mux.HandleFunc("POST /api/aces/force/delete", s.acesDeleteForce)
@@ -423,7 +427,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name
 					for _, v := range p.Pilots {
 						p.Memorial = p.Memorial || v.Fallen
 					}
-					if name == "campaign" && p.Campaign.HotSpots() {
+					if (name == "campaign" || name == "manage") && p.Campaign.HotSpots() { // its contracts, and its market's state
 						if st, err := s.store.HotSpots(r.Context(), id, p.Campaign.Key); err != nil {
 							log.Printf("load the contracts: %v", err)
 						} else {
@@ -809,4 +813,38 @@ func (s *Server) force(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.notFound(w, r)
+}
+
+// placeCommands places every Hot Spots command started before systems were kept at its region's first hiring hall (where every command starts now), or the
+// campaign's first hall when its region has none, and turns a warchest left below zero (before Warchest Debt) into debt, once at startup.
+func (s *Server) placeCommands() {
+	if s.store == nil {
+		return
+	}
+	camps, err := s.lib.Campaigns()
+	if err != nil {
+		return
+	}
+	for _, c := range camps {
+		if !c.HotSpots() || len(c.StartSystems) == 0 {
+			continue
+		}
+		byRegion := map[string]string{}
+		for _, h := range c.StartSystems {
+			if _, ok := byRegion[h.Region]; !ok {
+				byRegion[h.Region] = h.System
+			}
+		}
+		if n, err := s.store.MoveNegativeWarchests(context.Background(), c.Slug); err != nil {
+			log.Printf("moving the %s commands' negative warchests into debt: %v", c.Slug, err)
+		} else if n > 0 {
+			log.Printf("moved %d %s commands' negative warchests into Warchest Debt", n, c.Slug)
+		}
+		n, err := s.store.SetMissingSystems(context.Background(), c.Slug, byRegion, c.StartSystems[0].System)
+		if err != nil {
+			log.Printf("placing the %s commands with no system: %v", c.Slug, err)
+		} else if n > 0 {
+			log.Printf("placed %d %s commands with no system at their regions' hiring halls", n, c.Slug)
+		}
+	}
 }

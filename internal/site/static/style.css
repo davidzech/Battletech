@@ -1939,6 +1939,14 @@ fieldset.battle-lock-scope:disabled button:not(.button) { opacity: 0.45; cursor:
 .aces-stat-label { display: block; color: var(--muted); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; }
 .aces-stat-value { font-family: var(--display); font-size: 1.25rem; color: var(--accent); }
 .aces-tools { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+/* A Hot Spots command's standing on Manage: four even columns across the page, money and standing above, faction, where and when below (the location, its
+   system and region, spanning two unless the handicap takes one). */
+.command-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.command-stats .aces-stat { min-width: 0; }
+.command-stats .command-location { grid-column: span 2; }
+.command-stats.with-handicap .command-location { grid-column: auto; }
+.command-region { color: var(--text); font-family: var(--body, inherit); font-size: 1rem; }
+@media (max-width: 640px) { .command-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .command-stats .command-location, .command-stats.with-handicap .command-location { grid-column: span 2; order: 1; } }
 .aces-section { margin: 1.75rem 0; }
 .aces-unit-list { display: grid; gap: 0.4rem; }
 .aces-boxes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.4rem; }
@@ -2416,8 +2424,47 @@ a.button.button-outline.discord-button { background: transparent; color: #aab1ff
 .contract-money-head + .contract-money-line { margin-top: 0; }
 .contract-money-total + .contract-money-head { margin-top: 0.9rem; }
 .contract-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 1rem; }
+/* Under contract: the same frame and stamp as Not under contract, its panel solid. */
+.contract-under {
+  position: relative; margin: 0.6rem 0 0; padding: 1.1rem 1.4rem 1.2rem; border: 1px solid var(--line); border-left: 4px solid var(--accent); background: var(--panel);
+  clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%);
+}
+.contract-under .contract-card-head { margin-top: 0.8rem; }
+/* Not under contract: a hazard-striped panel, stamped with the status, what waiting costs and the actions. */
+.contract-idle {
+  position: relative; display: grid; gap: 0.4rem; margin: 0.6rem 0 0; padding: 1.1rem 1.4rem 1.2rem;
+  border: 1px solid var(--line); border-left: 4px solid var(--accent);
+  background: repeating-linear-gradient(-45deg, rgb(242 184 0 / 0.07) 0 14px, transparent 14px 28px), var(--panel);
+  clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%);
+}
+.contract-idle-stamp { display: inline-grid; justify-self: start; gap: 0.1rem; padding: 0.35rem 0.8rem 0.45rem; border: 2px solid var(--accent); background: var(--bg); }
+.contract-idle-label { font: 700 0.65rem var(--display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+.contract-idle-stamp b { font: 700 1.4rem var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+.contract-idle-cost { margin: 0.3rem 0 0; color: var(--muted); }
+.contract-idle-cost b { color: var(--text); }
+.contract-idle .contract-actions { margin-top: 0.4rem; }
+/* Warchest Debt: red-edged, with what it blocks and Pay debt. */
+.contract-debt { margin: 0.6rem 0 0.8rem; padding: 0.8rem 1.1rem; border: 1px solid rgb(229 115 94 / 0.5); border-left: 4px solid #e5735e; background: rgb(229 115 94 / 0.08); }
+.contract-debt-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.8rem; margin: 0; }
+.contract-debt-label { font: 700 0.8rem var(--display); letter-spacing: 0.12em; text-transform: uppercase; color: #e5735e; }
+.contract-debt-head b { font: 700 1.3rem var(--display); color: #ff9a85; }
+.contract-debt-since { color: var(--muted); font-size: 0.9rem; }
+.contract-debt-note { margin: 0.3rem 0 0.5rem; font-size: 0.9rem; color: var(--muted); }
+.contract-travelling { color: var(--accent); }
 .contract-past { list-style: none; padding: 0; margin: 0.5rem 0; }
-.contract-past li { padding: 0.45rem 0; border-bottom: 1px solid var(--line); }
+.contract-past li { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr) auto 15rem; gap: 0.25rem 1.25rem; align-items: center; padding: 0.6rem 0;
+  border-bottom: 1px solid var(--line); }
+.contract-past .contract-outcome { justify-self: start; margin: 0; }
+.contract-past-what { display: flex; flex-direction: column; min-width: 0; }
+.contract-past-sub { color: var(--muted); font-size: 0.9rem; }
+.contract-past-scale, .contract-past-when { color: var(--muted); font-size: 0.9rem; white-space: nowrap; }
+.contract-past-when { text-align: right; }
+@media (max-width: 640px) {
+  .contract-past li { grid-template-columns: 6rem minmax(0, 1fr) auto; align-items: start; }
+  .contract-past-what { grid-column: 2 / 4; }
+  .contract-past-scale { grid-column: 2; }
+  .contract-past-when { grid-column: 3; }
+}
 .contract-outcome { margin-left: 0.6rem; padding: 0.05rem 0.45rem; font-size: 0.85rem; border: 1px solid var(--line); }
 .contract-outcome.outcome-victory { color: var(--accent); border-color: var(--accent); }
 .contract-outcome.outcome-broken { color: #e5534b; border-color: #e5534b; }
@@ -2446,37 +2493,103 @@ a.button.button-outline.discord-button { background: transparent; color: #aab1ff
 .contract-term select { width: 100%; margin: 0; }
 .contract-term.fixed .contract-agreed::after { content: 'Fixed'; font: 700 0.7rem var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 .contract-sign-who { margin: 0 0 0.3rem; font-weight: 700; }
+.contract-tracks { margin-top: 0.8rem; }
+.contract-tracks h4 { margin: 0 0 0.3rem; font: 700 0.85rem var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+.contract-tracks p { margin: 0; }
+.contract-track-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.15rem; }
+.contract-track-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.8rem; padding: 0.3rem 0.5rem; border-left: 2px solid var(--line); }
+.contract-track-list li.now { border-left-color: var(--accent); background: rgb(242 184 0 / 0.08); }
+.contract-track-list li.past { opacity: 0.5; }
+.contract-track-month { min-width: 9rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.contract-track-role { font: 700 0.72rem var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.contract-track-role.role-attacker { color: #e5534b; }
+.contract-track-role.role-defender { color: #5aa0e0; }
+.contract-track-now { font: 700 0.72rem var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
 /* Sign contract beside a star map of the jump route there: [negotiation | map], the map held in view while the terms scroll; stacked, map first, when narrow. */
 dialog.wizard.contract-sign.with-map { width: min(84rem, calc(100vw - 2rem)); }
 .contract-sign-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.85fr); gap: 1.2rem; align-items: start; }
 .contract-sign-terms { display: grid; gap: 0.75rem; min-width: 0; }
-.starmap.starmap-inline.contract-sign-map { position: sticky; top: 0; height: min(66vh, 40rem); }
+.starmap.starmap-inline.contract-sign-map { position: relative; height: min(66vh, 40rem); align-self: start; }
 dialog .starmap-zoom button { display: grid; place-items: center; min-width: 0; color: var(--text); border: 1px solid var(--line); clip-path: none; }
 @media (max-width: 1100px) {
-  .contract-sign-cols { grid-template-columns: minmax(0, 1fr); }
-  .starmap.starmap-inline.contract-sign-map { position: relative; order: -1; height: 300px; }
+  .contract-sign-cols { grid-template-columns: minmax(0, 1fr); grid-template-rows: 220px minmax(0, 1fr); }
+  .starmap.starmap-inline.contract-sign-map { order: -1; height: 220px; }
 }
 /* The contracts on offer: a scrolling list of cards, a hot spot's contracts side by side; one the command took is greyed. */
+/* Find a contract and Sign contract are the same size: the body 70vh tall, the list (and the map beside it) filling it, the actions at the foot. */
 dialog.wizard.contract-offers-dialog { width: min(62rem, calc(100vw - 2rem)); }
-.contract-offers-dialog .contract-dialog-body { overflow: visible; max-height: none; }
-.contract-offers { display: grid; gap: 0.8rem; max-height: 62vh; overflow-y: auto; padding-right: 0.3rem; }
-.contract-offer { padding: 0.9rem 1.1rem; }
-.contract-offer-head h3 { margin: 0.1rem 0 0.15rem; font-size: 1.35rem; }
+dialog.wizard.contract-offers-dialog.with-map, dialog.wizard.contract-sign.with-map { width: min(84rem, calc(100vw - 2rem)); }
+dialog.wizard.contract-offers-dialog, dialog.wizard.contract-sign { padding-bottom: 1rem; }
+.contract-offers-dialog .contract-dialog-body { display: flex; flex-direction: column; gap: 0.75rem; height: 70vh; overflow: visible; }
+.contract-sign.with-map .contract-dialog-body { height: 70vh; display: flex; flex-direction: column; overflow: visible; }
+.contract-sign.with-map .contract-sign-cols { flex: 1; min-height: 0; align-items: stretch; }
+.contract-sign-left { display: flex; flex-direction: column; min-height: 0; }
+.contract-sign-left .scroll-cue { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.contract-sign-left .contract-sign-terms { flex: 1; min-height: 0; overflow-y: auto; align-content: start; padding: 2px 1rem 2px 2px; } /* room for the scroll bar */
+.contract-sign-left button.scroll-more { margin-bottom: 0; }
+.contract-offers-dialog .scroll-cue { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.contract-offers-dialog .form-error:empty, .contract-sign .form-error:empty { display: none; } /* no space kept below for a message not shown */
+.contract-offers-dialog button.scroll-more { margin-bottom: 0; }
+/* With the map: the list on the left, the picked contract's jump route on the right, both as tall as the dialog allows. */
+.contract-offers-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.85fr); gap: 1.2rem; flex: 1; min-height: 0; }
+.contract-offers-left { display: flex; flex-direction: column; min-height: 0; }
+.starmap.starmap-inline.contract-sign-map.contract-offers-map { position: relative; top: auto; align-self: start; } /* as tall as Sign contract's, in the same place */
+@media (max-width: 1100px) {
+  .contract-offers-cols { grid-template-columns: minmax(0, 1fr); grid-template-rows: 220px minmax(0, 1fr); }
+  .starmap.starmap-inline.contract-sign-map.contract-offers-map { order: -1; height: 220px; }
+}
+.contract-offers { display: grid; align-content: start; gap: 0.8rem; flex: 1; min-height: 8rem; overflow-y: auto; padding-right: 1rem; } /* room for the scroll bar beside the cards */
+.contract-offers-head { margin: 0.2rem 0 -0.3rem; font: 700 0.85rem var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); }
+/* A card's edge, its cut corner's line included (clip-path cuts the border there, so a gradient redraws it), is --edge: hovered, focused and picked change it.
+   Picked is the accent, washed; the month's offer is yellow-washed always, its edge a dimmer yellow until picked. */
+.contract-offer {
+  --edge: var(--line);
+  --wash: transparent;
+  padding: 0.75rem 1.1rem;
+  border-color: var(--edge);
+  border-left-color: var(--accent);
+  background: linear-gradient(225deg, transparent 12.73px, var(--edge) 12.73px 13.73px, transparent 13.73px) top right / 18px 18px no-repeat border-box,
+    linear-gradient(var(--wash), var(--wash)), var(--panel);
+}
+.contract-offer[role=button] { cursor: pointer; }
+.contract-offer[role=button]:hover { --edge: #6b6a5c; }
+.contract-offer:focus-visible { outline: none; --edge: var(--text); }
+.contract-offer.picked { --edge: var(--accent); --wash: rgb(242 184 0 / 0.06); }
+.contract-offer > :first-child { margin-top: 0; } /* not a panel's usual space above its heading */
+.contract-offer-head h3 { margin: 0.1rem 0 0.1rem; font-size: 1.25rem; }
 .contract-offer-tag { font: 700 0.72rem var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); }
-.contract-offer-random { border-color: var(--accent); background: linear-gradient(225deg, transparent 12.73px, var(--accent) 12.73px 13.73px, transparent 13.73px) top right / 18px 18px no-repeat border-box, var(--panel); } /* the corner's line too */
+.contract-offer-random { --edge: rgb(242 184 0 / 0.5); }
+.contract-offer-random[role=button]:hover { --edge: rgb(242 184 0 / 0.75); }
+.contract-offer-random:focus-visible { --edge: var(--text); }
+.contract-offer-random.picked { --edge: var(--accent); }
+.contract-offer-random {
+  background: linear-gradient(225deg, transparent 12.73px, var(--edge) 12.73px 13.73px, transparent 13.73px) top right / 18px 18px no-repeat border-box,
+    linear-gradient(var(--wash), var(--wash)), linear-gradient(110deg, rgb(242 184 0 / 0.1), rgb(242 184 0 / 0) 55%), var(--panel);
+}
+.contract-offer-random .contract-offer-tag { display: inline-block; padding: 0.15rem 0.45rem; color: #111; background: var(--accent); }
+
 .contract-offer-where { margin: 0; font-size: 0.9rem; }
-.contract-offer-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 0.6rem 1.2rem; margin-top: 0.7rem; }
-.contract-offer-side { display: flex; flex-direction: column; align-items: flex-start; gap: 0.2rem; padding-top: 0.6rem; border-top: 1px solid var(--line); }
-.contract-offer-side .contract-name { font-size: 1.1rem; }
+.contract-offer-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 0.5rem 1.2rem; margin-top: 0.5rem; }
+.contract-offer-side { display: flex; flex-direction: column; align-items: flex-start; gap: 0.15rem; padding-top: 0.5rem; border-top: 1px solid var(--line); }
+.contract-offer-side .contract-name { font-size: 1.05rem; }
+.contract-offer-who { font-size: 0.9rem; color: var(--muted); }
+.contract-offer-who .contract-offer-employer { color: var(--text); }
 .contract-offer-terms { font-size: 0.85rem; color: var(--muted); }
+.contract-offer-terms b { color: var(--text); font-weight: 700; } /* the values, the names muted */
+.contract-offer-terms > span { white-space: nowrap; }
 .contract-offer-needs { font-size: 0.85rem; color: var(--accent); }
-.contract-offer-side .button { margin: 0.4rem 0 0; }
-.contract-offer-source { margin: 0.6rem 0 0; font-size: 0.78rem; }
+.contract-offer-side .button { margin: 0.3rem 0 0; padding: 0.35rem 0.9rem; font-size: 0.8rem; }
+.contract-offer-source { margin: 0.4rem 0 0; font-size: 0.78rem; }
 .contract-offer-done { margin: 0.4rem 0 0; font-weight: 700; color: var(--muted); }
 .contract-offer.done { opacity: 0.45; filter: grayscale(1); }
 .contract-term-slider { display: grid; gap: 0.15rem; min-width: 0; }
 .contract-agreed { display: flex; align-items: baseline; gap: 0.4rem; }
-.contract-term.raised .contract-agreed b { color: var(--accent); }
+/* A term's value against the standard terms (contracts.js stepValue): better green ▲, worse red ▼. */
+.term-value.term-better { color: #6cc070; }
+.term-value.term-worse { color: #e5735e; }
+.term-better::after, .term-worse::after { margin-left: 0.25em; font-size: 0.7em; vertical-align: 0.1em; }
+.term-better::after { content: '▲' / ''; }
+.term-worse::after { content: '▼' / ''; }
 .contract-delta { font-size: 0.8rem; padding: 0 0.3rem; border: 1px solid transparent; }
 .contract-delta.up { color: var(--accent); border-color: var(--accent); }
 .contract-delta.down { color: #e5534b; border-color: #e5534b; }
@@ -2544,13 +2657,18 @@ main.full { max-width: none; padding: 0; }
 .starmap-block-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 0.6rem; }
 .starmap-block-head h2 { margin: 0; }
 .starmap-block-head .button { margin: 0; }
+/* The command's marker on the star map: its yellow dot ripples, a ring spreading from it to 16px and fading (starmap.js places it). */
+.starmap-ripple { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
+.starmap-ripple span { position: absolute; left: -16px; top: -16px; width: 32px; height: 32px; border: 2px solid #f2b800; border-radius: 50%; opacity: 0;
+  animation: starmap-ripple 2s ease-out infinite; }
+@keyframes starmap-ripple { 0% { transform: scale(0.3); opacity: 0.9; } 100% { transform: scale(1); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .starmap-ripple span { animation: none; opacity: 0.5; transform: scale(0.6); } } /* a still ring */
 .starmap.starmap-inline { height: 360px; min-height: 0; border: 1px solid var(--line); touch-action: pan-y; }
 .starmap-inline .starmap-zoom { left: 1.4rem; bottom: 1.4rem; } /* inside the frame's corner brackets */
 .starmap-inline .starmap-panel { top: 1.4rem; right: 1.4rem; width: 17rem; max-height: calc(100% - 2.8rem); }
 .starmap-date { position: absolute; right: 1.4rem; bottom: 1.4rem; margin: 0; padding: 0.35rem 0.6rem; background: rgba(22, 24, 26, 0.85); pointer-events: none;
   font: 0.75rem/1 "Share Tech Mono", ui-monospace, monospace; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); } /* inside the frame's corner */
 .starmap-date b { margin-left: 0.4rem; font: 700 1.05rem/1 var(--display); letter-spacing: 0.04em; color: var(--accent); }
-.starmap-assumed { margin: 0.5rem 0 0; font-size: 0.9rem; }
 @media (max-width: 760px) {
   .starmap-bar { max-width: calc(100% - 1.5rem); }
   .starmap-bar .starmap-search input { width: calc(100vw - 1.5rem); }
@@ -2558,3 +2676,15 @@ main.full { max-width: none; padding: 0; }
   .starmap-zoom { display: none; } /* pinch instead */
   .starmap-credit { left: 0.75rem; max-width: none; }
 }
+
+/* A Hot Spots command's market (market.js): its month beside the title, where it is and what was rolled, then the 'Mechs for sale. */
+.market-dialog { width: min(46rem, 94vw); }
+.market-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+.market-month { color: var(--muted); font-size: 0.85rem; letter-spacing: 0.08em; text-transform: uppercase; }
+.market-where { margin: 0.25rem 0 0; }
+.market-roll { margin: 0.25rem 0 0.75rem; font-size: 0.9rem; }
+.market-list .market-bought { opacity: 0.55; }
+.market-dialog .wizard-actions { margin-top: 1.25rem; display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; justify-content: flex-start; }
+.market-warchest { margin-left: auto; display: flex; align-items: baseline; gap: 0.5rem; }
+.market-warchest span { color: var(--muted); font-size: 0.75rem; letter-spacing: 0.1em; text-transform: uppercase; }
+.market-warchest b { font-size: 1.15rem; color: var(--accent, #f2b800); }

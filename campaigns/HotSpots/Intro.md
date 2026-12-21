@@ -31,6 +31,11 @@ start_systems:
   - {system: Tybalt, region: Draconis Reach, note: Federated Suns hiring hall}
   - {system: Proserpina, region: Draconis Reach, note: Draconis Combine hiring hall}
   - {system: Matahari, name: Kandersteg, region: Hinterlands, note: Lyran Commonwealth hiring hall}
+# Where Clan Sea Fox carries a command between the regions (Hot Spots: Draconis Reach p. 40), each port in its region; Almotacen is Stonarboi on the star map.
+# The book's other Draconis Reach port, Hean, is left out: a jump from Tybalt, it runs the same passage and has no other use in the rules.
+sea_fox_ports:
+  - {system: Tybalt, region: Draconis Reach}
+  - {system: Stonarboi, name: Almotacen, region: Hinterlands}
 # Each region's 3:1 banner, shown on a command's pages while it is there.
 region_banners:
   Hinterlands: images/hinterlands-banner.jpg

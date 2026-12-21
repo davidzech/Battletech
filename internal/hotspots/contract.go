@@ -45,6 +45,10 @@ const (
 // MaxStep is the table's last row.
 const MaxStep = 17
 
+// StandardStep is the table's middle row, a contract's standard terms: Base Pay 100%, House command, Salvage 40%, Support Straight/90%, Transportation 50%.
+// A higher step is better for the command, a lower one worse; a dash moves toward it.
+const StandardStep = 7
+
 func percentSteps(first, last, from, by int, label func(pct int) string) []Step {
 	var out []Step
 	for s, pct := first, from; s <= last; s, pct = s+1, pct+by {
