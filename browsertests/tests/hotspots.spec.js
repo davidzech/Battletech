@@ -655,7 +655,7 @@ test('follows a hot spot\'s brief', async ({ page }) => {
   await expect(page).toHaveURL(/\/classic\/hotspots\/1\/track-1-1\/$/);
   await expect(page.locator('#track-note')).toContainText('Fifth Ghost escorts');
   await expect(page.locator('#track-allies li')).toHaveText('Fifth Ghost escorts: Chimera CMA-2K (3/4)');
-  await expect(page.locator('#track-rolled')).toContainText('you rolled');
+  await expect(page.locator('#track-rolled')).toContainText('You (');
 
   // The escorts fight: the Deploy wizard offers them, not the hangar.
   await page.locator('#deploy-open').click();

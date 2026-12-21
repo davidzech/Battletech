@@ -261,3 +261,50 @@ func planComplications(playthroughID string, c *content.Campaign, ct storage.Con
 	b, _ := json.Marshal(tc)
 	return string(b), ""
 }
+
+// complicationResult is one Command Complications roll with its effect, for the track page.
+type complicationResult struct {
+	Who   string
+	Total int // the roll with the modifier
+	Text  string
+	None  bool
+}
+
+// complicationResults looks each stored roll up in the contract's distilled table.
+func complicationResults(c *content.Campaign, ct storage.Contract, tc *trackComplications) []complicationResult {
+	tableID, mySide, theirSide := "random", "", ""
+	if h, mine, ok := c.HotSpotContractByID(ct.Offer); ok {
+		tableID, mySide = h.ID, mine.Side
+		if other, has := h.OtherSide(ct.Offer); has {
+			theirSide = other.Side
+		}
+	}
+	look := func(rows []content.ComplicationRow, total int) string {
+		var found *content.ComplicationRow
+		for i, r := range rows {
+			if total >= r.From && (r.To == 0 || total <= r.To) {
+				found = &rows[i]
+			}
+		}
+		if found == nil && len(rows) > 0 {
+			found = &rows[len(rows)-1]
+			if total < rows[0].From {
+				found = &rows[0]
+			}
+		}
+		if found == nil {
+			return ""
+		}
+		return found.Text
+	}
+	var out []complicationResult
+	add := func(who string, rolls []int, mod int, rows []content.ComplicationRow) {
+		for _, n := range rolls {
+			text := look(rows, n+mod)
+			out = append(out, complicationResult{Who: who, Total: n + mod, Text: text, None: strings.HasPrefix(text, "No complication")})
+		}
+	}
+	add("You", tc.You, tc.Modifier, c.ComplicationTableFor(tableID, mySide))
+	add("OpFor", tc.OpFor, tc.OpForModifier, c.ComplicationTableFor(tableID, theirSide))
+	return out
+}

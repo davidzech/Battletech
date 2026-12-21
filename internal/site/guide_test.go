@@ -56,7 +56,7 @@ func TestPrepareTrackComplications(t *testing.T) {
 	if code, msg := plan("5"); code != http.StatusOK {
 		t.Fatalf("plan: %d %q", code, msg)
 	}
-	if page := getText(t, srvURL+"/classic/hotspots/1/track-1-1/", cookie); !strings.Contains(page, `id="track-rolled"`) || !strings.Contains(page, "you rolled 5") {
+	if page := getText(t, srvURL+"/classic/hotspots/1/track-1-1/", cookie); !strings.Contains(page, `id="track-rolled"`) || !strings.Contains(page, "You (") {
 		t.Error("the track page lacks the rolls")
 	}
 	if tr, _, _ := store.TrackByID(ctx, pt, "hotspots", "track-1-1"); !strings.Contains(tr.Complications, `"you":[5]`) || strings.Contains(tr.Complications, `"opfor"`) {

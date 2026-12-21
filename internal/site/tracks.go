@@ -859,12 +859,13 @@ type trackPageView struct {
 	MaxPilots         int
 	Complications     string // the roll, "2D6+1"; "" when the contract has none
 	ComplicationsNote string
-	Rolled            string // the Command Complications rolled in the Prepare track wizard, as a line: "you rolled 4 (6 with +2); the OpFor 3 (5 with +2)"; "" when none
-	Command           string // the contract's Command rights
-	OpForJSON         string // the OpFor's units as rows (hangarUnitView)
-	Result            *trackResult
-	ResultLabel       string
-	Cadre             bool
+	// Results are the Command Complications rolled in the Prepare track wizard with their effects; empty when none were rolled.
+	Results     []complicationResult
+	Command     string // the contract's Command rights
+	OpForJSON   string // the OpFor's units as rows (hangarUnitView)
+	Result      *trackResult
+	ResultLabel string
+	Cadre       bool
 	// A hot spot's brief: the track's note, and the units it adds on the command's side (Provided: in place of the hangar) and on the OpFor's.
 	Note         string
 	Provided     bool
@@ -913,7 +914,7 @@ func (s *Server) trackPage(w http.ResponseWriter, r *http.Request, c *content.Ca
 		v.Hires = append(v.Hires, hireLine(h))
 	}
 	if tc := readComplications(t.Complications); tc != nil {
-		v.Rolled = tc.Text()
+		v.Results = complicationResults(c, ct, tc)
 	}
 	if h, _, ok := c.HotSpotContractByID(ct.Offer); ok {
 		if roll, note, has := h.ComplicationsFor(v.Command); has {
