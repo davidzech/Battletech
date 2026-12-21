@@ -237,8 +237,9 @@ func TestHotSpotsPages(t *testing.T) {
 	if r := post(t, srv, "/api/campaign/start", startCommand("standard", "Draconis Reach", "BMKoshi_E"), cookie, srv.URL); r.StatusCode != http.StatusNoContent {
 		t.Fatalf("start: %d", r.StatusCode)
 	}
-	if list := body(t, srv, "/classic/hotspots/", cookie); strings.Contains(list, "page-banner") {
-		t.Error("the forces list has no region, so no banner")
+	// The forces list has no region: it shows the campaign's own banner, faded in like a region's, not the campaign-art figure.
+	if list := body(t, srv, "/classic/hotspots/", cookie); !strings.Contains(list, `class="page-banner" src="/classic/hotspots/images/banner.jpg"`) || strings.Contains(list, "campaign-art") {
+		t.Error("the forces list shows the campaign's banner")
 	}
 	if res := get(t, srv, "/classic/hotspots/images/draconis-reach-banner.jpg", nil); res.StatusCode != http.StatusOK {
 		t.Errorf("the banner: %d", res.StatusCode)

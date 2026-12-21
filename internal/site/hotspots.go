@@ -215,10 +215,14 @@ func (p Page) AverageHandicap() int {
 // FactionIcon is the emblem of the run's faction (a Hot Spots command's; the site's emblem for Custom).
 func (p Page) FactionIcon() string { return factionIcon(p.Run.Faction) }
 
-// RegionBanner is the banner of the region a Hot Spots command is in, for its pages' head (the crest template), or "" for any other page.
+// RegionBanner is the banner of the region a Hot Spots command is in, for its pages' head (the crest template): the campaign's own banner (Intro.md image)
+// where there is no region to show (the campaign's own page) or none for it; "" for any other page.
 func (p Page) RegionBanner() string {
-	if !p.Campaign.HotSpots() || p.Run.Location == "" {
+	if !p.Campaign.HotSpots() {
 		return ""
 	}
-	return p.Campaign.RegionBannerURL(p.Run.Location)
+	if u := p.Campaign.RegionBannerURL(p.Run.Location); u != "" {
+		return u
+	}
+	return p.Campaign.ImageURL()
 }
