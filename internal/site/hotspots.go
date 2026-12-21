@@ -71,7 +71,8 @@ func (s *Server) setStanding(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "This campaign has no handicap rule.", http.StatusBadRequest)
 		return
 	}
-	// The star system the command is at (any system on the star map, by its name, case ignored; empty for none; left out, unchanged), and the Tracking Jumps rule, which needs one.
+	// The star system the command is at (any system on the star map, by its name, case ignored; left out, unchanged; empty, its region's first hiring hall),
+	// and the Tracking Jumps rule, which needs one.
 	jumps, system := r.PostFormValue("jumps") == "1", run.System
 	if _, sent := r.PostForm["system"]; sent { // left out, it stays as it is
 		system = ""
@@ -86,6 +87,9 @@ func (s *Server) setStanding(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Name the star system the command is at, as the star map names it.", http.StatusBadRequest)
 			return
 		}
+	}
+	if system == "" {
+		system = commandSystem(c, "", location)
 	}
 	if jumps && !c.TrackingJumps() {
 		http.Error(w, "This campaign doesn't track jumps.", http.StatusBadRequest)

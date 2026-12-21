@@ -2611,7 +2611,6 @@ main.full { max-width: none; padding: 0; }
 .starmap-date { position: absolute; right: 1.4rem; bottom: 1.4rem; margin: 0; padding: 0.35rem 0.6rem; background: rgba(22, 24, 26, 0.85); pointer-events: none;
   font: 0.75rem/1 "Share Tech Mono", ui-monospace, monospace; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); } /* inside the frame's corner */
 .starmap-date b { margin-left: 0.4rem; font: 700 1.05rem/1 var(--display); letter-spacing: 0.04em; color: var(--accent); }
-.starmap-assumed { margin: 0.5rem 0 0; font-size: 0.9rem; }
 @media (max-width: 760px) {
   .starmap-bar { max-width: calc(100% - 1.5rem); }
   .starmap-bar .starmap-search input { width: calc(100vw - 1.5rem); }

@@ -2,6 +2,7 @@ package site
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"embed"
 	"encoding/hex"
@@ -255,6 +256,7 @@ func NewHandler(contentRoot string, store *storage.Store, opts ...Option) http.H
 	if s.onProxy != nil {
 		s.onProxy(s.proxy)
 	}
+	s.placeCommands()
 	for _, name := range []string{"home", "classic", "campaign", "manage", "scenario", "notfound", "aces", "acesforce", "acesoverview", "acesbooksortie", "starmap"} {
 		s.pages[name] = template.Must(template.ParseFS(assets, "templates/layout.html", "templates/"+name+".html"))
 	}
@@ -809,4 +811,33 @@ func (s *Server) force(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.notFound(w, r)
+}
+
+// placeCommands places every Hot Spots command started before systems were kept at its region's first hiring hall (where every command starts now), or the
+// campaign's first hall when its region has none, once at startup.
+func (s *Server) placeCommands() {
+	if s.store == nil {
+		return
+	}
+	camps, err := s.lib.Campaigns()
+	if err != nil {
+		return
+	}
+	for _, c := range camps {
+		if !c.HotSpots() || len(c.StartSystems) == 0 {
+			continue
+		}
+		byRegion := map[string]string{}
+		for _, h := range c.StartSystems {
+			if _, ok := byRegion[h.Region]; !ok {
+				byRegion[h.Region] = h.System
+			}
+		}
+		n, err := s.store.SetMissingSystems(context.Background(), c.Slug, byRegion, c.StartSystems[0].System)
+		if err != nil {
+			log.Printf("placing the %s commands with no system: %v", c.Slug, err)
+		} else if n > 0 {
+			log.Printf("placed %d %s commands with no system at their regions' hiring halls", n, c.Slug)
+		}
+	}
 }

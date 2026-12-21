@@ -156,10 +156,6 @@ func TestHotSpotsStartSystem(t *testing.T) {
 	if code := post(t, srv, "/api/campaign/standing", standing, cookie, srv.URL).StatusCode; code != http.StatusBadRequest {
 		t.Errorf("moving to a system not on the map: %d", code)
 	}
-	standing.Set("system", "")
-	if code := post(t, srv, "/api/campaign/standing", standing, cookie, srv.URL).StatusCode; code != http.StatusBadRequest {
-		t.Errorf("tracking jumps nowhere: %d", code)
-	}
 	standing.Set("system", " galatea ")
 	if code := post(t, srv, "/api/campaign/standing", standing, cookie, srv.URL).StatusCode; code != http.StatusNoContent {
 		t.Fatal(code)
@@ -180,12 +176,20 @@ func TestHotSpotsStartSystem(t *testing.T) {
 	if hist, _ := store.History(ctx, playthroughID(seed), "hotspots"); hist[len(hist)-1].Text != "Set Tracking Jumps off (Advanced Management)." {
 		t.Errorf("the line logged: %q", hist[len(hist)-1].Text)
 	}
-	// A command from before systems: taken to be at its region's first hiring hall, and told so.
+	// No system named: the command goes to its region's first hiring hall.
 	standing.Set("system", "")
 	if code := post(t, srv, "/api/campaign/standing", standing, cookie, srv.URL).StatusCode; code != http.StatusNoContent {
 		t.Fatal(code)
 	}
-	if page := body(t, srv, "/classic/hotspots/1/", cookie); !strings.Contains(page, `data-here="Matahari"`) || !strings.Contains(page, `class="muted starmap-assumed"`) {
-		t.Error("a command with no system: at its region's hall, assumed")
+	if run, _, _ := store.Run(ctx, playthroughID(seed), "hotspots"); run.System != "Matahari" {
+		t.Errorf("no system: at %q", run.System)
+	}
+	// A command from before systems, when the site starts: placed at its region's first hiring hall, with no note.
+	if _, err := store.DB().ExecContext(ctx, `UPDATE campaign_runs SET star_system = ''`); err != nil {
+		t.Fatal(err)
+	}
+	NewHandler(plainScenario001Root(t), store)
+	if run, _, _ := store.Run(ctx, playthroughID(seed), "hotspots"); run.System != "Matahari" {
+		t.Errorf("placed at %q", run.System)
 	}
 }

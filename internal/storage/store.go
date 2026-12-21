@@ -718,6 +718,33 @@ func (s *Store) SetStanding(ctx context.Context, playthroughID, campaign string,
 	return nil
 }
 
+// SetMissingSystems places every run of a campaign (its slug's, and slug~n) that has no star system, a Hot Spots command started before systems were kept,
+// at its region's system (byRegion), or with a region not in it at fallback. It answers how many runs it placed.
+func (s *Store) SetMissingSystems(ctx context.Context, slug string, byRegion map[string]string, fallback string) (int64, error) {
+	var placed int64
+	set := func(system, where string, args ...any) error {
+		res, err := s.db.ExecContext(ctx, s.q(`UPDATE campaign_runs SET star_system = ? WHERE star_system = '' AND (campaign = ? OR campaign LIKE ?)`+where),
+			append([]any{system, slug, slug + "~%"}, args...)...)
+		if err != nil {
+			return err
+		}
+		n, _ := res.RowsAffected()
+		placed += n
+		return nil
+	}
+	for region, system := range byRegion {
+		if err := set(system, ` AND location = ?`, region); err != nil {
+			return placed, err
+		}
+	}
+	if fallback != "" {
+		if err := set(fallback, ""); err != nil {
+			return placed, err
+		}
+	}
+	return placed, nil
+}
+
 // SetRunPlayers changes how many players a started campaign is played with, which is the count the Deploy wizard starts at.
 // sql.ErrNoRows if the campaign hasn't been started.
 func (s *Store) SetRunPlayers(ctx context.Context, playthroughID, campaign string, players int) error {

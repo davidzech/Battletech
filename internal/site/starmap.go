@@ -119,8 +119,8 @@ func (p Page) StarMapURL() string {
 	return "/starmap/?" + q.Encode()
 }
 
-// CurrentSystem is the star system a Hot Spots command is at (the star map's name): its own, or for a command started before systems its region's first
-// hiring hall, where every command starts now (SystemAssumed); "" on any other run.
+// CurrentSystem is the star system a Hot Spots command is at (the star map's name): its own, or with none (a checkpoint from before systems, rolled back
+// to; startup places every command, placeCommands) its region's first hiring hall, where every command starts now; "" on any other run.
 func (p Page) CurrentSystem() string { return commandSystem(p.Campaign, p.Run.System, p.Run.Location) }
 
 // commandSystem is where a Hot Spots command is: the system it was set to, or with none (a command from before systems) its region's first hiring hall; ""
@@ -179,9 +179,6 @@ func (s *Server) starMapRoute(w http.ResponseWriter, r *http.Request) {
 	}{rt, hotspots.TravelMonths(rt.Jumps)})
 }
 
-// SystemAssumed says the command's system is its region's first hall, taken for a command started before systems, not one it was set to.
-func (p Page) SystemAssumed() bool { return p.Run.System == "" && p.CurrentSystem() != "" }
-
 // SystemLabel is the star system a Hot Spots command is at, as players know it ("Kandersteg (Matahari)"); "" when it has none.
 func (p Page) SystemLabel() string {
 	sys := p.CurrentSystem()
@@ -205,7 +202,6 @@ func (p Page) StartSystemsJSON() string {
 type inlineStarMap struct {
 	DataURL, Era, Here, HereLabel, Force, Full string
 	Date                                       string // the campaign month, over the map's bottom right corner
-	Assumed                                    bool
 	Emblems                                    string
 }
 
@@ -220,7 +216,7 @@ func (p Page) InlineStarMap() *inlineStarMap {
 		return nil
 	}
 	im := &inlineStarMap{DataURL: "/starmap/data.json?v=" + starmap.Hash, Full: p.StarMapURL(), Emblems: (&starMapPage{}).Emblems(),
-		Here: p.CurrentSystem(), HereLabel: p.SystemLabel(), Force: p.Run.ForceLabel(), Assumed: p.SystemAssumed()}
+		Here: p.CurrentSystem(), HereLabel: p.SystemLabel(), Force: p.Run.ForceLabel()}
 	month := p.Run.Month
 	if month == 0 {
 		month = p.Campaign.StartMonth

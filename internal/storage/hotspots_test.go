@@ -119,3 +119,39 @@ func TestContractTripMigration(t *testing.T) {
 		t.Fatalf("an old contract after the migration: %+v %v", st, err)
 	}
 }
+
+// Commands from before systems are placed at their region's hall, or the fallback; a command with a system, and another campaign's run, keep theirs.
+func TestSetMissingSystems(t *testing.T) {
+	s, err := OpenSQLite(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	ctx := context.Background()
+	start := func(id, key, region, system string) {
+		t.Helper()
+		if _, err := s.EnsurePlaythrough(ctx, id); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.StartRunWith(ctx, id, key, RunStart{Hangar: testHangar("F"), Players: 1, ForceName: "F", Standing: Standing{Scale: 1, Location: region, System: system}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	start("a", "hotspots", "Draconis Reach", "")
+	start("a", "hotspots~2", "Hinterlands", "")
+	start("b", "hotspots", "", "")
+	start("c", "hotspots", "Draconis Reach", "Le Blanc")
+	start("c", "narrative", "", "")
+	n, err := s.SetMissingSystems(ctx, "hotspots", map[string]string{"Draconis Reach": "Tybalt", "Hinterlands": "Matahari"}, "Tybalt")
+	if err != nil || n != 3 {
+		t.Fatalf("placed %d: %v", n, err)
+	}
+	for _, c := range []struct{ id, key, want string }{{"a", "hotspots", "Tybalt"}, {"a", "hotspots~2", "Matahari"}, {"b", "hotspots", "Tybalt"}, {"c", "hotspots", "Le Blanc"}, {"c", "narrative", ""}} {
+		if run, _, _ := s.Run(ctx, c.id, c.key); run.System != c.want {
+			t.Errorf("%s %s: at %q, want %q", c.id, c.key, run.System, c.want)
+		}
+	}
+	if n, _ := s.SetMissingSystems(ctx, "hotspots", map[string]string{"Draconis Reach": "Tybalt"}, "Tybalt"); n != 0 {
+		t.Errorf("placed %d again", n)
+	}
+}
