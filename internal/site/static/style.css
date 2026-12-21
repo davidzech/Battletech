@@ -2634,7 +2634,7 @@ main.full { max-width: none; padding: 0; }
 /* The command's marker on the star map: its yellow dot ripples, a ring spreading from it to 20px and fading (starmap.js places it). */
 .starmap-ripple { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
 .starmap-ripple span { position: absolute; left: -20px; top: -20px; width: 40px; height: 40px; border: 2px solid #f2b800; border-radius: 50%; opacity: 0;
-  animation: starmap-ripple 3s ease-out infinite; }
+  animation: starmap-ripple 2.4s ease-out infinite; }
 @keyframes starmap-ripple { 0% { transform: scale(0.25); opacity: 0.9; } 100% { transform: scale(1); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .starmap-ripple span { animation: none; opacity: 0.5; transform: scale(0.6); } } /* a still ring */
 .starmap.starmap-inline { height: 360px; min-height: 0; border: 1px solid var(--line); touch-action: pan-y; }
