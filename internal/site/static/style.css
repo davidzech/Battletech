@@ -2658,7 +2658,7 @@ main.full { max-width: none; padding: 0; }
 .market-where { margin: 0.25rem 0 0; }
 .market-roll { margin: 0.25rem 0 0.75rem; font-size: 0.9rem; }
 .market-list .market-bought { opacity: 0.55; }
-.market-dialog .wizard-actions { display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; justify-content: flex-start; }
+.market-dialog .wizard-actions { margin-top: 1.25rem; display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; justify-content: flex-start; }
 .market-warchest { margin-left: auto; display: flex; align-items: baseline; gap: 0.5rem; }
 .market-warchest span { color: var(--muted); font-size: 0.75rem; letter-spacing: 0.1em; text-transform: uppercase; }
 .market-warchest b { font-size: 1.15rem; color: var(--accent, #f2b800); }
