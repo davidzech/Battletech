@@ -103,7 +103,7 @@ func doneText(ct *storage.Contract) string {
 	if ct.Active() {
 		return ct.Name + ", in force"
 	}
-	how := map[string]string{storage.ContractVictory: "a victory", storage.ContractCompleted: "no victory", storage.ContractBroken: "broken"}[ct.Outcome]
+	how := map[string]string{storage.ContractVictory: "a victory", storage.ContractCompleted: "completed", storage.ContractBroken: "broken"}[ct.Outcome]
 	return fmt.Sprintf("%s, %s, %s", ct.Name, how, content.MonthLabel(ct.EndedMonth))
 }
 

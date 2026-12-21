@@ -62,7 +62,7 @@
     box.title = d > 0 ? 'Better than standard' : d < 0 ? 'Worse than standard' : 'Standard';
     return box;
   }
-  var outcomes = { victory: 'Victory', completed: 'No victory', broken: 'Broken' };
+  var outcomes = { victory: 'Victory', completed: 'Completed', broken: 'Broken' };
 
   // A dialog in the wizard style: a title, a body, an error line and the actions. close() removes it.
   function modal(title, cls) {
@@ -510,7 +510,7 @@
     var group = el('div', 'contract-outcomes');
     group.setAttribute('role', 'radiogroup');
     var chosen = '';
-    [{ v: 'victory', label: 'Victory', note: 'Reputation +1' }, { v: 'completed', label: 'No victory', note: 'Reputation unchanged' }].forEach(function (o) {
+    [{ v: 'victory', label: 'Victory', note: 'Reputation +1' }, { v: 'completed', label: 'Completed', note: 'No victory: Reputation unchanged' }].forEach(function (o) {
       var l = el('label', 'check themed-check');
       var r = document.createElement('input');
       r.type = 'radio'; r.name = 'contract-outcome'; r.value = o.v; r.className = 'themed-box';
