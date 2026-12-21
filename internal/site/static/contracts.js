@@ -486,7 +486,13 @@
   // Prepare track, a wizard: the OpFor (its MekBay link, which the site reads and copies), the track's special rules (a guided contract says which track it is
   // and the command's role; the Scale and any temporary hires are chosen here), the Command Complications (the command's rolled with the dice, the OpFor's made
   // by the site) and a review. It opens the track's page.
-  function prepareTrack(a) {
+  // Prepare track's state is kept in the tab's session storage while the wizard is open, so a reload reopens it where the players were (its rolled OpFor,
+  // pasted link, fields, hires and complications rolls). Cancel, closing it, and preparing the track forget it.
+  function prepKey(a) { var g = a.guide && a.guide.next; return 'bt-prepare-track:' + box.dataset.campaign + ':' + a.seq + ':' + (g ? g.n : '-'); }
+  function loadPrep(a) {
+    try { var v = JSON.parse(sessionStorage.getItem(prepKey(a)) || 'null'); return v && typeof v === 'object' ? v : null; } catch (e) { return null; }
+  }
+  function prepareTrack(a, saved) {
     var m = modal('Prepare track', 'track-prepare-dialog');
     var title = m.dlg.querySelector('h2');
     var now = (a.tracks || []).filter(function (t) { return a.scheduled ? t.next : t.now; })[0];
@@ -505,6 +511,26 @@
     link.type = 'url'; link.className = 'wide'; link.id = 'track-opfor'; link.placeholder = 'https://mekbay.com/?instance=… or a Share link';
     // The OpFor is a random one the site builds for the track (shown as unit rows, with Reroll), or a pasted MekBay link.
     var op = { mode: 'random', gen: null, busy: false, error: '' };
+    saved = saved || null;
+    var keep = true; // false once the wizard is closed or the track prepared: nothing is saved after that
+    function persist() {
+      if (!keep) return;
+      try {
+        sessionStorage.setItem(prepKey(a), JSON.stringify({ at: at, mode: op.mode, gen: op.gen, link: link.value, scale: scale.value, name: name.value, kind: kind.value, role: role.value,
+          hires: hireBoxes.filter(function (cb) { return cb.checked; }).map(function (cb) { return cb.value; }), rolled: rolled }));
+      } catch (e) { /* storage full or off: the wizard just isn't kept */ }
+    }
+    function forget() { keep = false; try { sessionStorage.removeItem(prepKey(a)); } catch (e) { /* nothing kept */ } }
+    m.dlg.addEventListener('close', forget);
+    if (saved) {
+      op.mode = saved.mode === 'link' ? 'link' : 'random';
+      if (saved.gen && saved.gen.units && saved.gen.link) op.gen = saved.gen;
+      link.value = typeof saved.link === 'string' ? saved.link : '';
+      if (saved.scale && Array.prototype.some.call(scale.options, function (o) { return o.value === String(saved.scale); })) scale.value = String(saved.scale);
+      if (typeof saved.name === 'string') name.value = saved.name.slice(0, 60);
+      if (typeof saved.kind === 'string' && !guided) kind.value = saved.kind.slice(0, 40);
+      if (typeof saved.role === 'string' && Array.prototype.some.call(role.options, function (o) { return o.value === saved.role; })) role.value = saved.role;
+    }
     function opforValue() { return op.mode === 'random' ? (op.gen ? op.gen.link : '') : link.value.trim(); }
     function rollOpFor(redraw) {
       op.busy = true; op.error = '';
@@ -517,10 +543,11 @@
         if (res.ok) return res.json();
         return res.text().then(function (t) { throw new Error(t.trim() || 'Could not roll an OpFor.'); });
       }).then(function (g) { op.gen = g; }, function (e) { op.gen = null; op.error = e.message === 'Failed to fetch' ? 'Could not reach the server.' : e.message; })
-        .then(function () { op.busy = false; redraw(); updateNext(); });
+        .then(function () { op.busy = false; redraw(); updateNext(); persist(); });
     }
     var hireBoxes = [];
     var rolled = []; // the command's complications rolls, each the dice's total
+    if (saved && Array.isArray(saved.rolled)) saved.rolled.forEach(function (n, k) { n = parseInt(n, 10); if (n > 0 && n <= 12) rolled[k] = n; });
     var typeText = guided ? gt.type : '';
     var roleText = guided ? gt.role || '' : '';
 
@@ -631,6 +658,8 @@
             if (h.group) seen[h.group] = true;
             var cb = document.createElement('input');
             cb.type = 'checkbox'; cb.className = 'themed-box'; cb.value = h.id; cb.dataset.hire = h.id;
+            cb.checked = !!(saved && Array.isArray(saved.hires) && saved.hires.indexOf(h.id) >= 0);
+            cb.addEventListener('change', persist);
             hireBoxes.push(cb);
           });
           seen = {};
@@ -680,7 +709,7 @@
             label: 'Roll', name: label, count: two ? 2 : 1, title: 'Roll ' + dice + modText(mod),
             dice: total ? (two ? [Math.max(1, total - 6), total - Math.max(1, total - 6)] : [total]) : null, fixed: false,
             result: function (sum) { return { label: mod ? 'Result ' + (sum + mod) + ' (' + sum + modText(mod) + ')' : 'Result ' + sum, kind: 'warn' }; },
-            onResult: function (d, sum) { rolled[key] = sum; show(sum); updateNext(); }
+            onResult: function (d, sum) { rolled[key] = sum; show(sum); updateNext(); persist(); }
           }));
           if (locked) head.appendChild(el('span', 'muted complication-auto', 'rolled by the site'));
           r.appendChild(head);
@@ -745,11 +774,11 @@
           hireBoxes.filter(function (cb) { return cb.checked; }).map(function (cb) { return '&hire=' + encodeURIComponent(cb.value); }).join('') +
           (comp ? rolled.slice(0, comp.you).map(function (n) { return '&roll_you=' + n; }).join('') : '')
       }).then(function (res) {
-        if (res.ok) return res.json().then(function (j) { location.href = j.url; });
+        if (res.ok) return res.json().then(function (j) { forget(); location.href = j.url; });
         return res.text().then(function (t) { throw new Error(t.trim() || 'Could not prepare the track.'); });
       }).catch(function (e) { save.disabled = false; save.textContent = 'Prepare track'; m.error(e.message === 'Failed to fetch' ? 'Could not reach the server.' : e.message); });
     });
-    var cancel = button('Cancel', 'wizard-secondary', function () { m.close(); });
+    var cancel = button('Cancel', 'wizard-secondary', function () { forget(); m.close(); }); // forgotten at once: the dialog's close event comes a moment later
     function updateNext() { var ok = steps[at].ready ? steps[at].ready() : true; next.disabled = ok !== true; }
     function go(i) {
       at = Math.max(0, Math.min(steps.length - 1, i));
@@ -775,10 +804,17 @@
       m.actions.appendChild(at === steps.length - 1 ? save : next);
       m.actions.appendChild(cancel);
       updateNext();
+      persist();
     }
     link.addEventListener('input', updateNext);
     kind.addEventListener('input', updateNext);
-    go(0);
+    [link, name, kind].forEach(function (x) { x.addEventListener('input', persist); });
+    [role, scale].forEach(function (x) { x.addEventListener('change', persist); });
+    // A restored wizard opens on its step, unless a step before it is no longer ready (then on that one, as its Next would have stopped there).
+    var to = saved ? Math.max(0, Math.min(steps.length - 1, parseInt(saved.at, 10) || 0)) : 0;
+    for (var st = 0; st < to; st++) { at = st; if (steps[st].ready && steps[st].ready() !== true) { to = st; break; } }
+    at = 0;
+    go(to);
     m.open();
   }
 
@@ -1302,4 +1338,12 @@
   }
 
   draw();
+  // A reload with Prepare track open reopens it as it was (see prepKey), once the page's other scripts (ForceList, loaded after this one) are in.
+  function reopen() {
+    var a = data.active;
+    if (!a || !box.querySelector('#track-prepare')) return;
+    var saved = loadPrep(a);
+    if (saved) prepareTrack(a, saved);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', reopen); else setTimeout(reopen, 0);
 })();

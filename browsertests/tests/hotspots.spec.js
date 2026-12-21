@@ -644,9 +644,24 @@ test('prepares a track against a random OpFor', async ({ page }) => {
   }
   expect(changed).toBeTruthy();
   const shown = await prep.locator('.force-unit').count();
+  // A reload keeps the wizard as it was: the same rolled OpFor, on the step the players were on.
+  const rolled = await prep.locator('.force-unit').allTextContents();
+  await prep.locator('#track-next').click();
+  await expect(prep.locator('h2')).toHaveText('Prepare track · Special rules');
+  await page.reload();
+  await expect(prep.locator('h2')).toHaveText('Prepare track · Special rules');
+  await prep.getByRole('button', { name: 'Back' }).click();
+  expect(await prep.locator('.force-unit').allTextContents()).toEqual(rolled);
+  // Cancel forgets it: a reload then opens nothing.
+  await prep.getByRole('button', { name: 'Cancel' }).click();
+  await page.reload();
+  await expect(prep).toHaveCount(0);
+  await box.locator('#track-prepare').click();
+  await expect(prep.locator('.force-unit').first()).toBeVisible();
   await walkPrepare(prep);
   await expect(page).toHaveURL(/\/classic\/hotspots\/1\/track-1-1\/$/);
-  await expect(page.locator('#track-opfor .mech-row')).toHaveCount(shown);
+  await expect(page.locator('#track-opfor .mech-row')).not.toHaveCount(0);
+  expect(shown).toBeGreaterThan(0);
 });
 
 // A hot spot's brief: the contract card lists its tracks as they stand (one decided by the first), Prepare track takes the next one, and Complete track asks
