@@ -26,8 +26,8 @@ func TestGenerateFitsTheTrack(t *testing.T) {
 				if !Eligible(u.Unit) {
 					t.Errorf("%s may not be in an OpFor", u.Unit.Name)
 				}
-				if u.Gunnery > 4 || u.Piloting > 5 {
-					t.Errorf("%d/%d is worse than 4/5", u.Gunnery, u.Piloting)
+				if u.Gunnery < 2 || u.Piloting < 2 || u.Gunnery > 4 || u.Piloting > 5 {
+					t.Errorf("%d/%d is outside 2/2 to 4/5", u.Gunnery, u.Piloting)
 				}
 				if d := u.Gunnery - u.Piloting; d > 2 || d < -2 {
 					t.Errorf("%d/%d is too far apart", u.Gunnery, u.Piloting)

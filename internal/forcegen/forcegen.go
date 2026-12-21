@@ -31,7 +31,7 @@ type Params struct {
 // and 2/3 of the units, crews 2 to 5 gunnery and 3 to 6 piloting, no more than 2 apart.
 func For(maxBV, scale int, faction, era string, own *owned.Collection, seed uint64) Params {
 	return Params{Faction: faction, Era: era, MaxBV: maxBV, MinBV: maxBV * 85 / 100, MaxUnits: 3 * max(scale, 1),
-		Gunnery: [2]int{2, 4}, Piloting: [2]int{3, 5}, MaxDelta: 2, Owned: own, Seed: seed}
+		Gunnery: [2]int{2, 4}, Piloting: [2]int{2, 5}, MaxDelta: 2, Owned: own, Seed: seed}
 }
 
 // Unit is one unit of a generated force.
