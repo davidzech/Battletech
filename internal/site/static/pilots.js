@@ -500,6 +500,8 @@
         '&faction=' + encodeURIComponent(document.getElementById('faction-input').value) + '&month=' + encodeURIComponent(document.getElementById('month-input').value);
       var handicap = document.getElementById('handicap-input');
       if (handicap && handicap.checked) body += '&handicap=1';
+      var bspBox = document.getElementById('bsp-input');
+      if (bspBox && bspBox.checked) body += '&bsp=1';
       var sys = document.getElementById('system-input'), jumps = document.getElementById('jumps-input'); // the system the command is at, and Tracking Jumps
       if (sys) body += '&system=' + encodeURIComponent(sys.value);
       if (jumps && jumps.checked) body += '&jumps=1';

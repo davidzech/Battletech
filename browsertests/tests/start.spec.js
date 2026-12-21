@@ -75,6 +75,15 @@ test('builds a starting force from the unit search', async ({ page }) => {
   await expect(wiz.locator('#wiz-next')).toBeDisabled();
   await pick('Grizzly', 1);
   await expect(wiz.locator('.purchase-staged .mech-row')).toHaveCount(5);
+  // 6,055 of 10,000 BV: a second Grizzly (2,219 BV) fits, and then a third would go over, so it is greyed and can't be picked; taking one off frees it again.
+  await pick('Grizzly', 1);
+  const dear = wiz.locator('.purchase-found .mech-row', { hasText: 'Grizzly' }).first();
+  await expect(dear).toHaveClass(/too-dear/);
+  await expect(dear).toHaveAttribute('title', /over the 10,000 BV starting limit/);
+  await expect(dear.locator('.mr-pick')).toBeDisabled();
+  await dear.click({ button: 'right' });
+  await expect(dear).not.toHaveClass(/too-dear/);
+  await expect(wiz.locator('.purchase-staged .mech-row')).toHaveCount(5);
 
   await wiz.locator('#wiz-next').click();
   // The page goes to the new force: its name, its pilots and the mechs picked.

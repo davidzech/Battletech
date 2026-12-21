@@ -64,7 +64,11 @@ test('starts a Hot Spots Veteran Command in a region', async ({ page }) => {
   await expect(wiz.locator('#wiz-title')).toHaveText('What kind of command?');
   await expect(next).toBeDisabled();
   await expect(wiz.locator('#wiz-command .option-row b')).toHaveText(['New command', 'Veteran Command']);
-  await expect(wiz.locator('#wiz-command .option-row').first()).toContainText('Scale 1 · up to 3,000 BV of 1–2 ’Mechs · 3,000 SP · Reputation 1 · 2 named pilots with 150 SP each');
+  // 'Mech Commander is the default: 3,500 BV to start; Battlefield Support Points, opted into, 500 less.
+  await expect(wiz.locator('#wiz-command .option-row').first()).toContainText('Scale 1 · up to 3,500 BV of 1–2 ’Mechs · 3,000 SP · Reputation 1 · 2 named pilots with 150 SP each');
+  await wiz.locator('#wiz-bsp').check();
+  await expect(wiz.locator('#wiz-command .option-row').first()).toContainText('Scale 1 · up to 3,000 BV of 1–2 ’Mechs');
+  await wiz.locator('#wiz-bsp').uncheck();
   await wiz.getByRole('radio', { name: /Veteran Command/ }).click();
   await expect(wiz.locator('#wiz-count')).toHaveText('Step 4 of 10'); // four pilots now
   await wiz.locator('#wiz-handicap').check(); // the optional handicap rule
@@ -105,7 +109,7 @@ test('starts a Hot Spots Veteran Command in a region', async ({ page }) => {
 
   // The hangar: up to 12,000 BV of at most nine units, no more than two of a design, two from outside the faction's units.
   await expect(wiz.locator('#wiz-title')).toHaveText('Build your force');
-  await expect(wiz.locator('#wiz-body')).toContainText('at most 9 units, 2 of them from outside your faction’s and no more than 2 of a design, up to 12,000 BV in all');
+  await expect(wiz.locator('#wiz-body')).toContainText('at most 9 units, 2 of them from outside your faction’s and no more than 2 of a design, up to 13,500 BV in all');
   const search = wiz.locator('#wiz-units-search');
   const found = (name) => wiz.locator('.purchase-found .mech-row', { hasText: name }).first();
   // The search offers the faction's units: Jade Falcon fields Hellbringers in the ilClan era, not Commandos.
@@ -116,17 +120,22 @@ test('starts a Hot Spots Veteran Command in a region', async ({ page }) => {
   await search.fill('Commando');
   await expect(wiz.getByText('No mechs match “Commando”. Untick the box above to search every unit.')).toBeVisible();
   await filter.click(); // every unit
-  await expect(found('Commando')).toBeVisible();
-  for (let i = 0; i < 3; i++) await found('Commando').click();
+  // The search finds battle armor named Commando too: the 'Mech is the row with no battle armor in its name.
+  const commando = wiz.locator('.purchase-found .mech-row', { hasText: 'Commando' }).filter({ hasNotText: 'Battle Armor' }).first();
+  await expect(commando).toBeVisible();
+  for (let i = 0; i < 3; i++) await commando.click();
   // Three Commandos: too many of a design, and too many from outside the faction's units.
   await expect(wiz.locator('.purchase-staged .hc-problem')).toHaveText([/^At most 2 of one design: Commando/, 'Only 2 of your units may come from outside the Clan Jade Falcon units (you have 3).']);
   await expect(next).toBeDisabled();
-  await found('Commando').click({ button: 'right' });
+  await commando.click({ button: 'right' });
   // The server marks the two Commandos as from outside the faction's units, which a Veteran may have.
   await expect(wiz.locator('.purchase-staged .mech-row', { hasText: 'Outside faction' })).toHaveCount(2);
   await expect(wiz.locator('.hc-summary')).toContainText('2 of 2 from outside your faction’s');
   await expect(wiz.locator('.purchase-staged .hc-problem')).toHaveCount(0);
   await expect(next).toBeEnabled();
+  // Under 'Mech Commander the search offers combat vehicles and battle armor too.
+  await search.fill('Drillson');
+  await expect(found('Drillson')).toBeVisible();
   await next.click();
 
   await expect(page).toHaveURL(/\/classic\/hotspots\/1\/$/);
@@ -524,7 +533,7 @@ test('prepares, fights and completes a track', async ({ page }) => {
   // The track's page: its limits, the complications roll, the OpFor as rows.
   await expect(page).toHaveURL(/\/classic\/hotspots\/1\/track-1-1\/$/);
   await expect(page.locator('h1')).toHaveText('Night Raid');
-  await expect(page.locator('.track-stats')).toContainText('3,640');
+  await expect(page.locator('.track-stats')).toContainText('3,500');
   await expect(page.locator('#track-complications .track-roll')).toBeVisible();
   await expect(page.locator('#track-opfor .mech-row')).toHaveCount(2);
 
@@ -713,7 +722,7 @@ test('fields and keeps a temporary hire', async ({ page }) => {
   await prep.locator('#track-prepare-go').click();
   await expect(page).toHaveURL(/\/classic\/hotspots\/1\/track-1-1\/$/);
   await expect(page.locator('#track-hires li')).toContainText('Nondy Pritchard, Cougar Prime (4/4)');
-  await expect(page.locator('.track-stats')).toContainText('2,155');
+  await expect(page.locator('.track-stats')).toContainText('2,015');
   await expect(page.locator('.track-stats')).toContainText('Up to 3');
 
   await page.locator('#deploy-open').click();

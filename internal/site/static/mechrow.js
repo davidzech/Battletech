@@ -286,13 +286,17 @@
     // the whole row, takes the click and the keyboard focus, and the external link and the action buttons sit above it beside it rather than inside it, so
     // nothing interactive is nested in a button.
     if (u.picked) row.classList.add('picked');
+    // tooDear greys a row that can't be picked because it would go over a budget (its text says why, as the row's title); the pick button is disabled, and a
+    // right-click on the row (a list's take-one-off) still works.
+    if (u.tooDear) { row.classList.add('too-dear'); row.title = u.tooDear; }
     if (u.onPick) {
       row.classList.add('has-pick');
       var pick = el('button', 'mr-pick');
       pick.type = 'button';
       pick.setAttribute('aria-label', (u.name + ' ' + (u.model || '')).trim());
       pick.setAttribute('aria-pressed', u.picked ? 'true' : 'false');
-      pick.addEventListener('click', function () { u.onPick(); });
+      if (u.tooDear) pick.disabled = true;
+      pick.addEventListener('click', function () { if (!pick.disabled) u.onPick(); });
       row.insertBefore(pick, row.firstChild); // first, so it is the row's first tab stop, before its link and actions
     }
     return row;

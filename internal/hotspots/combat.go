@@ -15,8 +15,23 @@ const (
 	MaxTrackPilots     = 4  // named pilots per track (p. 30)
 )
 
-// TrackBV is a track's BV limit at a Scale: 3,000 BV per Scale and the free 32 BSP per Scale as 640 BV.
-func TrackBV(scale int) int { return (TrackBVPerScale + TrackBSPPerScale*BSPBV) * scale }
+// MechCommanderBVPerScale is a track's BV a Scale under 'Mech Commander (p. 38): more BV in place of the free 32 BSP a Scale; a command's start gets the
+// 500 BV a Scale more too.
+const MechCommanderBVPerScale = 3500
+
+// MechCommanderStartExtra is the BV a 'Mech Commander start has over the book's (3,000 a Scale with BSP): 500 a Scale.
+func MechCommanderStartExtra(scale int) int {
+	return (MechCommanderBVPerScale - TrackBVPerScale) * scale
+}
+
+// TrackBV is a track's BV limit at a Scale: under 'Mech Commander 3,500 BV a Scale; with Battlefield Support 3,000 BV a Scale and the free 32 BSP a Scale
+// as 640 BV (the house rule's conversion).
+func TrackBV(scale int, mechCommander bool) int {
+	if mechCommander {
+		return MechCommanderBVPerScale * scale
+	}
+	return (TrackBVPerScale + TrackBSPPerScale*BSPBV) * scale
+}
 
 // TrackUnits is a track's unit limit at a Scale.
 func TrackUnits(scale int) int { return TrackUnitsPerScale * scale }

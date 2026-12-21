@@ -22,7 +22,7 @@
 </section>
 <div class="aces-stats track-stats">
 <div class="aces-stat"><span class="aces-stat-label">Track Scale</span><b class="aces-stat-value">{{.Track.Scale}}</b></div>
-<div class="aces-stat" title="3,000 BV a Scale, plus the 32 Battlefield Support Points a Scale at 20 BV each"><span class="aces-stat-label">BV limit</span><b class="aces-stat-value">{{$.Commas .BVLimit}}</b></div>
+<div class="aces-stat" title="{{.BVNote}}"><span class="aces-stat-label">BV limit</span><b class="aces-stat-value">{{$.Commas .BVLimit}}</b></div>
 <div class="aces-stat"><span class="aces-stat-label">Units</span><b class="aces-stat-value">Up to {{.UnitLimit}}</b></div>
 <div class="aces-stat"><span class="aces-stat-label">Named pilots</span><b class="aces-stat-value">Up to {{.MaxPilots}}</b></div>
 </div>

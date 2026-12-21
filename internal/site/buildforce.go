@@ -28,7 +28,8 @@ func parseStartingUnits(r *http.Request) ([]string, error) {
 		return nil, fmt.Errorf("A starting force can hold at most %d mechs.", maxStartingUnits)
 	}
 	for _, id := range ids {
-		if u, ok := catalog.ByName(id); !ok || u.Type != "Mek" {
+		// A mech; or, for a Hot Spots command under 'Mech Commander, a combat vehicle or battle armor (checkStartingHangar says which the start allows).
+		if u, ok := catalog.ByName(id); !ok || u.Type != "Mek" && !u.CombatVehicle() && !u.BattleArmor() {
 			return nil, fmt.Errorf("%q is not a mech in the unit catalog.", id)
 		}
 	}

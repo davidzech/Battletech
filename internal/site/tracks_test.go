@@ -83,7 +83,7 @@ func TestHotSpotsTrack(t *testing.T) {
 		t.Errorf("next month with a track prepared: %d %q", code, msg)
 	}
 	page := body(t, srv, "/classic/hotspots/1/track-1-1/", cookie)
-	for _, want := range []string{"Ambush", `data-limit="3640"`, `data-unit-limit="3"`, `data-max-pilots="4"`, "Toland Raiders", "Command Complications"} {
+	for _, want := range []string{"Ambush", `data-limit="3500"`, `data-unit-limit="3"`, `data-max-pilots="4"`, "Toland Raiders", "Command Complications"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the track page has no %q", want)
 		}

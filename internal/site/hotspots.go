@@ -65,6 +65,12 @@ func (s *Server) setStanding(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// Battlefield Support Points in place of 'Mech Commander: a checkbox, on when sent as 1 (only a campaign that offers it).
+	mechCommander := r.PostFormValue("bsp") != "1"
+	if !mechCommander && !c.BSPOption {
+		http.Error(w, "This campaign plays 'Mech Commander only.", http.StatusBadRequest)
+		return
+	}
 	// The handicap rule: a checkbox, on when sent as 1 (only a campaign that offers it may turn it on).
 	handicap := r.PostFormValue("handicap") == "1"
 	if handicap && !c.HandicapOption {
@@ -99,7 +105,7 @@ func (s *Server) setStanding(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Tracking Jumps needs the star system the command is at.", http.StatusBadRequest)
 		return
 	}
-	switch err := s.store.SetStanding(r.Context(), pt.ID, c.Key, storage.Standing{Scale: scale, Reputation: rep, Location: location, Faction: faction, Month: month, Handicap: handicap, TrackingJumps: jumps, System: system}); {
+	switch err := s.store.SetStanding(r.Context(), pt.ID, c.Key, storage.Standing{Scale: scale, Reputation: rep, Location: location, Faction: faction, Month: month, Handicap: handicap, TrackingJumps: jumps, System: system, MechCommander: mechCommander}); {
 	case errors.Is(err, sql.ErrNoRows):
 		http.Error(w, "This campaign hasn't been started.", http.StatusNotFound)
 		return
@@ -122,6 +128,9 @@ func (s *Server) setStanding(w http.ResponseWriter, r *http.Request) {
 	}
 	if month != run.Month {
 		changes = append(changes, "the month to "+content.MonthLabel(month))
+	}
+	if mechCommander != run.MechCommander {
+		changes = append(changes, map[bool]string{true: "'Mech Commander", false: "Battlefield Support Points"}[mechCommander])
 	}
 	if handicap != run.Handicap {
 		changes = append(changes, map[bool]string{true: "the handicap rule on", false: "the handicap rule off"}[handicap])
@@ -152,7 +161,7 @@ func parseFaction(raw string, c *content.Campaign) (string, bool) {
 func runCampaign(c *content.Campaign, run storage.CampaignRun) *content.Campaign {
 	c = c.ForRun(run.Campaign, run.RunID)
 	if c.HotSpots() {
-		c = c.ForFaction(run.Faction).InRegion(run.Location)
+		c = c.ForFaction(run.Faction).InRegion(run.Location).WithMechCommander(run.MechCommander)
 	}
 	return c
 }

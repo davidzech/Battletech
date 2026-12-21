@@ -72,13 +72,27 @@ func TestStartHotSpotsCommand(t *testing.T) {
 		_ = json.NewDecoder(res.Body).Decode(&out)
 		return res.StatusCode, out
 	}
-	if code, out := check("standard", two...); code != http.StatusOK || !out.OK || out.MaxBV != 3000 || out.MaxMechs != 2 {
+	if code, out := check("standard", two...); code != http.StatusOK || !out.OK || out.MaxBV != 3500 || out.MaxMechs != 2 || out.Places != 2 {
 		t.Errorf("two light mechs make a standard command: %d %+v", code, out)
 	}
 	if code, out := check("standard", nine[3:6]...); code != http.StatusOK || out.OK {
 		t.Errorf("three are too many for a standard command: %d %+v", code, out)
 	}
-	if code, out := check("veteran", nine[1:]...); code != http.StatusOK || !out.OK || out.MaxBV != 12000 || out.MaxMechs != 9 || out.OpenUnits != 2 || out.MaxOpen != 2 {
+	// 'Mech Commander (the default) takes combat vehicles in a 'Mech's place and two battle armor units in one; with Battlefield Support Points only 'Mechs.
+	mixed := []string{"BMKoshi_E", "BAElementalBattleArmor_APGaussSqd3", "BAElementalBattleArmor_APGaussSqd4"}
+	if code, out := check("standard", mixed...); code != http.StatusOK || !out.OK || out.Places != 2 {
+		t.Errorf("a 'Mech and two battle armor units: %d %+v", code, out)
+	}
+	if code, out := check("standard", append(mixed, "CVAC2Carrier")...); code != http.StatusOK || out.OK || out.Places != 3 {
+		t.Errorf("and a tank is a place too many: %d %+v", code, out)
+	}
+	q := url.Values{"campaign": {"hotspots"}, "unit": {"BMKoshi_E", "CVAC2Carrier"}, "region": {"Hinterlands"}, "faction": {"Mercenary"}, "command": {"standard"}, "bsp": {"1"}}
+	var withBSP startCheck
+	_ = json.NewDecoder(get(t, srv, "/api/campaign/hangar-check?"+q.Encode(), cookie).Body).Decode(&withBSP)
+	if withBSP.OK || withBSP.MaxBV != 3000 {
+		t.Errorf("with Battlefield Support Points a tank isn't a starting unit, and the BV is 3,000: %+v", withBSP)
+	}
+	if code, out := check("veteran", nine[1:]...); code != http.StatusOK || !out.OK || out.MaxBV != 13500 || out.MaxMechs != 9 || out.OpenUnits != 2 || out.MaxOpen != 2 {
 		t.Errorf("a Veteran's eight, two from outside: %d %+v", code, out)
 	}
 	if code, out := check("veteran", nine...); code != http.StatusOK || out.OK || out.OpenUnits != 3 || !out.Units[0].Open || out.Units[3].Open {
@@ -146,7 +160,7 @@ func TestStartHotSpotsCommand(t *testing.T) {
 		t.Fatalf("start: %d %q", res.StatusCode, res.Header.Get("Location"))
 	}
 	run, ok, err := store.Run(ctx, playthroughID(seed), "hotspots")
-	if err != nil || !ok || run.Standing != (storage.Standing{Scale: 1, Reputation: 1, Location: "Hinterlands", Faction: "Clan Jade Falcon", Month: 3151*12 + 3, System: "Matahari"}) || run.Warchest != 3000 || run.ForceName != "Henshin Tigers" {
+	if err != nil || !ok || run.Standing != (storage.Standing{Scale: 1, Reputation: 1, Location: "Hinterlands", Faction: "Clan Jade Falcon", Month: 3151*12 + 3, System: "Matahari", MechCommander: true}) || run.Warchest != 3000 || run.ForceName != "Henshin Tigers" {
 		t.Fatalf("the command: %+v %v %v", run, ok, err)
 	}
 	if h := runHangar(t, store, seed, "hotspots"); len(h.Units) != 2 {
@@ -171,7 +185,7 @@ func TestStartHotSpotsCommand(t *testing.T) {
 	if vet.RunID != "2" {
 		vet = runs[1]
 	}
-	if vet.Standing != (storage.Standing{Scale: 3, Reputation: 5, Location: "Draconis Reach", Faction: "Mercenary", Month: 3151*12 + 3, Handicap: true, System: "Tybalt"}) || vet.Warchest != 6000 {
+	if vet.Standing != (storage.Standing{Scale: 3, Reputation: 5, Location: "Draconis Reach", Faction: "Mercenary", Month: 3151*12 + 3, Handicap: true, System: "Tybalt", MechCommander: true}) || vet.Warchest != 6000 {
 		t.Errorf("the Veteran Command: %+v", vet)
 	}
 	pilots, err := store.Pilots(ctx, playthroughID(seed), vet.Campaign)
@@ -210,8 +224,8 @@ func TestHotSpotsPages(t *testing.T) {
 		t.Fatalf("the home page's Hot Spots section:\n%s", home)
 	}
 	forces := body(t, srv, "/classic/hotspots/", cookie)
-	if strings.Contains(forces, "Preview Campaign") || !strings.Contains(forces, `data-veteran="{&#34;scale&#34;:3,&#34;bv&#34;:12000,`) ||
-		!strings.Contains(forces, "<li><b>Veteran Command:</b> Scale 3 · 12,000 BV of up to 9 units · 6,000 SP · Reputation 5 · 4 pilots sharing 4,000 SP.</li>") ||
+	if strings.Contains(forces, "Preview Campaign") || !strings.Contains(forces, `data-veteran="{&#34;scale&#34;:3,&#34;bv&#34;:13500,`) ||
+		!strings.Contains(forces, "<li><b>Veteran Command:</b> Scale 3 · 13,500 BV of up to 9 units · 6,000 SP · Reputation 5 · 4 pilots sharing 4,000 SP.</li>") ||
 		!strings.Contains(forces, "<li><b>Starts</b> at a hiring hall in Hinterlands or Draconis Reach, April 3151.</li>") || !strings.Contains(forces, "<li><b>Optional rules:</b> Tracking Jumps, Handicap.</li>") || !strings.Contains(forces, `data-regions="[&#34;Hinterlands&#34;,&#34;Draconis Reach&#34;]"`) ||
 		!strings.Contains(forces, `<p class="kicker">Hot Spots</p>`) {
 		t.Errorf("the forces page:\n%s", forces)
@@ -287,7 +301,7 @@ func TestHotSpotsPages(t *testing.T) {
 		t.Fatalf("set the standing: %d", code)
 	}
 	run, _, _ := store.Run(ctx, playthroughID(seed), "hotspots")
-	if run.Standing != (storage.Standing{Scale: 3, Reputation: -2, Location: "Hinterlands", Month: 3151*12 + 3, System: "Tybalt"}) {
+	if run.Standing != (storage.Standing{Scale: 3, Reputation: -2, Location: "Hinterlands", Month: 3151*12 + 3, System: "Tybalt", MechCommander: true}) {
 		t.Errorf("the standing: %+v", run)
 	}
 	if p := body(t, srv, "/classic/hotspots/1/", cookie); !strings.Contains(p, `src="/classic/hotspots/images/hinterlands-banner.jpg"`) || strings.Contains(p, "draconis-reach-banner") {

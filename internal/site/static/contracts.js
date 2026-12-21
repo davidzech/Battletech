@@ -467,7 +467,7 @@
     var role = select([{ value: 'Attacker', label: 'Attacker' }, { value: 'Defender', label: 'Defender' }, { value: '', label: 'Neither' }], now ? now.role : 'Attacker');
     role.id = 'track-role';
     var scales = [], only = a.special === 'duels' ? 1 : now && now.scale;
-    for (var i = 1; i <= a.scale; i++) if (!only || i === only) scales.push({ value: i, label: 'Scale ' + i + ' · ' + commas(3640 * i) + ' BV, ' + 3 * i + ' units' });
+    for (var i = 1; i <= a.scale; i++) if (!only || i === only) scales.push({ value: i, label: 'Scale ' + i + ' · ' + commas((data.trackBV || 3500) * i) + ' BV, ' + 3 * i + ' units' });
     var scale = select(scales, only || a.scale);
     scale.id = 'track-scale';
     var link = document.createElement('input');

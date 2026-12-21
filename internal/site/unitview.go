@@ -17,6 +17,7 @@ type hangarUnitView struct {
 	Model      string  `json:"model"` // e.g. "Prime"
 	Icon       string  `json:"icon"`  // URL of the unit's icon
 	Class      string  `json:"class"`
+	Kind       string  `json:"kind,omitempty"` // a search result's: "vehicle" or "battle armor" for those, "" for a mech
 	Role       string  `json:"role"`
 	Tons       float64 `json:"tons"`
 	BV         int     `json:"bv"` // base battle value; pilot skills never change it in this campaign

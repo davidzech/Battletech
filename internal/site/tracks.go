@@ -35,7 +35,7 @@ func trackScenario(c *content.Campaign, t storage.Track) *content.Scenario {
 	if title == "" {
 		title = t.Kind
 	}
-	return &content.Scenario{Slug: id, ID: id, Number: strconv.Itoa(t.Num), Title: title, BVLimit: hotspots.TrackBV(t.Scale), UnitLimit: hotspots.TrackUnits(t.Scale),
+	return &content.Scenario{Slug: id, ID: id, Number: strconv.Itoa(t.Num), Title: title, BVLimit: c.TrackBV(t.Scale), UnitLimit: hotspots.TrackUnits(t.Scale),
 		ChoosesCommander: true, MVPSP: c.MVPSP, Track: true}
 }
 
@@ -198,7 +198,7 @@ func (s *Server) planTrack(w http.ResponseWriter, r *http.Request) {
 	for _, x := range hires {
 		hireIDs, hireBVs, hireNames = append(hireIDs, x.ID), hireBVs+hireBV(x), append(hireNames, x.Name)
 	}
-	if hireBVs >= hotspots.TrackBV(scale) {
+	if hireBVs >= c.TrackBV(scale) {
 		http.Error(w, "The temporary hires alone fill the track's BV.", http.StatusBadRequest)
 		return
 	}
@@ -836,6 +836,7 @@ type trackPageView struct {
 	Track             storage.Track
 	Contract          storage.Contract
 	BVLimit           int
+	BVNote            string // how the limit is made: 'Mech Commander's, or Battlefield Support Points converted
 	UnitLimit         int
 	MaxPilots         int
 	Complications     string // the roll, "2D6+1"; "" when the contract has none
@@ -880,7 +881,11 @@ func (s *Server) trackPage(w http.ResponseWriter, r *http.Request, c *content.Ca
 		hireScenario(sc, c, ct, t, st.Tracks)
 	}
 	v := &trackPageView{Track: t, Contract: ct, BVLimit: sc.BVLimit, UnitLimit: sc.UnitLimit, MaxPilots: trackPilots(sc), HireCap: sc.HireCap, Cadre: isCadre(ct),
+		BVNote:  "3,500 BV a Scale ('Mech Commander: no Battlefield Support Points)",
 		Command: ct.Terms.Label(hotspots.Command), Note: sc.TrackNote, Provided: sc.Provides(), Ours: briefUnitLines(sc.TrackAllies), Theirs: briefUnitLines(sc.TrackOpFor)}
+	if !c.MechCommander {
+		v.BVNote = "3,000 BV a Scale, plus the 32 Battlefield Support Points a Scale at 20 BV each"
+	}
 	if sc.Provides() && t.Status == storage.TrackPlanned { // the provided units are named by the brief, not the allies
 		ours, _, _ := briefUnits(c, ct, st.Tracks, t.Scale)
 		v.Ours = briefUnitLines(ours)

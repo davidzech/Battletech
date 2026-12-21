@@ -229,6 +229,7 @@
     <label>Region <select id="location-input" name="location">{{range .Campaign.StartRegions}}<option{{if eq . $.Run.Location}} selected{{end}}>{{.}}</option>{{end}}</select></label>
     <label>Faction <select id="faction-input" name="faction">{{range .Campaign.Factions}}<option{{if eq .Name $.Run.Faction}} selected{{end}}>{{.Name}}</option>{{end}}<option{{if not .Run.Faction}} selected{{end}}>Custom</option></select></label>
     <label>Month <input type="month" id="month-input" name="month" placeholder="YYYY-MM" value="{{.MonthValue}}"></label>
+    {{if .Campaign.BSPOption}}<label class="check themed-check" title="In place of 'Mech Commander's 3,500 BV a Scale: 3,000 BV a Scale and the free 32 BSP a Scale as 640 BV"><input type="checkbox" class="themed-box" id="bsp-input" name="bsp" value="1"{{if not .Run.MechCommander}} checked{{end}}> Battlefield Support Points</label>{{end}}
     {{if .Campaign.HandicapOption}}<label class="check themed-check"><input type="checkbox" class="themed-box" id="handicap-input" name="handicap" value="1"{{if .Run.Handicap}} checked{{end}}> Handicap rule</label>{{end}}
     {{if .Campaign.TrackingJumps}}<label>System <input type="text" id="system-input" name="system" autocomplete="off" spellcheck="false" placeholder="As the star map names it" value="{{.Run.System}}"></label>
     <label class="check themed-check"><input type="checkbox" class="themed-box" id="jumps-input" name="jumps" value="1"{{if .Run.TrackingJumps}} checked{{end}}> Tracking Jumps</label>{{end}}

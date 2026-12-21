@@ -38,10 +38,10 @@ func TestRunStanding(t *testing.T) {
 	if err := s.AddCheckpoint(ctx, id, "hotspots", "Start"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetStanding(ctx, id, "hotspots", Standing{3, -2, "Hinterlands", "", 3152 * 12, false, false, ""}); err != nil {
+	if err := s.SetStanding(ctx, id, "hotspots", Standing{3, -2, "Hinterlands", "", 3152 * 12, false, false, true, ""}); err != nil {
 		t.Fatal(err)
 	}
-	if runs, err := s.Runs(ctx, id, "hotspots"); err != nil || len(runs) != 1 || runs[0].Scale != 3 || runs[0].Reputation != -2 || runs[0].Location != "Hinterlands" || runs[0].Faction != "" || runs[0].Month != 3152*12 || runs[0].Handicap || runs[0].TrackingJumps || runs[0].System != "" {
+	if runs, err := s.Runs(ctx, id, "hotspots"); err != nil || len(runs) != 1 || runs[0].Scale != 3 || runs[0].Reputation != -2 || runs[0].Location != "Hinterlands" || runs[0].Faction != "" || runs[0].Month != 3152*12 || runs[0].Handicap || runs[0].TrackingJumps || !runs[0].MechCommander || runs[0].System != "" {
 		t.Fatalf("after setting the standing: %+v %v", runs, err)
 	}
 	if err := s.SetStanding(ctx, id, "nothing", Standing{Scale: 1}); !errors.Is(err, sql.ErrNoRows) {
@@ -54,7 +54,7 @@ func TestRunStanding(t *testing.T) {
 	if err := s.RestoreCheckpoint(ctx, id, "hotspots", cps[0].Seq); err != nil {
 		t.Fatal(err)
 	}
-	if run, _, _ := s.Run(ctx, id, "hotspots"); run.Scale != 2 || run.Reputation != 1 || run.Standing != (Standing{2, 1, "Draconis Reach", "Mercenary", 3151*12 + 3, true, true, "Tybalt"}) {
+	if run, _, _ := s.Run(ctx, id, "hotspots"); run.Scale != 2 || run.Reputation != 1 || run.Standing != (Standing{2, 1, "Draconis Reach", "Mercenary", 3151*12 + 3, true, true, false, "Tybalt"}) {
 		t.Errorf("a rollback restores the standing: %+v", run)
 	}
 }
@@ -74,7 +74,7 @@ func TestRunStandingMigration(t *testing.T) {
 	if err := s.StartRun(ctx, id, "camp", testHangar("Old")); err != nil {
 		t.Fatal(err)
 	}
-	for _, q := range []string{`ALTER TABLE campaign_runs DROP COLUMN scale`, `ALTER TABLE campaign_runs DROP COLUMN reputation`, `ALTER TABLE campaign_runs DROP COLUMN location`, `ALTER TABLE campaign_runs DROP COLUMN faction`, `ALTER TABLE campaign_runs DROP COLUMN month`, `ALTER TABLE campaign_runs DROP COLUMN handicap`, `ALTER TABLE campaign_runs DROP COLUMN tracking_jumps`, `ALTER TABLE campaign_runs DROP COLUMN star_system`, `ALTER TABLE campaign_runs DROP COLUMN debt`, `ALTER TABLE campaign_runs DROP COLUMN debt_since`, `ALTER TABLE campaign_runs DROP COLUMN trip`, `ALTER TABLE campaign_runs DROP COLUMN hall_used`, `ALTER TABLE campaign_runs DROP COLUMN hall_standard`, `ALTER TABLE campaign_runs DROP COLUMN market`} {
+	for _, q := range []string{`ALTER TABLE campaign_runs DROP COLUMN scale`, `ALTER TABLE campaign_runs DROP COLUMN reputation`, `ALTER TABLE campaign_runs DROP COLUMN location`, `ALTER TABLE campaign_runs DROP COLUMN faction`, `ALTER TABLE campaign_runs DROP COLUMN month`, `ALTER TABLE campaign_runs DROP COLUMN handicap`, `ALTER TABLE campaign_runs DROP COLUMN tracking_jumps`, `ALTER TABLE campaign_runs DROP COLUMN star_system`, `ALTER TABLE campaign_runs DROP COLUMN debt`, `ALTER TABLE campaign_runs DROP COLUMN debt_since`, `ALTER TABLE campaign_runs DROP COLUMN trip`, `ALTER TABLE campaign_runs DROP COLUMN hall_used`, `ALTER TABLE campaign_runs DROP COLUMN hall_standard`, `ALTER TABLE campaign_runs DROP COLUMN market`, `ALTER TABLE campaign_runs DROP COLUMN mech_commander`} {
 		if _, err := s.db.Exec(q); err != nil {
 			t.Fatal(err)
 		}

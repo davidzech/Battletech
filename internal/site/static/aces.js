@@ -493,7 +493,11 @@
       unitSearch = UnitSearch.create({
         ground: true, idPrefix: 'wiz-units', placeholder: 'Search units, e.g. Timber Wolf, Savior, Elemental',
         onChange: function () { search = unitSearch.state(); saveState(); },
-        decorate: function (row, u) { var n = pickCount(u.unit); if (n) { row.picked = true; row.badge = n === 1 ? 'In force' : n + ' in force'; } },
+        decorate: function (row, u) {
+          var n = pickCount(u.unit); if (n) { row.picked = true; row.badge = n === 1 ? 'In force' : n + ' in force'; }
+          // Greyed when adding it would take the force over the starting PV (an imported force has no limit).
+          if (!state.imported && picksPV() + (u.pv || 0) > limit()) row.tooDear = 'Adding it would take your force to ' + commas(picksPV() + (u.pv || 0)) + ' PV, over the ' + commas(limit()) + ' PV starting limit.';
+        },
         onPick: function (u) { state.units.push(u); renderPicks(); unitSearch.repaint(); updateNext(); },
         onUnpick: function (u) {
           for (var i = state.units.length - 1; i >= 0; i--) if (state.units[i].unit === u.unit) { state.units.splice(i, 1); break; }

@@ -3,8 +3,8 @@ package hotspots
 import "testing"
 
 func TestTrackMoney(t *testing.T) {
-	if TrackBV(1) != 3640 || TrackBV(2) != 7280 || TrackUnits(3) != 9 {
-		t.Errorf("limits: %d %d %d", TrackBV(1), TrackBV(2), TrackUnits(3))
+	if TrackBV(1, false) != 3640 || TrackBV(2, false) != 7280 || TrackBV(2, true) != 7000 || TrackUnits(3) != 9 {
+		t.Errorf("limits: %d %d %d %d", TrackBV(1, false), TrackBV(2, false), TrackBV(2, true), TrackUnits(3))
 	}
 	for _, c := range []struct {
 		result  string

@@ -64,7 +64,10 @@ type Standing struct {
 	Month             int
 	Handicap          bool
 	TrackingJumps     bool
-	System            string
+	// MechCommander: the command plays 'Mech Commander (Draconis Reach p. 38): 3,500 BV a Scale and no free Battlefield Support Points, the default for a
+	// command started since; false plays the 32 BSP a Scale converted to BV (the commands from before it, and an opt-in).
+	MechCommander bool
+	System        string
 }
 
 // ForceLabel is the force's name, or a plain "Your force" for a run from before forces were named.
@@ -363,6 +366,9 @@ func (s *Store) init() error {
 	if err := s.ensureColumn("campaign_runs", "handicap", "INTEGER NOT NULL DEFAULT 0"); err != nil { // a Hot Spots command plays with the handicap rule
 		return err
 	}
+	if err := s.ensureColumn("campaign_runs", "mech_commander", "INTEGER NOT NULL DEFAULT 0"); err != nil { // a Hot Spots command plays 'Mech Commander
+		return err
+	}
 	if err := s.ensureColumn("campaign_runs", "tracking_jumps", "INTEGER NOT NULL DEFAULT 0"); err != nil { // a Hot Spots command tracks jumps
 		return err
 	}
@@ -650,7 +656,7 @@ func (s *Store) Run(ctx context.Context, playthroughID, campaign string) (r Camp
 	err = s.db.QueryRowContext(ctx,
 		s.q(`SELECT `+runColumns+` FROM campaign_runs WHERE playthrough_id = ? AND campaign = ?`),
 		playthroughID, campaign,
-	).Scan(&r.Campaign, &r.RunID, &r.Warchest, &r.Players, &r.ForceName, &r.FreeRecruits, &r.Scale, &r.Reputation, &r.Location, &r.Faction, &r.Month, (*intFlag)(&r.Handicap), (*intFlag)(&r.TrackingJumps), &r.System, &r.Debt, &r.DebtSince)
+	).Scan(&r.Campaign, &r.RunID, &r.Warchest, &r.Players, &r.ForceName, &r.FreeRecruits, &r.Scale, &r.Reputation, &r.Location, &r.Faction, &r.Month, (*intFlag)(&r.Handicap), (*intFlag)(&r.TrackingJumps), (*intFlag)(&r.MechCommander), &r.System, &r.Debt, &r.DebtSince)
 	if errors.Is(err, sql.ErrNoRows) {
 		return CampaignRun{}, false, nil
 	}
@@ -663,7 +669,7 @@ func slugOfKey(key string) string {
 	return slug
 }
 
-const runColumns = `campaign, run_id, warchest, players, force_name, free_recruits, scale, reputation, location, faction, month, handicap, tracking_jumps, star_system, debt, debt_since`
+const runColumns = `campaign, run_id, warchest, players, force_name, free_recruits, scale, reputation, location, faction, month, handicap, tracking_jumps, mech_commander, star_system, debt, debt_since`
 
 // runsOf is the SQL condition matching a campaign's runs by their keys: its slug itself (its first force) or slug~<n>, by an exact prefix (substr, in
 // SQLite and Postgres alike), not LIKE, whose _ and % in a slug would match other campaigns' keys. Its arguments: runsOfArgs.
@@ -678,7 +684,7 @@ func (s *Store) RunByID(ctx context.Context, playthroughID, slug, runID string) 
 	}
 	err = s.db.QueryRowContext(ctx, s.q(`SELECT `+runColumns+` FROM campaign_runs WHERE playthrough_id = ? AND `+runsOf+` AND run_id = ?`),
 		append(append([]any{playthroughID}, runsOfArgs(slug)...), runID)...).
-		Scan(&r.Campaign, &r.RunID, &r.Warchest, &r.Players, &r.ForceName, &r.FreeRecruits, &r.Scale, &r.Reputation, &r.Location, &r.Faction, &r.Month, (*intFlag)(&r.Handicap), (*intFlag)(&r.TrackingJumps), &r.System, &r.Debt, &r.DebtSince)
+		Scan(&r.Campaign, &r.RunID, &r.Warchest, &r.Players, &r.ForceName, &r.FreeRecruits, &r.Scale, &r.Reputation, &r.Location, &r.Faction, &r.Month, (*intFlag)(&r.Handicap), (*intFlag)(&r.TrackingJumps), (*intFlag)(&r.MechCommander), &r.System, &r.Debt, &r.DebtSince)
 	if errors.Is(err, sql.ErrNoRows) {
 		return CampaignRun{}, false, nil
 	}
@@ -696,7 +702,7 @@ func (s *Store) Runs(ctx context.Context, playthroughID, slug string) ([]Campaig
 	var out []CampaignRun
 	for rows.Next() {
 		var r CampaignRun
-		if err := rows.Scan(&r.Campaign, &r.RunID, &r.Warchest, &r.Players, &r.ForceName, &r.FreeRecruits, &r.Scale, &r.Reputation, &r.Location, &r.Faction, &r.Month, (*intFlag)(&r.Handicap), (*intFlag)(&r.TrackingJumps), &r.System, &r.Debt, &r.DebtSince); err != nil {
+		if err := rows.Scan(&r.Campaign, &r.RunID, &r.Warchest, &r.Players, &r.ForceName, &r.FreeRecruits, &r.Scale, &r.Reputation, &r.Location, &r.Faction, &r.Month, (*intFlag)(&r.Handicap), (*intFlag)(&r.TrackingJumps), (*intFlag)(&r.MechCommander), &r.System, &r.Debt, &r.DebtSince); err != nil {
 			return nil, err
 		}
 		out = append(out, r)
@@ -754,8 +760,8 @@ func (s *Store) SetForceName(ctx context.Context, playthroughID, campaign, name 
 // SetStanding sets a Hot Spots command's Scale, Reputation, region, faction, month, handicap rule and Tracking Jumps with its system. sql.ErrNoRows if the
 // campaign hasn't been started.
 func (s *Store) SetStanding(ctx context.Context, playthroughID, campaign string, st Standing) error {
-	res, err := s.db.ExecContext(ctx, s.q(`UPDATE campaign_runs SET scale = ?, reputation = ?, location = ?, faction = ?, month = ?, handicap = ?, tracking_jumps = ?, star_system = ? WHERE playthrough_id = ? AND campaign = ?`),
-		st.Scale, st.Reputation, st.Location, st.Faction, st.Month, boolInt(st.Handicap), boolInt(st.TrackingJumps), st.System, playthroughID, campaign)
+	res, err := s.db.ExecContext(ctx, s.q(`UPDATE campaign_runs SET scale = ?, reputation = ?, location = ?, faction = ?, month = ?, handicap = ?, tracking_jumps = ?, mech_commander = ?, star_system = ? WHERE playthrough_id = ? AND campaign = ?`),
+		st.Scale, st.Reputation, st.Location, st.Faction, st.Month, boolInt(st.Handicap), boolInt(st.TrackingJumps), boolInt(st.MechCommander), st.System, playthroughID, campaign)
 	if err != nil {
 		return err
 	}
@@ -850,9 +856,9 @@ func (s *Store) StartRunWith(ctx context.Context, playthroughID, campaign string
 		return err
 	}
 	res, err := tx.ExecContext(ctx,
-		s.q(`INSERT INTO campaign_runs (playthrough_id, campaign, run_id, hangar, warchest, players, force_name, scale, reputation, location, faction, month, handicap, tracking_jumps, star_system) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		s.q(`INSERT INTO campaign_runs (playthrough_id, campaign, run_id, hangar, warchest, players, force_name, scale, reputation, location, faction, month, handicap, tracking_jumps, mech_commander, star_system) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		     ON CONFLICT (playthrough_id, campaign) DO NOTHING`),
-		playthroughID, campaign, runID, string(hangar), warchest, players, forceName, start.Scale, start.Reputation, start.Location, start.Faction, start.Month, boolInt(start.Handicap), boolInt(start.TrackingJumps), start.System)
+		playthroughID, campaign, runID, string(hangar), warchest, players, forceName, start.Scale, start.Reputation, start.Location, start.Faction, start.Month, boolInt(start.Handicap), boolInt(start.TrackingJumps), boolInt(start.MechCommander), start.System)
 	if err != nil {
 		return err
 	}

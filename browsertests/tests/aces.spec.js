@@ -74,6 +74,16 @@ async function makeForce(page) {
   await expect(dlg.locator('.purchase-staged .mech-row')).toHaveCount(8);
   await expect(dlg.locator('.purchase-staged .mr-chip', { hasText: 'PV: 54' })).toHaveCount(1);
   await expect(dlg.locator('.hc-summary')).toContainText('89 of 400 PV');
+  // A unit that would take the force over 400 PV is greyed: five more Timber Wolves (359 PV) leave no room for a sixth.
+  await search.fill('timber wolf prime');
+  const wolf = dlg.locator('#wiz-units-results .mech-row', { hasText: 'Timber Wolf' }).first();
+  for (let i = 0; i < 5; i++) await wolf.locator('.mr-pick').click();
+  await expect(dlg.locator('.hc-summary')).toContainText('359 of 400 PV');
+  await expect(wolf).toHaveClass(/too-dear/);
+  await expect(wolf.locator('.mr-pick')).toBeDisabled();
+  for (let i = 0; i < 5; i++) await wolf.click({ button: 'right' });
+  await expect(dlg.locator('.hc-summary')).toContainText('89 of 400 PV');
+  await expect(wolf).not.toHaveClass(/too-dear/);
   await dlg.locator('#wiz-next').click();
   await expect(page).toHaveURL(/\/aces\/custom\/[^/]+\/$/);
   await expect(page.locator('#aces-force-name')).toHaveText('Desert Rats');

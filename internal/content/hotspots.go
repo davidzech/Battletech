@@ -9,6 +9,7 @@ import (
 
 	"github.com/davidzech/Battletech/internal/catalog"
 	"github.com/davidzech/Battletech/internal/format"
+	"github.com/davidzech/Battletech/internal/hotspots"
 	"github.com/davidzech/Battletech/internal/starmap"
 )
 
@@ -34,13 +35,13 @@ func (c *Campaign) applyKind(meta introMeta) {
 	}
 	c.MaxScale, c.StartingReputation = meta.MaxScale, meta.StartingReputation
 	if !c.HotSpots() {
-		if c.MaxScale != 0 || c.StartingReputation != 0 || len(meta.StartRegions) > 0 || len(meta.Factions) > 0 || meta.StartDate != "" || meta.Veteran != nil || meta.HandicapOption || len(meta.StartSystems) > 0 || len(meta.SeaFoxPorts) > 0 {
-			c.Problems = append(c.Problems, "Intro.md: max_scale, starting_reputation, start_regions, factions, start_date, veteran, handicap_option, start_systems and sea_fox_ports are only for a Hot Spots campaign (kind: "+KindHotSpots+")")
+		if c.MaxScale != 0 || c.StartingReputation != 0 || len(meta.StartRegions) > 0 || len(meta.Factions) > 0 || meta.StartDate != "" || meta.Veteran != nil || meta.HandicapOption || meta.BSPOption || len(meta.StartSystems) > 0 || len(meta.SeaFoxPorts) > 0 {
+			c.Problems = append(c.Problems, "Intro.md: max_scale, starting_reputation, start_regions, factions, start_date, veteran, handicap_option, bsp_option, start_systems and sea_fox_ports are only for a Hot Spots campaign (kind: "+KindHotSpots+")")
 		}
 		c.MaxScale, c.StartingReputation = 0, 0
 		return
 	}
-	c.StartingScale, c.HandicapOption = 1, meta.HandicapOption
+	c.StartingScale, c.HandicapOption, c.BSPOption = 1, meta.HandicapOption, meta.BSPOption
 	if c.MaxScale < 1 {
 		c.Problems = append(c.Problems, "Intro.md: a Hot Spots campaign needs max_scale, the highest Scale a command may have (1 or more)")
 		c.MaxScale = 1
@@ -328,6 +329,24 @@ func (c *Campaign) AsVeteran() *Campaign {
 	cp.OpenUnits, cp.MostOfADesign = v.OpenUnits, v.MostOfADesign
 	return &cp
 }
+
+// WithBSP is a Hot Spots campaign as a command playing with Battlefield Support Points starts it: its starting BV 500 a Scale less than 'Mech Commander's.
+func (c *Campaign) WithBSP() *Campaign {
+	cp := *c
+	cp.MechCommander = false
+	cp.StartingBV -= hotspots.MechCommanderStartExtra(cp.StartingScale)
+	return &cp
+}
+
+// WithMechCommander is the campaign as a command plays it, with 'Mech Commander or with Battlefield Support Points.
+func (c *Campaign) WithMechCommander(on bool) *Campaign {
+	cp := *c
+	cp.MechCommander = on
+	return &cp
+}
+
+// TrackBV is a track's BV limit at a Scale for the command (hotspots.TrackBV).
+func (c *Campaign) TrackBV(scale int) int { return hotspots.TrackBV(scale, c.MechCommander) }
 
 // The command kinds a Hot Spots command may start as, posted by the start wizard.
 const (

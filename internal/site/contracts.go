@@ -717,6 +717,7 @@ type hotSpotsView struct {
 	// AtHall is whether the command waits at a hiring hall, and HallLeft its months of reduced maintenance left there (hotspots.HallAllowance).
 	AtHall      bool            `json:"atHall"`
 	HallLeft    int             `json:"hallLeft"`
+	TrackBV     int             `json:"trackBV"` // a track's BV limit a Scale: 'Mech Commander's 3,500, or 3,640 with Battlefield Support Points
 	Debt        int             `json:"debt"`
 	DebtSince   string          `json:"debtSince,omitempty"`
 	DebtMonths  int             `json:"debtMonths"`
@@ -782,7 +783,7 @@ func (p Page) ContractsJSON() string {
 	if month == 0 {
 		month = p.Campaign.StartMonth
 	}
-	v := hotSpotsView{Month: content.MonthLabel(month), NextMonth: content.MonthLabel(month + 1), Scale: p.Run.Scale, Debt: p.Run.Debt, DebtLimit: hotspots.DebtMonths,
+	v := hotSpotsView{TrackBV: p.Campaign.TrackBV(1), Month: content.MonthLabel(month), NextMonth: content.MonthLabel(month + 1), Scale: p.Run.Scale, Debt: p.Run.Debt, DebtLimit: hotspots.DebtMonths,
 		Reputation: p.Run.Reputation, Warchest: p.Run.Warchest, Maintenance: hotspots.Maintenance(max(p.Run.Scale, 1)), Past: []contractView{}, Terms: hotspots.Terms, Standard: hotspots.StandardStep,
 		MaxScale: p.Campaign.MaxScale,
 		System:   p.CurrentSystem(), SystemLabel: p.SystemLabel(), MapData: "/starmap/data.json?v=" + starmap.Hash, TrackingJumps: p.Campaign.TrackingJumps() && p.Run.TrackingJumps}

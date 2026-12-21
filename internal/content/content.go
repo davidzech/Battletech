@@ -168,6 +168,11 @@ type Campaign struct {
 	// starts: its pilots' handicaps are shown, and a side's average handicap balances a track (each point the other side's average is higher is 20 BV more
 	// for this side, the house rule's conversion of the book's BSP).
 	HandicapOption bool
+	// BSPOption says a Hot Spots command may play with Battlefield Support Points converted to BV (Intro.md bsp_option) in place of the default 'Mech
+	// Commander (Draconis Reach p. 38; its starting_bv and veteran bv are 'Mech Commander's, 500 BV a Scale more than with BSP). MechCommander is a command's
+	// choice, set on its run's campaign (site runCampaign): its tracks' BV limit (TrackBV).
+	BSPOption     bool
+	MechCommander bool
 	// Veteran is a Hot Spots campaign's Veteran Command start (Intro.md veteran), the book's optional bigger start; nil if the campaign offers none.
 	Veteran *VeteranStart
 	// IsVeteran says the campaign is seen as a Veteran Command starts (AsVeteran): its starting figures are the Veteran's.
@@ -403,6 +408,7 @@ type introMeta struct {
 	StartingReputation  int               `yaml:"starting_reputation"`
 	StartDate           string            `yaml:"start_date"`
 	HandicapOption      bool              `yaml:"handicap_option"`
+	BSPOption           bool              `yaml:"bsp_option"`
 	Veteran             *VeteranStart     `yaml:"veteran"`
 	StartRegions        []string          `yaml:"start_regions"`
 	Factions            []FactionChoice   `yaml:"factions"`

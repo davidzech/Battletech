@@ -43,7 +43,7 @@ func TestHotSpotsTemporaryHire(t *testing.T) {
 	}
 	page := getText(t, srv+"/classic/hotspots/1/track-1-1/", cookie)
 	if !strings.Contains(page, "Nondy Pritchard, Cougar Prime (4/4), 2 Edge: 100 SP a track") || !strings.Contains(page, `data-max-pilots="3"`) ||
-		!strings.Contains(page, `data-limit="2155"`) { // 3,640 less the Cougar's 1,485
+		!strings.Contains(page, `data-limit="2015"`) { // 'Mech Commander's 3,500 less the Cougar's 1,485
 		t.Errorf("the track page doesn't show the hire, the 3 pilots left or the limit less her BV")
 	}
 	start := url.Values{"campaign": {"hotspots"}, "scenario": {"track-1-1"}, "players": {"1"}, "p1_units": {"k1"}, "p1_assign_unit": {"k1"}, "p1_assign_pilot": {aiko}}

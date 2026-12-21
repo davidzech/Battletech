@@ -206,6 +206,9 @@ func (s *Server) startCampaign(w http.ResponseWriter, r *http.Request) {
 			at = " at " + c.SystemLabel(start.System)
 		}
 		line = fmt.Sprintf("Started %s %s (%s)%s in the %s%s at Scale %d, Reputation %d, with the named pilots %s and a warchest of %s SP.", as, forceName, content.FactionLabel(start.Faction), at, start.Location, when, start.Scale, start.Reputation, joinNames(names), format.Commas(c.StartingWarchest))
+		if !start.MechCommander {
+			line += " It plays with Battlefield Support Points, converted to BV."
+		}
 		if start.Handicap {
 			line += " It plays with the handicap rule."
 		}
@@ -263,7 +266,15 @@ func hotSpotsStart(r *http.Request, c *content.Campaign, st *storage.Standing) (
 	} else {
 		st.Handicap = on
 	}
-	return c.ForFaction(st.Faction), nil
+	// 'Mech Commander unless it opts into Battlefield Support Points (bsp=1), when the campaign offers it.
+	st.MechCommander = true
+	if r.FormValue("bsp") == "1" {
+		if !c.BSPOption {
+			return nil, errors.New("This campaign plays 'Mech Commander only.")
+		}
+		st.MechCommander, c = false, c.WithBSP()
+	}
+	return c.ForFaction(st.Faction).WithMechCommander(st.MechCommander), nil
 }
 
 // hotSpotsStartSystem reads where a Hot Spots command starts (after hotSpotsStart, which set its region): the hiring hall, one of its region's start systems
