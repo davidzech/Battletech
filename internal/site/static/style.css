@@ -2446,7 +2446,19 @@ a.button.button-outline.discord-button { background: transparent; color: #aab1ff
 .contract-debt-note { margin: 0.3rem 0 0.5rem; font-size: 0.9rem; color: var(--muted); }
 .contract-travelling { color: var(--accent); }
 .contract-past { list-style: none; padding: 0; margin: 0.5rem 0; }
-.contract-past li { padding: 0.45rem 0; border-bottom: 1px solid var(--line); }
+.contract-past li { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr) auto 15rem; gap: 0.25rem 1.25rem; align-items: center; padding: 0.6rem 0;
+  border-bottom: 1px solid var(--line); }
+.contract-past .contract-outcome { justify-self: start; margin: 0; }
+.contract-past-what { display: flex; flex-direction: column; min-width: 0; }
+.contract-past-sub { color: var(--muted); font-size: 0.9rem; }
+.contract-past-scale, .contract-past-when { color: var(--muted); font-size: 0.9rem; white-space: nowrap; }
+.contract-past-when { text-align: right; }
+@media (max-width: 640px) {
+  .contract-past li { grid-template-columns: 6rem minmax(0, 1fr) auto; align-items: start; }
+  .contract-past-what { grid-column: 2 / 4; }
+  .contract-past-scale { grid-column: 2; }
+  .contract-past-when { grid-column: 3; }
+}
 .contract-outcome { margin-left: 0.6rem; padding: 0.05rem 0.45rem; font-size: 0.85rem; border: 1px solid var(--line); }
 .contract-outcome.outcome-victory { color: var(--accent); border-color: var(--accent); }
 .contract-outcome.outcome-broken { color: #e5534b; border-color: #e5534b; }

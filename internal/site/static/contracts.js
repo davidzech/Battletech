@@ -182,11 +182,18 @@
       box.appendChild(el('h3', null, 'Earlier contracts'));
       var ul = el('ul', 'contract-past');
       ul.id = 'contract-past';
+      // A row each, as columns: the outcome, the name over its kind, system and employer, the Scale, the months.
       data.past.forEach(function (c) {
         var li = el('li');
-        li.appendChild(el('b', null, c.name));
-        li.appendChild(document.createTextNode((c.employer ? ' for ' + c.employer : '') + ' · ' + c.kind + (c.destination ? ' on ' + c.destination : '') + ' · Scale ' + c.scale + ' · ' + c.signed + (c.ended && c.ended !== c.signed ? ' to ' + c.ended : '')));
         li.appendChild(el('span', 'contract-outcome outcome-' + c.outcome, outcomes[c.outcome] || c.outcome));
+        var what = el('span', 'contract-past-what');
+        what.appendChild(el('b', null, c.name));
+        var where = c.kind + (c.destination ? ' on ' + c.destination : '');
+        var sub = [where === c.name ? '' : where, c.employer].filter(Boolean).join(' · '); // a random contract's name is its kind and system already
+        if (sub) what.appendChild(el('span', 'contract-past-sub', sub));
+        li.appendChild(what);
+        li.appendChild(el('span', 'contract-past-scale', 'Scale ' + c.scale));
+        li.appendChild(el('span', 'contract-past-when', c.signed + (c.ended && c.ended !== c.signed ? ' – ' + c.ended : '')));
         ul.appendChild(li);
       });
       box.appendChild(ul);
