@@ -453,6 +453,7 @@ type termView struct {
 	Name    string `json:"name"`
 	Label   string `json:"label"`
 	Offered string `json:"offered"`
+	Step    int    `json:"step"` // the agreed step, against the standard one
 }
 
 // hotSpotsView is the force page's contract section (contracts.js): the month and what moving on costs, the contract in force and the ones before, and what
@@ -468,6 +469,7 @@ type hotSpotsView struct {
 	Active      *contractView   `json:"active"`
 	Past        []contractView  `json:"past"`
 	Terms       []hotspots.Term `json:"terms"`
+	Standard    int             `json:"standard"` // the Steps Table's standard step: a term above it is better than standard, below worse
 	MaxScale    int             `json:"maxScale"`
 	Offers      []offerView     `json:"offers"` // the contracts it can sign (contractoffers.go)
 	// Where the command is (the star map's name and as players know it), the star map's era for its month, its data (for the destination's suggestions) and
@@ -506,7 +508,7 @@ func viewContract(c *content.Campaign, ct storage.Contract, at string) contractV
 		v.Brief, v.BriefTracks = h.Book()+", pp. "+h.Pages, h.Tracks
 	}
 	for _, t := range hotspots.Terms {
-		v.Terms = append(v.Terms, termView{Name: t.Name, Label: ct.Terms.Label(t.Key), Offered: ct.Offered.Label(t.Key)})
+		v.Terms = append(v.Terms, termView{Name: t.Name, Label: ct.Terms.Label(t.Key), Offered: ct.Offered.Label(t.Key), Step: ct.Terms.Get(t.Key)})
 	}
 	return v
 }
@@ -521,7 +523,7 @@ func (p Page) ContractsJSON() string {
 		month = p.Campaign.StartMonth
 	}
 	v := hotSpotsView{Month: content.MonthLabel(month), NextMonth: content.MonthLabel(month + 1), Paid: p.Contracts.PaidMonth == month, Scale: p.Run.Scale,
-		Reputation: p.Run.Reputation, Warchest: p.Run.Warchest, Maintenance: hotspots.Maintenance(max(p.Run.Scale, 1)), Past: []contractView{}, Terms: hotspots.Terms,
+		Reputation: p.Run.Reputation, Warchest: p.Run.Warchest, Maintenance: hotspots.Maintenance(max(p.Run.Scale, 1)), Past: []contractView{}, Terms: hotspots.Terms, Standard: hotspots.StandardStep,
 		MaxScale: p.Campaign.MaxScale,
 		System:   p.CurrentSystem(), SystemLabel: p.SystemLabel(), MapData: "/starmap/data.json?v=" + starmap.Hash, TrackingJumps: p.Campaign.TrackingJumps() && p.Run.TrackingJumps}
 	if m, era := eraAt(month); m != nil {

@@ -2532,7 +2532,12 @@ dialog.wizard.contract-offers-dialog, dialog.wizard.contract-sign { padding-bott
 .contract-offer.done { opacity: 0.45; filter: grayscale(1); }
 .contract-term-slider { display: grid; gap: 0.15rem; min-width: 0; }
 .contract-agreed { display: flex; align-items: baseline; gap: 0.4rem; }
-.contract-term.raised .contract-agreed b { color: var(--accent); }
+/* A term's value against the standard terms (contracts.js stepValue): better green ▲, worse red ▼. */
+.term-value.term-better { color: #6cc070; }
+.term-value.term-worse { color: #e5735e; }
+.term-better::after, .term-worse::after { margin-left: 0.25em; font-size: 0.7em; vertical-align: 0.1em; }
+.term-better::after { content: '▲' / ''; }
+.term-worse::after { content: '▼' / ''; }
 .contract-delta { font-size: 0.8rem; padding: 0 0.3rem; border: 1px solid transparent; }
 .contract-delta.up { color: var(--accent); border-color: var(--accent); }
 .contract-delta.down { color: #e5534b; border-color: #e5534b; }

@@ -39,6 +39,16 @@
   function travel(n) { var m = Math.floor(n / 4); return m ? months(m) + ' of travel' : 'under a month'; }
   function termByKey(key) { return data.terms.filter(function (t) { return t.key === key; })[0]; }
   function stepOf(term, step) { return term.steps.filter(function (s) { return s.step === step; })[0]; }
+  // A term's value against the standard terms (the Steps Table's Step 7): better for the command green with ▲, worse red with ▼ (the arrows drawn by the
+  // stylesheet), standard as it is. Sets box's text and class (a new <b> if none is given).
+  function stepValue(label, step, box) {
+    box = box || el('b');
+    var d = step - (data.standard || 7);
+    box.textContent = label;
+    box.className = 'term-value' + (d > 0 ? ' term-better' : d < 0 ? ' term-worse' : '');
+    box.title = d > 0 ? 'Better than standard' : d < 0 ? 'Worse than standard' : 'Standard';
+    return box;
+  }
   var outcomes = { victory: 'Victory', completed: 'No victory', broken: 'Broken' };
 
   // A dialog in the wizard style: a title, a body, an error line and the actions. close() removes it.
@@ -144,7 +154,7 @@
     data.terms.forEach(function (t, i) {
       if (i) line.appendChild(document.createTextNode(' · '));
       var term = line.appendChild(el('span', null, t.name + ' ')); // kept on one line
-      term.appendChild(el('b', null, stepOf(t, steps[t.key]).label));
+      term.appendChild(stepValue(stepOf(t, steps[t.key]).label, steps[t.key]));
     });
     return line;
   }
@@ -244,7 +254,8 @@
     var dl = el('dl', 'contract-terms');
     a.terms.forEach(function (t) {
       dl.appendChild(el('dt', null, t.name));
-      var dd = el('dd', null, t.label);
+      var dd = el('dd');
+      dd.appendChild(stepValue(t.label, t.step));
       if (t.offered !== t.label) dd.appendChild(el('span', 'muted', ' (offered ' + t.offered + ')'));
       dl.appendChild(dd);
     });
@@ -455,7 +466,8 @@
     data.terms.forEach(function (t) {
       offered[t.key] = agreed[t.key] = ct.offered[t.key];
       var first = t.steps[0].step, last = t.steps[t.steps.length - 1].step;
-      var offer = el('span', 'contract-offered', stepOf(t, offered[t.key]).label);
+      var offer = el('span', 'contract-offered');
+      offer.appendChild(stepValue(stepOf(t, offered[t.key]).label, offered[t.key]));
       offer.id = 'offered-' + t.key;
       var slider = document.createElement('input');
       slider.type = 'range'; slider.min = first; slider.max = last; slider.step = 1; slider.value = agreed[t.key];
@@ -546,7 +558,7 @@
         var r = rows[t.key], d = agreed[t.key] - offered[t.key];
         r.slider.value = agreed[t.key];
         Dom.slider(r.slider, reach(t)); // after the value is set back to the step agreed (a drag past the reach stops there)
-        r.label.textContent = stepOf(t, agreed[t.key]).label;
+        stepValue(stepOf(t, agreed[t.key]).label, agreed[t.key], r.label);
         r.delta.textContent = d > 0 ? '+' + d : d < 0 ? '−' + (-d) : '';
         r.delta.className = 'contract-delta' + (d > 0 ? ' up' : d < 0 ? ' down' : '');
         r.row.classList.toggle('raised', d > 0);
