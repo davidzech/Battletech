@@ -2,6 +2,7 @@ package site
 
 import (
 	"encoding/json"
+	"fmt"
 	"strconv"
 
 	"github.com/davidzech/Battletech/internal/catalog"
@@ -44,7 +45,7 @@ func commandMarket(c *content.Campaign, system string, month int, st storage.Hot
 	// Just after a contract completed (not broken), the month it ended in, still on its system.
 	if len(st.Contracts) > 0 { // the latest
 		if ct := st.Contracts[0]; ct.EndedMonth == month && ct.Outcome != storage.ContractBroken && ct.Destination == system {
-			if mk, found := c.MarketOn(ct.Offer, content.MarketEnded); found {
+			if mk, found := c.MarketOn(ct.Offer, content.MarketEnded); found && marketOpens(c, mk, ct, st.Tracks) {
 				return "ended:" + strconv.Itoa(ct.Seq), ct.Name + ", completed", mk, ct.Scale, "", true
 			}
 		}
@@ -64,12 +65,100 @@ type marketView struct {
 	Offers []marketOffer `json:"offers"`
 	None   string        `json:"none,omitempty"`  // why nothing is for sale
 	Scrap  *scrapView    `json:"scrap,omitempty"` // the Scrapyard's wreck, every month anywhere
+	// Tracks are the markets rolled after the contract's tracks, still open (trackMarkets).
+	Tracks []trackMarketView `json:"tracks,omitempty"`
 }
 
 type marketOffer struct {
 	Offer  int            `json:"offer"`
 	Unit   hangarUnitView `json:"unit"`
+	Price  int            `json:"price"` // what it costs: its BV, less on some markets (Chahar's raiders: two-thirds; Alyina's factory 'Mech: nothing)
 	Bought bool           `json:"bought"`
+}
+
+// trackMarketView is a market rolled after a track of the command's contract, still for sale (market.js's After the tracks).
+type trackMarketView struct {
+	Place  string        `json:"place"` // its key for a purchase, track:<seq>:<num>:<k>
+	Label  string        `json:"label"` // "After track 2, Objective Raid"
+	Table  string        `json:"table"`
+	Source string        `json:"source"`
+	Roll   int           `json:"roll,omitempty"`
+	Rolls  []int         `json:"rolls,omitempty"`
+	Mod    int           `json:"mod,omitempty"`
+	Pick   int           `json:"pick,omitempty"`
+	Offers []marketOffer `json:"offers"`
+	Until  string        `json:"until"` // how long it stays: "until the contract ends", "until the next track"
+	units  []string
+}
+
+// marketOpens reports whether a contract's market is open after its tracks (Market.If, over the hot spot's brief).
+func marketOpens(c *content.Campaign, mk content.Market, ct storage.Contract, all []storage.Track) bool {
+	h, side, ok := contractBrief(c, ct)
+	if !ok {
+		return mk.Opens(nil, nil, ct.Scale)
+	}
+	return mk.Opens(h.Brief, briefResults(side, ct, all), ct.Scale)
+}
+
+// trackMarkets are the markets rolled after each completed track of the command's contract, while it is on the contract's system: one 2D6 per track,
+// shared by the track's markets, seeded by the command, contract and track; each kept until the contract ends, or until the next track's (until: next).
+func trackMarkets(c *content.Campaign, playthroughID, system string, st storage.HotSpotsState) []trackMarketView {
+	a := st.Active()
+	if a == nil || a.Travelling() || a.Destination != system {
+		return nil
+	}
+	mks := c.MarketsAfterTrack(a.Offer)
+	if len(mks) == 0 {
+		return nil
+	}
+	done, _ := contractTracks(*a, st.Tracks)
+	var b *content.Brief
+	var results []content.BriefResult
+	if h, side, ok := contractBrief(c, *a); ok {
+		b, results = h.Brief, briefResults(side, *a, st.Tracks)
+	}
+	var out []trackMarketView
+	for i, t := range done {
+		seed := hotspots.Seed(playthroughID, c.Key, "track-market", strconv.Itoa(a.Seq), strconv.Itoa(t.Num))
+		for k, mk := range mks {
+			if mk.Until == content.MarketUntilNext && i != len(done)-1 {
+				continue
+			}
+			var before []content.BriefResult
+			if b != nil {
+				before = results[:min(i+1, len(results))]
+			}
+			tbl := c.MarketTables[mk.Table]
+			v := trackMarketView{Place: fmt.Sprintf("track:%d:%d:%d", a.Seq, t.Num, k), Table: tbl.Name, Source: tbl.Source, Rolls: mk.Rolls,
+				Label: fmt.Sprintf("After track %d", i+1), Until: "until the contract ends", Offers: []marketOffer{}}
+			if t.Kind != "" {
+				v.Label += ", " + t.Kind
+			}
+			if mk.Until == content.MarketUntilNext {
+				v.Until = "until the next track's roll"
+			}
+			mod := mk.RollMod(b, before, a.Scale)
+			roll, rows := hotspots.RollMarketMod(tbl.Dice, mk.Rolls, mk.Count, seed, mod)
+			v.Roll, v.Mod = roll, mod
+			if tbl.Dice == hotspots.DiceList {
+				rows = nil
+				if len(mk.Rolls) == 0 || roll >= mk.Rolls[0] {
+					for r := range tbl.Units {
+						rows = append(rows, r)
+					}
+					v.Pick = max(mk.Count, 1)
+				}
+			}
+			for j, row := range rows {
+				id := tbl.Units[row]
+				u, _ := catalog.ByName(id)
+				v.units = append(v.units, id)
+				v.Offers = append(v.Offers, marketOffer{Offer: j, Unit: catalogUnitView(u), Price: mk.UnitPrice(u.BV), Bought: st.Market.HasKept(v.Place, j)})
+			}
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 // marketOffers rolls a command's market for a month: its place's key, its view and the units for sale by offer.
@@ -77,6 +166,7 @@ func marketOffers(c *content.Campaign, playthroughID, system string, month int, 
 	v := marketView{Month: content.MonthLabel(month), Offers: []marketOffer{}}
 	_, sv := scrapOffer(playthroughID, c, month, st.Scrap)
 	v.Scrap = &sv
+	v.Tracks = trackMarkets(c, playthroughID, system, st)
 	place, label, mk, scale, why, ok := commandMarket(c, system, month, st)
 	if !ok && why == "" { // between contracts: the hall's, if it is at one with a market then
 		if mk, ok = c.MarketAt(system, month); ok {
@@ -110,7 +200,7 @@ func marketOffers(c *content.Campaign, playthroughID, system string, month int, 
 		id := t.Units[row]
 		units = append(units, id)
 		u, _ := catalog.ByName(id)
-		v.Offers = append(v.Offers, marketOffer{Offer: i, Unit: catalogUnitView(u), Bought: st.Market.Has(month, place, i)})
+		v.Offers = append(v.Offers, marketOffer{Offer: i, Unit: catalogUnitView(u), Price: mk.UnitPrice(u.BV), Bought: st.Market.Has(month, place, i)})
 	}
 	if len(rows) == 0 {
 		v.None = "Nothing is for sale this month."

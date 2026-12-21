@@ -633,3 +633,31 @@ test('follows a hot spot\'s brief', async ({ page }) => {
   await expect(sched.nth(1)).toContainText('Attacker');
   await expect(sched.nth(1)).toContainText('No repairs before it');
 });
+
+// Markets after tracks: each completed track of Achernar's contract offers a Harvester (and rolls its recovery table), listed under After the tracks.
+test('buys from a market rolled after a track', async ({ page }) => {
+  await newAccount(page, 'Arthur');
+  const start = await page.request.post('/api/campaign/start', { form: {
+    campaign: 'hotspots', force_name: 'Recovery Crew', command: 'standard', region: 'Draconis Reach', system: 'Tybalt', faction: 'Mercenary', unit: 'BMKoshi_E', players: '1',
+    pilot0_name: 'Aiko', pilot0_gunnery: '90', pilot0_edge_tokens: '60', pilot1_name: 'Damon', pilot1_gunnery: '90', pilot1_edge_tokens: '60',
+  } });
+  expect(start.ok()).toBeTruthy();
+  const sign = await page.request.post('/api/hotspots/contract/sign', { form: {
+    campaign: 'hotspots', contract: '181999A', scale: '1', agreed_base_pay: '8', agreed_command: '11', agreed_salvage: '7', agreed_support: '6', agreed_transport: '9',
+  } });
+  expect(sign.ok()).toBeTruthy();
+  expect((await page.request.post('/__test/fought', { data: { results: ['successful'] } })).ok()).toBeTruthy();
+  await page.goto('/classic/hotspots/1/');
+  await page.locator('[data-market-open]').first().click();
+  const dlg = page.locator('dialog.market-dialog');
+  const after = dlg.locator('#market-tracks');
+  await expect(after).toContainText('After the tracks');
+  const harvester = after.locator('.market-track').filter({ hasText: 'Achernar Harvester' });
+  await expect(harvester).toContainText('After track 1');
+  await expect(harvester).toContainText('until the contract ends');
+  await harvester.getByRole('button', { name: 'Buy' }).click();
+  await page.locator('dialog.confirm-dialog').getByRole('button', { name: 'Buy' }).click();
+  await page.waitForLoadState('load');
+  await page.locator('[data-market-open]').first().click();
+  await expect(page.locator('dialog.market-dialog #market-tracks .market-track').filter({ hasText: 'Achernar Harvester' }).locator('.market-bought')).toHaveCount(1);
+});

@@ -82,6 +82,9 @@ type MarketBuy struct {
 	Place  string
 	Offers []int
 	Limit  int // how many of the place's offers may be bought in all (a list to choose from); 0 for each once
+	// Kept is an offer that stays for sale beyond its month (a market after a track, kept until the contract ends): its purchases are kept by place in
+	// MarketState.Kept, not with the month's.
+	Kept bool
 	// Scrap makes it the month's Scrapyard wreck instead (Month its month; the others unused): bought once a month, recorded in campaign_runs.scrapyard.
 	Scrap *ScrapBuy
 }
@@ -91,11 +94,18 @@ type MarketState struct {
 	Month  int    `json:"month"`
 	Place  string `json:"place"`
 	Bought []int  `json:"bought"`
+	// Kept are the offers bought from markets that outlast their month (after a track), by place.
+	Kept map[string][]int `json:"kept,omitempty"`
 }
 
 // Has reports whether an offer of a month's market at a place was bought.
 func (m MarketState) Has(month int, place string, offer int) bool {
 	return m.Month == month && m.Place == place && slices.Contains(m.Bought, offer)
+}
+
+// HasKept reports whether an offer of a market that outlasts its month was bought.
+func (m MarketState) HasKept(place string, offer int) bool {
+	return slices.Contains(m.Kept[place], offer)
 }
 
 // ErrSold is a purchase from the market refused because an offer was bought already (each is for sale once).
@@ -150,17 +160,28 @@ func (s *Store) editHangar(ctx context.Context, playthroughID, campaign string, 
 			return warchest, err
 		}
 		m := parseMarket(raw)
-		if m.Month != buy.Month || m.Place != buy.Place {
-			m = MarketState{Month: buy.Month, Place: buy.Place}
+		bought := &m.Bought
+		if buy.Kept {
+			if m.Kept == nil {
+				m.Kept = map[string][]int{}
+			}
+			list := m.Kept[buy.Place]
+			bought = &list
+		} else if m.Month != buy.Month || m.Place != buy.Place {
+			m = MarketState{Month: buy.Month, Place: buy.Place, Kept: m.Kept}
+			bought = &m.Bought
 		}
 		for _, o := range buy.Offers {
-			if slices.Contains(m.Bought, o) {
+			if slices.Contains(*bought, o) {
 				return warchest, ErrSold
 			}
-			m.Bought = append(m.Bought, o)
+			*bought = append(*bought, o)
 		}
-		if buy.Limit > 0 && len(m.Bought) > buy.Limit {
+		if buy.Limit > 0 && len(*bought) > buy.Limit {
 			return warchest, ErrMarketLimit
+		}
+		if buy.Kept {
+			m.Kept[buy.Place] = *bought
 		}
 		b, _ := json.Marshal(m)
 		if _, err := tx.ExecContext(ctx, s.q(`UPDATE campaign_runs SET market = ? WHERE playthrough_id = ? AND campaign = ?`), string(b), playthroughID, campaign); err != nil {

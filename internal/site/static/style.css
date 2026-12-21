@@ -2732,3 +2732,6 @@ main.full { max-width: none; padding: 0; }
 .track-complications .track-note { margin: 0.5rem 0 0; }
 .track-complications .track-units-head { margin: 0.6rem 0 0.2rem; }
 .track-brief-units { margin: 0; padding-left: 1.2rem; }
+.market-tracks { margin-top: 1rem; border-top: 1px solid var(--line); padding-top: 0.75rem; }
+.market-tracks-head { margin: 0 0 0.5rem; }
+.market-track { margin-bottom: 0.75rem; }

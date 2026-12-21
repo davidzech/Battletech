@@ -70,6 +70,23 @@ func TestBrowser(t *testing.T) {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
+	// POST /__test/fought records the seed's latest Hot Spots contract's tracks as fought (JSON {"results": ["successful", ...]}), as foughtTracks does: a
+	// contract's markets after tracks and its brief then read them.
+	mux.HandleFunc("POST /__test/fought", func(w http.ResponseWriter, r *http.Request) {
+		var req struct{ Results []string }
+		if err := strictJSON(r, &req); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		pt := playthroughID(currentSeed(r))
+		st, err := store.HotSpots(r.Context(), pt, "hotspots")
+		if err != nil || len(st.Contracts) == 0 {
+			http.Error(w, "no contract", http.StatusBadRequest)
+			return
+		}
+		foughtTracks(t, store, pt, st.Contracts[0].Seq, req.Results...)
+		w.WriteHeader(http.StatusNoContent)
+	})
 	// GET /__test/battle-ids answers the unit IDs the latest battle was started with, by player: a fake battle then names its units as the real one would
 	// (a provided mech gets a new ID, which the battle's crews are kept by).
 	mux.HandleFunc("GET /__test/battle-ids", func(w http.ResponseWriter, r *http.Request) {

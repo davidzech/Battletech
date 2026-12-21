@@ -25,10 +25,16 @@ func TableRows(dice string) int {
 // RollMarket rolls a month's market from a seed: the 2D6 roll for how many 'Mechs are for sale against rolls (ascending thresholds), or count of them when
 // rolls is empty (the roll then 0), and each one's row of the table. It answers the roll and the rows rolled (indexes into the table).
 func RollMarket(dice string, rolls []int, count int, seed uint64) (roll int, rows []int) {
+	return RollMarketMod(dice, rolls, count, seed, 0)
+}
+
+// RollMarketMod is RollMarket with mod added to the 2D6 (New Ivaarsen's buildings). A list's rows aren't rolled: with rolls it answers count of nothing
+// (rows empty) when the roll makes its first threshold, which the caller reads from the roll.
+func RollMarketMod(dice string, rolls []int, count int, seed uint64, mod int) (roll int, rows []int) {
 	d := dice6{rand.New(rand.NewPCG(seed, seed^0x6a09e667f3bcc909))}
 	n := count
 	if len(rolls) > 0 {
-		roll, n = d.d6()+d.d6(), 0
+		roll, n = d.d6()+d.d6()+mod, 0
 		for _, t := range rolls {
 			if roll >= t {
 				n++

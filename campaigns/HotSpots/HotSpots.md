@@ -293,6 +293,8 @@ hot_spots:
       counters:
         - {id: siona_survived, name: "Siona Stephenson survived the track (1 yes, 0 no)", from: 3, max: 1}
         - {id: nobles_operational, name: "Siona or Sir Duncan still has an operational 'Mech (1 yes, 0 no)", from: 3, max: 1}
+        - {id: buildings_a, name: "Building hexes the Stephensons destroyed"}
+        - {id: buildings_b, name: "Building hexes the ISF destroyed"}
       victory:
         rule: expr
         sides:

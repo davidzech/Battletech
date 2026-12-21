@@ -1,7 +1,9 @@
 // A Hot Spots command's market this month (market.go): the 'Mechs for sale where it is, each bought once at its base BV. Opened by any button with
 // data-market-open (the force page's View market, beside its star map; Manage's Purchase New Units), on a page whose #market-data holds the market's JSON and
 // data-campaign, data-warchest and data-debt. Buying one asks first, then posts its offer to /api/hangar/purchase and reloads the page. Below it, the
-// Scrapyard's wreck of the month (scrapyard.go), bought once a month at half its BV through /api/hotspots/scrapyard/buy. Names go in as text.
+// Scrapyard's wreck of the month (scrapyard.go), bought once a month at half its BV through /api/hotspots/scrapyard/buy. Between them, under a contract
+// whose tracks roll a market, After the tracks: each completed track's roll and offers (trackMarkets), kept until the contract ends, bought with its place.
+// An offer's price is its own (its BV, less on some markets). Names go in as text.
 (function () {
   var host = document.getElementById('market-data');
   if (!host || typeof MechRow === 'undefined' || typeof Confirm === 'undefined') return;
@@ -24,24 +26,77 @@
     return 'Rolled ' + data.roll + ' on 2D6 (' + steps + ').';
   }
 
-  function buy(o) {
+  function buy(o, place) {
     var name = o.unit.name + (o.unit.model ? ' ' + o.unit.model : '');
     Confirm.ask({
       title: 'Buy the ' + name + '?',
       message: 'It joins the hangar undamaged, with full ammunition.',
-      items: [{ label: 'Price', value: '−' + commas(o.unit.bv) + ' SP' }, { label: 'Warchest', value: commas(warchest) + ' → ' + commas(warchest - o.unit.bv) + ' SP' }],
+      items: [{ label: 'Price', value: o.price ? '−' + commas(o.price) + ' SP' : 'Free' }, { label: 'Warchest', value: commas(warchest) + ' → ' + commas(warchest - o.price) + ' SP' }],
       confirmLabel: 'Buy', busyLabel: 'Buying',
       action: function () {
         return fetch('/api/hangar/purchase', {
           method: 'POST', credentials: 'same-origin',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body: 'campaign=' + encodeURIComponent(host.dataset.campaign) + '&offer=' + o.offer
+          body: 'campaign=' + encodeURIComponent(host.dataset.campaign) + '&offer=' + o.offer + (place ? '&place=' + encodeURIComponent(place) : '')
         }).then(function (res) {
           if (res.ok) { window.location.reload(); return ''; }
           return res.text().then(function (t) { return t.trim() || 'Could not buy it.'; });
         });
       }
     });
+  }
+
+  // offerRows lists offers as mech rows with Buy, each at its price; full: as many bought as may be.
+  function offerRows(offers, full, place) {
+    var list = el('div', 'mech-list market-list');
+    offers.forEach(function (o) {
+      var row = MechRow.withoutPilot(o.unit);
+      var short = o.price > warchest;
+      var price = o.price ? commas(o.price) + ' SP' : 'nothing';
+      if (o.bought) row.badge = 'Bought';
+      else {
+        if (o.price !== o.unit.bv) row.badge = o.price ? commas(o.price) + ' SP' : 'Free';
+        row.actions = [{ label: 'Buy', title: inDebt ? 'Not while in Warchest Debt' : full ? 'The command has bought as many as it may here' : short ? 'The warchest can’t cover it' : 'Buy for ' + price,
+          disabled: inDebt || short || full, onClick: function () { buy(o, place); } }];
+      }
+      var built = MechRow.build(row);
+      built.dataset.offer = o.offer;
+      if (o.bought) built.classList.add('market-bought');
+      list.appendChild(built);
+    });
+    return list;
+  }
+
+  // afterTracks is the markets rolled after the contract's tracks, still open.
+  function afterTracks() {
+    var sec = el('section', 'market-tracks');
+    sec.id = 'market-tracks';
+    var head = el('p', 'market-tracks-head');
+    head.appendChild(el('b', null, 'After the tracks'));
+    head.appendChild(document.createTextNode(' · rolled as each track is completed'));
+    sec.appendChild(head);
+    data.tracks.forEach(function (tm) {
+      var box = el('div', 'market-track');
+      box.dataset.place = tm.place;
+      var where = el('p', 'market-where');
+      where.appendChild(el('b', null, tm.label));
+      where.appendChild(document.createTextNode(' · ' + tm.table));
+      box.appendChild(where);
+      var got = tm.offers.filter(function (o) { return o.bought; }).length;
+      var text;
+      if (tm.rolls && tm.rolls.length) {
+        var steps = tm.rolls.map(function (t, i) { return t + '+ ' + ['one', 'two', 'three'][i]; }).join(', ');
+        if (tm.pick) steps = tm.rolls[0] + '+ to choose ' + (tm.pick === 1 ? 'one' : tm.pick);
+        text = 'Rolled ' + tm.roll + (tm.mod ? ' (' + (tm.mod > 0 ? '+' : '−') + Math.abs(tm.mod) + ' from the brief)' : '') + ' on 2D6 (' + steps + ').';
+      } else if (tm.pick) {
+        text = 'Choose ' + (tm.pick === 1 ? 'one' : tm.pick) + '.';
+      }
+      box.appendChild(el('p', 'muted market-roll', (text ? text + ' ' : '') + 'For sale ' + tm.until + '. ' + tm.source + '.'));
+      if (tm.offers.length) box.appendChild(offerRows(tm.offers, tm.pick > 0 && got >= tm.pick, tm.place));
+      else box.appendChild(el('p', 'form-note', 'Nothing for sale.'));
+      sec.appendChild(box);
+    });
+    return sec;
   }
 
   var scrapConditions = { nearly: 'Nearly Impossible', destroyed: 'Destroyed', crippled: 'Crippled' };
@@ -120,20 +175,10 @@
     }
     if (data.none) body.appendChild(el('p', 'form-note market-none', data.none));
     if (inDebt && data.offers.length) body.appendChild(el('p', 'form-note', 'The command is in Warchest Debt: it can’t buy until the debt is paid.'));
-    var list = el('div', 'mech-list market-list');
+    var list = offerRows(data.offers, full, '');
     list.id = 'market-list';
-    data.offers.forEach(function (o) {
-      var row = MechRow.withoutPilot(o.unit);
-      var short = o.unit.bv > warchest;
-      if (o.bought) row.badge = 'Bought';
-      else row.actions = [{ label: 'Buy', title: inDebt ? 'Not while in Warchest Debt' : full ? 'The command has bought as many as it may here' : short ? 'The warchest can’t cover it' : 'Buy for ' + commas(o.unit.bv) + ' SP',
-        disabled: inDebt || short || full, onClick: function () { buy(o); } }];
-      var built = MechRow.build(row);
-      built.dataset.offer = o.offer;
-      if (o.bought) built.classList.add('market-bought');
-      list.appendChild(built);
-    });
     if (data.offers.length) body.appendChild(list);
+    if (data.tracks && data.tracks.length) body.appendChild(afterTracks());
     if (data.scrap) body.appendChild(scrapyard());
     f.appendChild(body);
     var acts = el('div', 'wizard-actions');

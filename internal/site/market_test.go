@@ -185,3 +185,143 @@ func TestHotSpotsContractMarkets(t *testing.T) {
 		t.Errorf("Benfled's market the month after: %+v", v)
 	}
 }
+
+// Markets after tracks: each completed track of Achernar's contract rolls its recovery table and offers one Harvester, kept for sale in later months until
+// the contract ends; Chahar's raiders pay two-thirds and see only the latest track's roll.
+func TestHotSpotsTrackMarkets(t *testing.T) {
+	const seed = "harvesterbuyers77"
+	_, srvURL, cookie, send, store, _ := briefCommand(t, seed, 3)
+	ctx := context.Background()
+	pt := playthroughID(seed)
+	market := func() marketView {
+		t.Helper()
+		req, _ := http.NewRequest(http.MethodGet, srvURL+"/classic/hotspots/1/", nil)
+		req.AddCookie(cookie)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(res.Body)
+		m := regexp.MustCompile(`id="market-data" hidden data-market="([^"]*)"`).FindStringSubmatch(string(b))
+		var v marketView
+		if m == nil || json.Unmarshal([]byte(html.UnescapeString(m[1])), &v) != nil {
+			t.Fatal("no market on the force page")
+		}
+		return v
+	}
+	if code, msg := send("/api/hotspots/contract/sign", contractForm("181999A", "1", nil)); code != http.StatusNoContent {
+		t.Fatalf("sign: %d %q", code, msg)
+	}
+	if v := market(); len(v.Tracks) != 0 {
+		t.Errorf("before any track: %+v", v.Tracks)
+	}
+	foughtTracks(t, store, pt, 1, "successful")
+	v := market()
+	if len(v.Tracks) != 2 || v.Tracks[1].Pick != 1 || len(v.Tracks[1].Offers) != 1 || v.Tracks[1].Offers[0].Unit.Unit != "IMHarvester_HVR199MAAgroMechMOD" {
+		t.Fatalf("after track 1: %+v", v.Tracks)
+	}
+	if want := (v.Tracks[0].Roll >= 7) == (len(v.Tracks[0].Offers) > 0); !want {
+		t.Errorf("the recovery roll %d gave %d offers", v.Tracks[0].Roll, len(v.Tracks[0].Offers))
+	}
+	place := v.Tracks[1].Place
+	before, _, _ := store.Run(ctx, pt, "hotspots")
+	if code, msg := send("/api/hangar/purchase", url.Values{"place": {place}, "offer": {"0"}}); code != http.StatusOK {
+		t.Fatalf("buy the Harvester: %d %q", code, msg)
+	}
+	if after, _, _ := store.Run(ctx, pt, "hotspots"); before.Warchest-after.Warchest != v.Tracks[1].Offers[0].Price || v.Tracks[1].Offers[0].Price != 605 {
+		t.Errorf("paid %d", before.Warchest-after.Warchest)
+	}
+	if code, _ := send("/api/hangar/purchase", url.Values{"place": {place}, "offer": {"0"}}); code != http.StatusConflict {
+		t.Errorf("a second Harvester from the same track: %d", code)
+	}
+	if code, _ := send("/api/hangar/purchase", url.Values{"place": {"track:1:9:0"}, "offer": {"0"}}); code != http.StatusConflict {
+		t.Errorf("a market never rolled: %d", code)
+	}
+	// The next month the track's offers stand, the Harvester bought; a second track adds its own.
+	if code, msg := send("/api/hotspots/month/next", url.Values{}); code != http.StatusNoContent {
+		t.Fatalf("next month: %d %q", code, msg)
+	}
+	foughtTracks(t, store, pt, 1, "unsuccessful")
+	if v := market(); len(v.Tracks) != 4 || !v.Tracks[1].Offers[0].Bought || v.Tracks[3].Offers[0].Bought {
+		t.Errorf("two tracks on: %+v", v.Tracks)
+	}
+	if code, msg := send("/api/hangar/purchase", url.Values{"place": {strings.Replace(place, ":1:1:", ":1:2:", 1)}, "offer": {"0"}}); code != http.StatusOK {
+		t.Errorf("track 2's Harvester: %d %q", code, msg)
+	}
+	if code, msg := send("/api/hotspots/contract/end", url.Values{"outcome": {"completed"}}); code != http.StatusNoContent {
+		t.Fatalf("end: %d %q", code, msg)
+	}
+	if v := market(); len(v.Tracks) != 0 {
+		t.Errorf("the contract over, its tracks' markets close: %+v", v.Tracks)
+	}
+
+	// Chahar: the raiders' price, and only the latest track's roll.
+	if _, err := store.DB().ExecContext(ctx, `UPDATE campaign_runs SET location = 'Hinterlands', star_system = 'Chahar'`); err != nil {
+		t.Fatal(err)
+	}
+	if code, msg := send("/api/hotspots/contract/sign", contractForm("105837B", "1", nil)); code != http.StatusNoContent {
+		t.Fatalf("sign Chahar: %d %q", code, msg)
+	}
+	st, _ := store.HotSpots(ctx, pt, "hotspots")
+	foughtTracks(t, store, pt, st.Contracts[0].Seq, "successful", "successful", "successful")
+	v = market()
+	if len(v.Tracks) != 1 || !strings.HasPrefix(v.Tracks[0].Label, "After track 3") || v.Tracks[0].Until != "until the next track's roll" {
+		t.Fatalf("Chahar: %+v", v.Tracks)
+	}
+	for _, o := range v.Tracks[0].Offers {
+		if o.Price != o.Unit.BV*2/3 {
+			t.Errorf("%s at %d, BV %d", o.Unit.Name, o.Price, o.Unit.BV)
+		}
+	}
+}
+
+// Alyina's factory 'Mech: free on completing the contract, but only with a track completed and both fought.
+func TestHotSpotsFreeRewardMarket(t *testing.T) {
+	for _, tc := range []struct {
+		results []string
+		open    bool
+	}{{[]string{"successful", "unsuccessful"}, true}, {[]string{"unsuccessful", "unsuccessful"}, false}} {
+		seed := "factoryzonefour" + strings.Join(tc.results, "")[:4]
+		_, srvURL, cookie, send, store, _ := briefCommand(t, seed, 3)
+		ctx := context.Background()
+		pt := playthroughID(seed)
+		if _, err := store.DB().ExecContext(ctx, `UPDATE campaign_runs SET location = 'Hinterlands', star_system = 'Alyina'`); err != nil {
+			t.Fatal(err)
+		}
+		if code, msg := send("/api/hotspots/contract/sign", contractForm("454987A", "1", nil)); code != http.StatusNoContent {
+			t.Fatalf("sign: %d %q", code, msg)
+		}
+		foughtTracks(t, store, pt, 1, tc.results...)
+		if code, msg := send("/api/hotspots/contract/end", url.Values{"outcome": {"completed"}}); code != http.StatusNoContent {
+			t.Fatalf("end: %d %q", code, msg)
+		}
+		req, _ := http.NewRequest(http.MethodGet, srvURL+"/classic/hotspots/1/", nil)
+		req.AddCookie(cookie)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(res.Body)
+		m := regexp.MustCompile(`id="market-data" hidden data-market="([^"]*)"`).FindStringSubmatch(string(b))
+		var v marketView
+		if m == nil || json.Unmarshal([]byte(html.UnescapeString(m[1])), &v) != nil {
+			t.Fatal("no market")
+		}
+		if open := v.Table == "Alyina Factory Options"; open != tc.open {
+			t.Fatalf("%v: the factory's market %+v", tc.results, v)
+		}
+		if !tc.open {
+			continue
+		}
+		if v.Pick != 1 || len(v.Offers) != 21 || v.Offers[0].Price != 0 {
+			t.Errorf("the factory 'Mechs: pick %d, %d offers, %d SP", v.Pick, len(v.Offers), v.Offers[0].Price)
+		}
+		run, _, _ := store.Run(ctx, pt, "hotspots")
+		if code, msg := send("/api/hangar/purchase", url.Values{"offer": {"10"}}); code != http.StatusOK {
+			t.Fatalf("take a Jade Phoenix: %d %q", code, msg)
+		}
+		if after, _, _ := store.Run(ctx, pt, "hotspots"); after.Warchest != run.Warchest {
+			t.Errorf("a free 'Mech cost %d", run.Warchest-after.Warchest)
+		}
+	}
+}
