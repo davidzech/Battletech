@@ -393,55 +393,79 @@ func monthText(month int, ct *storage.Contract, maintenance, basePay int) string
 // nextMonth is POST /api/hotspots/month/next: the command's month moves on, paying the new month's maintenance and collecting what the contract pays for it
 // (a travel month's Base Pay at the transportation percentage, if covered). One click is one month; the month the command is in is always taken as paid (its
 // first, as the command begins). Maintenance runs into Warchest Debt when the warchest can't cover it, and a debt reaching another 6 months costs 1
-// Reputation. Refused while a contract in force has no months left: it must be ended first.
+// Reputation. Refused while a contract in force has no months left: it must be ended first. travel=1 moves through all the trip's travel months at once, to
+// the month the command arrives in (Travel).
 func (s *Server) nextMonth(w http.ResponseWriter, r *http.Request) {
 	pt, c, _, ok := s.hotSpotsRequest(w, r)
 	if !ok {
 		return
 	}
-	var line string
-	var sp int
+	travel := r.PostFormValue("travel") == "1"
+	type logged struct {
+		line string
+		sp   int
+	}
+	var lines []logged
 	e, ok := s.editHotSpots(w, r, c, c.Key, pt.ID, func(e *storage.HotSpotsEdit) error {
 		if a := e.Active; a != nil && a.MonthsLeft() == 0 {
 			return contractConflict(fmt.Sprintf("%s's %s are over: end the contract first.", a.Name, monthsText(a.Months)))
 		}
-		e.Month++
-		e.PaidMonth = e.Month
-		m, pay := hotspots.Maintenance(max(e.Scale, 1)), 0
-		moved := ""
-		if a := e.Active; a != nil {
-			a.MonthsPaid++
-			pay = a.Terms.ContractMonthPay(a.MonthsPaid, a.Travel, a.Months, a.Scale)
-			if a.Travel > 0 && a.MonthsPaid <= a.Travel+1 { // under way: 4 jumps a month, arriving as the contract's own months begin
-				if at := travelPosition(*a); at != "" && at != e.System {
-					e.System = at
-					if at == a.Destination {
-						moved = " Arrived at " + c.SystemLabel(at) + "."
-					} else {
-						moved = " Jumped on to " + c.SystemLabel(at) + "."
-					}
-				}
+		n := 1
+		if travel { // the whole trip at once: every travel month left, to the one it arrives in
+			a := e.Active
+			if a == nil || !a.Travelling() {
+				return contractConflict("The command isn't travelling.")
 			}
+			n = a.Travel - a.MonthsPaid + 1
 		}
-		penalty := 0
-		if e.Debt > 0 {
-			penalty = hotspots.DebtPenalty(e.DebtSince, e.Month)
+		for range n {
+			line, sp := advanceMonth(c, e)
+			lines = append(lines, logged{line, sp})
 		}
-		was := e.Warchest
-		note := settle(e, e.Month, m, pay)
-		if penalty != 0 {
-			e.Reputation += penalty
-			note += fmt.Sprintf(" %s in Warchest Debt: Reputation %d.", monthsText(e.Month-e.DebtSince), penalty)
-		}
-		line, sp = monthText(e.Month, e.Active, m, pay)+moved+note, e.Warchest-was
 		return nil
 	})
 	if !ok {
 		return
 	}
-	s.logHistory(r, pt.ID, c.Key, storage.HistoryContract, sp, line)
+	for _, l := range lines {
+		s.logHistory(r, pt.ID, c.Key, storage.HistoryContract, l.sp, l.line)
+	}
 	s.recordCheckpoint(r.Context(), pt.ID, c.Key, content.MonthLabel(e.Month))
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// advanceMonth moves a command on a month: that month's maintenance, what the contract pays for it, the trip's next 4 jumps while it travels (arriving as the
+// contract's own months begin), and Warchest Debt's Reputation cost. It answers the month's history line and what it did to the warchest.
+func advanceMonth(c *content.Campaign, e *storage.HotSpotsEdit) (string, int) {
+	e.Month++
+	e.PaidMonth = e.Month
+	m, pay := hotspots.Maintenance(max(e.Scale, 1)), 0
+	moved := ""
+	if a := e.Active; a != nil {
+		a.MonthsPaid++
+		pay = a.Terms.ContractMonthPay(a.MonthsPaid, a.Travel, a.Months, a.Scale)
+		if a.Travel > 0 && a.MonthsPaid <= a.Travel+1 { // under way: 4 jumps a month, arriving as the contract's own months begin
+			if at := travelPosition(*a); at != "" && at != e.System {
+				e.System = at
+				if at == a.Destination {
+					moved = " Arrived at " + c.SystemLabel(at) + "."
+				} else {
+					moved = " Jumped on to " + c.SystemLabel(at) + "."
+				}
+			}
+		}
+	}
+	penalty := 0
+	if e.Debt > 0 {
+		penalty = hotspots.DebtPenalty(e.DebtSince, e.Month)
+	}
+	was := e.Warchest
+	note := settle(e, e.Month, m, pay)
+	if penalty != 0 {
+		e.Reputation += penalty
+		note += fmt.Sprintf(" %s in Warchest Debt: Reputation %d.", monthsText(e.Month-e.DebtSince), penalty)
+	}
+	return monthText(e.Month, e.Active, m, pay) + moved + note, e.Warchest - was
 }
 
 // endContract is POST /api/hotspots/contract/end: outcome victory (+1 Reputation), completed (no victory) or broken (−3 Reputation; escape=1 for the escape
@@ -576,6 +600,8 @@ type hotSpotsView struct {
 	Month     string `json:"month"`
 	NextMonth string `json:"nextMonth"`
 	// Debt is the command's Warchest Debt (0 for none), owed since DebtSince for DebtMonths; at DebtLimit months it costs Reputation.
+	// Trip is the rest of a contract's travel, month by month, to the month the command arrives in (Travel, all at once); none when it isn't travelling.
+	Trip        []tripMonth     `json:"trip,omitempty"`
 	Debt        int             `json:"debt"`
 	DebtSince   string          `json:"debtSince,omitempty"`
 	DebtMonths  int             `json:"debtMonths"`
@@ -654,6 +680,9 @@ func (p Page) ContractsJSON() string {
 		if ct.Active() {
 			cv := viewContract(p.Campaign, ct, v.System)
 			v.Active = &cv
+			if ct.Travelling() {
+				v.Trip = tripMonths(p.Campaign, ct, month)
+			}
 		} else {
 			v.Past = append(v.Past, viewContract(p.Campaign, ct, v.System))
 		}
@@ -663,4 +692,21 @@ func (p Page) ContractsJSON() string {
 	}
 	b, _ := json.Marshal(v)
 	return string(b)
+}
+
+// tripMonth is a month of a contract's travel, as the Travel dialog lists it: its label and where it takes the command.
+type tripMonth struct {
+	Month string `json:"month"`
+	At    string `json:"at"`
+}
+
+// tripMonths are the months left of a contract's travel, the month the command is in being paid: each with where 4 more jumps take it, the last arriving.
+func tripMonths(c *content.Campaign, ct storage.Contract, month int) []tripMonth {
+	var out []tripMonth
+	for i := ct.MonthsPaid + 1; i <= ct.Travel+1; i++ {
+		ct.MonthsPaid = i
+		at := travelPosition(ct)
+		out = append(out, tripMonth{Month: content.MonthLabel(month + len(out) + 1), At: c.SystemLabel(at)})
+	}
+	return out
 }

@@ -345,13 +345,14 @@ test('charges the jumps to the contract\'s system for a command that tracks jump
   await expect(box.locator('#contract-active .contract-travelling')).toContainText('Travelling: month 1 of ' + travel);
   await expect(page.locator('#starmap-inline-title')).toHaveText('En route to Le Blanc');
   await expect(page.locator('#starmap')).toHaveAttribute('data-jumps', String(n));
-  for (let i = 1; i <= travel; i++) {
-    await box.locator('#contract-next').filter({ hasText: 'Travel' }).click();
-    const confirm = page.locator('dialog.confirm-dialog');
-    await expect(confirm.locator('#confirm-title')).toHaveText(/^Travel on to /);
-    await confirm.getByRole('button', { name: 'Travel' }).click();
-    await expect(confirm).toHaveCount(0);
-  }
+  // Travel is the whole trip at once: each month's pay and maintenance listed, then the totals.
+  await box.locator('#contract-next').filter({ hasText: 'Travel' }).click();
+  const confirm = page.locator('dialog.confirm-dialog');
+  await expect(confirm.locator('#confirm-title')).toHaveText('Travel to Le Blanc?');
+  await expect(confirm).toContainText('May 3151: arrives at Le Blanc');
+  await expect(confirm).toContainText('−500 SP');
+  await confirm.getByRole('button', { name: 'Travel' }).click();
+  await expect(confirm).toHaveCount(0);
   await expect(page.locator('#starmap-inline-title')).toHaveText('Location: Le Blanc');
   await expect(box.locator('#contract-active .contract-trip')).toHaveText('On Le Blanc (from Tybalt, ' + n + ' jumps)');
   await expect(box.locator('#contract-next')).toHaveText('Next month');

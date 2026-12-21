@@ -293,17 +293,17 @@ func TestHotSpotsContractJumps(t *testing.T) {
 	if page := html.UnescapeString(body(t, srv, "/classic/hotspots/1/", cookie)); !strings.Contains(page, `<h2 id="starmap-inline-title">En route to Le Blanc</h2>`) || !strings.Contains(page, `data-here="Tybalt"`) || !strings.Contains(page, `data-to="Le Blanc"`) {
 		t.Error("the force page's map doesn't show the command under way")
 	}
-	for i := 1; i <= travel; i++ {
-		if code, msg := send("/api/hotspots/month/next", url.Values{"campaign": {"hotspots"}}); code != http.StatusNoContent {
-			t.Fatalf("travel: %d %q", code, msg)
-		}
-		want := "Le Blanc"
-		if i < travel {
-			want = route.Path[4*i]
-		}
-		if run, _, _ := store.Run(ctx, pt, "hotspots"); run.System != want {
-			t.Errorf("after %d months of travel: at %q, want %q", i, run.System, want)
-		}
+	if !strings.Contains(html.UnescapeString(body(t, srv, "/classic/hotspots/1/", cookie)), `"trip":[{"month":"May 3151","at":"Le Blanc"}]`) {
+		t.Error("the contract section lacks the trip's months")
+	}
+	if code, _ := send("/api/hotspots/month/next", url.Values{"campaign": {"hotspots"}, "travel": {"1"}}); code != http.StatusNoContent {
+		t.Fatalf("travel: %d", code)
+	}
+	if run, _, _ := store.Run(ctx, pt, "hotspots"); run.System != "Le Blanc" || run.Month != 3151*12+4 {
+		t.Errorf("after travelling: at %q in %d, want Le Blanc in May 3151", run.System, run.Month)
+	}
+	if code, msg := send("/api/hotspots/month/next", url.Values{"campaign": {"hotspots"}, "travel": {"1"}}); code != http.StatusConflict || msg != "The command isn't travelling." {
+		t.Errorf("travelling when arrived: %d %q", code, msg)
 	}
 	run, _, _ = store.Run(ctx, pt, "hotspots")
 	held := run.Warchest // the contract's first own month: Base Pay 100% and maintenance cancel out

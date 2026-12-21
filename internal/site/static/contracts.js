@@ -122,7 +122,8 @@
     var acts = el('p', 'contract-actions');
     if (a) {
       box.appendChild(activeCard(a));
-      var next = button(a.monthsPaid <= a.travel ? 'Travel' : 'Next month', 'button', nextMonth); // under way, a month is a month of travel
+      var under = data.trip && data.trip.length; // under way: the button is the whole trip
+      var next = button(under ? 'Travel' : 'Next month', 'button', under ? travelAll : nextMonth);
       next.id = 'contract-next';
       if (a.monthsPaid >= a.travel + a.months) { next.disabled = true; next.title = a.name + '’s ' + months(a.months) + ' are over: end the contract first.'; }
       acts.appendChild(next);
@@ -342,6 +343,32 @@
   }
 
   // --- Next month ---
+  // Travel: the rest of the trip at once, each month's maintenance and pay listed, then the totals; the last month arrives, and the contract begins.
+  function travelAll() {
+    var a = data.active, items = [], w = data.warchest, d = data.debt, gained = 0, spent = 0, penalties = 0, dm = data.debtMonths;
+    data.trip.forEach(function (t, k) {
+      var i = a.monthsPaid + 1 + k, pay = monthPay(i, a.travel, a.months, a.basePay, a.travelPay), last = k === data.trip.length - 1;
+      items.push({ label: t.month + (last ? ': arrives at ' : ': jumps to ') + t.at, value: (pay ? sp(pay) : 'no pay') + ', ' + sp(-data.maintenance) });
+      if (d) { dm++; if (dm % data.debtLimit === 0) penalties++; } // as the server: a month further into debt, each 6th costing 1 Reputation
+      var after = settle(w, d, pay, data.maintenance);
+      if (!d || !after.debt) dm = 0; // out of debt, or newly into it this month
+      w = after.warchest; d = after.debt; gained += pay; spent += data.maintenance;
+    });
+    if (data.trip.length > 1) { // the totals, when there's more than the one month to add up
+      items.push({ label: 'Pay, ' + months(data.trip.length), value: sp(gained) });
+      items.push({ label: 'Maintenance, ' + months(data.trip.length), value: sp(-spent) });
+    }
+    items.push({ label: 'Warchest', value: commas(data.warchest) + ' → ' + commas(w) + ' SP' });
+    if (data.debt || d) items.push({ label: 'Warchest Debt', value: commas(data.debt) + ' → ' + commas(d) + ' SP' });
+    if (penalties) items.push({ label: 'Months in debt', value: 'Reputation −' + penalties });
+    Confirm.ask({
+      title: 'Travel to ' + a.destination + '?',
+      message: 'The command jumps to ' + a.destination + ' over ' + months(data.trip.length) + ', arriving in ' + data.trip[data.trip.length - 1].month + ', when ' + a.name + ' begins.',
+      items: items, confirmLabel: 'Travel', busyLabel: 'Travelling',
+      action: function () { return post('/api/hotspots/month/next', form({ travel: '1' })).then(function (msg) { if (!msg) window.location.reload(); return msg; }); }
+    });
+  }
+
   function nextMonth() {
     var a = data.active, items = [], pay = 0;
     if (a) {
@@ -354,12 +381,10 @@
     items.push({ label: 'Warchest', value: commas(data.warchest) + ' → ' + commas(after.warchest) + ' SP' });
     if (data.debt || after.debt) items.push({ label: 'Warchest Debt', value: commas(data.debt) + ' → ' + commas(after.debt) + ' SP' });
     if (data.debt && after.debt && (data.debtMonths + 1) % data.debtLimit === 0) items.push({ label: 'In debt ' + months(data.debtMonths + 1), value: 'Reputation −1' });
-    var under = a && a.monthsPaid <= a.travel; // the month ending is a month of travel
     Confirm.ask({
-      title: under ? 'Travel on to ' + data.nextMonth + '?' : 'Move on to ' + data.nextMonth + '?',
-      message: under ? (a.monthsPaid === a.travel ? 'The command arrives at ' + a.destination + ', and ' + a.name + ' begins.' : 'The command jumps on toward ' + a.destination + '.') + ' The month’s maintenance is paid.' :
-        a ? 'The month’s maintenance is paid and what ' + a.name + ' pays collected.' : 'Without a contract the command pays its maintenance and collects nothing.',
-      items: items, confirmLabel: under ? 'Travel' : 'Next month', busyLabel: under ? 'Travelling' : 'Paying',
+      title: 'Move on to ' + data.nextMonth + '?',
+      message: a ? 'The month’s maintenance is paid and what ' + a.name + ' pays collected.' : 'Without a contract the command pays its maintenance and collects nothing.',
+      items: items, confirmLabel: 'Next month', busyLabel: 'Paying',
       action: function () { return post('/api/hotspots/month/next', '').then(function (msg) { if (!msg) window.location.reload(); return msg; }); }
     });
   }
