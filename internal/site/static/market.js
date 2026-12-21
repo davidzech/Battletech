@@ -71,13 +71,16 @@
       list.appendChild(built);
     });
     body.appendChild(list);
-    body.appendChild(el('p', 'muted market-warchest', 'Warchest ' + commas(warchest) + ' SP. What is for sale changes each month, and where the command is.'));
     f.appendChild(body);
     var acts = el('div', 'wizard-actions');
     var close = el('button', 'button', 'Close');
     close.type = 'button';
     close.addEventListener('click', function () { dlg.close(); });
     acts.appendChild(close);
+    var purse = el('span', 'market-warchest'); // the warchest, at the right of the actions
+    purse.appendChild(el('span', null, 'Warchest'));
+    purse.appendChild(el('b', null, commas(warchest) + ' SP'));
+    acts.appendChild(purse);
     f.appendChild(acts);
     dlg.appendChild(f);
     dlg.addEventListener('close', function () { dlg.remove(); });
