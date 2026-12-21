@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -442,6 +443,11 @@ func (s *Server) nextMonth(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, l := range lines {
 		s.logHistory(r, pt.ID, c.Key, storage.HistoryContract, l.sp, l.line)
+	}
+	if line, err := s.recoverScrap(r, pt, c, e.Month); err != nil {
+		log.Printf("recover a scrapyard wreck: %v", err)
+	} else if line != "" {
+		s.logHistory(r, pt.ID, c.Key, storage.HistoryHangar, 0, line)
 	}
 	s.recordCheckpoint(r.Context(), pt.ID, c.Key, content.MonthLabel(e.Month))
 	w.WriteHeader(http.StatusNoContent)

@@ -82,6 +82,8 @@ type MarketBuy struct {
 	Place  string
 	Offers []int
 	Limit  int // how many of the place's offers may be bought in all (a list to choose from); 0 for each once
+	// Scrap makes it the month's Scrapyard wreck instead (Month its month; the others unused): bought once a month, recorded in campaign_runs.scrapyard.
+	Scrap *ScrapBuy
 }
 
 // MarketState is what a command has bought from its market (campaign_runs.market, JSON; ” for nothing): the offers of a month at a place.
@@ -138,7 +140,11 @@ func (s *Store) editHangar(ctx context.Context, playthroughID, campaign string, 
 	if warchest+sp < 0 {
 		return warchest, ErrInsufficientFunds
 	}
-	if buy != nil {
+	if buy != nil && buy.Scrap != nil {
+		if err := s.buyScrap(ctx, tx, playthroughID, campaign, buy.Month, *buy.Scrap); err != nil {
+			return warchest, err
+		}
+	} else if buy != nil {
 		var raw string
 		if err := tx.QueryRowContext(ctx, s.q(`SELECT market FROM campaign_runs WHERE playthrough_id = ? AND campaign = ?`), playthroughID, campaign).Scan(&raw); err != nil {
 			return warchest, err

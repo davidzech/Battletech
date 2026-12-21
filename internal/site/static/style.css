@@ -2681,8 +2681,10 @@ main.full { max-width: none; padding: 0; }
 .market-dialog { width: min(46rem, 94vw); }
 .market-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
 .market-month { color: var(--muted); font-size: 0.85rem; letter-spacing: 0.08em; text-transform: uppercase; }
-.market-where { margin: 0.25rem 0 0; }
-.market-roll { margin: 0.25rem 0 0.75rem; font-size: 0.9rem; }
+.market-where, .scrap-where { margin: 0.25rem 0 0; }
+.market-roll, .scrap-roll { margin: 0.25rem 0 0.75rem; font-size: 0.9rem; }
+.market-scrap { margin-top: 1rem; padding-top: 0.75rem; border-top: 1px solid var(--line); }
+.scrap-note { margin: 0.5rem 0 0; font-size: 0.9rem; }
 .market-list .market-bought { opacity: 0.55; }
 .market-dialog .wizard-actions { margin-top: 1.25rem; display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; justify-content: flex-start; }
 .market-warchest { margin-left: auto; display: flex; align-items: baseline; gap: 0.5rem; }

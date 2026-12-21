@@ -62,7 +62,8 @@ type marketView struct {
 	Rolls  []int         `json:"rolls,omitempty"` // its thresholds
 	Pick   int           `json:"pick,omitempty"`  // how many may be bought from a list (0: each offer once)
 	Offers []marketOffer `json:"offers"`
-	None   string        `json:"none,omitempty"` // why nothing is for sale
+	None   string        `json:"none,omitempty"`  // why nothing is for sale
+	Scrap  *scrapView    `json:"scrap,omitempty"` // the Scrapyard's wreck, every month anywhere
 }
 
 type marketOffer struct {
@@ -74,6 +75,8 @@ type marketOffer struct {
 // marketOffers rolls a command's market for a month: its place's key, its view and the units for sale by offer.
 func marketOffers(c *content.Campaign, playthroughID, system string, month int, st storage.HotSpotsState) (string, marketView, []string) {
 	v := marketView{Month: content.MonthLabel(month), Offers: []marketOffer{}}
+	_, sv := scrapOffer(playthroughID, c, month, st.Scrap)
+	v.Scrap = &sv
 	place, label, mk, scale, why, ok := commandMarket(c, system, month, st)
 	if !ok && why == "" { // between contracts: the hall's, if it is at one with a market then
 		if mk, ok = c.MarketAt(system, month); ok {

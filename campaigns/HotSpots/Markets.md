@@ -12,7 +12,7 @@
 #
 # Left out for now: markets rolled after each track (Achernar, Apostica, Chahar, Melcher's black market, New Ivaarsen, Xhosa VII), those that aren't a monthly
 # roll (Alta Vista's Ravens' limited list, Alyina's factory 'Mech and Sea Fox merchant with no table, Mkuranga's vehicles, Summit, Wotan's scrappers), Melcher's
-# Cattle Rustling replacements (one roll per 'Mech lost, after the contract), the Scrapyard, and vehicles and battle armor (not yet units of a force). A random contract has no market of its own in the books.
+# Cattle Rustling replacements (one roll per 'Mech lost, after the contract) and vehicles and battle armor (not yet units of a force). A random contract has no market of its own in the books. The Scrapyard's tables are in Go (internal/hotspots/scrapyard.go).
 tables:
   - id: sea_fox
     name: Clan Sea Fox Purchase Options

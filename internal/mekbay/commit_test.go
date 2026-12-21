@@ -279,3 +279,46 @@ func TestAddSalvage(t *testing.T) {
 		t.Error("a design not in the catalog")
 	}
 }
+
+// A scrapyard wreck arrives crippled, or destroyed, in a hangar of either version.
+func TestWreckUnit(t *testing.T) {
+	for _, destroyed := range []bool{false, true} {
+		for _, v2 := range []bool{false, true} {
+			hangar := hangarWith(unitMap("a1", "BMLoki_Prime", nil))
+			if v2 {
+				if err := upgradeInPlace(hangar); err != nil {
+					t.Fatal(err)
+				}
+			}
+			row, err := WreckUnit("BMAtlas_AS7K", destroyed)
+			if err != nil {
+				t.Fatal(err)
+			}
+			id, err := AddSalvage(hangar, row, time.Now())
+			if err != nil {
+				t.Fatal(err)
+			}
+			data, _ := json.Marshal(hangar)
+			h, err := ParseForce(data)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, u := range h.Units {
+				if u.ID != id {
+					continue
+				}
+				cond, _ := ConditionOf(u, 100, "Fusion")
+				want := CondCrippled
+				if destroyed {
+					want = CondDestroyed
+				}
+				if cond != want {
+					t.Errorf("destroyed %v, version 2 %v: %s", destroyed, v2, cond)
+				}
+			}
+		}
+	}
+	if _, err := WreckUnit("BMNoSuchMech", false); err == nil {
+		t.Error("a design not in the catalog")
+	}
+}

@@ -464,6 +464,31 @@ test('buys from the month\'s market', async ({ page }) => {
   await expect(page.locator('#purchase-dialog')).toBeHidden(); // the free search isn't a Hot Spots command's
 });
 
+// Below the market, the Scrapyard's wreck of the month, anywhere: its rolls, its condition and its price (half its BV); bought once a month.
+test('buys the month\'s Scrapyard wreck', async ({ page }) => {
+  await newAccount(page, 'Arthur');
+  const start = await page.request.post('/api/campaign/start', { form: {
+    campaign: 'hotspots', force_name: 'Henshin Tigers', command: 'veteran', region: 'Draconis Reach', system: 'Tybalt', faction: 'Mercenary', unit: 'BMKoshi_E', players: '1',
+    pilot0_name: 'Aiko', pilot0_gunnery: '1000', pilot1_name: 'Damon', pilot1_gunnery: '1000', pilot2_name: 'Kenji', pilot2_gunnery: '1000', pilot3_name: 'Mira', pilot3_gunnery: '1000',
+  } });
+  expect(start.ok()).toBeTruthy();
+  await page.goto('/classic/hotspots/1/');
+  await page.locator('#market-open').click();
+  const scrap = page.locator('dialog.market-dialog #market-scrap');
+  await expect(scrap.locator('.scrap-where')).toHaveText('Scrapyard · one wreck a month, anywhere, at half its BV');
+  await expect(scrap.locator('.scrap-roll')).toContainText(/^Rolled \d+ \((Light|Medium|Heavy|Assault)\), \d+ on its table and \d+ for its condition on 2D6\. Hot Spots: Draconis Reach, pp\. 32 and 177\.$/);
+  const row = scrap.locator('.mech-row');
+  await expect(row.locator('.mr-badge')).toHaveText(/^[\d,]+ SP$/);
+  await row.getByRole('button', { name: 'Buy' }).click();
+  const confirm = page.locator('dialog.confirm-dialog');
+  await expect(confirm.locator('#confirm-title')).toHaveText(/^Buy the .+ wreck\?$/);
+  await confirm.getByRole('button', { name: 'Buy' }).click();
+  await page.waitForLoadState('load');
+  await page.locator('#market-open').click();
+  await expect(page.locator('dialog.market-dialog #market-scrap .mr-badge')).toHaveText('Bought');
+  await expect(page.locator('dialog.market-dialog #market-scrap').getByRole('button', { name: 'Buy' })).toHaveCount(0);
+});
+
 test('prepares, fights and completes a track', async ({ page }) => {
   await newAccount(page, 'Arthur');
   const start = await page.request.post('/api/campaign/start', { form: {

@@ -393,3 +393,17 @@ func ForceUnits(force map[string]any, instance string) map[string]map[string]any
 	}
 	return out
 }
+
+// WreckUnit is a wreck of a design as a unit row of another force (version 1), for AddSalvage: both side torsos' internal structure gone, so it is crippled
+// (two destroyed torsos), and with destroyed true MekBay's destroyed flag besides. A Hot Spots command's scrapyard 'Mechs arrive so.
+func WreckUnit(design string, destroyed bool) (map[string]any, error) {
+	u, ok := catalog.ByName(design)
+	if !ok {
+		return nil, fmt.Errorf("%s isn't in the catalog", design)
+	}
+	locs := map[string]any{}
+	for _, l := range []string{"LT", "RT"} {
+		locs[l] = map[string]any{"armor": float64(0), "internal": float64(maxStructure(l, u.Tons))}
+	}
+	return map[string]any{"id": NewID(), "unit": design, "state": map[string]any{"modified": true, "destroyed": destroyed, "locations": locs}}, nil
+}
