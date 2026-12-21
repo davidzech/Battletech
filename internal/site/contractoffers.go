@@ -40,7 +40,7 @@ type offerView struct {
 	Planet      string          `json:"planet,omitempty"`
 	Terrain     string          `json:"terrain,omitempty"`
 	Tracks      string          `json:"tracks,omitempty"`
-	Jumps       *int            `json:"jumps,omitempty"` // from where the command is (Tracking Jumps; a random offer's as rolled)
+	Jumps       *int            `json:"jumps,omitempty"` // from where the command is (or a random offer's as rolled, off the map)
 	Done        string          `json:"done,omitempty"`  // the contract the command took of it, and how it went
 	Contracts   []offerContract `json:"contracts"`
 }
@@ -107,12 +107,12 @@ func doneText(ct *storage.Contract) string {
 	return fmt.Sprintf("%s, %s, %s", ct.Name, how, content.MonthLabel(ct.EndedMonth))
 }
 
-// contractOffers are a command's cards: the hall's random offer first, then the region's hot spots in the books' order.
+// contractOffers are a command's cards: the hall's random offer first, then the region's hot spots in the books' order, each with how many jumps it is from
+// where the command is (whether or not it tracks jumps: without the rule the distance only informs).
 func contractOffers(c *content.Campaign, playthroughID string, run storage.CampaignRun, system string, month int, contracts []storage.Contract) []offerView {
-	tracking := c.TrackingJumps() && run.TrackingJumps
 	m, era := eraAt(month)
 	jumpsTo := func(to string) *int {
-		if !tracking || m == nil || system == "" {
+		if m == nil || system == "" {
 			return nil
 		}
 		if r, ok := m.RouteIn(era, system, to); ok {

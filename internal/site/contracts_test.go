@@ -73,6 +73,10 @@ func TestHotSpotsContractLifeCycle(t *testing.T) {
 	if run := runNow(); run.Warchest != 3000 || run.Scale != 1 || run.Reputation != 1 {
 		t.Fatalf("the command as started: %+v", run)
 	}
+	// The offers say how far each is, though this command doesn't track jumps: Achernar is a jump from Tybalt.
+	if page := html.UnescapeString(body(t, srv, "/classic/hotspots/1/", cookie)); !strings.Contains(page, `"terrain":"Wooded","tracks":"5","jumps":1`) {
+		t.Error("the offers don't say how far they are")
+	}
 	page := body(t, srv, "/classic/hotspots/1/", cookie)
 	if !strings.Contains(page, `id="hotspots-contract"`) || !strings.Contains(page, "/static/contracts.js") || !strings.Contains(page, `&#34;month&#34;:&#34;April 3151&#34;`) {
 		t.Fatalf("the force page's contract section:\n%s", page)
