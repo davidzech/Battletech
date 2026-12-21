@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/davidzech/Battletech/internal/catalog"
@@ -49,13 +50,17 @@ func nameOpForUnits(d *mekbay.ForceDraft) {
 // alliesDraft turns a scenario's allies (Setup.md allies) into one force for the players' side, in one group; a scenario with none gives a draft with no groups.
 func alliesDraft(c *content.Campaign, sc *content.Scenario) (mekbay.ForceDraft, error) {
 	d := mekbay.ForceDraft{Name: operationName(c, sc) + " - Allies"}
-	if len(sc.TrackAllies) > 0 && !sc.Provides() { // a hot spot track's units on the players' side, each group by its name
-		for _, u := range sc.TrackAllies {
+	var track []content.BriefUnit
+	if !sc.Provides() {
+		track = sc.TrackAllies
+	}
+	if track = append(slices.Clip(track), sc.TrackHires...); len(track) > 0 { // a hot spot track's units on the players' side, each group by its name
+		for _, u := range track {
 			if len(d.Groups) == 0 || d.Groups[len(d.Groups)-1].Name != u.Group {
 				d.Groups = append(d.Groups, mekbay.GroupDraft{Name: u.Group})
 			}
 			g := &d.Groups[len(d.Groups)-1]
-			g.Units = append(g.Units, mekbay.UnitDraft{Unit: u.Unit, Gunnery: u.Gunnery, Piloting: u.Piloting})
+			g.Units = append(g.Units, mekbay.UnitDraft{Unit: u.Unit, Gunnery: u.Gunnery, Piloting: u.Piloting, Pilot: u.Pilot, Edge: u.Edge})
 		}
 		return d, nil
 	}

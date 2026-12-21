@@ -41,8 +41,10 @@ type fakeMekBay struct {
 	hangar mekbay.HangarForce // the force every ReadForce answers (unless forces has the instance)
 	err    error              // ReadForce fails with it
 	forces map[string][]byte  // forces by instance, as saved data (the import's tests)
-	gone   map[string]bool    // forces MekBay no longer has: ReadForce answers mekbay.ErrNoForce
-	reads  []string           // the instances ReadForce was asked for
+	// alliesInstance is the allies' force of the latest battle built with one.
+	alliesInstance string
+	gone           map[string]bool // forces MekBay no longer has: ReadForce answers mekbay.ErrNoForce
+	reads          []string        // the instances ReadForce was asked for
 	// battles records Start battle requests; battleErr makes them fail.
 	battles       []mekbay.BattleRequest
 	battleErr     error
@@ -102,6 +104,7 @@ func (f *fakeMekBay) StartBattle(_ context.Context, req mekbay.BattleRequest) (m
 	}
 	if len(req.Allies.Groups) > 0 {
 		res.AlliesInstance = mekbay.NewID()
+		f.alliesInstance = res.AlliesInstance
 	}
 	for range req.Players {
 		res.PlayerInstances = append(res.PlayerInstances, mekbay.NewID())

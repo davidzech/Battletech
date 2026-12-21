@@ -687,6 +687,8 @@ type BriefUnit struct {
 	Group             string
 	Unit              string
 	Gunnery, Piloting int
+	Pilot             string // a temporary hire's name ("" for a brief's units)
+	Edge              int
 }
 
 // CountersFor are the counters asked when track n (from 1) is completed.

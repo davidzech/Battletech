@@ -35,6 +35,8 @@
 <ul class="track-brief-units" id="track-allies">{{range .Ours}}<li>{{.}}</li>{{end}}</ul>{{end}}
 {{if .Theirs}}<p class="track-units-head">Put these in the OpFor&rsquo;s force in MekBay too:</p>
 <ul class="track-brief-units" id="track-theirs">{{range .Theirs}}<li>{{.}}</li>{{end}}</ul>{{end}}
+{{if .Hires}}<p class="track-units-head">Temporary hires: Start {{$.Term}} adds them to your side, each with their own pilot and counted as one of the named pilots. Their BV is off the limit above{{if .HireCap}}, and your own units must come to under {{$.Commas .HireCap}} BV to field them{{end}}:</p>
+<ul class="track-brief-units" id="track-hires">{{range .Hires}}<li>{{.}}</li>{{end}}</ul>{{end}}
 </section>
 {{end}}<section class="panel track-opfor">
 <h2>OpFor</h2>

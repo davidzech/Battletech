@@ -2732,6 +2732,14 @@ main.full { max-width: none; padding: 0; }
 .track-complications .track-note { margin: 0.5rem 0 0; }
 .track-complications .track-units-head { margin: 0.6rem 0 0.2rem; }
 .track-brief-units { margin: 0; padding-left: 1.2rem; }
+/* Temporary hires: Prepare track's boxes, Complete track's step, and keeping one after the contract (hires.go). */
+.track-hires { display: flex; flex-direction: column; gap: 0.4rem; margin: 0.6rem 0 0; }
+.track-hire { align-items: flex-start; }
+ul.track-hires { list-style: none; padding: 0; }
+.track-hire-row { border-left: 3px solid var(--accent, #f2b705); padding: 0.3rem 0 0.3rem 0.6rem; }
+.track-hire-row .outcome-field { margin-top: 0.4rem; }
+.contract-keep { margin: 0.6rem 0; }
+.contract-keep-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin: 0.3rem 0; }
 .market-tracks { margin-top: 1rem; border-top: 1px solid var(--line); padding-top: 0.75rem; }
 .market-tracks-head { margin: 0 0 0.5rem; }
 .market-track { margin-bottom: 0.75rem; }

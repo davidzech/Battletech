@@ -67,6 +67,7 @@ func (s *Server) scenarioFor(ctx context.Context, playthroughID string, c *conte
 	}
 	if ct, ok := contractOf(st, t.Seq); ok {
 		briefScenario(sc, playthroughID, c, ct, st.Tracks, t.Scale)
+		hireScenario(sc, c, ct, t, st.Tracks)
 	}
 	return sc, true
 }
@@ -184,8 +185,25 @@ func (s *Server) planTrack(w http.ResponseWriter, r *http.Request) {
 	for _, v := range hangarViews(h) {
 		bv += v.BV
 	}
+	hires, okHires := pickHires(c, ct, r.PostForm["hire"])
+	if !okHires {
+		http.Error(w, "The contract offers no such temporary hire.", http.StatusBadRequest)
+		return
+	}
+	if len(hires) > hotspots.MaxTrackPilots {
+		http.Error(w, fmt.Sprintf("A track takes at most %d named pilots, temporary hires among them.", hotspots.MaxTrackPilots), http.StatusBadRequest)
+		return
+	}
+	hireIDs, hireBVs, hireNames := []string{}, 0, []string{}
+	for _, x := range hires {
+		hireIDs, hireBVs, hireNames = append(hireIDs, x.ID), hireBVs+hireBV(x), append(hireNames, x.Name)
+	}
+	if hireBVs >= hotspots.TrackBV(scale) {
+		http.Error(w, "The temporary hires alone fill the track's BV.", http.StatusBadRequest)
+		return
+	}
 	t, err := s.store.PlanTrack(ctx, pt.ID, c.Key, storage.Track{Seq: ct.Seq, Month: run.Month, Name: name, Kind: kind, Role: role, Scale: scale,
-		OpFor: string(data), OpForName: h.Name, OpForBV: bv})
+		OpFor: string(data), OpForName: h.Name, OpForBV: bv, Hires: hireIDs})
 	switch {
 	case errors.Is(err, storage.ErrTrackPlanned):
 		http.Error(w, "Another track is prepared: fight or cancel it first.", http.StatusConflict)
@@ -199,7 +217,11 @@ func (s *Server) planTrack(w http.ResponseWriter, r *http.Request) {
 	if role != "" {
 		line += ", " + role
 	}
-	line += fmt.Sprintf(", Scale %d) of %s against %s, %s BV.", scale, ct.Name, h.Name, format.Commas(bv))
+	line += fmt.Sprintf(", Scale %d) of %s against %s, %s BV", scale, ct.Name, h.Name, format.Commas(bv))
+	if len(hireNames) > 0 {
+		line += ", with " + strings.Join(hireNames, ", ") + " hired for it"
+	}
+	line += "."
 	s.logHistory(r, pt.ID, c.Key, storage.HistoryContract, 0, line)
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]string{"url": c.Base + storage.TrackID(t.Seq, t.Num) + "/"})
@@ -270,6 +292,8 @@ type trackPilotView struct {
 
 // trackReport is what Complete track needs: the track, the combat pay by outcome, who took part, both sides' units, and the contract's salvage and support.
 type trackReport struct {
+	// Hires are the track's temporary hires as they came out of it (hires.go).
+	Hires     []trackHireView        `json:"hires,omitempty"`
 	Track     string                 `json:"track"`
 	Label     string                 `json:"label"`
 	Kind      string                 `json:"kind"`
@@ -389,6 +413,15 @@ func (s *Server) readTrackBattle(w http.ResponseWriter, r *http.Request, pt stor
 	for _, v := range battleViews(opforHF) {
 		rep.OpFor = append(rep.OpFor, unitOf(v))
 	}
+	var allies *mekbay.HangarForce
+	for i, f := range status.Forces {
+		if op.AlliesInstance != "" && f.InstanceID == op.AlliesInstance {
+			allies = &status.Forces[i].Force
+		}
+	}
+	if hires := trackHires(c, ct, t); len(hires) > 0 {
+		rep.Hires = hireReports(hires, allies, support)
+	}
 	present := map[string]bool{}
 	dead := map[string]bool{}
 	for _, f := range status.Forces {
@@ -476,6 +509,8 @@ type trackResult struct {
 	Support    int                `json:"support"`        // Battle/X% for units truly destroyed
 	Bonus      int                `json:"bonus"`
 	Warchest   int                `json:"warchest"` // what the command took in, all told
+	// Hires are what the track's temporary hires were owed (hires.go), all of it charged.
+	Hires []trackHireResult `json:"hires,omitempty"`
 	// Counters are the hot spot brief's counts the track recorded (components pirated, defectors lost, a duel's VP and class), by id.
 	Counters map[string]int `json:"counters,omitempty"`
 }
@@ -487,6 +522,18 @@ type trackPilotResult struct {
 	MVP     bool   `json:"mvp,omitempty"`
 	Wounded bool   `json:"wounded,omitempty"`
 	KIA     bool   `json:"kia,omitempty"`
+}
+
+// trackHireResult is a temporary hire's part in a completed track: the units they destroyed, what the command paid them and for them, and whether the
+// track was successful with them (End contract may then keep them).
+type trackHireResult struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Kills   int    `json:"kills,omitempty"`
+	Owed    int    `json:"owed"`
+	Killed  bool   `json:"killed,omitempty"`
+	Lost    bool   `json:"lost,omitempty"` // their unit truly destroyed or removed
+	Success bool   `json:"success,omitempty"`
 }
 
 // trackLostUnit is a unit of the command the other side salvaged: gone from the hangar, its saved row kept for its ransom.
@@ -617,6 +664,21 @@ func (s *Server) completeTrack(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	res.Warchest = gain
+	owe := 0
+	for _, hv := range rep.Hires {
+		kills, _ := strconv.Atoi(strings.TrimSpace(r.PostFormValue("hire_kills_" + hv.ID)))
+		if kills < 0 || kills > 99 {
+			http.Error(w, "A hire's units destroyed are 0 or more.", http.StatusBadRequest)
+			return
+		}
+		if hv.KillPay == 0 {
+			kills = 0
+		}
+		o := hireOwed(hv, result, kills)
+		owe += o
+		res.Hires = append(res.Hires, trackHireResult{ID: hv.ID, Name: hv.Name, Kills: kills, Owed: o, Killed: hv.Killed,
+			Lost: hv.Missing || hv.Condition == string(mekbay.CondTruly), Success: won})
+	}
 	missingIDs, _ := missingUnits(tb.op.Deployed, func(id string) bool {
 		return !slices.ContainsFunc(rep.Ours, func(u trackUnit) bool { return u.ID == id && u.Missing })
 	})
@@ -648,7 +710,7 @@ func (s *Server) completeTrack(w http.ResponseWriter, r *http.Request) {
 		return 0, nil
 	}
 	// The result is read after the write-back has run, so the lost units' rows are in it.
-	done := storage.TrackDone{ID: id, Pilots: donePilots, Gain: gain, Spend: spend, Credit: credit, WriteBack: writeBack, Result: func() string {
+	done := storage.TrackDone{ID: id, Pilots: donePilots, Gain: gain, Spend: spend, Credit: credit, Owe: owe, WriteBack: writeBack, Result: func() string {
 		b, _ := json.Marshal(res)
 		return string(b)
 	}}
@@ -750,6 +812,16 @@ func trackHistory(c *content.Campaign, tb *trackBattle, res trackResult, l stora
 	if res.Bonus > 0 {
 		fmt.Fprintf(&b, " Bonus pay: %s SP.", format.Commas(res.Bonus))
 	}
+	for _, h := range res.Hires {
+		fmt.Fprintf(&b, " Temporary hire %s: −%s SP", h.Name, format.Commas(h.Owed))
+		switch {
+		case h.Killed:
+			b.WriteString(", killed")
+		case h.Lost:
+			b.WriteString(", their unit lost and replaced")
+		}
+		b.WriteString(".")
+	}
 	if len(tb.missing) > 0 {
 		fmt.Fprintf(&b, " Removed from the battle in MekBay, so destroyed: %s.", strings.Join(tb.missing, ", "))
 	}
@@ -777,6 +849,9 @@ type trackPageView struct {
 	Note         string
 	Provided     bool
 	Ours, Theirs []string
+	// Hires are its temporary hires, and HireCap the BV the command's own units must stay under to field them (0 for none).
+	Hires   []string
+	HireCap int
 }
 
 // trackPage serves a track's page (/classic/<campaign>/<force>/track-<seq>-<num>/).
@@ -802,12 +877,16 @@ func (s *Server) trackPage(w http.ResponseWriter, r *http.Request, c *content.Ca
 	sc := trackScenario(c, t)
 	if t.Status == storage.TrackPlanned {
 		briefScenario(sc, playthroughID(seed), c, ct, st.Tracks, t.Scale)
+		hireScenario(sc, c, ct, t, st.Tracks)
 	}
-	v := &trackPageView{Track: t, Contract: ct, BVLimit: sc.BVLimit, UnitLimit: sc.UnitLimit, MaxPilots: hotspots.MaxTrackPilots, Cadre: isCadre(ct),
+	v := &trackPageView{Track: t, Contract: ct, BVLimit: sc.BVLimit, UnitLimit: sc.UnitLimit, MaxPilots: trackPilots(sc), HireCap: sc.HireCap, Cadre: isCadre(ct),
 		Command: ct.Terms.Label(hotspots.Command), Note: sc.TrackNote, Provided: sc.Provides(), Ours: briefUnitLines(sc.TrackAllies), Theirs: briefUnitLines(sc.TrackOpFor)}
 	if sc.Provides() && t.Status == storage.TrackPlanned { // the provided units are named by the brief, not the allies
 		ours, _, _ := briefUnits(c, ct, st.Tracks, t.Scale)
 		v.Ours = briefUnitLines(ours)
+	}
+	for _, h := range trackHires(c, ct, t) {
+		v.Hires = append(v.Hires, hireLine(h))
 	}
 	if h, _, ok := c.HotSpotContractByID(ct.Offer); ok {
 		if roll, note, has := h.ComplicationsFor(v.Command); has {

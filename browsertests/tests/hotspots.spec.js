@@ -683,3 +683,73 @@ test('defers a pirate\'s maintenance', async ({ page }) => {
   await confirm.getByRole('button', { name: 'Next month' }).click();
   await expect(box.locator('#contract-active .contract-deferred')).toContainText('500 SP so far');
 });
+
+// A temporary hire: Prepare track offers Achernar's Nondy Pritchard, the track page lists her with the limit less her BV and 3 pilots of your own, Complete
+// track's Temporary hires step bills her pay, repairs and healing, and once the contract ends she can be hired permanently.
+test('fields and keeps a temporary hire', async ({ page }) => {
+  await newAccount(page, 'Arthur');
+  const start = await page.request.post('/api/campaign/start', { form: {
+    campaign: 'hotspots', force_name: 'Cougar Club', command: 'standard', region: 'Draconis Reach', system: 'Tybalt', faction: 'Mercenary', unit: 'BMKoshi_E', players: '1',
+    pilot0_name: 'Aiko', pilot0_gunnery: '90', pilot0_edge_tokens: '60', pilot1_name: 'Damon', pilot1_gunnery: '90', pilot1_edge_tokens: '60',
+  } });
+  expect(start.ok()).toBeTruthy();
+  await setHangar(page, [unit('k1', 'BMKoshi_E')], 'hotspots');
+  const sign = await page.request.post('/api/hotspots/contract/sign', { form: {
+    campaign: 'hotspots', contract: '181999A', scale: '1', agreed_base_pay: '8', agreed_command: '11', agreed_salvage: '7', agreed_support: '6', agreed_transport: '9',
+  } });
+  expect(sign.ok()).toBeTruthy();
+  expect((await page.request.post('/api/hotspots/month/next', { form: { campaign: 'hotspots' } })).ok()).toBeTruthy();
+  await setHangar(page, [unit('o1', 'BMLoki_Prime')]);
+  await page.goto('/classic/hotspots/1/');
+  const box = page.locator('#hotspots-contract');
+  await box.locator('#track-prepare').click();
+  const prep = page.locator('dialog.track-prepare-dialog');
+  const hire = prep.locator('#track-hires-pick .track-hire');
+  await expect(hire).toHaveCount(1);
+  await expect(hire).toContainText('Nondy Pritchard');
+  await expect(hire).toContainText('100 SP a track');
+  await hire.locator('input').check();
+  await prep.locator('#track-opfor').fill('https://mekbay.com/?instance=0b7c1f3e-6d2a-4c11-9a3e-5f1d2c3b4a59');
+  await prep.locator('#track-prepare-go').click();
+  await expect(page).toHaveURL(/\/classic\/hotspots\/1\/track-1-1\/$/);
+  await expect(page.locator('#track-hires li')).toContainText('Nondy Pritchard, Cougar Prime (4/4)');
+  await expect(page.locator('.track-stats')).toContainText('2,155');
+  await expect(page.locator('.track-stats')).toContainText('Up to 3');
+
+  await page.locator('#deploy-open').click();
+  const dlg = page.locator('#deploy-dialog');
+  await dlg.locator('.deploy-pilot', { hasText: 'Aiko' }).click();
+  await dlg.locator('#deploy-list .deploy-unit .deploy-slot').click();
+  await dlg.locator('#deploy-next').click();
+  await dlg.locator('#deploy-go').click();
+  await expect(dlg.locator('#deploy-title')).toHaveText('Track in progress');
+  const ids = await (await page.request.get('/__test/battle-ids')).json();
+  const allies = await (await page.request.get('/__test/allies')).json();
+  await setBattle(page, { Forces: [
+    { InstanceID: 'p1', Alignment: 'friendly', Force: { Name: 'Player 1', Units: [unit(ids[0][0], 'BMKoshi_E', { Pilot: 'Aiko' })] } },
+    { InstanceID: allies, Alignment: 'friendly', Force: { Name: 'Allies', Units: [unit('a1', 'BMCougar_Prime', { Pilot: 'Nondy Pritchard', CrewHits: 1 })] } },
+  ] });
+  await dlg.locator('#outcome-open').click();
+  const done = page.locator('#track-complete');
+  await done.locator('input[name=track-result][value=successful]').check();
+  for (const n of await done.locator('input[name^=counter_]').all()) await n.fill('0');
+  await done.locator('#track-complete-next').click(); // the pilots
+  await done.locator('#track-complete-next').click(); // the hires
+  const row = done.locator('.track-hire-row[data-hire=nondy]');
+  await expect(row).toContainText('1 wound');
+  await expect(row.locator('.track-hire-cost')).toHaveText('130 SP');
+  await done.locator('#track-complete-next').click();
+  await expect(done.locator('.track-review')).toContainText('Temporary hires');
+  await done.locator('#track-complete-go').click();
+  await page.locator('dialog.confirm-dialog').getByRole('button', { name: 'Complete' }).click();
+  await expect(page.locator('#track-result')).toContainText('Successful');
+
+  // The contract ends: Nondy may join for good, at half her Cougar's 1,485 BV.
+  expect((await page.request.post('/api/hotspots/contract/end', { form: { campaign: 'hotspots', outcome: 'completed' } })).ok()).toBeTruthy();
+  await page.goto('/classic/hotspots/1/');
+  const keep = box.locator('#contract-keep .contract-keep-row[data-hire=nondy]');
+  await expect(keep).toContainText('742 SP');
+  await keep.getByRole('button', { name: 'Hire permanently' }).click();
+  await page.locator('dialog.confirm-dialog').getByRole('button', { name: 'Hire' }).click();
+  await expect(box.locator('#contract-keep')).toHaveCount(0);
+});

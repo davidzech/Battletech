@@ -29,6 +29,8 @@ hot_spots:
           A: 'defectors_lost < 2 * scale or (wonOf("A", "Strike") > 0 and wonOf("A", "Retreat") > 0)'
           B: 'not (defectors_lost < 2 * scale or (wonOf("A", "Strike") > 0 and wonOf("A", "Retreat") > 0)) or support_lost >= 5'
         note: "Tybalt wins while a defector tank survives, or by winning both the Strike and the Retreat; the Home Guard otherwise, or by destroying 5 of the support units Tybalt's complications gave it."
+    hires:
+      - {id: nondy, name: Nondy Pritchard, unit: BMCougar_Prime, gunnery: 4, piloting: 4, edge: 2, pay: 100}
     contracts:
       - id: "181999A"
         name: "Objective Raid"
@@ -76,6 +78,9 @@ hot_spots:
           A: 'playedOf("Meeting Engagement") > 0 and wonOf("A", "Meeting Engagement") * 2 >= playedOf("Meeting Engagement")'
           B: 'wonOf("B", "Extraction") > 0'
         note: "Escobar wins by completing half or more of the Meeting Engagements; the Ravens by winning the Extraction."
+    hires:
+      - {id: raven, name: Raven, unit: BMWarCrow_Prime, gunnery: 3, piloting: 3, edge: 2, pay: 200}
+      - {id: roland, name: "Roland D'Isque", unit: BMKintaro_KTO19b, gunnery: 3, piloting: 5, edge: 1, abilities: [marksman], pay: 50}
     contracts:
       - id: "565634A"
         name: "Holding Down the Fort"
@@ -164,6 +169,9 @@ hot_spots:
         - {n: 2, month: 3, track: Strike, attacker: A, when: 'winner[1] == "A"'}
         - {n: 2, month: 3, track: Retreat, attacker: B, when: 'winner[1] != "A"'}
       victory: {rule: final, note: "The side completing the final track wins."}
+    hires:
+      - {id: weeper, name: Weeper, unit: BMLament_LMT2R, gunnery: 4, piloting: 5, edge: 1, pay: 50, per_kill: 50}
+      - {id: kyodai, name: Kyodai, unit: BMHitotsumeKozo_HKZ1F, gunnery: 4, piloting: 3, edge: 3, abilities: [melee_specialist], pay: 50, per_kill: 50, side: A, note: "Draconis Combine aligned commands only."}
     contracts:
       - id: "124704A"
         name: "Operation Sundown"
@@ -212,6 +220,9 @@ hot_spots:
           - {track: Assault, attacker: B, counts: 2}
         last: {track: Bio-Gen Raid, attacker: B, note: "A custom track, without complications."}
       victory: {rule: most, note: "The side with more tracks completed; a tie has no victor."}
+    hires:
+      - {id: steve_kendricks, name: Steve Kendricks, unit: BMFirefly_FFL5A, gunnery: 3, piloting: 3, edge: 3, abilities: [cautious], pay: 50, internal: 50, side: A}
+      - {id: ronin, name: the Ronin, unit: BMSpider_SDR7K, gunnery: 3, piloting: 2, edge: 3, abilities: [jumping_jack], pay: 50, per_kill: 25, side: B}
     contracts:
       - id: "906245A"
         name: "Bio-Gen Retainer"
@@ -249,6 +260,9 @@ hot_spots:
         - {n: 1, month: 2, track: Oxen Intercept, attacker: A, scale: 1, note: "A custom track, fought at the same time as the other: each side splits into two Scale 1 forces, a unit in only one."}
         - {n: 2, month: 2, track: Objective Raid, attacker: A, scale: 1, note: "Modified, fought at the same time as Oxen Intercept."}
       victory: {rule: any, note: "Completing either track wins."}
+    hires:
+      - {id: serge, name: Serge, unit: BMHatchetman_HCT6M, gunnery: 3, piloting: 4, edge: 3, abilities: [speed_demon], pay: 50, internal: 50, side: A}
+      - {id: leena, name: Leena, unit: BMGrandDragon_DRG5K, gunnery: 3, piloting: 4, edge: 4, pay: 75, side: B}
     contracts:
       - id: "867530A"
         name: "Cattle Rustling"
@@ -388,6 +402,8 @@ hot_spots:
         - {n: 3, month: 4, track: Flank, attacker: choice, when: 'not (winner[1] == "A" and winner[2] == "A") and not (winner[1] == "B" and winner[2] == "B")', note: "Each side rolls 2D6; the higher chooses to attack or defend."}
         - {n: 4, month: 5, track: Pursuit, attacker: A, note: "Governor Hale flees in a hover Mobile HQ: Platinum Sands must capture it, not destroy it."}
       victory: {rule: most, note: "The side with more tracks completed; a tie is a draw."}
+    hires:
+      - {id: hawthorne, name: Old Man Hawthorne, unit: BMThunderbolt_TDR12R, gunnery: 4, piloting: 5, edge: 3, pay: 50, per_kill: 50}
     contracts:
       - id: "138910A"
         name: "Platinum Sands Supplemental Security Agreement"
@@ -433,6 +449,8 @@ hot_spots:
           - {track: Meeting Engagement, attacker: A}
           - {}
       victory: {rule: most, streak: 2, tie: both, note: "Two tracks completed in a row win at once; otherwise more tracks completed; a tie with a track each is both's victory."}
+    hires:
+      - {id: philips_wilson, name: Philips Wilson, unit: BMDragonFire_DGR6FC, gunnery: 3, piloting: 3, edge: 4, abilities: [patient], pay: 100, internal: 50, side: B}
     contracts:
       - id: "105070A"
         name: "Sun Prairie Garrison"
@@ -478,6 +496,8 @@ hot_spots:
         - {name: Legion trainees, side: A, tracks: [2], gunnery: 4, piloting: 6, less: trainees_lost, by_scale: [[BMVindicator_VND7L], [BMVindicator_VND7L, BMCicada_CDA4A], [BMVindicator_VND7L, BMCicada_CDA4A, BMCicada_CDA4A]]}
         - {name: Roughriders liaison, side: B, tracks: [2], gunnery: 3, piloting: 3, by_scale: [[BMCaesar_CES5D]]}
       victory: {rule: any, note: "Completing a track wins; both sides can."}
+    hires:
+      - {id: joachim, name: Joachim Vierziger, unit: BMAvatar_AV1OG, gunnery: 1, piloting: 3, edge: 4, abilities: [marksman], pay: 300}
     contracts:
       - id: "312332A"
         name: "Tigress Trainers"
@@ -518,6 +538,9 @@ hot_spots:
         - {n: 3, month: 3, track: Assault, attacker: A, when: 'winner[2] == "A"'}
         - {n: 3, month: 3, track: Strike, attacker: B, when: 'winner[2] != "A"'}
       victory: {rule: final, note: "The side completing the final track wins."}
+    hires:
+      - {id: avery, name: Avery, unit: BMWasp_WSP5A, gunnery: 4, piloting: 5, edge: 2, pay: 50, group: twins, keep: free, note: "The Twins are hired together, 50 SP a track for both. If one is killed, the other runs amok: 200 SP of damage. If both see the contract out they join the command for nothing."}
+      - {id: morgan, name: Morgan, unit: BMStinger_STG6G, gunnery: 4, piloting: 5, edge: 2, group: twins, keep: free}
     contracts:
       - id: "200818A"
         name: "Operation Cold Relief"
@@ -712,6 +735,9 @@ hot_spots:
         - {n: 2, month: 3, track: Breakthrough, attacker: B, when: 'winner[1] == "B"', note: "Only rearming and armor repair since track 1."}
         - {n: 2, month: 3, track: Objective Raid, attacker: B, when: 'winner[1] != "B"', note: "Urban terrain. Only rearming and armor repair since track 1."}
       victory: {rule: any, note: "Each side completing a track may claim victory; both can."}
+    hires:
+      - {id: chege, name: Chege Muthoni, unit: BMTrebuchet_TBT9N, gunnery: 3, piloting: 4, edge: 4, pay: 50, internal: 50, side: A}
+      - {id: eric, name: Eric, unit: BMBaboon_5, gunnery: 3, piloting: 4, edge: 3, pay: 75, side: B}
     contracts:
       - id: "454987A"
         name: "Lone Wolf Retainer"
@@ -754,6 +780,8 @@ hot_spots:
         - {n: 4, month: 2, track: Pursuit, attacker: "loser:3"}
         - {n: 5, month: 3, track: Defend, attacker: "loser:2", note: "AeroBase #1 must be one of the mapsheets; each side guards three unarmed civilian groups."}
       victory: {rule: most, note: "The side completing more of the five tracks wins."}
+    hires:
+      - {id: sand_wyrm, name: Sand Wyrm, unit: BMHatamotoChi_HTM27T, gunnery: 4, piloting: 3, edge: 3, pay: 50, per_kill: 50}
     contracts:
       - id: "103490A"
         name: "Ganshoren—Apostica Raid"
@@ -803,6 +831,8 @@ hot_spots:
           B: 'wonOf("B", "Meeting Engagement") > 0'
           A: 'wonOf("B", "Meeting Engagement") == 0 && wonOf("A", "Pursuit") > 0'
         note: "Tamar wins by completing a Meeting Engagement; failing them all while the Hell's Horses complete a Pursuit, the Hell's Horses win."
+    hires:
+      - {id: edmund_loris, name: Edmund Loris, unit: BMEris_ERS2N, gunnery: 3, piloting: 4, edge: 1, pay: 100, keep: never}
     contracts:
       - id: "204055B"
         name: "Eliminate Koniz Falcons"
@@ -838,6 +868,8 @@ hot_spots:
           - {track: Strike, attacker: B, counts: 3}
         last: {track: Flashpoint, attacker: choice, note: "The book's own track: both sides race for an abandoned vehicle of primed nuclear warheads. Stealing it breaches the contract."}
       victory: {rule: most, note: "The side completing more tracks wins; the contract's tracks end with Flashpoint, the sixth."}
+    hires:
+      - {id: laser_bait, name: Laser Bait, unit: BMHellion_T, gunnery: 3, piloting: 4, edge: 2, pay: 50, per_kill: 50}
     contracts:
       - id: "105837A"
         name: "Chahar Garrison"
@@ -884,6 +916,8 @@ hot_spots:
           - {track: Meeting Engagement, attacker: A}
           - {track: Pushback, attacker: A}
       victory: {rule: most, streak: 2, note: "Two tracks completed in a row win at once; otherwise the side with more tracks completed after month 3."}
+    hires:
+      - {id: angelica, name: Angelica, unit: BMUller_J, gunnery: 2, piloting: 4, edge: 2, pay: 150, note: "Kept on, she may leave to find her Clan: roll 2D6 after each contract, 9+ (one higher each time she stays)."}
     contracts:
       - id: "104691A"
         name: "Esteros Reclamation"
@@ -927,6 +961,8 @@ hot_spots:
           A: 'wonOf("A", "Objective Raid") > 0 && wonOf("A", "Pursuit") + wonOf("A", "Defend") > 0'
           B: 'played >= 2 && !(wonOf("A", "Objective Raid") > 0 && wonOf("A", "Pursuit") + wonOf("A", "Defend") > 0)'
         note: "The mercenaries win by completing the Objective Raid and the Pursuit or the Defend; otherwise the Hell's Horses win."
+    hires:
+      - {id: roberto, name: Roberto, unit: BMHankyu_Prime, gunnery: 4, piloting: 5, edge: 1, pay: 200, per_kill: -50, note: "Kept on, roll 2D6 after each of the next three contracts: on 11+ he starts a feud, and the command lets him or another MechWarrior go with their 'Mech."}
     contracts:
       - id: "950014A"
         name: "Rodeo Raid"
@@ -963,6 +999,9 @@ hot_spots:
           A: '(winner[1] == "A" && winner[2] == "A") || (played >= 5 && winner[5] == "A")'
           B: '(winner[1] == "B" && winner[2] == "B") || (played >= 5 && winner[5] == "B")'
         note: "A side wins by completing both month-3 tracks, or else the final track."
+    hires:
+      - {id: emilijia, name: Emilijia Saric, unit: BMCrossbow_Prime, gunnery: 3, piloting: 4, edge: 3, pay: 25, failure: 25, side: A, note: "Her team's infantry and hover transport, played as her Crossbow while the command has no vehicles or infantry."}
+      - {id: gregor, name: Gregor Ivichikhan, unit: BMGauntlet_GTL1O, gunnery: 3, piloting: 4, edge: 2, pay: 50, internal: 50, side: B}
     contracts:
       - id: "11001156A"
         name: "Blue Martens Covert Operations"
@@ -1048,6 +1087,8 @@ hot_spots:
           - {track: Assault, attacker: choice, note: "Each player rolls 2D6: the higher chooses to attack or defend. The last track's victor may move the die 1 up or down."}
           - {track: Defend, attacker: choice, note: "Each player rolls 2D6: the higher chooses to attack or defend. The last track's victor may move the die 1 up or down."}
       victory: {rule: wins, wins: 4, ends: true, note: "The first side to complete four tracks wins; no more tracks, the pay runs on."}
+    hires:
+      - {id: dhakiya, name: Dhakiya, unit: CVDrillsonHeavyHoverTank_C2, gunnery: 3, piloting: 3, edge: 2, pay: 50, success: 50}
     contracts:
       - id: "5681123A"
         name: "Mbeki Alliance Invasion"
@@ -1087,6 +1128,8 @@ hot_spots:
         - {n: 2, month: 2, track: Pursuit, attacker: A, note: "Four mapsheets end to end. Night fight."}
         - {n: 3, month: 2, track: Meeting Engagement, attacker: A, note: "Fungal Crevasse; the Hell's Horses are veterans. Night fight."}
       victory: {rule: wins, wins: 2, bonus: 'won("A") == 3 ? 300 : 0', note: "Completing two tracks wins; all three pays a 300 SP bonus."}
+    hires:
+      - {id: master_blaster, name: Gilgamesh, unit: BMBattleMaster_C2, gunnery: 4, piloting: 5, edge: 1, pay: 100, note: "Its command console needs one of the command's MechWarriors at the controls; Gilgamesh takes them only if that pilot is out."}
     contracts:
       - id: "35559812"
         name: "Mogyorod Escort"
@@ -1171,6 +1214,8 @@ hot_spots:
           B: 'played >= 3 && components < 8'
         bonus: 'max(components - 8, 0) * 100'
         note: "The mercenaries win by looting 8 components, with 100 SP for each beyond; fewer, and the Hell's Horses win."
+    hires:
+      - {id: frankenmech, name: a technician, unit: BMHybridRifleman_RFL3NSneede, gunnery: 5, piloting: 6, edge: 1, pay: 100, keep: "500", unit_only: true, note: "The FrankenMech, with a technician at the controls until one of the command's MechWarriors takes it. Destroyed, it costs 500 SP."}
     contracts:
       - id: "112233321"
         name: "Toland Raid"
@@ -1210,6 +1255,8 @@ hot_spots:
           - {track: Retreat, attacker: A}
           - {track: Retreat, attacker: A}
       victory: {rule: most, streak: 2, note: "Two tracks completed in a row win at once; otherwise the side with more tracks completed."}
+    hires:
+      - {id: eir, name: Eir, unit: BMCrusader_CRD2R, gunnery: 4, piloting: 5, edge: 1, pay: 75, rearm: true}
     contracts:
       - id: "900413N"
         name: "Recovery of Military-Industrial Equipment"

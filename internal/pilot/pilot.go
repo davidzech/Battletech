@@ -276,3 +276,26 @@ func ParsePilotName(raw string) (string, error) {
 	}
 	return name, nil
 }
+
+// spFor is the SP a column needs to reach a level: 0 for its base, else its row's; ok is false for a level the ladder doesn't have.
+func (l ladder) spFor(level int) (int, bool) {
+	if level == l.Base {
+		return 0, true
+	}
+	for _, r := range l.Rows {
+		if r.Level == level {
+			return r.SP, true
+		}
+	}
+	return 0, false
+}
+
+// AllocationFor is the least SP allocation that gives a pilot these skills, Edge tokens and Edge abilities: what a temporary hire kept on is given, so they
+// improve from where they are (Hot Spots: Draconis Reach p. 35). ok is false for a level a ladder doesn't have.
+func AllocationFor(gunnery, piloting, edgeTokens, abilities int) (SPAllocation, bool) {
+	g, ok1 := gunneryLadder.spFor(gunnery)
+	p, ok2 := pilotingLadder.spFor(piloting)
+	e, ok3 := edgeTokensLadder.spFor(max(edgeTokens, 1))
+	a, ok4 := EdgeAbilitiesLadder.spFor(abilities)
+	return SPAllocation{Gunnery: g, Piloting: p, EdgeTokens: e, EdgeAbilities: a}, ok1 && ok2 && ok3 && ok4
+}

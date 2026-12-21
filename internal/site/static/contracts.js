@@ -165,6 +165,31 @@
       cost.appendChild(document.createTextNode(' a month'));
       if (data.atHall) cost.appendChild(document.createTextNode(data.hallLeft ? ' (the hiring hall’s reduced rate: ' + months(data.hallLeft) + ' of it left)' : ' (the hiring hall’s reduced rate is used up for now)'));
       idle.appendChild(cost);
+      // The temporary hires the contract just ended may keep on: those who saw a successful track with the command (p. 32).
+      if (data.keep && data.keep.length) {
+        var keep = el('div', 'contract-keep');
+        keep.id = 'contract-keep';
+        keep.appendChild(el('p', 'track-units-head', 'Temporary hires who saw a successful track may join the command for good:'));
+        data.keep.forEach(function (k) {
+          var row = el('p', 'contract-keep-row');
+          row.dataset.hire = k.id;
+          row.appendChild(el('b', null, k.unitOnly ? k.unit : k.name));
+          row.appendChild(document.createTextNode(k.unitOnly ? ', its unit alone, ' : ', with their ' + k.unit + ', ' ));
+          row.appendChild(document.createTextNode(k.price ? commas(k.price) + ' SP ' : 'for nothing '));
+          var b = button(k.unitOnly ? 'Keep it' : 'Hire permanently', 'button button-outline', function () {
+            Confirm.ask({
+              title: k.unitOnly ? 'Keep the ' + k.unit + '?' : 'Hire ' + k.name + ' permanently?',
+              message: (k.unitOnly ? 'The ' + k.unit + ' joins the hangar.' : k.name + ' joins the named pilots with the SP their skills need, and the ' + k.unit + ' the hangar.') + (k.note ? ' ' + k.note : ''),
+              items: [{ label: 'Cost', value: k.price ? '−' + commas(k.price) + ' SP' : 'nothing' }],
+              confirmLabel: k.unitOnly ? 'Keep it' : 'Hire', busyLabel: 'Hiring',
+              action: function () { return post('/api/hotspots/hire/keep', form({ contract: k.seq, hire: k.id })).then(function (msg) { if (!msg) window.location.reload(); return msg; }); }
+            });
+          });
+          row.appendChild(b);
+          keep.appendChild(row);
+        });
+        idle.appendChild(keep);
+      }
       var find = button('Find a contract', 'button', offerList);
       find.id = 'contract-find';
       acts.appendChild(find);
@@ -453,6 +478,31 @@
     m.body.appendChild(field('Your role', role));
     m.body.appendChild(field('Track Scale', scale, 'Up to the Contract Scale. The BV limit includes the 32 Battlefield Support Points a Scale, at 20 BV each.'));
     m.body.appendChild(field('OpFor link', link));
+    // The hot spot's temporary hires for this side: each a named pilot of the track's 4 with their own unit, its BV off the limit; a group (the Twins) is one box.
+    var hireBoxes = [];
+    if (a.hires && a.hires.length) {
+      var hl = el('div', 'track-hires');
+      hl.id = 'track-hires-pick';
+      hl.appendChild(el('p', 'track-units-head', 'Temporary hires (each takes one of the 4 named pilots’ places; your own units must come to under ' + commas(2000) + ' BV a Scale, unless you hired in an earlier track of this contract):'));
+      var seen = {};
+      a.hires.forEach(function (h) {
+        if (h.group && seen[h.group]) return;
+        var members = h.group ? a.hires.filter(function (o) { return o.group === h.group; }) : [h];
+        if (h.group) seen[h.group] = true;
+        var l = el('label', 'check themed-check track-hire');
+        var cb = document.createElement('input');
+        cb.type = 'checkbox'; cb.className = 'themed-box'; cb.value = h.id; cb.dataset.hire = h.id;
+        l.appendChild(cb);
+        var txt = el('span');
+        txt.appendChild(el('b', null, ' ' + members.map(function (o) { return o.name; }).join(' and ')));
+        txt.appendChild(document.createTextNode(', ' + members.map(function (o) { return o.unit + ' (' + o.gunnery + '/' + o.piloting + ', ' + commas(o.bv) + ' BV' + (o.abilities ? ', ' + o.abilities.join(', ') : '') + ')'; }).join(' and ') + ': ' + h.pay + '.'));
+        if (h.note) txt.appendChild(el('span', 'muted', ' ' + h.note));
+        l.appendChild(txt);
+        hl.appendChild(l);
+        hireBoxes.push(cb);
+      });
+      m.body.appendChild(hl);
+    }
     var save = button('Prepare track', 'button');
     save.id = 'track-prepare-go';
     save.addEventListener('click', function () {
@@ -461,7 +511,8 @@
       m.error('');
       fetch('/api/hotspots/track/plan', {
         method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, credentials: 'same-origin',
-        body: 'campaign=' + encodeURIComponent(box.dataset.campaign) + '&' + form({ name: name.value.trim(), kind: kind.value.trim(), role: role.value, scale: scale.value, opfor: link.value.trim() })
+        body: 'campaign=' + encodeURIComponent(box.dataset.campaign) + '&' + form({ name: name.value.trim(), kind: kind.value.trim(), role: role.value, scale: scale.value, opfor: link.value.trim() }) +
+          hireBoxes.filter(function (cb) { return cb.checked; }).map(function (cb) { return '&hire=' + encodeURIComponent(cb.value); }).join('')
       }).then(function (res) {
         if (res.ok) return res.json().then(function (j) { location.href = j.url; });
         return res.text().then(function (t) { throw new Error(t.trim() || 'Could not prepare the track.'); });

@@ -45,8 +45,11 @@ func TestHotSpotsTracks(t *testing.T) {
 	if err := s.CancelTrack(ctx, id, "hotspots", "track-1-1"); err != nil {
 		t.Fatal(err)
 	}
-	if tr, err = s.PlanTrack(ctx, id, "hotspots", Track{Seq: 1, Month: april, Name: "Recon", Scale: 1}); err != nil || tr.Num != 1 {
+	if tr, err = s.PlanTrack(ctx, id, "hotspots", Track{Seq: 1, Month: april, Name: "Recon", Scale: 1, Hires: []string{"avery", "morgan"}}); err != nil || tr.Num != 1 {
 		t.Fatalf("plan again: %+v %v", tr, err)
+	}
+	if got, ok, err := s.TrackByID(ctx, id, "hotspots", "track-1-1"); !ok || err != nil || len(got.Hires) != 2 || got.Hires[1] != "morgan" {
+		t.Errorf("its hires: %+v %v", got, err)
 	}
 	if _, err := s.DB().ExecContext(ctx, s.q(`UPDATE campaign_runs SET debt = 100, debt_since = ? WHERE playthrough_id = ?`), april, id); err != nil {
 		t.Fatal(err)

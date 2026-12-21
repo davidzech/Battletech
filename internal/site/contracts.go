@@ -664,14 +664,16 @@ type contractView struct {
 	// loot and conditions.
 	Scheduled bool `json:"scheduled,omitempty"`
 	// Defers is a contract whose maintenance waits for its end (Act of Piracy's pirates), Deferred what it has put off so far.
-	Defers       bool   `json:"defers,omitempty"`
-	Deferred     int    `json:"deferred,omitempty"`
-	Victory      bool   `json:"victory,omitempty"`
-	VictoryNote  string `json:"victoryNote,omitempty"`
-	Special      string `json:"special,omitempty"`
-	Loot         string `json:"loot,omitempty"`
-	LootNote     string `json:"lootNote,omitempty"`
-	OpForFaction string `json:"opforFaction,omitempty"`
+	Defers   bool `json:"defers,omitempty"`
+	Deferred int  `json:"deferred,omitempty"`
+	// Hires are the hot spot's temporary hires its side may take (hires.go).
+	Hires        []hireView `json:"hires,omitempty"`
+	Victory      bool       `json:"victory,omitempty"`
+	VictoryNote  string     `json:"victoryNote,omitempty"`
+	Special      string     `json:"special,omitempty"`
+	Loot         string     `json:"loot,omitempty"`
+	LootNote     string     `json:"lootNote,omitempty"`
+	OpForFaction string     `json:"opforFaction,omitempty"`
 }
 
 // trackView is a track of a contract: its month, type, the command's role, and whether it is this month's or one gone by.
@@ -728,7 +730,8 @@ type hotSpotsView struct {
 	Terms       []hotspots.Term `json:"terms"`
 	Standard    int             `json:"standard"` // the Steps Table's standard step: a term above it is better than standard, below worse
 	MaxScale    int             `json:"maxScale"`
-	Offers      []offerView     `json:"offers"` // the contracts it can sign (contractoffers.go)
+	Offers      []offerView     `json:"offers"`         // the contracts it can sign (contractoffers.go)
+	Keep        []keepView      `json:"keep,omitempty"` // temporary hires it may keep after the contract it ended (hires.go)
 	// Where the command is (the star map's name and as players know it), the star map's era for its month, its data (for the destination's suggestions) and
 	// whether the command tracks jumps (the transport is then the route's).
 	System        string `json:"system"`
@@ -795,6 +798,9 @@ func (p Page) ContractsJSON() string {
 			cv.Played, cv.Complications = playedTracks(p.Campaign, ct, p.Contracts.Tracks), contractComplications(p.Campaign, ct)
 			briefView(&cv, p.Play.ID, p.Campaign, ct, p.Contracts.Tracks)
 			cv.Defers, cv.Deferred = defersMaintenance(p.Campaign, ct), ct.Deferred
+			for _, h := range contractHires(p.Campaign, ct) {
+				cv.Hires = append(cv.Hires, viewHire(h))
+			}
 			v.Active = &cv
 		} else {
 			pv := viewContract(p.Campaign, ct, v.System)
@@ -822,6 +828,7 @@ func (p Page) ContractsJSON() string {
 		}
 	default:
 		v.Offers = contractOffers(p.Campaign, p.Play.ID, p.Run, v.System, month, p.Contracts.Contracts)
+		v.Keep = keepable(p.Campaign, *p.Contracts)
 		v.AtHall = isHall(p.Campaign, v.System, month+1)
 		v.Maintenance = p.Contracts.Hall.Peek(scale, v.AtHall)
 		bv := 0

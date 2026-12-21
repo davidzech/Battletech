@@ -32,6 +32,8 @@ type HotSpot struct {
 	Brief *Brief `yaml:"brief" json:"-"`
 	// Repeat lets a command take its contracts again and again (Act of Piracy, the Game Worlds); a hot spot's contracts are otherwise taken once.
 	Repeat bool `yaml:"repeat" json:"repeat,omitempty"`
+	// Hires are its temporary hires (hires.go).
+	Hires []Hire `yaml:"hires" json:"-"`
 }
 
 // Letter is a contract's side letter in its hot spot's brief: its brief_side, else the letter its id ends in.
@@ -207,6 +209,10 @@ func (c *Campaign) loadHotSpots(dir string) {
 				bad("%s", p)
 				ok = false
 			}
+		}
+		for _, p := range h.checkHires() {
+			bad("%s", p)
+			ok = false
 		}
 		if ok {
 			c.HotSpotList = append(c.HotSpotList, h)

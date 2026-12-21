@@ -108,7 +108,7 @@ func TestContractTripMigration(t *testing.T) {
 	if err := s.StartRun(ctx, id, "hotspots", testHangar("Old")); err != nil {
 		t.Fatal(err)
 	}
-	for _, q := range []string{`ALTER TABLE hotspots_contracts DROP COLUMN origin`, `ALTER TABLE hotspots_contracts DROP COLUMN destination`, `ALTER TABLE hotspots_contracts DROP COLUMN jumps`, `ALTER TABLE hotspots_contracts DROP COLUMN offer`, `ALTER TABLE hotspots_contracts DROP COLUMN tracks`, `ALTER TABLE hotspots_contracts DROP COLUMN travel_months`, `ALTER TABLE hotspots_contracts DROP COLUMN deferred`,
+	for _, q := range []string{`ALTER TABLE hotspots_contracts DROP COLUMN origin`, `ALTER TABLE hotspots_contracts DROP COLUMN destination`, `ALTER TABLE hotspots_contracts DROP COLUMN jumps`, `ALTER TABLE hotspots_contracts DROP COLUMN offer`, `ALTER TABLE hotspots_contracts DROP COLUMN tracks`, `ALTER TABLE hotspots_contracts DROP COLUMN travel_months`, `ALTER TABLE hotspots_contracts DROP COLUMN deferred`, `ALTER TABLE hotspots_tracks DROP COLUMN hires`,
 		`INSERT INTO hotspots_contracts (playthrough_id, campaign, seq, name, months, scale, offered, terms) VALUES ('` + id + `', 'hotspots', 1, 'Old', 3, 1, '{}', '{}')`} {
 		if _, err := s.db.Exec(q); err != nil {
 			t.Fatal(err)

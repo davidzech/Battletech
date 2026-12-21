@@ -87,6 +87,12 @@ func TestBrowser(t *testing.T) {
 		foughtTracks(t, store, pt, st.Contracts[0].Seq, req.Results...)
 		w.WriteHeader(http.StatusNoContent)
 	})
+	// GET /__test/allies answers the allies' force instance of the latest battle that had one (a track's temporary hires), for a fake battle to name.
+	mux.HandleFunc("GET /__test/allies", func(w http.ResponseWriter, r *http.Request) {
+		fake.mu.Lock()
+		defer fake.mu.Unlock()
+		_ = json.NewEncoder(w).Encode(fake.alliesInstance)
+	})
 	// GET /__test/battle-ids answers the unit IDs the latest battle was started with, by player: a fake battle then names its units as the real one would
 	// (a provided mech gets a new ID, which the battle's crews are kept by).
 	mux.HandleFunc("GET /__test/battle-ids", func(w http.ResponseWriter, r *http.Request) {

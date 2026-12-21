@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -29,8 +30,9 @@ type Track struct {
 	OpFor            string // the OpFor's force as read from the link (its saved data, JSON), copied into the battle
 	OpForName        string
 	OpForBV          int
-	Status           string // TrackPlanned or TrackCompleted
-	Result           string // what completing it recorded (JSON, the site's trackResult); '' while planned
+	Status           string   // TrackPlanned or TrackCompleted
+	Result           string   // what completing it recorded (JSON, the site's trackResult); '' while planned
+	Hires            []string // the hot spot's temporary hires it takes, by id
 }
 
 // TrackID is the ID a track's battle is recorded under in place of a scenario's: "track-<contract>-<num>".
@@ -48,12 +50,20 @@ var ErrTrackPlanned = errors.New("another track is planned")
 // ErrNoTrack is a track that isn't there (or isn't planned any more).
 var ErrNoTrack = errors.New("no such track")
 
-const trackColumns = `contract_seq, num, month, name, kind, role, scale, opfor, opfor_name, opfor_bv, status, result`
+const trackColumns = `contract_seq, num, month, name, kind, role, scale, opfor, opfor_name, opfor_bv, status, result, hires`
 
 func scanTrack(r interface{ Scan(...any) error }) (Track, error) {
 	var t Track
-	err := r.Scan(&t.Seq, &t.Num, &t.Month, &t.Name, &t.Kind, &t.Role, &t.Scale, &t.OpFor, &t.OpForName, &t.OpForBV, &t.Status, &t.Result)
-	return t, err
+	var hires string
+	if err := r.Scan(&t.Seq, &t.Num, &t.Month, &t.Name, &t.Kind, &t.Role, &t.Scale, &t.OpFor, &t.OpForName, &t.OpForBV, &t.Status, &t.Result, &hires); err != nil {
+		return t, err
+	}
+	if hires != "" {
+		if err := json.Unmarshal([]byte(hires), &t.Hires); err != nil {
+			return t, err
+		}
+	}
+	return t, nil
 }
 
 // Tracks are a command's tracks, newest first.
@@ -117,11 +127,20 @@ func (s *Store) PlanTrack(ctx context.Context, playthroughID, campaign string, t
 		return t, err
 	}
 	t.Status, t.Result = TrackPlanned, ""
-	if _, err := tx.ExecContext(ctx, s.q(`INSERT INTO hotspots_tracks (playthrough_id, campaign, `+trackColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
-		playthroughID, campaign, t.Seq, t.Num, t.Month, t.Name, t.Kind, t.Role, t.Scale, t.OpFor, t.OpForName, t.OpForBV, t.Status, t.Result); err != nil {
+	if _, err := tx.ExecContext(ctx, s.q(`INSERT INTO hotspots_tracks (playthrough_id, campaign, `+trackColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+		playthroughID, campaign, t.Seq, t.Num, t.Month, t.Name, t.Kind, t.Role, t.Scale, t.OpFor, t.OpForName, t.OpForBV, t.Status, t.Result, hiresJSON(t.Hires)); err != nil {
 		return t, err
 	}
 	return t, tx.Commit()
+}
+
+// hiresJSON is a track's hires as stored: ” for none.
+func hiresJSON(ids []string) string {
+	if len(ids) == 0 {
+		return ""
+	}
+	b, _ := json.Marshal(ids)
+	return string(b)
 }
 
 // CancelTrack forgets a planned track that has no battle; ErrNoTrack when there is none.
@@ -156,12 +175,15 @@ type TrackPilot struct {
 // in debt or beyond the warchest); Credit Exchange salvage's SP for repairs this month. WriteBack edits the hangar in the same transaction: the battle's damage,
 // salvage bought, units the other side salvaged.
 type TrackDone struct {
-	ID        string
-	Result    func() string // the record, read once the write-back has run (it may note what the write-back did)
-	Pilots    []TrackPilot
-	Gain      int
-	Spend     int
-	Credit    int
+	ID     string
+	Result func() string // the record, read once the write-back has run (it may note what the write-back did)
+	Pilots []TrackPilot
+	Gain   int
+	Spend  int
+	Credit int
+	// Owe is what the command owes its temporary hires (their pay, repairs and losses), charged after the gain and before any purchase: from the warchest,
+	// the rest into Warchest Debt, as maintenance is (our reading: the book says only that the player pays).
+	Owe       int
 	WriteBack HangarEdit
 }
 
@@ -247,6 +269,9 @@ func (s *Store) CompleteTrack(ctx context.Context, playthroughID, campaign strin
 		return TrackLedger{}, err
 	}
 	toDebt := l.Gain(d.Gain)
+	if d.Owe > 0 && l.Charge(d.Owe) && since == 0 {
+		since = month
+	}
 	if d.Spend > 0 {
 		if l.Debt > 0 {
 			return TrackLedger{}, ErrInDebt

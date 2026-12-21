@@ -91,6 +91,10 @@ type Scenario struct {
 	TrackAllies []BriefUnit
 	TrackOpFor  []BriefUnit
 	TrackNote   string
+	// TrackHires are the temporary hires the track takes (built into the allies' force, each with their pilot), and HireCap the BV the players' own units
+	// must stay under to take them (2,000 a Scale, Hot Spots: Draconis Reach p. 30; 0 when hires were offered in an earlier track of the contract, or none).
+	TrackHires []BriefUnit
+	HireCap    int
 }
 
 // ReadoutRow is one line of the technical readout drawn over a scenario's image.

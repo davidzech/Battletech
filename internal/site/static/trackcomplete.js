@@ -53,7 +53,7 @@
     all: 'Every objective (with only one, it and the other side none).'
   };
   var rep = null, step = 0;
-  var state = { result: '', opforWon: false, bonus: 0, mvp: '', buy: {}, counters: {} };
+  var state = { result: '', opforWon: false, bonus: 0, mvp: '', buy: {}, counters: {}, kills: {} };
 
   function sp(n) { return commas(n) + ' SP'; }
   function won() { return state.result === 'successful' || state.result === 'all'; }
@@ -71,6 +71,7 @@
   function steps() {
     var s = ['outcome'];
     if (rep.pilots.length) s.push('pilots');
+    if (rep.hires && rep.hires.length) s.push('hires');
     if (hasSalvageStep()) s.push('salvage');
     s.push('review');
     return s;
@@ -85,12 +86,52 @@
     }
     rep.ours.forEach(function (u) { if (u.truly) m.support += Math.floor(u.bv * rep.support.BattleLoss / 100); });
     m.gain = m.pay - m.pilots + m.salvage + m.support + m.bonus;
+    m.hires = 0;
+    (rep.hires || []).forEach(function (h) { m.hires += owed(h); });
     return m;
+  }
+  // What a temporary hire's track costs: their pay by the outcome and the units they destroyed, then their repairs, healing and rearming (hires.go hireOwed).
+  function owed(h) {
+    var kills = h.killPay ? parseInt(state.kills[h.id], 10) || 0 : 0;
+    var pay = (h.pay || 0) + (h.internalPay || 0) + kills * (h.killPay || 0) + (won() ? h.successPay || 0 : h.failurePay || 0);
+    return Math.max(pay, 0) + (h.repair || 0) + (h.heal || 0) + (h.rearm || 0);
+  }
+  function renderHires() {
+    body.appendChild(el('p', 'muted', 'The command pays its temporary hires their terms, and their repairs, healing and losses: a unit lost is replaced at its BV. Their damage is read from MekBay.'));
+    var ul = el('ul', 'track-hires');
+    rep.hires.forEach(function (h) {
+      var li = el('li', 'track-hire-row');
+      li.dataset.hire = h.id;
+      li.appendChild(el('b', null, h.name));
+      var facts = [h.unit + ': ' + (h.missing ? 'removed from the battle, lost' : h.condition)];
+      if (h.killed) facts.push('killed'); else if (h.wounds) facts.push(h.wounds + (h.wounds === 1 ? ' wound' : ' wounds') + ', ' + sp(h.heal) + ' to heal');
+      if (h.repair) facts.push((h.repairNote || 'repairs') + ', ' + sp(h.repair));
+      if (h.rearm) facts.push('rearming ' + sp(h.rearm));
+      if (h.internalPay) facts.push('internal damage in more than one location, +' + sp(h.internalPay));
+      li.appendChild(el('span', 'muted', ' ' + facts.join(' · ')));
+      if (h.killPay) {
+        var f = el('label', 'outcome-field');
+        f.appendChild(el('span', 'outcome-label', 'Units ' + h.name + ' destroyed'));
+        var n = document.createElement('input');
+        n.type = 'number'; n.min = 0; n.step = 1; n.inputMode = 'numeric'; n.name = 'hire_kills_' + h.id; n.value = state.kills[h.id] || '';
+        n.addEventListener('input', function () { state.kills[h.id] = n.value.trim(); cost.textContent = sp(owed(h)); renderFooter(); });
+        f.appendChild(n);
+        f.appendChild(el('span', 'muted outcome-help', (h.killPay > 0 ? '+' : '−') + sp(Math.abs(h.killPay)) + ' each.'));
+        li.appendChild(f);
+      }
+      var cost = el('b', 'track-hire-cost', sp(owed(h)));
+      var tot = el('p', null, 'Owed: ');
+      tot.appendChild(cost);
+      li.appendChild(tot);
+      ul.appendChild(li);
+    });
+    body.appendChild(ul);
   }
   function needsMVP() { return rep.mvpSp > 0 && survivors().length > 0; }
   function ready(name) {
     if (name === 'outcome') return !!state.result && (rep.counters || []).every(counterOK);
     if (name === 'pilots') return !needsMVP() || !!state.mvp;
+    if (name === 'hires') return rep.hires.every(function (h) { return !h.killPay || /^\d+$/.test(state.kills[h.id] || ''); });
     return true;
   }
 
@@ -225,9 +266,10 @@
     if (m.support) line(dl, 'Support for units truly destroyed', sp(m.support));
     if (m.bonus) line(dl, 'Bonus pay', sp(m.bonus));
     line(dl, 'Warchest', '+' + sp(m.gain), 'track-review-total');
+    if (m.hires) line(dl, 'Temporary hires', sp(-m.hires));
     if (m.bought) line(dl, 'Salvage bought', sp(-m.bought));
-    var after = rep.warchest + m.gain - m.bought;
-    line(dl, 'Warchest after', rep.debt ? 'In debt: half of what comes in goes to it' : sp(after), after < 0 && !rep.debt ? 'bad' : null);
+    var after = rep.warchest + m.gain - m.hires - m.bought;
+    line(dl, 'Warchest after', rep.debt ? 'In debt: half of what comes in goes to it' : after < 0 ? 'Empty: ' + sp(-after) + ' into Warchest Debt' : sp(after), after < 0 && !rep.debt ? 'bad' : null);
     body.appendChild(dl);
     var mvp = rep.pilots.filter(function (p) { return p.id === state.mvp; })[0];
     var notes = [];
@@ -245,8 +287,8 @@
     body.textContent = '';
     error.textContent = '';
     stepLine.hidden = list.length < 2;
-    stepLine.textContent = 'Step ' + (step + 1) + ' of ' + list.length + ': ' + { outcome: 'Outcome', pilots: 'Named pilots', salvage: 'Salvage', review: 'Review' }[name];
-    ({ outcome: renderOutcome, pilots: renderPilots, salvage: renderSalvage, review: renderReview })[name]();
+    stepLine.textContent = 'Step ' + (step + 1) + ' of ' + list.length + ': ' + { outcome: 'Outcome', pilots: 'Named pilots', hires: 'Temporary hires', salvage: 'Salvage', review: 'Review' }[name];
+    ({ outcome: renderOutcome, pilots: renderPilots, hires: renderHires, salvage: renderSalvage, review: renderReview })[name]();
     renderFooter();
   }
   function renderFooter() {
@@ -290,6 +332,7 @@
       var form = new URLSearchParams({ campaign: dialog.dataset.campaign, track: dialog.dataset.track, result: state.result, opfor_won: state.opforWon ? '1' : '', mvp: state.mvp, bonus: String(state.bonus || 0) });
       if (won()) Object.keys(state.buy).forEach(function (id) { form.append('buy', id); });
       (rep.counters || []).forEach(function (c) { form.append('counter_' + c.id, state.counters[c.id]); });
+      (rep.hires || []).forEach(function (h) { if (h.killPay) form.append('hire_kills_' + h.id, state.kills[h.id] || '0'); });
       fetch('/api/hotspots/track/complete', { method: 'POST', body: form, credentials: 'same-origin' }).then(function (res) {
         if (res.ok) { location.href = location.pathname; return; }
         go.disabled = false;
