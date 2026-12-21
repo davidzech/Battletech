@@ -124,13 +124,42 @@
       var card = activeCard(a);
       box.appendChild(card);
       var under = data.trip && data.trip.length; // under way: the button is the whole trip
-      var next = button(under ? 'Travel' : 'Next month', 'button', under ? travelAll : nextMonth);
-      next.id = 'contract-next';
-      if (a.monthsPaid >= a.travel + a.months) { next.disabled = true; next.title = a.name + '’s ' + months(a.months) + ' are over: end the contract first.'; }
-      acts.appendChild(next);
-      var end = button('End contract', 'button button-outline', function () { endContract(a); });
-      end.id = 'contract-end';
-      acts.appendChild(end);
+      // A guided contract (its tracks are known: a hot spot's brief, or a random contract's rolled tracks) offers the one step that is relevant: Travel on the
+      // way, Prepare track when a track is to be fought this month, Next month only when none is, Complete contract once the tracks are over.
+      var g = a.guide;
+      if (under) {
+        var tr = button('Travel', 'button', travelAll);
+        tr.id = 'contract-next';
+        acts.appendChild(tr);
+      } else if (g && g.over) {
+        var done = button('Complete contract', 'button', function () { completeContract(a); });
+        done.id = 'contract-complete';
+        acts.appendChild(done);
+      } else if (g && g.now) {
+        // A track is to be fought this month: Prepare track (or Go to the one prepared) is the step; nothing else moves the contract on.
+        var open = (a.played || []).filter(function (t) { return !t.done; })[0];
+        if (open) {
+          var go = el('a', 'button', 'Go to Track ' + open.num);
+          go.href = open.url;
+          go.id = 'track-go';
+          acts.appendChild(go);
+        } else {
+          var prep = button('Prepare track', 'button', function () { prepareTrack(a); });
+          prep.id = 'track-prepare';
+          acts.appendChild(prep);
+        }
+      } else {
+        var next = button('Next month', 'button', nextMonth);
+        next.id = 'contract-next';
+        if (g && g.next) next.title = 'Track ' + g.next.n + ', ' + g.next.type + ', is in month ' + g.next.month + ' of the contract.';
+        if (!g && a.monthsPaid >= a.travel + a.months) { next.disabled = true; next.title = a.name + '’s ' + months(a.months) + ' are over: end the contract first.'; }
+        acts.appendChild(next);
+      }
+      if (!g) {
+        var end = button('End contract', 'button button-outline', function () { endContract(a); });
+        end.id = 'contract-end';
+        acts.appendChild(end);
+      }
       var brk = button('Break contract', 'button button-outline danger', function () { breakContract(a); });
       brk.id = 'contract-break';
       acts.appendChild(brk);
@@ -436,7 +465,7 @@
       });
       wrap.appendChild(ul);
     }
-    if (a === data.active && a.monthsPaid > a.travel) {
+    if (a === data.active && a.monthsPaid > a.travel && !a.guide) { // a guided contract's step is in its action row
       var open = played.filter(function (t) { return !t.done; })[0];
       var p = el('p', 'contract-track-actions');
       if (open) {
@@ -449,77 +478,196 @@
         prep.id = 'track-prepare';
         p.appendChild(prep);
       }
-      if (a.complications) p.appendChild(el('span', 'muted', 'Before each track every player rolls ' + a.complications + ' on the Command Complications table.'));
       wrap.appendChild(p);
     }
     return wrap;
   }
 
-  // Prepare track: its name and type (this month's rolled track's, for a random contract), the command's role, its Scale (up to the Contract Scale) and the
-  // OpFor's MekBay link, which the site reads and copies. It opens the track's page.
+  // Prepare track, a wizard: the OpFor (its MekBay link, which the site reads and copies), the track's special rules (a guided contract says which track it is
+  // and the command's role; the Scale and any temporary hires are chosen here), the Command Complications (the command's rolled with the dice, the OpFor's made
+  // by the site) and a review. It opens the track's page.
   function prepareTrack(a) {
     var m = modal('Prepare track', 'track-prepare-dialog');
+    var title = m.dlg.querySelector('h2');
     var now = (a.tracks || []).filter(function (t) { return a.scheduled ? t.next : t.now; })[0];
+    var g = a.guide, guided = g && g.next, gt = guided ? g.next : null, comp = guided && g.complications ? g.complications : null;
     var name = document.createElement('input');
     name.type = 'text'; name.maxLength = 60; name.id = 'track-name'; name.placeholder = now ? now.type : 'The book’s track name';
     var kind = document.createElement('input');
     kind.type = 'text'; kind.maxLength = 40; kind.id = 'track-kind'; kind.value = now ? now.type : '';
     var role = select([{ value: 'Attacker', label: 'Attacker' }, { value: 'Defender', label: 'Defender' }, { value: '', label: 'Neither' }], now ? now.role : 'Attacker');
     role.id = 'track-role';
-    var scales = [], only = a.special === 'duels' ? 1 : now && now.scale;
+    var scales = [], only = guided ? gt.scale : a.special === 'duels' ? 1 : now && now.scale;
     for (var i = 1; i <= a.scale; i++) if (!only || i === only) scales.push({ value: i, label: 'Scale ' + i + ' · ' + commas((data.trackBV || 3500) * i) + ' BV, ' + 3 * i + ' units' });
     var scale = select(scales, only || a.scale);
     scale.id = 'track-scale';
     var link = document.createElement('input');
-    link.type = 'url'; link.id = 'track-opfor'; link.placeholder = 'https://mekbay.com/?instance=…';
-    m.body.appendChild(el('p', 'muted', 'Build the OpFor the book’s track sets in MekBay, then paste its link here: the site copies it into the battle, so later changes in MekBay don’t reach it.'));
-    m.body.appendChild(field('Name', name, 'As the book names the track (optional).'));
-    m.body.appendChild(field('Type', kind));
-    m.body.appendChild(field('Your role', role));
-    m.body.appendChild(field('Track Scale', scale, 'Up to the Contract Scale. The BV limit includes the 32 Battlefield Support Points a Scale, at 20 BV each.'));
-    m.body.appendChild(field('OpFor link', link));
-    // The hot spot's temporary hires for this side: each a named pilot of the track's 4 with their own unit, its BV off the limit; a group (the Twins) is one box.
+    link.type = 'url'; link.id = 'track-opfor'; link.placeholder = 'https://mekbay.com/?instance=… or a Share link';
     var hireBoxes = [];
-    if (a.hires && a.hires.length) {
-      var hl = el('div', 'track-hires');
-      hl.id = 'track-hires-pick';
-      hl.appendChild(el('p', 'track-units-head', 'Temporary hires (each takes one of the 4 named pilots’ places; your own units must come to under ' + commas(2000) + ' BV a Scale, unless you hired in an earlier track of this contract):'));
-      var seen = {};
-      a.hires.forEach(function (h) {
-        if (h.group && seen[h.group]) return;
-        var members = h.group ? a.hires.filter(function (o) { return o.group === h.group; }) : [h];
-        if (h.group) seen[h.group] = true;
-        var l = el('label', 'check themed-check track-hire');
-        var cb = document.createElement('input');
-        cb.type = 'checkbox'; cb.className = 'themed-box'; cb.value = h.id; cb.dataset.hire = h.id;
-        l.appendChild(cb);
-        var txt = el('span');
-        txt.appendChild(el('b', null, ' ' + members.map(function (o) { return o.name; }).join(' and ')));
-        txt.appendChild(document.createTextNode(', ' + members.map(function (o) { return o.unit + ' (' + o.gunnery + '/' + o.piloting + ', ' + commas(o.bv) + ' BV' + (o.abilities ? ', ' + o.abilities.join(', ') : '') + ')'; }).join(' and ') + ': ' + h.pay + '.'));
-        if (h.note) txt.appendChild(el('span', 'muted', ' ' + h.note));
-        l.appendChild(txt);
-        hl.appendChild(l);
-        hireBoxes.push(cb);
-      });
-      m.body.appendChild(hl);
+    var rolled = []; // the command's complications rolls, each the dice's total
+    var typeText = guided ? gt.type : '';
+    var roleText = guided ? gt.role || '' : '';
+
+    function leadLine() {
+      var lead = el('p', 'track-guided');
+      lead.appendChild(el('b', null, 'Track ' + gt.n + ': ' + gt.type));
+      lead.appendChild(document.createTextNode(' · ' + (gt.role || 'your choice of role') + (gt.scale ? ' · Scale ' + gt.scale : '')));
+      return lead;
     }
+
+    var steps = [];
+    steps.push({ title: 'OpFor', render: function (body) {
+      if (guided) body.appendChild(leadLine());
+      body.appendChild(el('p', 'muted', 'Build the OpFor ' + (guided ? 'this track sets' : 'the book’s track sets') + ' in MekBay and paste its link, or the link its Share button gives: the site copies it into the battle, so later changes in MekBay don’t reach it.'));
+      body.appendChild(field('OpFor link', link));
+      setTimeout(function () { link.focus(); }, 0);
+    }, ready: function () { return !!link.value.trim() || 'Paste the OpFor’s MekBay link.'; } });
+
+    steps.push({ title: 'Special rules', render: function (body) {
+      if (guided) body.appendChild(leadLine());
+      else {
+        body.appendChild(field('Name', name, 'As the book names the track (optional).'));
+        body.appendChild(field('Type', kind));
+        body.appendChild(field('Your role', role));
+      }
+      if (guided && gt.note) body.appendChild(el('p', 'track-note', gt.note));
+      if (guided && gt.optional) body.appendChild(el('p', 'muted', 'The side may decline this track, which ends the contract’s tracks.'));
+      var carry = (a.tracks || []).filter(function (t) { return t.next && t.carry; })[0];
+      if (carry) body.appendChild(el('p', 'muted', 'No repairs or rearming before this track.'));
+      if (!guided || scales.length > 1) body.appendChild(field('Track Scale', scale, 'Up to the Contract Scale, agreed by the players: ' + commas(data.trackBV || 3500) + ' BV and 3 units a Scale.'));
+      else body.appendChild(el('p', 'muted', 'Scale ' + scale.value + ': ' + commas((data.trackBV || 3500) * scale.value) + ' BV and ' + 3 * scale.value + ' units, at most 4 named pilots.'));
+      // The hot spot's temporary hires for this side: each a named pilot of the track's 4 with their own unit, its BV off the limit; a group (the Twins) is one box.
+      if (a.hires && a.hires.length) {
+        var hl = el('div', 'track-hires');
+        hl.id = 'track-hires-pick';
+        hl.appendChild(el('p', 'track-units-head', 'Temporary hires (each takes one of the 4 named pilots’ places; your own units must come to under ' + commas(2000) + ' BV a Scale, unless you hired in an earlier track of this contract):'));
+        var seen = {};
+        if (!hireBoxes.length) {
+          a.hires.forEach(function (h) {
+            if (h.group && seen[h.group]) return;
+            if (h.group) seen[h.group] = true;
+            var cb = document.createElement('input');
+            cb.type = 'checkbox'; cb.className = 'themed-box'; cb.value = h.id; cb.dataset.hire = h.id;
+            hireBoxes.push(cb);
+          });
+          seen = {};
+        }
+        var k = 0;
+        a.hires.forEach(function (h) {
+          if (h.group && seen[h.group]) return;
+          var members = h.group ? a.hires.filter(function (o) { return o.group === h.group; }) : [h];
+          if (h.group) seen[h.group] = true;
+          var l = el('label', 'check themed-check track-hire');
+          l.appendChild(hireBoxes[k++]);
+          var txt = el('span');
+          txt.appendChild(el('b', null, ' ' + members.map(function (o) { return o.name; }).join(' and ')));
+          txt.appendChild(document.createTextNode(', ' + members.map(function (o) { return o.unit + ' (' + o.gunnery + '/' + o.piloting + ', ' + commas(o.bv) + ' BV' + (o.abilities ? ', ' + o.abilities.join(', ') : '') + ')'; }).join(' and ') + ': ' + h.pay + '.'));
+          if (h.note) txt.appendChild(el('span', 'muted', ' ' + h.note));
+          l.appendChild(txt);
+          hl.appendChild(l);
+        });
+        body.appendChild(hl);
+      }
+    }, ready: function () { return !!guided || !!kind.value.trim() || 'Name the track’s type.'; } });
+
+    if (comp) {
+      steps.push({ title: 'Complications', render: function (body) {
+        var mod = comp.modifier ? (comp.modifier > 0 ? '+' : '−') + Math.abs(comp.modifier) : '';
+        body.appendChild(el('p', 'muted', 'Roll ' + comp.dice + (mod ? mod : '') + ' on the contract’s Command Complications table before the track, then look the result up in the book.' + (comp.note ? ' ' + comp.note : '')));
+        var two = comp.dice === '2D6';
+        function row(label, key, total, locked) {
+          var r = el('div', 'complication-roll');
+          r.appendChild(el('span', 'complication-who', label));
+          r.appendChild(Dice.check({
+            label: 'Roll', name: label, count: two ? 2 : 1, title: 'Roll ' + comp.dice,
+            dice: total ? (two ? [Math.max(1, total - 6), total - Math.max(1, total - 6)] : [total]) : null, fixed: false,
+            result: function (sum) { return { label: comp.modifier ? 'Result ' + (sum + comp.modifier) + ' (' + sum + mod + ')' : 'Result ' + sum, kind: 'warn' }; },
+            onResult: function (d, sum) { rolled[key] = sum; updateNext(); }
+          }));
+          if (locked) r.appendChild(el('span', 'muted complication-auto', 'rolled by the site'));
+          return r;
+        }
+        var wrap = el('div', 'complication-rolls');
+        wrap.id = 'track-complications';
+        for (var k = 0; k < comp.you; k++) wrap.appendChild(row(comp.you > 1 ? 'You, roll ' + (k + 1) : 'You', k, rolled[k] || 0, false));
+        (comp.opforRolls || []).forEach(function (t, k) { wrap.appendChild(row((comp.opforRolls.length > 1 ? 'OpFor, roll ' + (k + 1) : 'OpFor'), 'o' + k, t, true)); });
+        body.appendChild(wrap);
+      }, ready: function () {
+        for (var k = 0; k < comp.you; k++) if (!rolled[k]) return 'Roll the Command Complications.';
+        return true;
+      } });
+    }
+
+    steps.push({ title: 'Review', render: function (body) {
+      var ul = el('ul', 'confirm-items track-review');
+      function line(label, value) { var li = el('li'); li.appendChild(el('span', null, label)); li.appendChild(el('b', null, value)); ul.appendChild(li); }
+      line('Track', guided ? 'Track ' + gt.n + ': ' + gt.type : (kind.value.trim() || '—'));
+      var rl = guided ? gt.role : role.value;
+      if (rl) line('Your role', rl);
+      line('Scale', 'Scale ' + scale.value + ' · ' + commas((data.trackBV || 3500) * scale.value) + ' BV, ' + 3 * scale.value + ' units');
+      line('OpFor', link.value.trim());
+      var hired = hireBoxes.filter(function (cb) { return cb.checked; }).map(function (cb) { return a.hires.filter(function (h) { return h.id === cb.value; })[0].name; });
+      if (hired.length) line('Temporary hires', hired.join(', '));
+      if (comp) {
+        var txt = rolled.slice(0, comp.you).map(function (n) { return n + (comp.modifier ? ' (' + (n + comp.modifier) + ')' : ''); }).join(', ');
+        line('Complications', 'you ' + txt + (comp.opforRolls && comp.opforRolls.length ? '; OpFor ' + comp.opforRolls.map(function (n) { return n + (comp.modifier ? ' (' + (n + comp.modifier) + ')' : ''); }).join(', ') : ''));
+      }
+      body.appendChild(ul);
+    } });
+
+    var at = 0;
+    var back = button('Back', 'wizard-secondary', function () { go(at - 1); }); // a plain button, as the other wizards' Back is
+    var next = button('Next', 'button', function () {
+      var ok = steps[at].ready ? steps[at].ready() : true;
+      if (ok !== true) { m.error(ok); return; }
+      go(at + 1);
+    });
+    next.id = 'track-next';
     var save = button('Prepare track', 'button');
     save.id = 'track-prepare-go';
     save.addEventListener('click', function () {
-      if (!kind.value.trim()) { m.error('Name the track’s type.'); return; }
       save.disabled = true; save.textContent = 'Reading the OpFor';
       m.error('');
       fetch('/api/hotspots/track/plan', {
         method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, credentials: 'same-origin',
-        body: 'campaign=' + encodeURIComponent(box.dataset.campaign) + '&' + form({ name: name.value.trim(), kind: kind.value.trim(), role: role.value, scale: scale.value, opfor: link.value.trim() }) +
-          hireBoxes.filter(function (cb) { return cb.checked; }).map(function (cb) { return '&hire=' + encodeURIComponent(cb.value); }).join('')
+        body: 'campaign=' + encodeURIComponent(box.dataset.campaign) + '&' + form({ name: name.value.trim(), kind: guided ? typeText : kind.value.trim(), role: guided ? roleText : role.value, scale: scale.value, opfor: link.value.trim() }) +
+          hireBoxes.filter(function (cb) { return cb.checked; }).map(function (cb) { return '&hire=' + encodeURIComponent(cb.value); }).join('') +
+          (comp ? rolled.slice(0, comp.you).map(function (n) { return '&roll_you=' + n; }).join('') : '')
       }).then(function (res) {
         if (res.ok) return res.json().then(function (j) { location.href = j.url; });
         return res.text().then(function (t) { throw new Error(t.trim() || 'Could not prepare the track.'); });
       }).catch(function (e) { save.disabled = false; save.textContent = 'Prepare track'; m.error(e.message === 'Failed to fetch' ? 'Could not reach the server.' : e.message); });
     });
-    m.actions.appendChild(save);
-    m.actions.appendChild(button('Cancel', '', function () { m.close(); }));
+    var cancel = button('Cancel', 'wizard-secondary', function () { m.close(); });
+    function updateNext() { var ok = steps[at].ready ? steps[at].ready() : true; next.disabled = ok !== true; }
+    function go(i) {
+      at = Math.max(0, Math.min(steps.length - 1, i));
+      m.error('');
+      m.body.textContent = '';
+      m.actions.textContent = '';
+      title.textContent = 'Prepare track · ' + steps[at].title;
+      steps[at].render(m.body);
+      // The progress bar and count the other wizards show above their buttons (the Deploy wizard's).
+      var prog = el('div', 'deploy-progress');
+      var track = el('div', 'wiz-progress');
+      track.setAttribute('role', 'progressbar');
+      track.setAttribute('aria-valuemin', '0'); track.setAttribute('aria-valuemax', String(steps.length)); track.setAttribute('aria-valuenow', String(at + 1));
+      var bar = el('span');
+      bar.style.width = Math.round(((at + 1) / steps.length) * 100) + '%';
+      track.appendChild(bar);
+      prog.appendChild(track);
+      var count = el('span', 'deploy-progress-count', 'Step ' + (at + 1) + ' of ' + steps.length);
+      count.id = 'track-step';
+      prog.appendChild(count);
+      m.body.appendChild(prog);
+      if (at > 0) m.actions.appendChild(back);
+      m.actions.appendChild(at === steps.length - 1 ? save : next);
+      m.actions.appendChild(cancel);
+      updateNext();
+    }
+    link.addEventListener('input', updateNext);
+    kind.addEventListener('input', updateNext);
+    go(0);
     m.open();
   }
 
@@ -654,7 +802,57 @@
     });
   }
 
-  // --- End and break ---
+  // --- Complete, end and break ---
+  // Complete contract: a guided contract's tracks are over, so it ends: the months it has left are paid, and it is a victory as its brief says.
+  function completeContract(a) {
+    var left = a.travel + a.months - a.monthsPaid, pay = 0, items = [];
+    for (var i = a.monthsPaid + 1; i <= a.travel + a.months; i++) pay += monthPay(i, a.travel, a.months, a.basePay, a.travelPay);
+    var maint = a.defers ? 0 : left * data.maintenance;
+    if (left > 0) {
+      items.push({ label: months(left) + ' of ' + a.name + ' still to pay', value: sp(pay) });
+      items.push({ label: 'Maintenance', value: a.defers ? 'deferred' : sp(-maint) });
+    }
+    var after = settle(data.warchest, data.debt, pay, maint);
+    if (left > 0) items.push({ label: 'Warchest', value: commas(data.warchest) + ' → ' + commas(after.warchest) + ' SP' });
+    var g = a.guide || {};
+    var victory = g.known ? g.victory : false;
+    var m = modal('Complete ' + a.name + '?');
+    m.body.appendChild(el('p', 'muted', (a.victoryNote ? a.victoryNote + ' ' : '') + (g.known ? 'By the tracks fought, the contract is ' + (victory ? 'a victory' : 'not a victory') + '.' : 'Whether the contract was a victory is the mission briefing’s to say.') + ' A victory raises the Reputation by 1.'));
+    if (a.special === 'piracy') m.body.appendChild(el('p', 'muted', 'The pirates are paid for their goods and components now, and roll whether word of the piracy costs them Reputation.'));
+    if (a.deferred || a.defers) m.body.appendChild(el('p', 'form-note contract-deferred', 'Its deferred maintenance is paid as it ends, after the payment; what the warchest can’t cover becomes Warchest Debt.'));
+    if (items.length) {
+      var ul = el('ul', 'confirm-items');
+      items.forEach(function (it) { var li = el('li'); li.appendChild(el('span', null, it.label)); li.appendChild(el('b', null, it.value)); ul.appendChild(li); });
+      m.body.appendChild(ul);
+    }
+    var yes = null;
+    if (!g.known) { // a random contract: the books don't say what a victory is
+      var vl = el('label', 'check themed-check');
+      yes = document.createElement('input');
+      yes.type = 'checkbox'; yes.className = 'themed-box'; yes.id = 'contract-victory';
+      vl.appendChild(yes);
+      vl.appendChild(document.createTextNode(' A victory '));
+      vl.appendChild(el('span', 'muted', '(Reputation +1)'));
+      m.body.appendChild(vl);
+    }
+    var back = null;
+    if (a.returnTo) { // a contract taken at a hiring hall includes the trip back
+      var bl = el('label', 'check themed-check contract-return');
+      back = document.createElement('input');
+      back.type = 'checkbox'; back.className = 'themed-box'; back.id = 'contract-return'; back.checked = true;
+      bl.appendChild(back);
+      bl.appendChild(document.createTextNode(' Return to ' + a.returnTo + ' '));
+      bl.appendChild(el('span', 'muted', '(free: the contract includes the trip back to the hiring hall)'));
+      m.body.appendChild(bl);
+    }
+    var save = button('Complete contract', 'button');
+    save.id = 'contract-complete-go';
+    save.addEventListener('click', function () { run(save, 'Completing', '/api/hotspots/contract/complete', form({ victory: yes && yes.checked ? '1' : '', 'return': back && back.checked ? '1' : '' }), m); });
+    m.actions.appendChild(save);
+    m.actions.appendChild(button('Cancel', '', function () { m.close(); }));
+    m.open();
+  }
+
   function endContract(a) {
     var m = modal('End ' + a.name + '?');
     var left = a.travel + a.months - a.monthsPaid;

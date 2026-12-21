@@ -74,7 +74,7 @@ func TestRunStandingMigration(t *testing.T) {
 	if err := s.StartRun(ctx, id, "camp", testHangar("Old")); err != nil {
 		t.Fatal(err)
 	}
-	for _, q := range []string{`ALTER TABLE campaign_runs DROP COLUMN scale`, `ALTER TABLE campaign_runs DROP COLUMN reputation`, `ALTER TABLE campaign_runs DROP COLUMN location`, `ALTER TABLE campaign_runs DROP COLUMN faction`, `ALTER TABLE campaign_runs DROP COLUMN month`, `ALTER TABLE campaign_runs DROP COLUMN handicap`, `ALTER TABLE campaign_runs DROP COLUMN tracking_jumps`, `ALTER TABLE campaign_runs DROP COLUMN star_system`, `ALTER TABLE campaign_runs DROP COLUMN debt`, `ALTER TABLE campaign_runs DROP COLUMN debt_since`, `ALTER TABLE campaign_runs DROP COLUMN trip`, `ALTER TABLE campaign_runs DROP COLUMN hall_used`, `ALTER TABLE campaign_runs DROP COLUMN hall_standard`, `ALTER TABLE campaign_runs DROP COLUMN market`, `ALTER TABLE campaign_runs DROP COLUMN mech_commander`} {
+	for _, q := range []string{`ALTER TABLE campaign_runs DROP COLUMN scale`, `ALTER TABLE campaign_runs DROP COLUMN reputation`, `ALTER TABLE campaign_runs DROP COLUMN location`, `ALTER TABLE campaign_runs DROP COLUMN faction`, `ALTER TABLE campaign_runs DROP COLUMN month`, `ALTER TABLE campaign_runs DROP COLUMN handicap`, `ALTER TABLE campaign_runs DROP COLUMN tracking_jumps`, `ALTER TABLE campaign_runs DROP COLUMN star_system`, `ALTER TABLE campaign_runs DROP COLUMN debt`, `ALTER TABLE campaign_runs DROP COLUMN debt_since`, `ALTER TABLE campaign_runs DROP COLUMN trip`, `ALTER TABLE campaign_runs DROP COLUMN hall_used`, `ALTER TABLE campaign_runs DROP COLUMN hall_standard`, `ALTER TABLE campaign_runs DROP COLUMN market`, `ALTER TABLE campaign_runs DROP COLUMN bsp`} {
 		if _, err := s.db.Exec(q); err != nil {
 			t.Fatal(err)
 		}
@@ -85,7 +85,8 @@ func TestRunStandingMigration(t *testing.T) {
 	}
 	defer s.Close()
 	run, ok, err := s.Run(ctx, id, "camp")
-	if err != nil || !ok || run.Standing != (Standing{}) || run.ForceName != "" || run.Debt != 0 || run.DebtSince != 0 {
+	if err != nil || !ok || run.Standing != (Standing{MechCommander: true}) || // a command from before plays 'Mech Commander
+		run.ForceName != "" || run.Debt != 0 || run.DebtSince != 0 {
 		t.Fatalf("an old run after the migration: %+v %v %v", run, ok, err)
 	}
 	if st, err := s.HotSpots(ctx, id, "camp"); err != nil || st.Trip != nil || st.Hall != (hotspots.HallAllowance{}) || st.Market.Month != 0 || len(st.Market.Bought) != 0 {
@@ -108,7 +109,7 @@ func TestContractTripMigration(t *testing.T) {
 	if err := s.StartRun(ctx, id, "hotspots", testHangar("Old")); err != nil {
 		t.Fatal(err)
 	}
-	for _, q := range []string{`ALTER TABLE hotspots_contracts DROP COLUMN origin`, `ALTER TABLE hotspots_contracts DROP COLUMN destination`, `ALTER TABLE hotspots_contracts DROP COLUMN jumps`, `ALTER TABLE hotspots_contracts DROP COLUMN offer`, `ALTER TABLE hotspots_contracts DROP COLUMN tracks`, `ALTER TABLE hotspots_contracts DROP COLUMN travel_months`, `ALTER TABLE hotspots_contracts DROP COLUMN deferred`, `ALTER TABLE hotspots_tracks DROP COLUMN hires`,
+	for _, q := range []string{`ALTER TABLE hotspots_contracts DROP COLUMN origin`, `ALTER TABLE hotspots_contracts DROP COLUMN destination`, `ALTER TABLE hotspots_contracts DROP COLUMN jumps`, `ALTER TABLE hotspots_contracts DROP COLUMN offer`, `ALTER TABLE hotspots_contracts DROP COLUMN tracks`, `ALTER TABLE hotspots_contracts DROP COLUMN travel_months`, `ALTER TABLE hotspots_contracts DROP COLUMN deferred`, `ALTER TABLE hotspots_tracks DROP COLUMN hires`, `ALTER TABLE hotspots_tracks DROP COLUMN complications`,
 		`INSERT INTO hotspots_contracts (playthrough_id, campaign, seq, name, months, scale, offered, terms) VALUES ('` + id + `', 'hotspots', 1, 'Old', 3, 1, '{}', '{}')`} {
 		if _, err := s.db.Exec(q); err != nil {
 			t.Fatal(err)

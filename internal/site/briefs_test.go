@@ -58,7 +58,7 @@ func TestHotSpotsBriefPascagoula(t *testing.T) {
 	}
 	const opforID = "1c7c1f3e-6d2a-4c11-9a3e-5f1d2c3b4a59"
 	fake.forces[opforID] = forceOf(mekbay.HangarForce{Name: "Ranger Raiders", Units: []mekbay.HangarUnit{{ID: "o1", Unit: "BMLoki_Prime", Group: "OpFor", Gunnery: 4, Piloting: 5}}})
-	plan := url.Values{"kind": {"Objective Raid"}, "role": {"Defender"}, "scale": {"1"}, "opfor": {"https://mekbay.com/?instance=" + opforID}}
+	plan := url.Values{"kind": {"Objective Raid"}, "role": {"Defender"}, "scale": {"1"}, "roll_you": {"4"}, "opfor": {"https://mekbay.com/?instance=" + opforID}}
 
 	if code, msg := send("/api/hotspots/contract/sign", contractForm("145202A", "1", nil)); code != http.StatusNoContent {
 		t.Fatalf("sign: %d %q", code, msg)
@@ -156,7 +156,7 @@ func fightTrack(t *testing.T, fake *fakeMekBay, send func(string, url.Values) (i
 	t.Helper()
 	const opforID = "2c7c1f3e-6d2a-4c11-9a3e-5f1d2c3b4a59"
 	fake.forces[opforID] = forceOf(mekbay.HangarForce{Name: "Militia", Units: []mekbay.HangarUnit{{ID: "o1", Unit: "BMLoki_Prime", Group: "OpFor", Gunnery: 4, Piloting: 5}}})
-	if code, msg := send("/api/hotspots/track/plan", url.Values{"kind": {kind}, "scale": {scale}, "opfor": {"https://mekbay.com/?instance=" + opforID}}); code != http.StatusOK {
+	if code, msg := send("/api/hotspots/track/plan", url.Values{"kind": {kind}, "scale": {scale}, "roll_you": {"4"}, "opfor": {"https://mekbay.com/?instance=" + opforID}}); code != http.StatusOK {
 		t.Fatalf("plan %s: %d %q", kind, code, msg)
 	}
 	id := "track-1-" + string(rune('0'+num))
@@ -246,21 +246,22 @@ func TestHotSpotsActOfPiracy(t *testing.T) {
 		t.Fatalf("next month: %d %q", code, msg)
 	}
 	fightTrack(t, fake, send, srv, cookie, aiko, 1, "Objective Raid", "2", hotspots.TrackSuccessful, map[string]string{"components": "6"})
-	if code, msg := send("/api/hotspots/month/next", url.Values{}); code != http.StatusNoContent {
-		t.Fatalf("month 3: %d %q", code, msg)
+	// Its one track fought, the tracks are over: no Next month, and Complete contract pays month 3 (deferred too) and ends it in victory.
+	if code, msg := send("/api/hotspots/month/next", url.Values{}); code != http.StatusConflict || !strings.Contains(msg, "complete the contract") {
+		t.Errorf("next month after the tracks: %d %q", code, msg)
 	}
 	st, _ = store.HotSpots(ctx, pt, "hotspots")
 	ct := st.Contracts[0]
 	pseed := hotspots.Seed(pt, "hotspots", ct.Offer, "1", "piracy")
 	p := hotspots.PiracyPayment(pseed, 2, 6, row.Bonus)
 	rep := hotspots.PiracyReputation(pseed, p.Total(), true)
-	// The pirates' maintenance for months 2 and 3 (1,000 SP each at Scale 2) was deferred: the warchest only gained the track's pay.
-	if ct.Deferred != 2000 {
-		t.Errorf("deferred %d", ct.Deferred)
-	}
 	run, _, _ := store.Run(ctx, pt, "hotspots")
-	if code, msg := send("/api/hotspots/contract/end", url.Values{"outcome": {"victory"}}); code != http.StatusNoContent {
-		t.Fatalf("end: %d %q", code, msg)
+	if code, msg := send("/api/hotspots/contract/complete", url.Values{}); code != http.StatusNoContent {
+		t.Fatalf("complete: %d %q", code, msg)
+	}
+	// The pirates' maintenance for months 2 and 3 (1,000 SP each at Scale 2) was deferred, then charged after the payment.
+	if st, _ = store.HotSpots(ctx, pt, "hotspots"); st.Contracts[0].Deferred != 2000 || st.Contracts[0].Outcome != storage.ContractVictory {
+		t.Errorf("deferred %d, %q", st.Contracts[0].Deferred, st.Contracts[0].Outcome)
 	}
 	after, _, _ := store.Run(ctx, pt, "hotspots")
 	if after.Warchest != run.Warchest+p.Total()-2000 || after.Reputation != run.Reputation+1-rep.Loss {
@@ -273,17 +274,15 @@ func TestHotSpotsActOfPiracy(t *testing.T) {
 	if _, err := store.DB().ExecContext(ctx, `UPDATE campaign_runs SET warchest = 0`); err != nil {
 		t.Fatal(err)
 	}
-	for range 2 {
-		if code, msg := send("/api/hotspots/month/next", url.Values{}); code != http.StatusNoContent {
-			t.Fatalf("a pirate's month: %d %q", code, msg)
-		}
-		foughtTracks(t, store, pt, 2, "unsuccessful")
+	if code, msg := send("/api/hotspots/month/next", url.Values{}); code != http.StatusNoContent {
+		t.Fatalf("a pirate's month: %d %q", code, msg)
 	}
+	foughtTracks(t, store, pt, 2, "unsuccessful")
 	if run, _, _ := store.Run(ctx, pt, "hotspots"); run.Debt != 0 || run.Warchest != 0 {
 		t.Errorf("deferred, no debt yet: %+v", run)
 	}
-	if code, msg := send("/api/hotspots/contract/end", url.Values{"outcome": {"completed"}}); code != http.StatusNoContent {
-		t.Fatalf("end again: %d %q", code, msg)
+	if code, msg := send("/api/hotspots/contract/complete", url.Values{}); code != http.StatusNoContent {
+		t.Fatalf("complete again: %d %q", code, msg)
 	}
 	st, _ = store.HotSpots(ctx, pt, "hotspots")
 	again := hotspots.PiracyPayment(hotspots.Seed(pt, "hotspots", "0000015A", "2", "piracy"), 1, 0, 0)
@@ -302,9 +301,6 @@ func TestHotSpotsDuels(t *testing.T) {
 	if code, msg := send("/api/hotspots/contract/sign", contractForm("GW-TybaltA", "1", nil)); code != http.StatusNoContent {
 		t.Fatalf("sign: %d %q", code, msg)
 	}
-	if code, msg := send("/api/hotspots/track/plan", url.Values{"kind": {"Duel"}, "scale": {"2"}, "opfor": {"https://mekbay.com/?instance=x"}}); code != http.StatusBadRequest || !strings.Contains(msg, "Scale") {
-		t.Errorf("a duel at Scale 2: %d %q", code, msg)
-	}
 	before, _, _ := store.Run(ctx, pt, "hotspots")
 	fightTrack(t, fake, send, srv, cookie, aiko, 1, "Duel", "1", hotspots.TrackSuccessful, map[string]string{"vp": "150", "class": "4"})
 	run, _, _ := store.Run(ctx, pt, "hotspots")
@@ -316,9 +312,17 @@ func TestHotSpotsDuels(t *testing.T) {
 		t.Fatalf("next month: %d %q", code, msg)
 	}
 	fightTrack(t, fake, send, srv, cookie, aiko, 2, "Duel", "1", hotspots.TrackSuccessful, map[string]string{"vp": "100", "class": "3"})
+	// The third month's duel is still to fight: no completing before it.
+	if code, msg := send("/api/hotspots/contract/complete", url.Values{}); code != http.StatusConflict || !strings.Contains(msg, "track 3, Duel") {
+		t.Errorf("complete before the third duel: %d %q", code, msg)
+	}
+	if code, msg := send("/api/hotspots/month/next", url.Values{}); code != http.StatusNoContent {
+		t.Fatalf("month 3: %d %q", code, msg)
+	}
+	fightTrack(t, fake, send, srv, cookie, aiko, 3, "Duel", "1", hotspots.TrackUnsuccessful, map[string]string{"vp": "0", "class": "1"})
 	run, _, _ = store.Run(ctx, pt, "hotspots")
-	if code, msg := send("/api/hotspots/contract/end", url.Values{"outcome": {"victory"}}); code != http.StatusNoContent {
-		t.Fatalf("end: %d %q", code, msg)
+	if code, msg := send("/api/hotspots/contract/complete", url.Values{}); code != http.StatusNoContent {
+		t.Fatalf("complete: %d %q", code, msg)
 	}
 	after, _, _ := store.Run(ctx, pt, "hotspots")
 	if after.Warchest-run.Warchest != 500*4 {
@@ -339,9 +343,10 @@ func TestHotSpotsBriefVictoryBonus(t *testing.T) {
 		t.Fatalf("sign: %d %q", code, msg)
 	}
 	foughtTracks(t, store, pt, 1, "successful", "successful", "successful")
+	paidUp(t, store, pt, 1)
 	run, _, _ := store.Run(ctx, pt, "hotspots")
-	if code, msg := send("/api/hotspots/contract/end", url.Values{"outcome": {"victory"}}); code != http.StatusNoContent {
-		t.Fatalf("end: %d %q", code, msg)
+	if code, msg := send("/api/hotspots/contract/complete", url.Values{}); code != http.StatusNoContent {
+		t.Fatalf("complete: %d %q", code, msg)
 	}
 	if after, _, _ := store.Run(ctx, pt, "hotspots"); after.Warchest-run.Warchest != 300 {
 		t.Errorf("the victory bonus: %d", after.Warchest-run.Warchest)

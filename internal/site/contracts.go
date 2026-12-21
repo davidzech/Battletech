@@ -412,6 +412,15 @@ func (s *Server) nextMonth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	travel := r.PostFormValue("travel") == "1"
+	if !travel {
+		if msg, err := s.guidedMonth(r.Context(), pt.ID, c); err != nil {
+			http.Error(w, "could not read the contracts", http.StatusInternalServerError)
+			return
+		} else if msg != "" {
+			http.Error(w, msg, http.StatusConflict)
+			return
+		}
+	}
 	type logged struct {
 		line string
 		sp   int
@@ -517,21 +526,89 @@ func (s *Server) endContract(w http.ResponseWriter, r *http.Request) {
 	}
 	outcome := r.PostFormValue("outcome")
 	escape := r.PostFormValue("escape") == "1"
+	switch outcome {
+	case storage.ContractVictory, storage.ContractCompleted, storage.ContractBroken:
+	default:
+		http.Error(w, "Say how the contract ended: a victory, without one, or broken.", http.StatusBadRequest)
+		return
+	}
+	// A guided contract ends by its tracks (Complete contract), or is broken.
+	if outcome != storage.ContractBroken {
+		if st, err := s.store.HotSpots(r.Context(), pt.ID, c.Key); err != nil {
+			http.Error(w, "could not read the contracts", http.StatusInternalServerError)
+			return
+		} else if ct, ok := activeContract(st); ok {
+			if _, guided := guideFor(pt.ID, c, ct, st.Tracks); guided {
+				http.Error(w, ct.Name+" is completed by its tracks: complete it from its card once they are over.", http.StatusConflict)
+				return
+			}
+		}
+	}
+	s.finishContract(w, r, pt, c, run, outcome, escape, r.PostFormValue("return") == "1", false)
+}
+
+// completeContract is POST /api/hotspots/contract/complete: a guided contract whose tracks are over (or whose next track the command declines) ends: the
+// months it has left are paid, then it ends in victory or not as its brief says (a random contract's victory, the books' silence, as victory=1 says);
+// return=1 as End contract's.
+func (s *Server) completeContract(w http.ResponseWriter, r *http.Request) {
+	pt, c, run, ok := s.hotSpotsRequest(w, r)
+	if !ok {
+		return
+	}
+	if msg, err := s.tracksDue(r.Context(), pt.ID, c, run.Month, false); err != nil {
+		http.Error(w, "could not read the tracks", http.StatusInternalServerError)
+		return
+	} else if msg != "" {
+		http.Error(w, msg, http.StatusConflict)
+		return
+	}
+	st, err := s.store.HotSpots(r.Context(), pt.ID, c.Key)
+	if err != nil {
+		http.Error(w, "could not read the contracts", http.StatusInternalServerError)
+		return
+	}
+	ct, ok := activeContract(st)
+	if !ok {
+		http.Error(w, "The command has no contract in force.", http.StatusConflict)
+		return
+	}
+	g, guided := guideFor(pt.ID, c, ct, st.Tracks)
+	switch {
+	case !guided:
+		http.Error(w, ct.Name+" isn't guided by its tracks: end it instead.", http.StatusConflict)
+		return
+	case ct.Travelling():
+		http.Error(w, "The command is still on its way to the contract.", http.StatusConflict)
+		return
+	case !g.Over:
+		http.Error(w, fmt.Sprintf("%s has tracks to fight: track %d, %s, is next.", ct.Name, g.Next.N, g.Next.Type), http.StatusConflict)
+		return
+	}
+	outcome := storage.ContractCompleted
+	if g.Known && g.Victory || !g.Known && r.PostFormValue("victory") == "1" {
+		outcome = storage.ContractVictory
+	}
+	s.finishContract(w, r, pt, c, run, outcome, false, r.PostFormValue("return") == "1", true)
+}
+
+// finishContract ends the command's contract: as End contract says, or (complete) after paying the months it has left, as Complete contract does.
+func (s *Server) finishContract(w http.ResponseWriter, r *http.Request, pt storage.Playthrough, c *content.Campaign, run storage.CampaignRun, outcome string, escape,
+	goBack, complete bool) {
 	delta := 0
 	switch outcome {
 	case storage.ContractVictory:
 		delta = hotspots.ReputationVictory
-	case storage.ContractCompleted:
 	case storage.ContractBroken:
 		delta = hotspots.ReputationBreak
 		if escape {
 			delta = hotspots.ReputationBreakEscaped
 		}
-	default:
-		http.Error(w, "Say how the contract ended: a victory, without one, or broken.", http.StatusBadRequest)
-		return
 	}
-	goBack := r.PostFormValue("return") == "1"
+	type logged struct {
+		line string
+		sp   int
+	}
+	var months []logged
 	tracking := c.TrackingJumps() && run.TrackingJumps
 	state, err := s.store.HotSpots(r.Context(), pt.ID, c.Key)
 	if err != nil {
@@ -546,6 +623,12 @@ func (s *Server) endContract(w http.ResponseWriter, r *http.Request) {
 	e, ok := s.editHotSpots(w, r, c, c.Key, pt.ID, func(e *storage.HotSpotsEdit) error {
 		if e.Active == nil {
 			return contractConflict("The command has no contract in force.")
+		}
+		if complete { // the months it has left, each paid as Next month pays it
+			for range e.Active.MonthsLeft() {
+				line, sp := advanceMonth(c, e)
+				months = append(months, logged{line, sp})
+			}
 		}
 		if goBack {
 			hall := returnHall(*e.Active, commandSystem(c, e.System, run.Location))
@@ -595,6 +678,16 @@ func (s *Server) endContract(w http.ResponseWriter, r *http.Request) {
 	})
 	if !ok {
 		return
+	}
+	for _, m := range months {
+		s.logHistory(r, pt.ID, c.Key, storage.HistoryContract, m.sp, m.line)
+	}
+	if len(months) > 0 {
+		if line, err := s.recoverScrap(r, pt, c, e.Month); err != nil {
+			log.Printf("recover a scrapyard wreck: %v", err)
+		} else if line != "" {
+			s.logHistory(r, pt.ID, c.Key, storage.HistoryHangar, 0, line)
+		}
 	}
 	var line string
 	switch {
@@ -667,13 +760,15 @@ type contractView struct {
 	Defers   bool `json:"defers,omitempty"`
 	Deferred int  `json:"deferred,omitempty"`
 	// Hires are the hot spot's temporary hires its side may take (hires.go).
-	Hires        []hireView `json:"hires,omitempty"`
-	Victory      bool       `json:"victory,omitempty"`
-	VictoryNote  string     `json:"victoryNote,omitempty"`
-	Special      string     `json:"special,omitempty"`
-	Loot         string     `json:"loot,omitempty"`
-	LootNote     string     `json:"lootNote,omitempty"`
-	OpForFaction string     `json:"opforFaction,omitempty"`
+	Hires []hireView `json:"hires,omitempty"`
+	// Guide is the contract's next step, when its tracks are known (guide.go): the card then offers only that step.
+	Guide        *contractGuide `json:"guide,omitempty"`
+	Victory      bool           `json:"victory,omitempty"`
+	VictoryNote  string         `json:"victoryNote,omitempty"`
+	Special      string         `json:"special,omitempty"`
+	Loot         string         `json:"loot,omitempty"`
+	LootNote     string         `json:"lootNote,omitempty"`
+	OpForFaction string         `json:"opforFaction,omitempty"`
 }
 
 // trackView is a track of a contract: its month, type, the command's role, and whether it is this month's or one gone by.
@@ -801,6 +896,9 @@ func (p Page) ContractsJSON() string {
 			cv.Defers, cv.Deferred = defersMaintenance(p.Campaign, ct), ct.Deferred
 			for _, h := range contractHires(p.Campaign, ct) {
 				cv.Hires = append(cv.Hires, viewHire(h))
+			}
+			if g, ok := guideFor(p.Play.ID, p.Campaign, ct, p.Contracts.Tracks); ok {
+				cv.Guide = &g
 			}
 			v.Active = &cv
 		} else {

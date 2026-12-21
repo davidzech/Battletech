@@ -155,9 +155,7 @@ func TestHotSpotsContractMarkets(t *testing.T) {
 	if v := market(); len(v.Offers) != 0 || !strings.Contains(v.None, "once it completes the contract") {
 		t.Errorf("Toland's second month: %+v", v)
 	}
-	if code, msg := send("/api/hotspots/contract/end", url.Values{"outcome": {"victory"}}); code != http.StatusNoContent {
-		t.Fatalf("end: %d %q", code, msg)
-	}
+	completeByTracks(t, send, store, playthroughID(seed), st.Contracts[0].Seq, "successful")
 	if v := market(); v.Place != "Toland Raid, completed" || v.Pick != 1 || v.Offers[5].Bought {
 		t.Fatalf("Toland completed: %+v", v)
 	}
@@ -174,9 +172,8 @@ func TestHotSpotsContractMarkets(t *testing.T) {
 	if v := market(); len(v.Offers) != 0 {
 		t.Errorf("Benfled during the contract: %+v", v)
 	}
-	if code, msg := send("/api/hotspots/contract/end", url.Values{"outcome": {"completed"}}); code != http.StatusNoContent {
-		t.Fatalf("end Benfled: %d %q", code, msg)
-	}
+	st, _ = store.HotSpots(ctx, playthroughID(seed), "hotspots")
+	completeByTracks(t, send, store, playthroughID(seed), st.Contracts[0].Seq, "unsuccessful")
 	if v := market(); v.Place != "Eliminate Koniz Falcons, completed" || v.Pick != 2 || len(v.Offers) != 11 {
 		t.Fatalf("Benfled completed: %+v", v)
 	}
@@ -248,9 +245,7 @@ func TestHotSpotsTrackMarkets(t *testing.T) {
 	if code, msg := send("/api/hangar/purchase", url.Values{"place": {strings.Replace(place, ":1:1:", ":1:2:", 1)}, "offer": {"0"}}); code != http.StatusOK {
 		t.Errorf("track 2's Harvester: %d %q", code, msg)
 	}
-	if code, msg := send("/api/hotspots/contract/end", url.Values{"outcome": {"completed"}}); code != http.StatusNoContent {
-		t.Fatalf("end: %d %q", code, msg)
-	}
+	completeByTracks(t, send, store, pt, 1, "unsuccessful")
 	if v := market(); len(v.Tracks) != 0 {
 		t.Errorf("the contract over, its tracks' markets close: %+v", v.Tracks)
 	}
@@ -292,9 +287,7 @@ func TestHotSpotsFreeRewardMarket(t *testing.T) {
 			t.Fatalf("sign: %d %q", code, msg)
 		}
 		foughtTracks(t, store, pt, 1, tc.results...)
-		if code, msg := send("/api/hotspots/contract/end", url.Values{"outcome": {"completed"}}); code != http.StatusNoContent {
-			t.Fatalf("end: %d %q", code, msg)
-		}
+		completeByTracks(t, send, store, pt, 1, "unsuccessful")
 		req, _ := http.NewRequest(http.MethodGet, srvURL+"/classic/hotspots/1/", nil)
 		req.AddCookie(cookie)
 		res, err := http.DefaultClient.Do(req)

@@ -55,7 +55,7 @@ func TestHotSpotsTrack(t *testing.T) {
 		{ID: "o1", Unit: "BMGrizzly", Group: "OpFor", Gunnery: 4, Piloting: 5, Destroyed: true},
 		{ID: "o2", Unit: "BMLoki_Prime", Group: "OpFor", Gunnery: 4, Piloting: 5},
 	}})
-	plan := url.Values{"name": {"Ambush"}, "kind": {"Raid"}, "role": {"Attacker"}, "scale": {"1"}, "opfor": {"https://mekbay.com/?instance=" + opforID}}
+	plan := url.Values{"name": {"Ambush"}, "kind": {"Raid"}, "role": {"Attacker"}, "scale": {"1"}, "roll_you": {"4"}, "opfor": {"https://mekbay.com/?instance=" + opforID}}
 
 	// No contract, no track.
 	if code, _ := send("/api/hotspots/track/plan", plan); code != http.StatusConflict {
@@ -180,7 +180,7 @@ func TestHotSpotsTrack(t *testing.T) {
 		t.Errorf("the track's record: %+v", tr)
 	}
 	hist, _ := store.History(ctx, id, "hotspots")
-	if last := hist[len(hist)-1]; !strings.HasPrefix(last.Text, "Completed Track 1: Ambush (Raid, Attacker, Scale 1): Successful.") || !strings.Contains(last.Text, "was the MVP, wounded") {
+	if last := hist[len(hist)-1]; !strings.HasPrefix(last.Text, "Completed Track 1: Ambush (Objective Raid, Attacker, Scale 1): Successful.") || !strings.Contains(last.Text, "was the MVP, wounded") {
 		t.Errorf("the History's line: %q", last.Text)
 	}
 	if page := body(t, srv, "/classic/hotspots/1/track-1-1/", cookie); !strings.Contains(page, "Successful") || strings.Contains(page, `id="deploy-dialog"`) {

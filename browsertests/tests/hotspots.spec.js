@@ -172,6 +172,22 @@ test('starts a Hot Spots Veteran Command in a region', async ({ page }) => {
   await expect(page.locator('.pilot-handicap .pilot-mvp-value')).toHaveText(['48', '28', '28', '12']);
 });
 
+// Walks Prepare track's wizard to its end: each step's Next, rolling whatever Complications dice are waiting, then the Review's Prepare track. Anything a test
+// sets on a step (the hires of Special rules) is done by the caller first, by passing a function for that step's name.
+async function walkPrepare(prep, steps = {}) {
+  for (let i = 0; i < 6; i++) {
+    const title = await prep.locator('h2').textContent();
+    const step = title.split('·')[1].trim();
+    if (steps[step]) await steps[step]();
+    if (step === 'Complications') {
+      for (const btn of await prep.locator('.dice-roll:enabled').all()) await btn.click();
+      await expect(prep.locator('.dice-check.sealed')).not.toHaveCount(0);
+    }
+    if (step === 'Review') { await prep.locator('#track-prepare-go').click(); return; }
+    await prep.locator('#track-next').click();
+  }
+}
+
 // Moves a range input as a drag does: sets its value and fires input.
 async function slide(locator, value) {
   await locator.evaluate((e, v) => { e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); }, String(value));
@@ -287,12 +303,23 @@ test('signs a contract, moves on a month and ends it in victory', async ({ page 
   await expect(box.locator('#contract-active')).toContainText('Month 2 of 3');
   await expect(page.locator('#starmap-date')).toHaveText('Date May 3151');
 
-  await box.locator('#contract-end').click();
+  // Guided: no End contract by hand. Month 3 holds its first track, so Next month is only offered while none is due, and the last track fought completes it.
+  await expect(box.locator('#contract-end')).toHaveCount(0);
+  await expect(box.locator('#contract-next')).toHaveAttribute('title', /Track 1, Objective Raid, is in month 3 of the contract/);
+  await box.locator('#contract-next').click();
+  await page.locator('dialog.confirm-dialog').getByRole('button', { name: 'Next month' }).click();
+  await expect(box.locator('#contract-active')).toContainText('Month 3 of 3');
+  await expect(box.locator('#contract-next')).toHaveCount(0); // a track is to be fought this month
+  await expect(box.locator('#track-prepare')).toBeVisible();
+  // Both tracks fought (recorded here), the tracks are over: Complete contract is the one step, and the brief gives the victory.
+  expect((await page.request.post('/__test/fought', { data: { results: ['successful', 'successful'] } })).ok()).toBeTruthy();
+  await page.goto('/classic/hotspots/1/');
+  await expect(box.locator('#track-prepare')).toHaveCount(0);
+  await box.locator('#contract-complete').click();
   const end = page.locator('dialog.contract-dialog');
-  await expect(end).toContainText('still has 1 month to run');
-  await end.getByRole('radio', { name: /Victory/ }).check();
+  await expect(end).toContainText('the contract is a victory');
   await expect(end.locator('#contract-return')).toHaveCount(0); // a hot spot's contract: no trip back (only a hall's random contract has one)
-  await end.getByRole('button', { name: 'End contract' }).click();
+  await end.getByRole('button', { name: 'Complete contract' }).click();
   await expect(box.locator('#contract-idle')).toContainText('Not under contract');
   await expect(page.locator('#starmap-inline-title')).toHaveText('Location: Le Blanc'); // it stays where the contract was
   await expect(box.locator('#contract-past li')).toHaveCount(1);
@@ -302,7 +329,7 @@ test('signs a contract, moves on a month and ends it in victory', async ({ page 
   // Le Blanc is done: greyed, with what came of it, and no Negotiate.
   await box.locator('#contract-find').click();
   await expect(leBlanc).toHaveClass(/done/);
-  await expect(leBlanc.locator('.contract-offer-done')).toHaveText('Taken: Operation Sundown, a victory, May 3151');
+  await expect(leBlanc.locator('.contract-offer-done')).toHaveText('Taken: Operation Sundown, a victory, June 3151');
   await expect(leBlanc.getByRole('button', { name: 'Negotiate' })).toHaveCount(0);
 });
 
@@ -520,19 +547,18 @@ test('prepares, fights and completes a track', async ({ page }) => {
 
   await page.goto('/classic/hotspots/1/');
   const box = page.locator('#hotspots-contract');
-  await expect(box.locator('#contract-tracks')).toContainText('Before each track every player rolls');
   await box.locator('#track-prepare').click();
   const prep = page.locator('dialog.track-prepare-dialog');
-  await expect(prep.locator('#track-kind')).toHaveValue('Objective Raid'); // the brief's next track
-  await prep.locator('#track-name').fill('Night Raid');
-  await prep.locator('#track-kind').fill('Raid');
-  await expect(prep.locator('#track-scale option')).toHaveCount(1);
+  // The brief says which track this is: the OpFor's link is the only thing asked.
+  await expect(prep.locator('.track-guided')).toContainText('Track 1: Objective Raid');
+  await expect(prep.locator('#track-kind')).toHaveCount(0);
+  await expect(prep.locator('#track-name')).toHaveCount(0);
   await prep.locator('#track-opfor').fill('https://mekbay.com/?instance=0b7c1f3e-6d2a-4c11-9a3e-5f1d2c3b4a59');
-  await prep.locator('#track-prepare-go').click();
+  await walkPrepare(prep);
 
   // The track's page: its limits, the complications roll, the OpFor as rows.
   await expect(page).toHaveURL(/\/classic\/hotspots\/1\/track-1-1\/$/);
-  await expect(page.locator('h1')).toHaveText('Night Raid');
+  await expect(page.locator('h1')).toHaveText('Objective Raid');
   await expect(page.locator('.track-stats')).toContainText('3,500');
   await expect(page.locator('#track-complications .track-roll')).toBeVisible();
   await expect(page.locator('#track-opfor .mech-row')).toHaveCount(2);
@@ -604,13 +630,32 @@ test('follows a hot spot\'s brief', async ({ page }) => {
   await expect(sched.nth(0)).toContainText('Next');
   await box.locator('#track-prepare').click();
   const prep = page.locator('dialog.track-prepare-dialog');
-  await expect(prep.locator('#track-kind')).toHaveValue('Objective Raid');
-  await expect(prep.locator('#track-role')).toHaveValue('Defender');
+  await expect(prep.locator('.track-guided')).toContainText('Track 1: Objective Raid · Defender');
+  // A wizard: the OpFor first (Next waits for its link), then the track's special rules, the Command Complications and a review.
+  await expect(prep.locator('#track-step')).toHaveText('Step 1 of 4');
+  await expect(prep.locator('#track-next')).toBeDisabled();
   await prep.locator('#track-opfor').fill('https://mekbay.com/?instance=0b7c1f3e-6d2a-4c11-9a3e-5f1d2c3b4a59');
-  await prep.locator('#track-prepare-go').click();
+  await prep.locator('#track-next').click();
+  await expect(prep.locator('h2')).toHaveText('Prepare track · Special rules');
+  await expect(prep).toContainText('Fifth Ghost escorts');
+  await prep.getByRole('button', { name: 'Back' }).click();
+  await expect(prep.locator('#track-opfor')).toHaveValue('https://mekbay.com/?instance=0b7c1f3e-6d2a-4c11-9a3e-5f1d2c3b4a59');
+  await prep.locator('#track-next').click();
+  await prep.locator('#track-next').click();
+  // The complications: the OpFor's roll is made by the site and sealed; Next waits for the command's own.
+  await expect(prep.locator('h2')).toHaveText('Prepare track · Complications');
+  await expect(prep.locator('.complication-roll')).toHaveCount(2);
+  await expect(prep.locator('.complication-roll').nth(1).locator('.dice-check')).toHaveClass(/sealed/);
+  await expect(prep.locator('.complication-roll').nth(1)).toContainText('rolled by the site');
+  await expect(prep.locator('#track-next')).toBeDisabled();
+  await prep.locator('.complication-roll').first().locator('.dice-roll').click();
+  await expect(prep.locator('.complication-roll').first().locator('.dice-check')).toHaveClass(/sealed/);
+  await expect(prep.locator('#track-next')).toBeEnabled();
+  await walkPrepare(prep);
   await expect(page).toHaveURL(/\/classic\/hotspots\/1\/track-1-1\/$/);
   await expect(page.locator('#track-note')).toContainText('Fifth Ghost escorts');
   await expect(page.locator('#track-allies li')).toHaveText('Fifth Ghost escorts: Chimera CMA-2K (3/4)');
+  await expect(page.locator('#track-rolled')).toContainText('you rolled');
 
   // The escorts fight: the Deploy wizard offers them, not the hangar.
   await page.locator('#deploy-open').click();
@@ -707,19 +752,20 @@ test('fields and keeps a temporary hire', async ({ page }) => {
     campaign: 'hotspots', contract: '181999A', scale: '1', agreed_base_pay: '8', agreed_command: '11', agreed_salvage: '7', agreed_support: '6', agreed_transport: '9',
   } });
   expect(sign.ok()).toBeTruthy();
-  expect((await page.request.post('/api/hotspots/month/next', { form: { campaign: 'hotspots' } })).ok()).toBeTruthy();
+  expect((await page.request.post('/api/hotspots/month/next', { form: { campaign: 'hotspots' } })).ok()).toBeTruthy(); // its first track is in month 2
   await setHangar(page, [unit('o1', 'BMLoki_Prime')]);
   await page.goto('/classic/hotspots/1/');
   const box = page.locator('#hotspots-contract');
   await box.locator('#track-prepare').click();
   const prep = page.locator('dialog.track-prepare-dialog');
   const hire = prep.locator('#track-hires-pick .track-hire');
-  await expect(hire).toHaveCount(1);
-  await expect(hire).toContainText('Nondy Pritchard');
-  await expect(hire).toContainText('100 SP a track');
-  await hire.locator('input').check();
   await prep.locator('#track-opfor').fill('https://mekbay.com/?instance=0b7c1f3e-6d2a-4c11-9a3e-5f1d2c3b4a59');
-  await prep.locator('#track-prepare-go').click();
+  await walkPrepare(prep, { 'Special rules': async () => { // the hot spot's hires are chosen with the track's other special rules
+    await expect(hire).toHaveCount(1);
+    await expect(hire).toContainText('Nondy Pritchard');
+    await expect(hire).toContainText('100 SP a track');
+    await hire.locator('input').check();
+  } });
   await expect(page).toHaveURL(/\/classic\/hotspots\/1\/track-1-1\/$/);
   await expect(page.locator('#track-hires li')).toContainText('Nondy Pritchard, Cougar Prime (4/4)');
   await expect(page.locator('.track-stats')).toContainText('2,015');
@@ -754,7 +800,10 @@ test('fields and keeps a temporary hire', async ({ page }) => {
   await expect(page.locator('#track-result')).toContainText('Successful');
 
   // The contract ends: Nondy may join for good, at half her Cougar's 1,485 BV.
-  expect((await page.request.post('/api/hotspots/contract/end', { form: { campaign: 'hotspots', outcome: 'completed' } })).ok()).toBeTruthy();
+  // (The contract's other rolled tracks recorded as fought, so Complete contract is the step.)
+  expect((await page.request.post('/__test/fought', { data: { results: ['unsuccessful', 'unsuccessful', 'unsuccessful', 'unsuccessful', 'unsuccessful', 'unsuccessful'] } })).ok()).toBeTruthy();
+  const completed = await page.request.post('/api/hotspots/contract/complete', { form: { campaign: 'hotspots' } });
+  expect(completed.ok(), await completed.text()).toBeTruthy();
   await page.goto('/classic/hotspots/1/');
   const keep = box.locator('#contract-keep .contract-keep-row[data-hire=nondy]');
   await expect(keep).toContainText('742 SP');

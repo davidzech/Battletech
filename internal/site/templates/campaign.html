@@ -39,6 +39,7 @@
 <script src="/static/delaunator.min.js" defer></script>
 <script src="/static/starmap.js" defer></script>
 {{end}}{{with .ContractsJSON}}<section class="contracts" id="hotspots-contract" aria-labelledby="contract-title" data-campaign="{{$.Campaign.Key}}" data-contracts="{{.}}"><h2 id="contract-title">Contract</h2><p class="muted">Loading the contract&hellip;</p></section>
+<script src="/static/dice.js" defer></script>
 <script src="/static/contracts.js" defer></script>
 {{end}}{{with .MarketJSON}}<div id="market-data" hidden data-market="{{.}}" data-campaign="{{$.Campaign.Key}}" data-warchest="{{$.Run.Warchest}}" data-debt="{{if $.Run.InDebt}}1{{end}}"></div>{{end}}<script src="/static/mechrow.js" defer></script>
 <script src="/static/unitcard.js" defer></script>

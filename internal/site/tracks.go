@@ -136,29 +136,36 @@ func (s *Server) planTrack(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "The command is still on its way to the contract.", http.StatusConflict)
 		return
 	}
-	scale, err := strconv.Atoi(strings.TrimSpace(r.PostFormValue("scale")))
-	if err != nil || scale < 1 || scale > ct.Scale {
-		http.Error(w, fmt.Sprintf("The track Scale is 1 to the Contract Scale, %d.", ct.Scale), http.StatusBadRequest)
-		return
-	}
-	if sched, ok := contractSchedule(pt.ID, c, ct, st.Tracks); ok { // a hot spot's brief: its next track, at its Scale
-		next, has := nextScheduled(sched)
-		if !has {
-			http.Error(w, ct.Name+"'s tracks are over: end the contract.", http.StatusConflict)
-			return
-		}
-		if next.Month > ct.MonthsPaid-ct.Travel {
-			http.Error(w, fmt.Sprintf("%s's next track is in month %d of the contract.", ct.Name, next.Month), http.StatusConflict)
-			return
-		}
-		if h, _, _ := contractBrief(c, ct); h.Brief.Special == content.SpecialDuels && scale != 1 || next.Scale > 0 && scale != next.Scale {
-			http.Error(w, fmt.Sprintf("This track is fought at Scale %d.", max(next.Scale, 1)), http.StatusBadRequest)
-			return
-		}
-	}
 	name := clip(strings.TrimSpace(r.PostFormValue("name")), 60)
 	kind := clip(strings.TrimSpace(r.PostFormValue("kind")), 40)
 	role := clip(strings.TrimSpace(r.PostFormValue("role")), 20)
+	// The Scale: as asked, else the Contract Scale.
+	scale := ct.Scale
+	if v := strings.TrimSpace(r.PostFormValue("scale")); v != "" {
+		if scale, err = strconv.Atoi(v); err != nil || scale < 1 || scale > ct.Scale {
+			http.Error(w, fmt.Sprintf("The track Scale is 1 to the Contract Scale, %d.", ct.Scale), http.StatusBadRequest)
+			return
+		}
+	}
+	// A guided contract (a hot spot's brief, or a random contract's rolled tracks) says which track comes next: its type, the command's role and any fixed
+	// Scale are the guide's, not the form's, and it is fought only once its month has come.
+	if g, guided := guideFor(pt.ID, c, ct, st.Tracks); guided {
+		switch {
+		case g.Next == nil:
+			http.Error(w, ct.Name+"'s tracks are over: complete the contract.", http.StatusConflict)
+			return
+		case !g.Now:
+			http.Error(w, fmt.Sprintf("%s's next track, %s, is in month %d of the contract.", ct.Name, g.Next.Type, g.Next.Month), http.StatusConflict)
+			return
+		}
+		kind = g.Next.Type
+		if g.Next.Role != "" {
+			role = g.Next.Role
+		}
+		if g.Next.Scale > 0 {
+			scale = g.Next.Scale
+		}
+	}
 	if kind == "" {
 		http.Error(w, "Name the track's type.", http.StatusBadRequest)
 		return
@@ -172,6 +179,9 @@ func (s *Server) planTrack(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, mekbay.ErrNoForce):
 		http.Error(w, "MekBay has no force at that link.", http.StatusBadRequest)
+		return
+	case err != nil && link.Units != "": // a shared link's own units: nothing was read from MekBay
+		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	case err != nil:
 		log.Printf("read a track's OpFor: %v", err)
@@ -202,8 +212,13 @@ func (s *Server) planTrack(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "The temporary hires alone fill the track's BV.", http.StatusBadRequest)
 		return
 	}
+	complications, msg := planComplications(pt.ID, c, ct, st.Tracks, kind, r.PostForm["roll_you"])
+	if msg != "" {
+		http.Error(w, msg, http.StatusBadRequest)
+		return
+	}
 	t, err := s.store.PlanTrack(ctx, pt.ID, c.Key, storage.Track{Seq: ct.Seq, Month: run.Month, Name: name, Kind: kind, Role: role, Scale: scale,
-		OpFor: string(data), OpForName: h.Name, OpForBV: bv, Hires: hireIDs})
+		OpFor: string(data), OpForName: h.Name, OpForBV: bv, Hires: hireIDs, Complications: complications})
 	switch {
 	case errors.Is(err, storage.ErrTrackPlanned):
 		http.Error(w, "Another track is prepared: fight or cancel it first.", http.StatusConflict)
@@ -222,6 +237,9 @@ func (s *Server) planTrack(w http.ResponseWriter, r *http.Request) {
 		line += ", with " + strings.Join(hireNames, ", ") + " hired for it"
 	}
 	line += "."
+	if tc := readComplications(complications); tc != nil {
+		line += " Complications: " + tc.Text() + "."
+	}
 	s.logHistory(r, pt.ID, c.Key, storage.HistoryContract, 0, line)
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]string{"url": c.Base + storage.TrackID(t.Seq, t.Num) + "/"})
@@ -841,6 +859,7 @@ type trackPageView struct {
 	MaxPilots         int
 	Complications     string // the roll, "2D6+1"; "" when the contract has none
 	ComplicationsNote string
+	Rolled            string // the Command Complications rolled in the Prepare track wizard, as a line: "you rolled 4 (6 with +2); the OpFor 3 (5 with +2)"; "" when none
 	Command           string // the contract's Command rights
 	OpForJSON         string // the OpFor's units as rows (hangarUnitView)
 	Result            *trackResult
@@ -892,6 +911,9 @@ func (s *Server) trackPage(w http.ResponseWriter, r *http.Request, c *content.Ca
 	}
 	for _, h := range trackHires(c, ct, t) {
 		v.Hires = append(v.Hires, hireLine(h))
+	}
+	if tc := readComplications(t.Complications); tc != nil {
+		v.Rolled = tc.Text()
 	}
 	if h, _, ok := c.HotSpotContractByID(ct.Offer); ok {
 		if roll, note, has := h.ComplicationsFor(v.Command); has {

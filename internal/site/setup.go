@@ -159,7 +159,10 @@ func (s *Server) startCampaign(w http.ResponseWriter, r *http.Request) {
 		}
 	} else {
 		data, h, err := s.readLinkData(r.Context(), source)
-		if err != nil {
+		if err != nil && source.Units != "" {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		} else if err != nil {
 			log.Printf("read hangar to start %s: %v", c.Key, err)
 			http.Error(w, err.Error(), http.StatusBadGateway)
 			return
@@ -303,7 +306,13 @@ func joinNames(names []string) string {
 
 // readLinkData reads the force a MekBay hangar link points at, once: its saved data, and the hangar it reads as.
 func (s *Server) readLinkData(ctx context.Context, link mekbay.Hangar) (json.RawMessage, mekbay.HangarForce, error) {
-	data, err := s.mekbay.ReadForce(ctx, link.Instance)
+	var data json.RawMessage
+	var err error
+	if link.Units != "" { // a shared link: the force is in it, nothing to read from MekBay
+		data, err = mekbay.ForceFromUnits(link.Units, link.Name, time.Now())
+	} else {
+		data, err = s.mekbay.ReadForce(ctx, link.Instance)
+	}
 	if err != nil {
 		return nil, mekbay.HangarForce{}, err
 	}

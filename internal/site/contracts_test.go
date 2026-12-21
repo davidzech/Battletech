@@ -138,14 +138,18 @@ func TestHotSpotsContractLifeCycle(t *testing.T) {
 		t.Errorf("its tracks due: %d %q", code, msg)
 	}
 	foughtTracks(t, store, pt, 1, "successful", "successful")
-	if code, msg := send("/api/hotspots/month/next", nil); code != http.StatusConflict || !strings.Contains(msg, "Operation Sundown's 3 months are over") {
-		t.Errorf("past the contract's months: %d %q", code, msg)
+	// Its tracks fought, it is completed, not moved on nor ended by hand: its brief gives the victory (the final track won).
+	if code, msg := send("/api/hotspots/month/next", nil); code != http.StatusConflict || !strings.Contains(msg, "Operation Sundown's tracks are over: complete the contract") {
+		t.Errorf("past the tracks: %d %q", code, msg)
 	}
 	if code, _ := send("/api/hotspots/contract/end", url.Values{"campaign": {"hotspots"}, "outcome": {"maybe"}}); code != http.StatusBadRequest {
 		t.Errorf("an unknown outcome: %d", code)
 	}
-	if code, msg := send("/api/hotspots/contract/end", url.Values{"campaign": {"hotspots"}, "outcome": {"victory"}}); code != http.StatusNoContent {
-		t.Fatalf("end: %d %q", code, msg)
+	if code, msg := send("/api/hotspots/contract/end", url.Values{"campaign": {"hotspots"}, "outcome": {"victory"}}); code != http.StatusConflict || !strings.Contains(msg, "completed by its tracks") {
+		t.Errorf("ended by hand: %d %q", code, msg)
+	}
+	if code, msg := send("/api/hotspots/contract/complete", url.Values{"campaign": {"hotspots"}}); code != http.StatusNoContent {
+		t.Fatalf("complete: %d %q", code, msg)
 	}
 	if run := runNow(); run.Reputation != 2 {
 		t.Errorf("a victory: Reputation %d", run.Reputation)
@@ -330,10 +334,11 @@ func TestHotSpotsContractJumps(t *testing.T) {
 		t.Errorf("the contract section's data lacks the trip")
 	}
 	// A hot spot's contract has no trip back (only a hall's random contract has): the command stays where it ended.
-	if code, _ := send("/api/hotspots/contract/end", url.Values{"campaign": {"hotspots"}, "outcome": {"victory"}, "return": {"1"}}); code != http.StatusBadRequest {
+	// (Broken here: a hot spot's contract ends by its tracks, which aren't fought.)
+	if code, _ := send("/api/hotspots/contract/end", url.Values{"campaign": {"hotspots"}, "outcome": {"broken"}, "return": {"1"}}); code != http.StatusBadRequest {
 		t.Errorf("a hot spot's trip back: %d", code)
 	}
-	if code, msg := send("/api/hotspots/contract/end", url.Values{"campaign": {"hotspots"}, "outcome": {"victory"}}); code != http.StatusNoContent {
+	if code, msg := send("/api/hotspots/contract/end", url.Values{"campaign": {"hotspots"}, "outcome": {"broken"}}); code != http.StatusNoContent {
 		t.Fatalf("end: %d %q", code, msg)
 	}
 	if run, _, _ := store.Run(ctx, pt, "hotspots"); run.System != "Le Blanc" || run.Warchest != held {
@@ -344,7 +349,7 @@ func TestHotSpotsContractJumps(t *testing.T) {
 		fmt.Sprintf("To Le Blanc from Tybalt: %d jumps, %.1f LY, ", route.Jumps, route.LY),
 		fmt.Sprintf("Transport −%d SP.", share),
 		"Arrived at Le Blanc.",
-		"Ended Operation Sundown in victory: Reputation +1 (now 2).",
+		"Broke Operation Sundown: Reputation −3 (now -2).",
 	} {
 		if !strings.Contains(manage, want) {
 			t.Errorf("the history lacks %q", want)
@@ -509,7 +514,11 @@ func TestHotSpotsWarchestDebt(t *testing.T) {
 			t.Errorf("the history lacks %q", want)
 		}
 	}
-	// Six months in debt cost 1 Reputation.
+	// Six months in debt cost 1 Reputation (the contract completed first, its months paid: no victory, nothing gained).
+	paidUp(t, store, pt, 1)
+	if code, msg := send("/api/hotspots/contract/complete", nil); code != http.StatusNoContent {
+		t.Fatalf("complete: %d %q", code, msg)
+	}
 	if _, err := store.DB().ExecContext(ctx, `UPDATE campaign_runs SET warchest = 0, debt = 50, debt_since = month - 5`); err != nil {
 		t.Fatal(err)
 	}

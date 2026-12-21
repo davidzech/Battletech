@@ -63,7 +63,7 @@ hot_spots:
     system: "Alta Vista"
     terrain: "Urban"
     tracks: "1-4"
-    complications: {liaison: 0, house: 0, integrated: 0, note: "Meeting Engagements only, and only the Escobar side rolls: once with Liaison command, twice with House, three times with Integrated."}
+    complications: {liaison: 0, house: 0, integrated: 0, kinds: [Meeting Engagement], you_only: true, repeat: true, note: "Meeting Engagements only, and only the Escobar side rolls: once with Liaison command, twice with House, three times with Integrated."}
     brief:
       tracks:
         - {n: 1, month: 2, track: Meeting Engagement, attacker: B}

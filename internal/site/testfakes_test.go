@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -479,4 +480,30 @@ func foughtTracks(t *testing.T, store *storage.Store, playthroughID string, seq 
 			t.Fatal(err)
 		}
 	}
+}
+
+// paidUp marks a command's contract as paid to its last month, so Complete contract pays no month left and a test's arithmetic stays the contract's own.
+func paidUp(t *testing.T, store *storage.Store, playthroughID string, seq int) {
+	t.Helper()
+	if _, err := store.DB().Exec(`UPDATE hotspots_contracts SET months_paid = months + travel_months WHERE playthrough_id = ? AND seq = ?`, playthroughID, seq); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// completeByTracks plays a guided contract out: each track due recorded as fought with result, Next month when none is, until Complete contract ends it.
+func completeByTracks(t *testing.T, send func(string, url.Values) (int, string), store *storage.Store, playthroughID string, seq int, result string) {
+	t.Helper()
+	for range 30 {
+		code, msg := send("/api/hotspots/contract/complete", url.Values{})
+		if code == http.StatusNoContent {
+			return
+		}
+		if code != http.StatusConflict || !strings.Contains(msg, "has tracks to fight") {
+			t.Fatalf("complete: %d %q", code, msg)
+		}
+		if code, _ := send("/api/hotspots/month/next", url.Values{}); code == http.StatusConflict { // a track is due this month
+			foughtTracks(t, store, playthroughID, seq, result)
+		}
+	}
+	t.Fatal("the contract never completed")
 }

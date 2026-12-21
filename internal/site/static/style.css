@@ -2745,3 +2745,10 @@ ul.track-hires { list-style: none; padding: 0; }
 .market-tracks { margin-top: 1rem; border-top: 1px solid var(--line); padding-top: 0.75rem; }
 .market-tracks-head { margin: 0 0 0.5rem; }
 .market-track { margin-bottom: 0.75rem; }
+
+/* Prepare track's Complications step: each roll on its own line, who rolls it beside the dice. */
+.complication-rolls { display: grid; gap: 0.75rem; margin: 0.75rem 0; }
+.complication-roll { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+.complication-who { min-width: 7rem; font-weight: 600; }
+.complication-auto { font-size: 0.85em; }
+.track-review li { display: flex; justify-content: space-between; gap: 1rem; }

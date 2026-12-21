@@ -30,7 +30,7 @@ func TestHotSpotsTemporaryHire(t *testing.T) {
 	}
 	const opforID = "2c7c1f3e-6d2a-4c11-9a3e-5f1d2c3b4a59"
 	fake.forces[opforID] = forceOf(mekbay.HangarForce{Name: "Home Guard", Units: []mekbay.HangarUnit{{ID: "o1", Unit: "BMLoki_Prime", Group: "OpFor", Gunnery: 4, Piloting: 5}}})
-	plan := url.Values{"kind": {"Meeting Engagement"}, "scale": {"1"}, "opfor": {"https://mekbay.com/?instance=" + opforID}}
+	plan := url.Values{"kind": {"Meeting Engagement"}, "scale": {"1"}, "roll_you": {"4"}, "opfor": {"https://mekbay.com/?instance=" + opforID}}
 	if code, msg := send("/api/hotspots/track/plan", with(plan, "hire", "nobody")); code != http.StatusBadRequest {
 		t.Errorf("a hire the contract doesn't offer: %d %q", code, msg)
 	}
@@ -99,9 +99,7 @@ func TestHotSpotsTemporaryHire(t *testing.T) {
 	if code, _ := send("/api/hotspots/hire/keep", url.Values{"contract": {"1"}, "hire": {"nondy"}}); code != http.StatusConflict {
 		t.Errorf("keeping under contract: %d", code)
 	}
-	if code, msg := send("/api/hotspots/contract/end", url.Values{"outcome": {"completed"}}); code != http.StatusNoContent {
-		t.Fatalf("end: %d %q", code, msg)
-	}
+	completeByTracks(t, send, store, pt, 1, "unsuccessful")
 	run, _, _ = store.Run(ctx, pt, "hotspots")
 	if code, msg := send("/api/hotspots/hire/keep", url.Values{"contract": {"1"}, "hire": {"nondy"}}); code != http.StatusNoContent {
 		t.Fatalf("keep: %d %q", code, msg)

@@ -199,7 +199,10 @@ func (s *Server) hangarCheck(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h, err := s.readLink(r.Context(), link)
-	if err != nil {
+	if err != nil && link.Units != "" {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	} else if err != nil {
 		log.Printf("read hangar for the start check: %v", err)
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return

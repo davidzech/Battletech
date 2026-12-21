@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/davidzech/Battletech/internal/hotspots"
@@ -53,6 +54,50 @@ type HotSpotComplications struct {
 	House      *int   `yaml:"house"`
 	Integrated *int   `yaml:"integrated"`
 	Note       string `yaml:"note"`
+	// Kinds are the track types that roll (all when empty); YouOnly says only the command's side rolls (the OpFor's doesn't); Repeat that the command rolls
+	// once with Liaison command, twice with House and three times with Integrated, rather than once.
+	Kinds   []string `yaml:"kinds"`
+	YouOnly bool     `yaml:"you_only"`
+	Repeat  bool     `yaml:"repeat"`
+}
+
+// ComplicationRolls is what a track rolls on the Command Complications table: the dice and modifier of a roll, how many rolls the command makes and how many
+// the OpFor's side does (the site makes those itself), and the hot spot's note.
+type ComplicationRolls struct {
+	Dice     string `json:"dice"`
+	Modifier int    `json:"modifier"`
+	You      int    `json:"you"`
+	OpFor    int    `json:"opfor"`
+	Note     string `json:"note,omitempty"`
+}
+
+// Rolls are a contract's complications for a track of this type, by the contract's Command rights; false when the track has none. A random contract's
+// (no hot spot) are the random contract rules'.
+func (h HotSpot) Rolls(command, kind string) (ComplicationRolls, bool) {
+	roll, note, ok := h.ComplicationsFor(command)
+	if !ok {
+		return ComplicationRolls{}, false
+	}
+	out := ComplicationRolls{Dice: roll.Dice, Modifier: roll.Modifier, You: 1, OpFor: 1, Note: note}
+	if c := h.Complications; c != nil {
+		if len(c.Kinds) > 0 && !slices.Contains(c.Kinds, kind) {
+			return ComplicationRolls{}, false
+		}
+		if c.YouOnly {
+			out.OpFor = 0
+		}
+		if c.Repeat {
+			out.You = map[string]int{"House": 2, "Integrated": 3}[command]
+			out.You = max(out.You, 1)
+		}
+	}
+	return out, true
+}
+
+// RandomRolls are a random contract's complications: each side rolls once, by the Command rights.
+func RandomRolls(command string) ComplicationRolls {
+	c := hotspots.RandomComplications(command)
+	return ComplicationRolls{Dice: c.Dice, Modifier: c.Modifier, You: 1, OpFor: 1}
 }
 
 // ComplicationsFor is the hot spot's complications roll for a contract with these Command rights (the step's label), its note, and false when it has none.
