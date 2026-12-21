@@ -152,11 +152,14 @@ func (s *Server) signContract(w http.ResponseWriter, r *http.Request) {
 		if tracking {
 			transport = agreed.TransportShare(hotspots.JumpTransport(trip.route.Jumps, scale))
 		}
-		e.System = trip.to
 		e.Scale = scale
 		travel := 0
 		if tracking { // 4 jumps or more take months of travel before the contract's own
 			travel = hotspots.TravelMonths(trip.route.Jumps)
+		}
+		e.System = trip.to
+		if travel > 0 { // it sets out: each month of travel takes it 4 jumps along the route (Next month), the last into the contract's system
+			e.System = trip.from
 		}
 		basePay = agreed.ContractMonthPay(1, travel, months, scale) // the month it is signed in is its first; its maintenance was paid as it began
 		warchestWas = e.Warchest
@@ -298,6 +301,23 @@ func planTrip(c *content.Campaign, from, dest string, month int, tracking bool) 
 	return t, nil
 }
 
+// travelPosition is where a contract's trip has taken the command by its month paid last: 4 jumps along the route for each travel month gone by (the route
+// as the map plots it in the month it was signed), and its destination once the travel months are over; "" if the route can't be plotted.
+func travelPosition(ct storage.Contract) string {
+	if ct.MonthsPaid > ct.Travel || ct.Origin == "" {
+		return ct.Destination
+	}
+	m, era := eraAt(ct.SignedMonth)
+	if m == nil {
+		return ""
+	}
+	rt, ok := m.RouteIn(era, ct.Origin, ct.Destination)
+	if !ok || len(rt.Path) == 0 {
+		return ""
+	}
+	return rt.Path[min(hotspots.JumpsPerMonth*(ct.MonthsPaid-1), len(rt.Path)-1)]
+}
+
 // text is the trip in the Signed history line: "To Tikonov from Tybalt: 1 jump, 25.3 LY, under a month." (Tracking Jumps) or "To Tikonov.".
 func (t tripInfo) text(c *content.Campaign, tracking bool) string {
 	if !tracking || t.from == "" {
@@ -388,9 +408,20 @@ func (s *Server) nextMonth(w http.ResponseWriter, r *http.Request) {
 		e.Month++
 		e.PaidMonth = e.Month
 		m, pay := hotspots.Maintenance(max(e.Scale, 1)), 0
+		moved := ""
 		if a := e.Active; a != nil {
 			a.MonthsPaid++
 			pay = a.Terms.ContractMonthPay(a.MonthsPaid, a.Travel, a.Months, a.Scale)
+			if a.Travel > 0 && a.MonthsPaid <= a.Travel+1 { // under way: 4 jumps a month, arriving as the contract's own months begin
+				if at := travelPosition(*a); at != "" && at != e.System {
+					e.System = at
+					if at == a.Destination {
+						moved = " Arrived at " + c.SystemLabel(at) + "."
+					} else {
+						moved = " Jumped on to " + c.SystemLabel(at) + "."
+					}
+				}
+			}
 		}
 		penalty := 0
 		if e.Debt > 0 {
@@ -402,7 +433,7 @@ func (s *Server) nextMonth(w http.ResponseWriter, r *http.Request) {
 			e.Reputation += penalty
 			note += fmt.Sprintf(" %s in Warchest Debt: Reputation %d.", monthsText(e.Month-e.DebtSince), penalty)
 		}
-		line, sp = monthText(e.Month, e.Active, m, pay)+note, e.Warchest-was
+		line, sp = monthText(e.Month, e.Active, m, pay)+moved+note, e.Warchest-was
 		return nil
 	})
 	if !ok {

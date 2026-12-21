@@ -122,7 +122,7 @@
     var acts = el('p', 'contract-actions');
     if (a) {
       box.appendChild(activeCard(a));
-      var next = button('Next month', 'button', nextMonth);
+      var next = button(a.monthsPaid <= a.travel ? 'Travel' : 'Next month', 'button', nextMonth); // under way, a month is a month of travel
       next.id = 'contract-next';
       if (a.monthsPaid >= a.travel + a.months) { next.disabled = true; next.title = a.name + '’s ' + months(a.months) + ' are over: end the contract first.'; }
       acts.appendChild(next);
@@ -308,7 +308,7 @@
       dl.appendChild(dd);
     });
     card.appendChild(dl);
-    if (a.destination) card.appendChild(el('p', 'contract-trip', 'On ' + a.destination + (a.origin && a.origin !== a.destination ? ' (from ' + a.origin + (data.trackingJumps || a.jumps ? ', ' + jumps(a.jumps) : '') + ')' : '')));
+    if (a.destination) card.appendChild(el('p', 'contract-trip', (a.monthsPaid <= a.travel ? 'En route to ' : 'On ') + a.destination + (a.origin && a.origin !== a.destination ? ' (from ' + a.origin + (data.trackingJumps || a.jumps ? ', ' + jumps(a.jumps) : '') + ')' : '')));
     card.appendChild(el('p', 'muted', 'Base Pay ' + commas(a.basePay) + ' SP a month' + (a.travel ? ' (travelling: ' + (a.travelPaid ? commas(a.travelPay) + ' SP for ' + (a.travelPaid === a.travel ? 'each month' : 'the first ' + months(a.travelPaid)) + (a.travelPaid < a.travel ? ', then nothing' : '') : 'nothing') + ')' : '') +
       (a.reputationUsed ? ' · ' + a.reputationUsed + ' Reputation used negotiating' : '') + '.'));
     card.appendChild(trackList(a));
@@ -354,10 +354,12 @@
     items.push({ label: 'Warchest', value: commas(data.warchest) + ' → ' + commas(after.warchest) + ' SP' });
     if (data.debt || after.debt) items.push({ label: 'Warchest Debt', value: commas(data.debt) + ' → ' + commas(after.debt) + ' SP' });
     if (data.debt && after.debt && (data.debtMonths + 1) % data.debtLimit === 0) items.push({ label: 'In debt ' + months(data.debtMonths + 1), value: 'Reputation −1' });
+    var under = a && a.monthsPaid <= a.travel; // the month ending is a month of travel
     Confirm.ask({
-      title: 'Move on to ' + data.nextMonth + '?',
-      message: a ? 'The month’s maintenance is paid and what ' + a.name + ' pays collected.' : 'Without a contract the command pays its maintenance and collects nothing.',
-      items: items, confirmLabel: 'Next month', busyLabel: 'Paying',
+      title: under ? 'Travel on to ' + data.nextMonth + '?' : 'Move on to ' + data.nextMonth + '?',
+      message: under ? (a.monthsPaid === a.travel ? 'The command arrives at ' + a.destination + ', and ' + a.name + ' begins.' : 'The command jumps on toward ' + a.destination + '.') + ' The month’s maintenance is paid.' :
+        a ? 'The month’s maintenance is paid and what ' + a.name + ' pays collected.' : 'Without a contract the command pays its maintenance and collects nothing.',
+      items: items, confirmLabel: under ? 'Travel' : 'Next month', busyLabel: under ? 'Travelling' : 'Paying',
       action: function () { return post('/api/hotspots/month/next', '').then(function (msg) { if (!msg) window.location.reload(); return msg; }); }
     });
   }

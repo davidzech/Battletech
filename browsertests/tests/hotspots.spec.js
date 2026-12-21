@@ -338,9 +338,23 @@ test('charges the jumps to the contract\'s system for a command that tracks jump
   if (travel) await expect(dlg.locator('#contract-money')).toContainText(travel + (travel === 1 ? ' month' : ' months') + ' of travel');
   await expect(dlg.locator('#contract-money')).toContainText('3,000 → ' + (3000 - share + first).toLocaleString('en-US') + ' SP');
   await dlg.getByRole('button', { name: 'Sign contract' }).click();
-  await expect(box.locator('#contract-active .contract-trip')).toHaveText('On Le Blanc (from Tybalt, ' + n + ' jumps)');
-  if (travel) await expect(box.locator('#contract-active .contract-travelling')).toContainText('Travelling: month 1 of ' + travel);
   await expect(page.locator('.overview-warchest').last()).toContainText((3000 - share + first).toLocaleString('en-US') + ' SP');
+  expect(travel).toBeGreaterThan(0);
+  // Signing sets out: the command is still at Tybalt, the map drawing its route on, and the month's button is Travel.
+  await expect(box.locator('#contract-active .contract-trip')).toHaveText('En route to Le Blanc (from Tybalt, ' + n + ' jumps)');
+  await expect(box.locator('#contract-active .contract-travelling')).toContainText('Travelling: month 1 of ' + travel);
+  await expect(page.locator('#starmap-inline-title')).toHaveText('En route to Le Blanc');
+  await expect(page.locator('#starmap')).toHaveAttribute('data-jumps', String(n));
+  for (let i = 1; i <= travel; i++) {
+    await box.locator('#contract-next').filter({ hasText: 'Travel' }).click();
+    const confirm = page.locator('dialog.confirm-dialog');
+    await expect(confirm.locator('#confirm-title')).toHaveText(/^Travel on to /);
+    await confirm.getByRole('button', { name: 'Travel' }).click();
+    await expect(confirm).toHaveCount(0);
+  }
+  await expect(page.locator('#starmap-inline-title')).toHaveText('Location: Le Blanc');
+  await expect(box.locator('#contract-active .contract-trip')).toHaveText('On Le Blanc (from Tybalt, ' + n + ' jumps)');
+  await expect(box.locator('#contract-next')).toHaveText('Next month');
 });
 
 // Signing a hiring hall's random contract rolls its tracks: the contract card lists them month by month, each with the command's role (or none at all).

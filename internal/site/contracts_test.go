@@ -274,15 +274,39 @@ func TestHotSpotsContractJumps(t *testing.T) {
 	if travel > 0 {
 		first = 250
 	}
+	if travel == 0 {
+		t.Fatalf("Tybalt to Le Blanc is %d jumps: under a month", route.Jumps)
+	}
+	// Signing sets out: the command is still at Tybalt, en route; each Travel (Next month) takes it 4 jumps on, the last into Le Blanc.
 	run, _, _ := store.Run(ctx, pt, "hotspots")
-	if run.System != "Le Blanc" || run.Warchest != 3000-share+first {
-		t.Errorf("after signing: at %q with %d SP, want Le Blanc and %d SP", run.System, run.Warchest, 3000-share+first)
+	if run.System != "Tybalt" || run.Warchest != 3000-share+first {
+		t.Errorf("after signing: at %q with %d SP, want Tybalt and %d SP", run.System, run.Warchest, 3000-share+first)
 	}
 	st, _ := store.HotSpots(ctx, pt, "hotspots")
 	if a := st.Active(); a == nil || a.Origin != "Tybalt" || a.Destination != "Le Blanc" || a.Jumps != route.Jumps || a.Travel != travel {
 		t.Errorf("the contract's trip: %+v", st.Active())
 	}
+	if page := html.UnescapeString(body(t, srv, "/classic/hotspots/1/", cookie)); !strings.Contains(page, `<h2 id="starmap-inline-title">En route to Le Blanc</h2>`) || !strings.Contains(page, `data-here="Tybalt"`) || !strings.Contains(page, `data-to="Le Blanc"`) {
+		t.Error("the force page's map doesn't show the command under way")
+	}
+	for i := 1; i <= travel; i++ {
+		if code, msg := send("/api/hotspots/month/next", url.Values{"campaign": {"hotspots"}}); code != http.StatusNoContent {
+			t.Fatalf("travel: %d %q", code, msg)
+		}
+		want := "Le Blanc"
+		if i < travel {
+			want = route.Path[4*i]
+		}
+		if run, _, _ := store.Run(ctx, pt, "hotspots"); run.System != want {
+			t.Errorf("after %d months of travel: at %q, want %q", i, run.System, want)
+		}
+	}
+	run, _, _ = store.Run(ctx, pt, "hotspots")
+	held := run.Warchest // the contract's first own month: Base Pay 100% and maintenance cancel out
 	page := html.UnescapeString(body(t, srv, "/classic/hotspots/1/", cookie))
+	if !strings.Contains(page, `<h2 id="starmap-inline-title">Location: Le Blanc</h2>`) {
+		t.Error("arrived, the map isn't at Le Blanc")
+	}
 	if !strings.Contains(page, `"tracksRolled":false,"brief":"Hot Spots: Draconis Reach, pp. 86-89","briefTracks":"2"`) {
 		t.Error("a hot spot's tracks aren't the brief's")
 	}
@@ -296,13 +320,14 @@ func TestHotSpotsContractJumps(t *testing.T) {
 	if code, msg := send("/api/hotspots/contract/end", url.Values{"campaign": {"hotspots"}, "outcome": {"victory"}, "return": {"1"}}); code != http.StatusNoContent {
 		t.Fatalf("end and return: %d %q", code, msg)
 	}
-	if run, _, _ := store.Run(ctx, pt, "hotspots"); run.System != "Tybalt" || run.Warchest != 3000-share+first {
+	if run, _, _ := store.Run(ctx, pt, "hotspots"); run.System != "Tybalt" || run.Warchest != held {
 		t.Errorf("back at the hall: at %q with %d SP", run.System, run.Warchest)
 	}
 	manage := html.UnescapeString(body(t, srv, "/classic/hotspots/1/manage/", cookie))
 	for _, want := range []string{
 		fmt.Sprintf("To Le Blanc from Tybalt: %d jumps, %.1f LY, ", route.Jumps, route.LY),
 		fmt.Sprintf("Transport −%d SP.", share),
+		"Arrived at Le Blanc.",
 		"Ended Operation Sundown in victory: Reputation +1 (now 2). Returned to Tybalt.",
 	} {
 		if !strings.Contains(manage, want) {

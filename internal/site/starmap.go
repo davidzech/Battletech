@@ -203,6 +203,9 @@ type inlineStarMap struct {
 	DataURL, Era, Here, HereLabel, Force, Full string
 	Date                                       string // the campaign month, over the map's bottom right corner
 	Emblems                                    string
+	// To is where the command is travelling to (a contract's system, while its travel months last; the map then draws the route there), ToLabel as players
+	// know it; "" when it isn't under way.
+	To, ToLabel string
 }
 
 // InlineStarMap is the star map a Hot Spots command's page shows between its force and its contract; nil on any other page, or when the command is nowhere
@@ -217,6 +220,11 @@ func (p Page) InlineStarMap() *inlineStarMap {
 	}
 	im := &inlineStarMap{DataURL: "/starmap/data.json?v=" + starmap.Hash, Full: p.StarMapURL(), Emblems: (&starMapPage{}).Emblems(),
 		Here: p.CurrentSystem(), HereLabel: p.SystemLabel(), Force: p.Run.ForceLabel()}
+	if p.Contracts != nil {
+		if a := p.Contracts.Active(); a != nil && a.Travelling() && a.Destination != "" && a.Destination != im.Here {
+			im.To, im.ToLabel = a.Destination, p.Campaign.SystemLabel(a.Destination)
+		}
+	}
 	month := p.Run.Month
 	if month == 0 {
 		month = p.Campaign.StartMonth
