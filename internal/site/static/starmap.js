@@ -432,19 +432,17 @@
       if (route) route.path.forEach(function (i) { ring(i, 5, '#f2b800', 2); });
       if (hover >= 0 && hover !== selected) ring(hover, 7, 'rgba(232,228,214,0.7)', 1.5);
       if (selected >= 0) ring(selected, 9, '#f2b800', 2);
-      if (here >= 0) { // where the command is: a glow, a filled yellow dot in two rings
+      if (here >= 0) { // where the command is: a glow and a filled yellow dot, a ring rippling out from it (placeRipple)
         var gx = sx(X[here]), gy = sy(Y[here]), glow = ctx.createRadialGradient(gx, gy, 0, gx, gy, 36);
         glow.addColorStop(0, 'rgba(242,184,0,0.45)'); glow.addColorStop(1, 'rgba(242,184,0,0)');
         ctx.fillStyle = glow;
         ctx.beginPath(); ctx.arc(gx, gy, 36, 0, 2 * Math.PI); ctx.fill();
         ctx.fillStyle = '#f2b800';
         ctx.beginPath(); ctx.arc(sx(X[here]), sy(Y[here]), 5, 0, 2 * Math.PI); ctx.fill();
-        ring(here, 10, '#f2b800', 2.5);
-        ring(here, 16, 'rgba(242,184,0,0.4)', 1.5);
       }
       placeRipple();
     }
-    // The command's marker ripples: rings spreading out and fading, on an element over the canvas animated by the stylesheet (redrawing the whole map each
+    // The command's marker ripples: a ring spreading out from the dot and fading, on an element over the canvas animated by the stylesheet (redrawing the whole map each
     // frame for it would be slow), moved with the marker on each draw.
     var ripple = null;
     function placeRipple() {
@@ -453,7 +451,7 @@
         ripple = document.createElement('div');
         ripple.className = 'starmap-ripple';
         ripple.setAttribute('aria-hidden', 'true');
-        ripple.innerHTML = '<span></span><span></span>';
+        ripple.innerHTML = '<span></span>';
         canvas.insertAdjacentElement('afterend', ripple);
       }
       var x = sx(X[here]), y = sy(Y[here]);

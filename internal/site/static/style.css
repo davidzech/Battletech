@@ -2631,14 +2631,12 @@ main.full { max-width: none; padding: 0; }
 .starmap-block-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 0.6rem; }
 .starmap-block-head h2 { margin: 0; }
 .starmap-block-head .button { margin: 0; }
-/* The command's marker on the star map ripples: two rings spreading from its dot out to its outer ring (16px, as far as the marker reaches) and fading, half
-   a cycle apart (starmap.js places it). */
+/* The command's marker on the star map: its yellow dot ripples, a ring spreading from it to 16px and fading (starmap.js places it). */
 .starmap-ripple { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
-.starmap-ripple span { position: absolute; left: -16px; top: -16px; width: 32px; height: 32px; border: 1.5px solid #f2b800; border-radius: 50%; opacity: 0;
-  animation: starmap-ripple 4s ease-out infinite; }
-.starmap-ripple span:nth-child(2) { animation-delay: 2s; }
-@keyframes starmap-ripple { 0% { transform: scale(0.35); opacity: 0.8; } 100% { transform: scale(1); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .starmap-ripple { display: none; } }
+.starmap-ripple span { position: absolute; left: -16px; top: -16px; width: 32px; height: 32px; border: 2px solid #f2b800; border-radius: 50%; opacity: 0;
+  animation: starmap-ripple 3s ease-out infinite; }
+@keyframes starmap-ripple { 0% { transform: scale(0.3); opacity: 0.9; } 100% { transform: scale(1); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .starmap-ripple span { animation: none; opacity: 0.5; transform: scale(0.6); } } /* a still ring */
 .starmap.starmap-inline { height: 360px; min-height: 0; border: 1px solid var(--line); touch-action: pan-y; }
 .starmap-inline .starmap-zoom { left: 1.4rem; bottom: 1.4rem; } /* inside the frame's corner brackets */
 .starmap-inline .starmap-panel { top: 1.4rem; right: 1.4rem; width: 17rem; max-height: calc(100% - 2.8rem); }
