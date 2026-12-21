@@ -177,6 +177,13 @@ func piracyEnd(playthroughID string, c *content.Campaign, ct storage.Contract, a
 	return p.Total(), -rep.Loss, text
 }
 
+// defersMaintenance reports whether a contract's maintenance waits for its end: Act of Piracy's pirates (Draconis Reach p. 125; Hinterlands' too, Draconis
+// Reach superseding it).
+func defersMaintenance(c *content.Campaign, ct storage.Contract) bool {
+	h, side, ok := contractBrief(c, ct)
+	return ok && h.Brief.Special == content.SpecialPiracy && side == "A"
+}
+
 // --- The Game Worlds' duels ---
 
 // duelPay is a duel's combat pay: its VP as SP, plus 10% for each point of the command's Reputation up to the world's Max Reputation, plus the world's own

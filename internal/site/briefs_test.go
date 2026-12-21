@@ -254,16 +254,41 @@ func TestHotSpotsActOfPiracy(t *testing.T) {
 	pseed := hotspots.Seed(pt, "hotspots", ct.Offer, "1", "piracy")
 	p := hotspots.PiracyPayment(pseed, 2, 6, row.Bonus)
 	rep := hotspots.PiracyReputation(pseed, p.Total(), true)
+	// The pirates' maintenance for months 2 and 3 (1,000 SP each at Scale 2) was deferred: the warchest only gained the track's pay.
+	if ct.Deferred != 2000 {
+		t.Errorf("deferred %d", ct.Deferred)
+	}
 	run, _, _ := store.Run(ctx, pt, "hotspots")
 	if code, msg := send("/api/hotspots/contract/end", url.Values{"outcome": {"victory"}}); code != http.StatusNoContent {
 		t.Fatalf("end: %d %q", code, msg)
 	}
 	after, _, _ := store.Run(ctx, pt, "hotspots")
-	if after.Warchest != run.Warchest+p.Total() || after.Reputation != run.Reputation+1-rep.Loss {
-		t.Errorf("paid %d (want %d), Reputation %d → %d (loss %d)", after.Warchest-run.Warchest, p.Total(), run.Reputation, after.Reputation, rep.Loss)
+	if after.Warchest != run.Warchest+p.Total()-2000 || after.Reputation != run.Reputation+1-rep.Loss {
+		t.Errorf("paid %d (want %d less 2,000 deferred), Reputation %d → %d (loss %d)", after.Warchest-run.Warchest, p.Total(), run.Reputation, after.Reputation, rep.Loss)
 	}
+	// Again, with an empty warchest: the deferred maintenance beyond the payment becomes Warchest Debt, not before.
 	if code, msg := send("/api/hotspots/contract/sign", contractForm("0000015A", "1", nil)); code != http.StatusNoContent {
-		t.Errorf("piracy again: %d %q", code, msg)
+		t.Fatalf("piracy again: %d %q", code, msg)
+	}
+	if _, err := store.DB().ExecContext(ctx, `UPDATE campaign_runs SET warchest = 0`); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if code, msg := send("/api/hotspots/month/next", url.Values{}); code != http.StatusNoContent {
+			t.Fatalf("a pirate's month: %d %q", code, msg)
+		}
+		foughtTracks(t, store, pt, 2, "unsuccessful")
+	}
+	if run, _, _ := store.Run(ctx, pt, "hotspots"); run.Debt != 0 || run.Warchest != 0 {
+		t.Errorf("deferred, no debt yet: %+v", run)
+	}
+	if code, msg := send("/api/hotspots/contract/end", url.Values{"outcome": {"completed"}}); code != http.StatusNoContent {
+		t.Fatalf("end again: %d %q", code, msg)
+	}
+	st, _ = store.HotSpots(ctx, pt, "hotspots")
+	again := hotspots.PiracyPayment(hotspots.Seed(pt, "hotspots", "0000015A", "2", "piracy"), 1, 0, 0)
+	if run, _, _ := store.Run(ctx, pt, "hotspots"); run.Debt != max(1000-again.Total(), 0) || st.Contracts[0].Deferred != 1000 {
+		t.Errorf("after the end: debt %d, goods %d, deferred %d", run.Debt, again.Total(), st.Contracts[0].Deferred)
 	}
 }
 

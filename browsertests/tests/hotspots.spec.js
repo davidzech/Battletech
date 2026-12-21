@@ -661,3 +661,25 @@ test('buys from a market rolled after a track', async ({ page }) => {
   await page.locator('[data-market-open]').first().click();
   await expect(page.locator('dialog.market-dialog #market-tracks .market-track').filter({ hasText: 'Achernar Harvester' }).locator('.market-bought')).toHaveCount(1);
 });
+
+// Act of Piracy: the pirates' maintenance waits for the contract's end, on the card and in Next month.
+test('defers a pirate\'s maintenance', async ({ page }) => {
+  await newAccount(page, 'Arthur');
+  const start = await page.request.post('/api/campaign/start', { form: {
+    campaign: 'hotspots', force_name: 'Black Flags', command: 'standard', region: 'Draconis Reach', system: 'Tybalt', faction: 'Mercenary', unit: 'BMKoshi_E', players: '1',
+    pilot0_name: 'Aiko', pilot0_gunnery: '90', pilot0_edge_tokens: '60', pilot1_name: 'Damon', pilot1_gunnery: '90', pilot1_edge_tokens: '60',
+  } });
+  expect(start.ok()).toBeTruthy();
+  const sign = await page.request.post('/api/hotspots/contract/sign', { form: {
+    campaign: 'hotspots', contract: '0000015A', scale: '1', agreed_base_pay: '0', agreed_command: '11', agreed_salvage: '13', agreed_support: '1', agreed_transport: '5',
+  } });
+  expect(sign.ok()).toBeTruthy();
+  await page.goto('/classic/hotspots/1/');
+  const box = page.locator('#hotspots-contract');
+  await expect(box.locator('#contract-active .contract-deferred')).toContainText('0 SP so far');
+  await box.locator('#contract-next').click();
+  const confirm = page.locator('dialog.confirm-dialog');
+  await expect(confirm).toContainText('deferred (500 SP owed at the end)');
+  await confirm.getByRole('button', { name: 'Next month' }).click();
+  await expect(box.locator('#contract-active .contract-deferred')).toContainText('500 SP so far');
+});

@@ -336,6 +336,7 @@
     if (a.monthsPaid <= a.travel) card.appendChild(el('p', 'contract-progress contract-travelling', 'Travelling: month ' + a.monthsPaid + ' of ' + a.travel + ' (signed ' + a.signed + ') · then ' + months(a.months) + ' of contract'));
     else card.appendChild(el('p', 'contract-progress', 'Month ' + Math.min(a.monthsPaid - a.travel, a.months) + ' of ' + a.months + ' (signed ' + a.signed + (a.travel ? ', after ' + months(a.travel) + ' of travel' : '') + ')' +
       (left > 0 ? ' · ' + months(left) + ' left' : ' · its months are over')));
+    if (a.defers) card.appendChild(el('p', 'form-note contract-deferred', 'Maintenance deferred until the contract ends: ' + commas(a.deferred || 0) + ' SP so far, paid after the piracy payment.'));
     var dl = el('dl', 'contract-terms');
     a.terms.forEach(function (t) {
       dl.appendChild(el('dt', null, t.name));
@@ -588,8 +589,9 @@
       pay = monthPay(i, a.travel, a.months, a.basePay, a.travelPay);
       items.push({ label: i <= a.travel ? 'Travelling to ' + a.name + ' (month ' + i + ' of ' + a.travel + ')' : 'Base Pay (' + a.name + ', month ' + (i - a.travel) + ' of ' + a.months + ')', value: pay ? sp(pay) : 'nothing' });
     }
-    items.push({ label: data.nextMonth + ' maintenance', value: sp(-data.maintenance) });
-    var after = settle(data.warchest, data.debt, pay, data.maintenance);
+    var defer = a && a.defers; // the pirate's maintenance waits for the contract's end
+    items.push({ label: data.nextMonth + ' maintenance', value: defer ? 'deferred (' + commas((a.deferred || 0) + data.maintenance) + ' SP owed at the end)' : sp(-data.maintenance) });
+    var after = settle(data.warchest, data.debt, pay, defer ? 0 : data.maintenance);
     items.push({ label: 'Warchest', value: commas(data.warchest) + ' → ' + commas(after.warchest) + ' SP' });
     if (data.debt || after.debt) items.push({ label: 'Warchest Debt', value: commas(data.debt) + ' → ' + commas(after.debt) + ' SP' });
     if (data.debt && after.debt && (data.debtMonths + 1) % data.debtLimit === 0) items.push({ label: 'In debt ' + months(data.debtMonths + 1), value: 'Reputation −1' });
@@ -606,6 +608,7 @@
     var m = modal('End ' + a.name + '?');
     var left = a.travel + a.months - a.monthsPaid;
     if (left > 0) m.body.appendChild(el('p', 'form-note', a.name + ' still has ' + months(left) + ' to run. End it now only if its tracks are done.'));
+    if (a.deferred) m.body.appendChild(el('p', 'form-note contract-deferred', 'Its deferred maintenance, ' + commas(a.deferred) + ' SP, is paid as it ends, after the piracy payment; what the warchest can’t cover becomes Warchest Debt.'));
     if (a.scheduled) { // a hot spot's brief says who won: proposed, the players may still say otherwise
       m.body.appendChild(el('p', 'muted', (a.victoryNote ? a.victoryNote + ' ' : '') + 'By the tracks fought, the contract is ' + (a.victory ? 'a victory' : 'not a victory') + '. A victory raises the Reputation by 1.'));
     } else {

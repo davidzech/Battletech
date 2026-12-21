@@ -484,6 +484,11 @@ func advanceMonth(c *content.Campaign, e *storage.HotSpotsEdit) (string, int) {
 		penalty = hotspots.DebtPenalty(e.DebtSince, e.Month)
 	}
 	was := e.Warchest
+	if a := e.Active; a != nil && defersMaintenance(c, *a) { // the pirate's maintenance waits for the contract's end
+		a.Deferred += m
+		moved += fmt.Sprintf(" Maintenance deferred until the contract ends (%s SP so far).", format.Commas(a.Deferred))
+		m = 0
+	}
 	note := settle(e, e.Month, m, pay)
 	if penalty != 0 {
 		e.Reputation += penalty
@@ -582,6 +587,9 @@ func (s *Server) endContract(w http.ResponseWriter, r *http.Request) {
 				special += fmt.Sprintf(" The brief's victory bonus: %s SP.", format.Commas(bonus)) + settle(e, e.Month, 0, bonus)
 			}
 		}
+		if ended.Deferred > 0 { // after the payouts, the maintenance put off: beyond the warchest, Warchest Debt
+			special += fmt.Sprintf(" Deferred maintenance −%s SP.", format.Commas(ended.Deferred)) + settle(e, e.Month, ended.Deferred, 0)
+		}
 		specialSP = e.Warchest - warchestWas
 		return nil
 	})
@@ -654,7 +662,10 @@ type contractView struct {
 	Complications string        `json:"complications,omitempty"`
 	// A hot spot with a brief (briefs.go): its tracks are scheduled; whether its side wins so far, and the rule; its special rules; a roving one's system's
 	// loot and conditions.
-	Scheduled    bool   `json:"scheduled,omitempty"`
+	Scheduled bool `json:"scheduled,omitempty"`
+	// Defers is a contract whose maintenance waits for its end (Act of Piracy's pirates), Deferred what it has put off so far.
+	Defers       bool   `json:"defers,omitempty"`
+	Deferred     int    `json:"deferred,omitempty"`
 	Victory      bool   `json:"victory,omitempty"`
 	VictoryNote  string `json:"victoryNote,omitempty"`
 	Special      string `json:"special,omitempty"`
@@ -783,6 +794,7 @@ func (p Page) ContractsJSON() string {
 			cv := viewContract(p.Campaign, ct, v.System)
 			cv.Played, cv.Complications = playedTracks(p.Campaign, ct, p.Contracts.Tracks), contractComplications(p.Campaign, ct)
 			briefView(&cv, p.Play.ID, p.Campaign, ct, p.Contracts.Tracks)
+			cv.Defers, cv.Deferred = defersMaintenance(p.Campaign, ct), ct.Deferred
 			v.Active = &cv
 		} else {
 			pv := viewContract(p.Campaign, ct, v.System)
