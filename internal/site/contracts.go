@@ -121,7 +121,8 @@ func (s *Server) signContract(w http.ResponseWriter, r *http.Request) {
 	var months int
 	var offered hotspots.Steps
 	tracking := c.TrackingJumps() && run.TrackingJumps
-	var transport, basePay, maintenance, month int
+	var transport, basePay, month, warchestWas int
+	var debtNote string
 	var neg hotspots.Negotiation
 	var trip tripInfo
 	e, ok := s.editHotSpots(w, r, c, c.Key, pt.ID, func(e *storage.HotSpotsEdit) error {
@@ -152,14 +153,16 @@ func (s *Server) signContract(w http.ResponseWriter, r *http.Request) {
 			transport = agreed.TransportShare(hotspots.JumpTransport(trip.route.Jumps, scale))
 		}
 		e.System = trip.to
-		if e.PaidMonth != month { // this month's maintenance, at the new Contract Scale
-			maintenance = hotspots.Maintenance(scale)
-			e.PaidMonth = month
-		}
 		e.Scale = scale
-		e.Warchest += basePay - transport - maintenance
+		travel := 0
+		if tracking { // 4 jumps or more take months of travel before the contract's own
+			travel = hotspots.TravelMonths(trip.route.Jumps)
+		}
+		basePay = agreed.ContractMonthPay(1, travel, months, scale) // the month it is signed in is its first; its maintenance was paid as it began
+		warchestWas = e.Warchest
+		debtNote = settle(e, month, transport, basePay)
 		e.Sign = &storage.Contract{Name: name, Employer: employer, Kind: kind, Months: months, Scale: scale, Offered: offered, Terms: agreed, ReputationUsed: neg.Reputation,
-			SignedMonth: month, MonthsPaid: 1,
+			SignedMonth: month, MonthsPaid: 1, Travel: travel,
 			Origin: trip.from, Destination: trip.to, Jumps: trip.route.Jumps, Offer: offer.Offer}
 		if offer.Random { // its tracks, rolled now (a hot spot's are its mission brief's), the same for the same offer
 			e.Sign.Tracks, e.Sign.TracksRolled = hotspots.RollTracks(kind, months, hotspots.Seed(pt.ID, c.Key, offer.Offer, "tracks"))
@@ -184,11 +187,72 @@ func (s *Server) signContract(w http.ResponseWriter, r *http.Request) {
 	if e.Sign.TracksRolled {
 		line += " " + tracksText(*e.Sign)
 	}
-	s.logHistory(r, pt.ID, c.Key, storage.HistoryContract, -transport, line)
-	s.logHistory(r, pt.ID, c.Key, storage.HistoryContract, basePay-maintenance, monthText(month, e.Sign, maintenance, basePay))
+	s.logHistory(r, pt.ID, c.Key, storage.HistoryContract, e.Warchest-warchestWas, line+debtNote)
+	s.logHistory(r, pt.ID, c.Key, storage.HistoryContract, 0, monthText(month, e.Sign, 0, basePay))
 	s.recordCheckpoint(r.Context(), pt.ID, c.Key, "Signed "+name)
 	w.WriteHeader(http.StatusNoContent)
 }
+
+// settle moves a month's or a signing's money (p. 36): what the command gains first, half of it to Warchest Debt while there is one, then the costs
+// (maintenance, transport), from the warchest and beyond it into debt. It keeps when the debt began, and answers a note for the history line ("" when there is
+// no debt before or after).
+func settle(e *storage.HotSpotsEdit, month, cost, gain int) string {
+	l := hotspots.Ledger{Warchest: e.Warchest, Debt: e.Debt}
+	before := l.Debt
+	toDebt := l.Gain(gain)
+	l.Charge(cost)
+	e.Warchest, e.Debt = l.Warchest, l.Debt
+	switch {
+	case before == 0 && l.Debt > 0:
+		e.DebtSince = month
+		return fmt.Sprintf(" The warchest can't cover it: Warchest Debt %s SP.", format.Commas(l.Debt))
+	case before > 0 && l.Debt == 0:
+		e.DebtSince = 0
+		return " Warchest Debt paid off."
+	case before > 0:
+		note := fmt.Sprintf(" Warchest Debt %s SP", format.Commas(l.Debt))
+		if toDebt > 0 {
+			note += fmt.Sprintf(" (%s SP of the pay to it)", format.Commas(toDebt))
+		}
+		return note + "."
+	}
+	return ""
+}
+
+// payDebt is POST /api/hotspots/debt/pay: pays Warchest Debt from the warchest, as much of it as the warchest holds.
+func (s *Server) payDebt(w http.ResponseWriter, r *http.Request) {
+	pt, c, _, ok := s.hotSpotsRequest(w, r)
+	if !ok {
+		return
+	}
+	var paid int
+	var line string
+	_, ok = s.editHotSpots(w, r, c, c.Key, pt.ID, func(e *storage.HotSpotsEdit) error {
+		if e.Debt == 0 {
+			return contractConflict("The command owes no Warchest Debt.")
+		}
+		l := hotspots.Ledger{Warchest: e.Warchest, Debt: e.Debt}
+		if paid = l.PayDebt(); paid == 0 {
+			return contractConflict("The warchest is empty.")
+		}
+		e.Warchest, e.Debt = l.Warchest, l.Debt
+		line = fmt.Sprintf("Paid %s SP of Warchest Debt; %s SP left.", format.Commas(paid), format.Commas(l.Debt))
+		if l.Debt == 0 {
+			e.DebtSince = 0
+			line = fmt.Sprintf("Paid off the Warchest Debt (%s SP).", format.Commas(paid))
+		}
+		return nil
+	})
+	if !ok {
+		return
+	}
+	s.logHistory(r, pt.ID, c.Key, storage.HistoryContract, -paid, line)
+	s.recordCheckpoint(r.Context(), pt.ID, c.Key, "Paid debt")
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// inDebtMessage refuses spending while a Hot Spots command owes Warchest Debt (p. 36).
+const inDebtMessage = "The command is in Warchest Debt: it can't buy services or equipment or improve its pilots until the debt is paid."
 
 // tracksText is a contract's tracks as rolled, in the Signed history line: "Tracks: none." or "Tracks: Recon as Attacker in May 3151, Strike as
 // Attacker in June 3151."
@@ -198,7 +262,7 @@ func tracksText(ct storage.Contract) string {
 	}
 	parts := make([]string, len(ct.Tracks))
 	for i, t := range ct.Tracks {
-		parts[i] = fmt.Sprintf("%s as %s in %s", t.Type, t.Role, content.MonthLabel(ct.SignedMonth+t.Month-1))
+		parts[i] = fmt.Sprintf("%s as %s in %s", t.Type, t.Role, content.MonthLabel(ct.SignedMonth+ct.Travel+t.Month-1))
 	}
 	return "Tracks: " + strings.Join(parts, ", ") + "."
 }
@@ -288,8 +352,14 @@ func monthsText(n int) string {
 // whose Base Pay it collected (its MonthsPaid already counting this month).
 func monthText(month int, ct *storage.Contract, maintenance, basePay int) string {
 	var parts []string
-	if ct != nil {
-		parts = append(parts, fmt.Sprintf("Base Pay %s (%s, month %d of %d)", signedSP(basePay), ct.Name, ct.MonthsPaid, ct.Months))
+	switch {
+	case ct != nil && ct.Travelling():
+		parts = append(parts, fmt.Sprintf("travelling to %s (month %d of %d)", ct.Name, ct.MonthsPaid, ct.Travel))
+		if basePay > 0 {
+			parts = append(parts, "Base Pay "+signedSP(basePay)+" (the transportation term's)")
+		}
+	case ct != nil:
+		parts = append(parts, fmt.Sprintf("Base Pay %s (%s, month %d of %d)", signedSP(basePay), ct.Name, ct.MonthsPaid-ct.Travel, ct.Months))
 	}
 	if maintenance > 0 {
 		parts = append(parts, "maintenance "+signedSP(-maintenance))
@@ -300,10 +370,10 @@ func monthText(month int, ct *storage.Contract, maintenance, basePay int) string
 	return content.MonthLabel(month) + ": " + strings.Join(parts, ", ") + "."
 }
 
-// nextMonth is POST /api/hotspots/month/next: the command's month moves on, paying the new month's maintenance and collecting the contract's Base Pay. One
-// click is one month: the month the command is in was paid as it began, or when a contract was signed in it; the one month never paid is a command's first,
-// when it lets it pass without signing (a new command takes its first contract in its first month, p. 28, and one from before contracts had settled its months
-// by hand). Refused while a contract in force has no months left: it must be ended first.
+// nextMonth is POST /api/hotspots/month/next: the command's month moves on, paying the new month's maintenance and collecting what the contract pays for it
+// (a travel month's Base Pay at the transportation percentage, if covered). One click is one month; the month the command is in is always taken as paid (its
+// first, as the command begins). Maintenance runs into Warchest Debt when the warchest can't cover it, and a debt reaching another 6 months costs 1
+// Reputation. Refused while a contract in force has no months left: it must be ended first.
 func (s *Server) nextMonth(w http.ResponseWriter, r *http.Request) {
 	pt, c, _, ok := s.hotSpotsRequest(w, r)
 	if !ok {
@@ -319,11 +389,20 @@ func (s *Server) nextMonth(w http.ResponseWriter, r *http.Request) {
 		e.PaidMonth = e.Month
 		m, pay := hotspots.Maintenance(max(e.Scale, 1)), 0
 		if a := e.Active; a != nil {
-			pay = a.Terms.MonthlyBasePay(a.Scale)
 			a.MonthsPaid++
+			pay = a.Terms.ContractMonthPay(a.MonthsPaid, a.Travel, a.Months, a.Scale)
 		}
-		e.Warchest += pay - m
-		line, sp = monthText(e.Month, e.Active, m, pay), pay-m
+		penalty := 0
+		if e.Debt > 0 {
+			penalty = hotspots.DebtPenalty(e.DebtSince, e.Month)
+		}
+		was := e.Warchest
+		note := settle(e, e.Month, m, pay)
+		if penalty != 0 {
+			e.Reputation += penalty
+			note += fmt.Sprintf(" %s in Warchest Debt: Reputation %d.", monthsText(e.Month-e.DebtSince), penalty)
+		}
+		line, sp = monthText(e.Month, e.Active, m, pay)+note, e.Warchest-was
 		return nil
 	})
 	if !ok {
@@ -433,6 +512,10 @@ type contractView struct {
 	Destination    string         `json:"destination,omitempty"` // where it took the command
 	Jumps          int            `json:"jumps"`
 	ReturnTo       string         `json:"returnTo,omitempty"` // the hiring hall ending it can take the command back to
+	// Travel is its months of travel before its own (Tracking Jumps, 4+ jumps), TravelPaid how many of them the transportation term pays TravelPay for.
+	Travel     int `json:"travel"`
+	TravelPaid int `json:"travelPaid"`
+	TravelPay  int `json:"travelPay"`
 	// Its tracks as rolled (a random contract's), or for a hot spot's the book's mission brief that sets them (Brief, with its intensity, BriefTracks).
 	Tracks       []trackView `json:"tracks,omitempty"`
 	TracksRolled bool        `json:"tracksRolled"`
@@ -459,9 +542,13 @@ type termView struct {
 // hotSpotsView is the force page's contract section (contracts.js): the month and what moving on costs, the contract in force and the ones before, and what
 // the Sign contract dialog needs (the Steps Table, the types, the most Scale and the command's Reputation).
 type hotSpotsView struct {
-	Month       string          `json:"month"`
-	NextMonth   string          `json:"nextMonth"`
-	Paid        bool            `json:"paid"` // this month's maintenance is paid
+	Month     string `json:"month"`
+	NextMonth string `json:"nextMonth"`
+	// Debt is the command's Warchest Debt (0 for none), owed since DebtSince for DebtMonths; at DebtLimit months it costs Reputation.
+	Debt        int             `json:"debt"`
+	DebtSince   string          `json:"debtSince,omitempty"`
+	DebtMonths  int             `json:"debtMonths"`
+	DebtLimit   int             `json:"debtLimit"`
 	Scale       int             `json:"scale"`
 	Reputation  int             `json:"reputation"`
 	Warchest    int             `json:"warchest"`
@@ -484,7 +571,7 @@ type hotSpotsView struct {
 func viewContract(c *content.Campaign, ct storage.Contract, at string) contractView {
 	v := contractView{Seq: ct.Seq, Name: ct.Name, Employer: ct.Employer, Kind: ct.Kind, Months: ct.Months, MonthsPaid: ct.MonthsPaid, Scale: ct.Scale,
 		ReputationUsed: ct.ReputationUsed, Signed: content.MonthLabel(ct.SignedMonth), Outcome: ct.Outcome, BasePay: ct.Terms.MonthlyBasePay(ct.Scale), Steps: ct.Terms,
-		Jumps: ct.Jumps}
+		Jumps: ct.Jumps, Travel: ct.Travel, TravelPaid: hotspots.TravelPaidMonths(ct.Travel, ct.Months), TravelPay: ct.Terms.TravelBasePay(ct.Scale)}
 	if ct.Origin != "" {
 		v.Origin = c.SystemLabel(ct.Origin)
 	}
@@ -501,8 +588,8 @@ func viewContract(c *content.Campaign, ct storage.Contract, at string) contractV
 	}
 	v.TracksRolled = ct.TracksRolled
 	for _, t := range ct.Tracks {
-		v.Tracks = append(v.Tracks, trackView{Month: content.MonthLabel(ct.SignedMonth + t.Month - 1), Type: t.Type, Role: t.Role,
-			Now: ct.Active() && t.Month == ct.MonthsPaid, Past: t.Month < ct.MonthsPaid})
+		v.Tracks = append(v.Tracks, trackView{Month: content.MonthLabel(ct.SignedMonth + ct.Travel + t.Month - 1), Type: t.Type, Role: t.Role,
+			Now: ct.Active() && t.Month == ct.MonthsPaid-ct.Travel, Past: t.Month < ct.MonthsPaid-ct.Travel})
 	}
 	if h, _, ok := c.HotSpotContractByID(ct.Offer); ok {
 		v.Brief, v.BriefTracks = h.Book()+", pp. "+h.Pages, h.Tracks
@@ -522,10 +609,13 @@ func (p Page) ContractsJSON() string {
 	if month == 0 {
 		month = p.Campaign.StartMonth
 	}
-	v := hotSpotsView{Month: content.MonthLabel(month), NextMonth: content.MonthLabel(month + 1), Paid: p.Contracts.PaidMonth == month, Scale: p.Run.Scale,
+	v := hotSpotsView{Month: content.MonthLabel(month), NextMonth: content.MonthLabel(month + 1), Scale: p.Run.Scale, Debt: p.Run.Debt, DebtLimit: hotspots.DebtMonths,
 		Reputation: p.Run.Reputation, Warchest: p.Run.Warchest, Maintenance: hotspots.Maintenance(max(p.Run.Scale, 1)), Past: []contractView{}, Terms: hotspots.Terms, Standard: hotspots.StandardStep,
 		MaxScale: p.Campaign.MaxScale,
 		System:   p.CurrentSystem(), SystemLabel: p.SystemLabel(), MapData: "/starmap/data.json?v=" + starmap.Hash, TrackingJumps: p.Campaign.TrackingJumps() && p.Run.TrackingJumps}
+	if p.Run.InDebt() {
+		v.DebtSince, v.DebtMonths = content.MonthLabel(p.Run.DebtSince), month-p.Run.DebtSince
+	}
 	if m, era := eraAt(month); m != nil {
 		v.Era = m.Eras[era].Key
 	}

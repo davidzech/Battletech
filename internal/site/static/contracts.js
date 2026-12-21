@@ -37,6 +37,19 @@
   function jumps(n) { return n === 1 ? '1 jump' : n + ' jumps'; }
   // How long a trip takes: every 4 jumps is a month of travel; 3 or fewer take less than a month.
   function travel(n) { var m = Math.floor(n / 4); return m ? months(m) + ' of travel' : 'under a month'; }
+  // The money rules the server keeps (hotspots.Ledger, ContractMonthPay), for the dialogs' previews: what the command gains goes half to Warchest Debt while
+  // there is one, then maintenance and transport come from the warchest and beyond it into debt; a contract's travel months pay Base Pay at the transport
+  // percentage for up to a third of its length, then nothing until it begins.
+  function settle(warchest, debt, gain, cost) {
+    var toDebt = Math.min(Math.ceil(gain / 2), debt);
+    debt -= toDebt; warchest += gain - toDebt;
+    var paid = Math.min(cost, Math.max(warchest, 0));
+    return { warchest: warchest - paid, debt: debt + cost - paid };
+  }
+  function monthPay(i, travel, length, monthly, travelPay) {
+    if (i > travel) return monthly;
+    return i <= Math.min(travel, Math.floor(length / 3)) ? travelPay : 0;
+  }
   function termByKey(key) { return data.terms.filter(function (t) { return t.key === key; })[0]; }
   function stepOf(term, step) { return term.steps.filter(function (s) { return s.step === step; })[0]; }
   // A term's value against the standard terms (the Steps Table's Step 7): better for the command green with ▲, worse red with ▼ (the arrows drawn by the
@@ -104,16 +117,14 @@
   function draw() {
     box.textContent = '';
     box.appendChild(el('h2', null, 'Contract')).id = 'contract-title';
-    var head = el('p', 'contract-month');
-    head.appendChild(document.createTextNode('Maintenance ' + commas(data.maintenance) + ' SP a month' + (data.paid ? ', this month’s paid' : ' (this month’s is paid if a contract is signed in it)') + '.'));
-    box.appendChild(head);
+    if (data.debt) box.appendChild(debtBanner());
     var a = data.active;
     var acts = el('p', 'contract-actions');
     if (a) {
       box.appendChild(activeCard(a));
       var next = button('Next month', 'button', nextMonth);
       next.id = 'contract-next';
-      if (a.monthsPaid >= a.months) { next.disabled = true; next.title = a.name + '’s ' + months(a.months) + ' are over: end the contract first.'; }
+      if (a.monthsPaid >= a.travel + a.months) { next.disabled = true; next.title = a.name + '’s ' + months(a.months) + ' are over: end the contract first.'; }
       acts.appendChild(next);
       var end = button('End contract', 'button button-outline', function () { endContract(a); });
       end.id = 'contract-end';
@@ -121,16 +132,29 @@
       var brk = button('Break contract', 'button button-outline danger', function () { breakContract(a); });
       brk.id = 'contract-break';
       acts.appendChild(brk);
+      box.appendChild(acts);
     } else {
-      box.appendChild(el('p', 'muted', 'No contract in force. Between contracts the command still pays maintenance every month, at its last Contract Scale.'));
+      // Not under contract: a stamped, hazard-striped panel with what waiting costs, and the actions inside it.
+      var idle = el('div', 'contract-idle');
+      idle.id = 'contract-idle';
+      var stamp = el('div', 'contract-idle-stamp');
+      stamp.appendChild(el('span', 'contract-idle-label', 'Status'));
+      stamp.appendChild(el('b', null, 'Not under contract'));
+      idle.appendChild(stamp);
+      var cost = el('p', 'contract-idle-cost');
+      cost.appendChild(document.createTextNode((data.systemLabel ? 'Waiting at ' + data.systemLabel + ' · ' : '') + 'maintenance '));
+      cost.appendChild(el('b', null, commas(data.maintenance) + ' SP'));
+      cost.appendChild(document.createTextNode(' a month'));
+      idle.appendChild(cost);
       var find = button('Find a contract', 'button', offerList);
       find.id = 'contract-find';
       acts.appendChild(find);
       var wait = button('Next month', 'button button-outline', nextMonth);
       wait.id = 'contract-next';
       acts.appendChild(wait);
+      idle.appendChild(acts);
+      box.appendChild(idle);
     }
-    box.appendChild(acts);
     if (data.past.length) {
       box.appendChild(el('h3', null, 'Earlier contracts'));
       var ul = el('ul', 'contract-past');
@@ -241,6 +265,29 @@
     if (map) mapView = StarMap.mount(map);
   }
 
+  // Warchest Debt (p. 36): what it is, since when, what it blocks, and Pay debt (from the warchest, as much as it holds).
+  function debtBanner() {
+    var d = el('div', 'contract-debt');
+    d.id = 'contract-debt';
+    var head = el('p', 'contract-debt-head');
+    head.appendChild(el('span', 'contract-debt-label', 'Warchest Debt'));
+    head.appendChild(el('b', null, commas(data.debt) + ' SP'));
+    head.appendChild(el('span', 'contract-debt-since', 'since ' + data.debtSince + ' · ' + months(data.debtMonths) + ' of ' + data.debtLimit + ' before it costs Reputation'));
+    d.appendChild(head);
+    d.appendChild(el('p', 'contract-debt-note', 'Half of all SP gained goes to it. No purchases, repairs or pilot improvements until it is paid.'));
+    if (data.warchest > 0) {
+      var paid = Math.min(data.warchest, data.debt);
+      var pay = button('Pay ' + commas(paid) + ' SP', 'button button-outline', function () {
+        Confirm.ask({ title: 'Pay ' + commas(paid) + ' SP of the debt?', items: [{ label: 'Warchest', value: commas(data.warchest) + ' → ' + commas(data.warchest - paid) + ' SP' }, { label: 'Warchest Debt', value: commas(data.debt) + ' → ' + commas(data.debt - paid) + ' SP' }],
+          confirmLabel: 'Pay debt', busyLabel: 'Paying',
+          action: function () { return post('/api/hotspots/debt/pay', '').then(function (msg) { if (!msg) window.location.reload(); return msg; }); } });
+      });
+      pay.id = 'contract-pay-debt';
+      d.appendChild(pay);
+    }
+    return d;
+  }
+
   function activeCard(a) {
     var card = el('div', 'panel contract-card');
     card.id = 'contract-active';
@@ -248,8 +295,9 @@
     title.appendChild(el('b', 'contract-name', a.name));
     title.appendChild(el('span', 'muted', (a.employer ? 'for ' + a.employer + ' · ' : '') + a.kind + ' · Scale ' + a.scale));
     card.appendChild(title);
-    var left = a.months - a.monthsPaid;
-    card.appendChild(el('p', 'contract-progress', 'Month ' + Math.min(a.monthsPaid, a.months) + ' of ' + a.months + ' (signed ' + a.signed + ')' +
+    var left = a.travel + a.months - a.monthsPaid;
+    if (a.monthsPaid <= a.travel) card.appendChild(el('p', 'contract-progress contract-travelling', 'Travelling: month ' + a.monthsPaid + ' of ' + a.travel + ' (signed ' + a.signed + ') · then ' + months(a.months) + ' of contract'));
+    else card.appendChild(el('p', 'contract-progress', 'Month ' + Math.min(a.monthsPaid - a.travel, a.months) + ' of ' + a.months + ' (signed ' + a.signed + (a.travel ? ', after ' + months(a.travel) + ' of travel' : '') + ')' +
       (left > 0 ? ' · ' + months(left) + ' left' : ' · its months are over')));
     var dl = el('dl', 'contract-terms');
     a.terms.forEach(function (t) {
@@ -261,7 +309,8 @@
     });
     card.appendChild(dl);
     if (a.destination) card.appendChild(el('p', 'contract-trip', 'On ' + a.destination + (a.origin && a.origin !== a.destination ? ' (from ' + a.origin + (data.trackingJumps || a.jumps ? ', ' + jumps(a.jumps) : '') + ')' : '')));
-    card.appendChild(el('p', 'muted', 'Base Pay ' + commas(a.basePay) + ' SP a month' + (a.reputationUsed ? ' · ' + a.reputationUsed + ' Reputation used negotiating' : '') + '.'));
+    card.appendChild(el('p', 'muted', 'Base Pay ' + commas(a.basePay) + ' SP a month' + (a.travel ? ' (travelling: ' + (a.travelPaid ? commas(a.travelPay) + ' SP for ' + (a.travelPaid === a.travel ? 'each month' : 'the first ' + months(a.travelPaid)) + (a.travelPaid < a.travel ? ', then nothing' : '') : 'nothing') + ')' : '') +
+      (a.reputationUsed ? ' · ' + a.reputationUsed + ' Reputation used negotiating' : '') + '.'));
     card.appendChild(trackList(a));
     return card;
   }
@@ -294,17 +343,20 @@
 
   // --- Next month ---
   function nextMonth() {
-    var a = data.active, items = [], total = 0;
+    var a = data.active, items = [], pay = 0;
     if (a) {
-      items.push({ label: 'Base Pay (' + a.name + ', month ' + (a.monthsPaid + 1) + ' of ' + a.months + ')', value: sp(a.basePay) });
-      total += a.basePay;
+      var i = a.monthsPaid + 1;
+      pay = monthPay(i, a.travel, a.months, a.basePay, a.travelPay);
+      items.push({ label: i <= a.travel ? 'Travelling to ' + a.name + ' (month ' + i + ' of ' + a.travel + ')' : 'Base Pay (' + a.name + ', month ' + (i - a.travel) + ' of ' + a.months + ')', value: pay ? sp(pay) : 'nothing' });
     }
     items.push({ label: data.nextMonth + ' maintenance', value: sp(-data.maintenance) });
-    total -= data.maintenance;
-    items.push({ label: 'Warchest', value: commas(data.warchest) + ' → ' + commas(data.warchest + total) + ' SP' });
+    var after = settle(data.warchest, data.debt, pay, data.maintenance);
+    items.push({ label: 'Warchest', value: commas(data.warchest) + ' → ' + commas(after.warchest) + ' SP' });
+    if (data.debt || after.debt) items.push({ label: 'Warchest Debt', value: commas(data.debt) + ' → ' + commas(after.debt) + ' SP' });
+    if (data.debt && after.debt && (data.debtMonths + 1) % data.debtLimit === 0) items.push({ label: 'In debt ' + months(data.debtMonths + 1), value: 'Reputation −1' });
     Confirm.ask({
       title: 'Move on to ' + data.nextMonth + '?',
-      message: a ? 'The month’s maintenance is paid and ' + a.name + '’s Base Pay collected.' : 'Without a contract the command pays its maintenance and collects nothing.',
+      message: a ? 'The month’s maintenance is paid and what ' + a.name + ' pays collected.' : 'Without a contract the command pays its maintenance and collects nothing.',
       items: items, confirmLabel: 'Next month', busyLabel: 'Paying',
       action: function () { return post('/api/hotspots/month/next', '').then(function (msg) { if (!msg) window.location.reload(); return msg; }); }
     });
@@ -313,7 +365,7 @@
   // --- End and break ---
   function endContract(a) {
     var m = modal('End ' + a.name + '?');
-    var left = a.months - a.monthsPaid;
+    var left = a.travel + a.months - a.monthsPaid;
     if (left > 0) m.body.appendChild(el('p', 'form-note', a.name + ' still has ' + months(left) + ' to run. End it now only if its tracks are done.'));
     m.body.appendChild(el('p', 'muted', 'Whether the contract was a victory is the mission briefing’s to say. A victory raises the Reputation by 1.'));
     var group = el('div', 'contract-outcomes');
@@ -418,10 +470,13 @@
 
   function signContract(o, ct) {
     var m = modal('Sign ' + ct.name, 'contract-sign');
-    var side = el('div', 'contract-sign-terms'), map = routeMap(o);
-    if (map) {
+    var side = el('div', 'contract-sign-terms'), map = routeMap(o), cue = null;
+    if (map) { // the terms scroll on their own beside the map, with the edge shadows and "▾ N more" of every list that scrolls
       var cols = el('div', 'contract-sign-cols');
-      cols.appendChild(side);
+      var left = el('div', 'contract-sign-left');
+      cue = Dom.scrollCue(side);
+      left.appendChild(cue.wrap); // its shadows only: the terms aren't a list of items to count (no "▾ N more")
+      cols.appendChild(left);
       cols.appendChild(map);
       m.body.appendChild(cols);
       m.dlg.classList.add('with-map');
@@ -584,7 +639,9 @@
       } else if (data.trackingJumps && data.system) trip.textContent = 'Plotting the route…';
       else trip.textContent = 'The command moves to ' + o.systemLabel + '.';
       var basePay = pct('base_pay') * 500 * sc / 100;
-      var maintenance = data.paid ? 0 : 500 * sc;
+      var tmonths = data.trackingJumps && route ? Math.floor(route.jumps / 4) : 0; // months of travel before the contract's own
+      var tpay = Math.floor(basePay * pct('transport') / 100);
+      var firstPay = monthPay(1, tmonths, ct.months, basePay, tpay);
       // A small ledger: what signing does to the warchest this month, then what every month of the contract brings.
       money.textContent = '';
       money.appendChild(el('div', 'contract-money-head', 'On signing'));
@@ -596,16 +653,18 @@
       }
       line(data.trackingJumps ? 'Transport, your share' + (route && route.jumps ? ' (' + jumps(route.jumps) + ')' : '') : 'Transport, your share', -transport,
         full === null ? 'Plotting the route' : transport ? '' : 'Covered by the employer');
-      if (maintenance) line(data.month + ' maintenance', -maintenance);
-      line(data.month + ' Base Pay', basePay);
-      var after = data.warchest - transport - maintenance + basePay;
+      if (tmonths) line(data.month + ', travelling', firstPay, firstPay ? '' : 'No Base Pay');
+      else line(data.month + ' Base Pay', basePay);
+      var after = settle(data.warchest, data.debt, firstPay, transport);
       var total = el('div', 'contract-money-line contract-money-total');
       total.appendChild(el('span', null, 'Warchest'));
       var t = el('span', 'contract-amount');
       t.appendChild(document.createTextNode(commas(data.warchest) + ' → '));
-      t.appendChild(el('b', after < 0 ? 'minus' : null, commas(after) + ' SP'));
+      t.appendChild(el('b', null, commas(after.warchest) + ' SP'));
       total.appendChild(t);
       money.appendChild(total);
+      if (data.debt || after.debt) line('Warchest Debt', 0, commas(data.debt) + ' → ' + commas(after.debt) + ' SP');
+      if (tmonths) line(months(tmonths) + ' of travel', 0, tpay && Math.min(tmonths, Math.floor(ct.months / 3)) ? commas(tpay) + ' SP for ' + months(Math.min(tmonths, Math.floor(ct.months / 3))) + ' (transportation term)' : 'No Base Pay');
       money.appendChild(el('div', 'contract-money-head', 'Monthly'));
       line('Base Pay', basePay);
       line('Maintenance', -500 * sc);
@@ -627,6 +686,7 @@
     });
     refresh();
     m.open();
+    if (cue) { requestAnimationFrame(cue.update); new ResizeObserver(cue.update).observe(side); }
     if (map) StarMap.mount(map);
   }
 

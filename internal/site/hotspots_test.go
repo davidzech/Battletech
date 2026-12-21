@@ -211,9 +211,9 @@ func TestHotSpotsPages(t *testing.T) {
 	}
 	forces := body(t, srv, "/classic/hotspots/", cookie)
 	if strings.Contains(forces, "Preview Campaign") || !strings.Contains(forces, `data-veteran="{&#34;scale&#34;:3,&#34;bv&#34;:12000,`) ||
-		!strings.Contains(forces, "Or it starts as a <b>Veteran Command</b>") || !strings.Contains(forces, "The campaign starts in <b>April 3151</b>") || !strings.Contains(forces, `data-regions="[&#34;Hinterlands&#34;,&#34;Draconis Reach&#34;]"`) ||
-		!strings.Contains(forces, `<p class="kicker">Hot Spots</p>`) ||
-		!strings.Contains(forces, "(Hinterlands: Mercenary, Lyran Commonwealth, Clan Jade Falcon, Pirates) (Draconis Reach: Mercenary, Draconis Combine, Federated Suns, Republic of the Sphere)") {
+		!strings.Contains(forces, "<li><b>Veteran Command:</b> Scale 3 · 12,000 BV of up to 9 units · 6,000 SP · Reputation 5 · 4 pilots sharing 4,000 SP.</li>") ||
+		!strings.Contains(forces, "<li><b>Starts</b> at a hiring hall in Hinterlands or Draconis Reach, April 3151.</li>") || !strings.Contains(forces, "<li><b>Optional rules:</b> Tracking Jumps, Handicap.</li>") || !strings.Contains(forces, `data-regions="[&#34;Hinterlands&#34;,&#34;Draconis Reach&#34;]"`) ||
+		!strings.Contains(forces, `<p class="kicker">Hot Spots</p>`) {
 		t.Errorf("the forces page:\n%s", forces)
 	}
 	if rw := body(t, srv, "/classic/refusalwar/", cookie); !strings.Contains(rw, "Preview Campaign") {

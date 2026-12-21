@@ -2416,6 +2416,27 @@ a.button.button-outline.discord-button { background: transparent; color: #aab1ff
 .contract-money-head + .contract-money-line { margin-top: 0; }
 .contract-money-total + .contract-money-head { margin-top: 0.9rem; }
 .contract-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 1rem; }
+/* Not under contract: a hazard-striped panel, stamped with the status, what waiting costs and the actions. */
+.contract-idle {
+  position: relative; display: grid; gap: 0.4rem; margin: 0.6rem 0 0; padding: 1.1rem 1.4rem 1.2rem;
+  border: 1px solid var(--line); border-left: 4px solid var(--accent);
+  background: repeating-linear-gradient(-45deg, rgb(242 184 0 / 0.07) 0 14px, transparent 14px 28px), var(--panel);
+  clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%);
+}
+.contract-idle-stamp { display: inline-grid; justify-self: start; gap: 0.1rem; padding: 0.35rem 0.8rem 0.45rem; border: 2px solid var(--accent); background: var(--bg); }
+.contract-idle-label { font: 700 0.65rem var(--display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+.contract-idle-stamp b { font: 700 1.4rem var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+.contract-idle-cost { margin: 0.3rem 0 0; color: var(--muted); }
+.contract-idle-cost b { color: var(--text); }
+.contract-idle .contract-actions { margin-top: 0.4rem; }
+/* Warchest Debt: red-edged, with what it blocks and Pay debt. */
+.contract-debt { margin: 0.6rem 0 0.8rem; padding: 0.8rem 1.1rem; border: 1px solid rgb(229 115 94 / 0.5); border-left: 4px solid #e5735e; background: rgb(229 115 94 / 0.08); }
+.contract-debt-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.8rem; margin: 0; }
+.contract-debt-label { font: 700 0.8rem var(--display); letter-spacing: 0.12em; text-transform: uppercase; color: #e5735e; }
+.contract-debt-head b { font: 700 1.3rem var(--display); color: #ff9a85; }
+.contract-debt-since { color: var(--muted); font-size: 0.9rem; }
+.contract-debt-note { margin: 0.3rem 0 0.5rem; font-size: 0.9rem; color: var(--muted); }
+.contract-travelling { color: var(--accent); }
 .contract-past { list-style: none; padding: 0; margin: 0.5rem 0; }
 .contract-past li { padding: 0.45rem 0; border-bottom: 1px solid var(--line); }
 .contract-outcome { margin-left: 0.6rem; padding: 0.05rem 0.45rem; font-size: 0.85rem; border: 1px solid var(--line); }
@@ -2462,11 +2483,11 @@ a.button.button-outline.discord-button { background: transparent; color: #aab1ff
 dialog.wizard.contract-sign.with-map { width: min(84rem, calc(100vw - 2rem)); }
 .contract-sign-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.85fr); gap: 1.2rem; align-items: start; }
 .contract-sign-terms { display: grid; gap: 0.75rem; min-width: 0; }
-.starmap.starmap-inline.contract-sign-map { position: sticky; top: 0; height: min(66vh, 40rem); }
+.starmap.starmap-inline.contract-sign-map { position: relative; height: min(66vh, 40rem); align-self: start; }
 dialog .starmap-zoom button { display: grid; place-items: center; min-width: 0; color: var(--text); border: 1px solid var(--line); clip-path: none; }
 @media (max-width: 1100px) {
-  .contract-sign-cols { grid-template-columns: minmax(0, 1fr); }
-  .starmap.starmap-inline.contract-sign-map { position: relative; order: -1; height: 300px; }
+  .contract-sign-cols { grid-template-columns: minmax(0, 1fr); grid-template-rows: 220px minmax(0, 1fr); }
+  .starmap.starmap-inline.contract-sign-map { order: -1; height: 220px; }
 }
 /* The contracts on offer: a scrolling list of cards, a hot spot's contracts side by side; one the command took is greyed. */
 /* Find a contract and Sign contract are the same size: the body 70vh tall, the list (and the map beside it) filling it, the actions at the foot. */
@@ -2474,7 +2495,12 @@ dialog.wizard.contract-offers-dialog { width: min(62rem, calc(100vw - 2rem)); }
 dialog.wizard.contract-offers-dialog.with-map, dialog.wizard.contract-sign.with-map { width: min(84rem, calc(100vw - 2rem)); }
 dialog.wizard.contract-offers-dialog, dialog.wizard.contract-sign { padding-bottom: 1rem; }
 .contract-offers-dialog .contract-dialog-body { display: flex; flex-direction: column; gap: 0.75rem; height: 70vh; overflow: visible; }
-.contract-sign.with-map .contract-dialog-body { height: 70vh; }
+.contract-sign.with-map .contract-dialog-body { height: 70vh; display: flex; flex-direction: column; overflow: visible; }
+.contract-sign.with-map .contract-sign-cols { flex: 1; min-height: 0; align-items: stretch; }
+.contract-sign-left { display: flex; flex-direction: column; min-height: 0; }
+.contract-sign-left .scroll-cue { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.contract-sign-left .contract-sign-terms { flex: 1; min-height: 0; overflow-y: auto; align-content: start; padding: 2px 1rem 2px 2px; } /* room for the scroll bar */
+.contract-sign-left button.scroll-more { margin-bottom: 0; }
 .contract-offers-dialog .scroll-cue { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .contract-offers-dialog .form-error:empty, .contract-sign .form-error:empty { display: none; } /* no space kept below for a message not shown */
 .contract-offers-dialog button.scroll-more { margin-bottom: 0; }

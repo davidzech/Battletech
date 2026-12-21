@@ -73,7 +73,10 @@ func (s *Server) addPilot(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if cost > 0 {
-		if _, err := s.store.SpendWarchest(r.Context(), pt.ID, c.Key, cost); errors.Is(err, storage.ErrInsufficientFunds) {
+		if _, err := s.store.SpendWarchest(r.Context(), pt.ID, c.Key, cost); errors.Is(err, storage.ErrInDebt) {
+			http.Error(w, inDebtMessage, http.StatusConflict)
+			return
+		} else if errors.Is(err, storage.ErrInsufficientFunds) {
 			http.Error(w, fmt.Sprintf("Not enough in the warchest: recruiting a pilot costs %d SP.", cost), http.StatusConflict)
 			return
 		} else if err != nil {
@@ -320,6 +323,10 @@ func (s *Server) allocateSP(w http.ResponseWriter, r *http.Request) {
 	}
 	if a.Total() == 0 && earned == 0 {
 		http.Error(w, "Allocate some SP first.", http.StatusBadRequest)
+		return
+	}
+	if run, _, _ := s.store.Run(r.Context(), pt.ID, c.Key); run.InDebt() && a.Total() > 0 {
+		http.Error(w, inDebtMessage, http.StatusConflict)
 		return
 	}
 	p, found := s.pilotByID(r, pt.ID, c.Key, r.PostFormValue("pilot"))

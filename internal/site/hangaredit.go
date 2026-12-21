@@ -252,6 +252,8 @@ func (s *Server) changeHangar(w http.ResponseWriter, r *http.Request, pt storage
 		http.Error(w, refusal.msg, refusal.status)
 	case errors.As(err, &battle):
 		http.Error(w, battleRefusal(c, battle), http.StatusConflict)
+	case errors.Is(err, storage.ErrInDebt):
+		http.Error(w, inDebtMessage, http.StatusConflict)
 	case errors.Is(err, storage.ErrInsufficientFunds):
 		http.Error(w, fmt.Sprintf("Not enough in the warchest: that costs %d SP and you have %d.", -sp, warchest), http.StatusConflict)
 	case errors.Is(err, storage.ErrNoHangar):

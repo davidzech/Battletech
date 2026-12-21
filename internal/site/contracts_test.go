@@ -103,11 +103,11 @@ func TestHotSpotsContractLifeCycle(t *testing.T) {
 		t.Errorf("an old random offer: %d %q", code, msg)
 	}
 	// Operation Sundown at Scale 2, Base Pay 110% with Reputation, and a sacrifice: Support down 2 steps (Straight/90%) for Salvage up 1 (10%). Half the
-	// transport (300 SP), April's maintenance (1,000 SP) and Base Pay (1,100 SP) are paid.
+	// transport (300 SP) is paid and April's Base Pay (1,100 SP) collected; April's maintenance was paid as the command began.
 	if code, msg := send("/api/hotspots/contract/sign", contractForm("124704A", "2", map[string]string{"base_pay": "8", "support": "7", "salvage": "4"})); code != http.StatusNoContent {
 		t.Fatalf("sign: %d %q", code, msg)
 	}
-	if run := runNow(); run.Warchest != 2800 || run.Scale != 2 || run.System != "Le Blanc" {
+	if run := runNow(); run.Warchest != 3800 || run.Scale != 2 || run.System != "Le Blanc" {
 		t.Errorf("after signing: %+v", run)
 	}
 	if code, msg := send("/api/hotspots/contract/sign", contractForm("124704A", "1", nil)); code != http.StatusConflict || !strings.Contains(msg, "already under contract") {
@@ -119,7 +119,7 @@ func TestHotSpotsContractLifeCycle(t *testing.T) {
 			t.Fatalf("next month: %d %q", code, msg)
 		}
 	}
-	if run := runNow(); run.Warchest != 3000 || run.Month != 3151*12+5 {
+	if run := runNow(); run.Warchest != 4000 || run.Month != 3151*12+5 {
 		t.Errorf("in June: %+v", run)
 	}
 	if code, msg := send("/api/hotspots/month/next", nil); code != http.StatusConflict || !strings.Contains(msg, "Operation Sundown's 3 months are over") {
@@ -141,7 +141,7 @@ func TestHotSpotsContractLifeCycle(t *testing.T) {
 	if code, msg := send("/api/hotspots/month/next", nil); code != http.StatusNoContent {
 		t.Fatalf("waiting a month: %d %q", code, msg)
 	}
-	if run := runNow(); run.Warchest != 2000 || run.Month != 3151*12+6 {
+	if run := runNow(); run.Warchest != 3000 || run.Month != 3151*12+6 {
 		t.Errorf("in July: %+v", run)
 	}
 	// Le Blanc is done: its other side is no longer on offer, and its card is greyed.
@@ -155,7 +155,7 @@ func TestHotSpotsContractLifeCycle(t *testing.T) {
 	if code, msg := send("/api/hotspots/contract/sign", contractForm("105112A", "1", nil)); code != http.StatusNoContent {
 		t.Fatalf("sign again: %d %q", code, msg)
 	}
-	if run := runNow(); run.Warchest != 2350 || run.Scale != 1 { // July's maintenance is paid: half the transport (150 SP) and its Base Pay (500 SP)
+	if run := runNow(); run.Warchest != 3350 || run.Scale != 1 { // half the transport (150 SP) and July's Base Pay (500 SP)
 		t.Errorf("signing in a month already paid: %+v", run)
 	}
 	if code, msg := send("/api/hotspots/contract/end", url.Values{"campaign": {"hotspots"}, "outcome": {"broken"}, "escape": {"1"}}); code != http.StatusNoContent {
@@ -175,7 +175,7 @@ func TestHotSpotsContractLifeCycle(t *testing.T) {
 	for _, want := range []string{
 		`data-kind="contract"`,
 		"Signed Operation Sundown with Draconis Combine Mustered Soldiery (Raid, 3 months, Scale 2): Base Pay 110%, Command Liaison, Salvage 10%, Support Straight/90%, Transportation 50%. Negotiated 2 steps up: 1 with Reputation, 1 by sacrificing 2. To Le Blanc. Transport −300 SP.",
-		"April 3151: Base Pay +1,100 SP (Operation Sundown, month 1 of 3), maintenance −1,000 SP.",
+		"April 3151: Base Pay +1,100 SP (Operation Sundown, month 1 of 3).",
 		"May 3151: Base Pay +1,100 SP (Operation Sundown, month 2 of 3), maintenance −1,000 SP.",
 		"Ended Operation Sundown in victory: Reputation +1 (now 2).",
 		"July 3151: maintenance −1,000 SP, no contract.",
@@ -202,7 +202,7 @@ func TestHotSpotsContractLifeCycle(t *testing.T) {
 	if code, msg := send("/api/campaign/rollback", url.Values{"campaign": {"hotspots"}, "checkpoint": {strconv.Itoa(signed)}}); code != http.StatusNoContent {
 		t.Fatalf("rollback: %d %q", code, msg)
 	}
-	if run := runNow(); run.Warchest != 2800 || run.Reputation != 1 || run.Month != 3151*12+3 {
+	if run := runNow(); run.Warchest != 3800 || run.Reputation != 1 || run.Month != 3151*12+3 {
 		t.Errorf("rolled back: %+v", run)
 	}
 	if st, _ := store.HotSpots(ctx, pt, "hotspots"); len(st.Contracts) != 1 || st.Active() == nil || st.Active().MonthsPaid != 1 {
@@ -267,13 +267,19 @@ func TestHotSpotsContractJumps(t *testing.T) {
 	if code, msg := send("/api/hotspots/contract/sign", contractForm("124704A", "1", nil)); code != http.StatusNoContent {
 		t.Fatalf("sign: %d %q", code, msg)
 	}
+	// The trip takes a month of travel (4+ jumps): April pays Base Pay at the transportation term's 50% (250 SP), a third of the 3 months covered.
 	share := ((50+50*route.Jumps)*50 + 99) / 100
+	travel := route.Jumps / 4
+	first := 500
+	if travel > 0 {
+		first = 250
+	}
 	run, _, _ := store.Run(ctx, pt, "hotspots")
-	if run.System != "Le Blanc" || run.Warchest != 3000-share { // April's maintenance and Base Pay (100%) cancel out
-		t.Errorf("after signing: at %q with %d SP, want Le Blanc and %d SP", run.System, run.Warchest, 3000-share)
+	if run.System != "Le Blanc" || run.Warchest != 3000-share+first {
+		t.Errorf("after signing: at %q with %d SP, want Le Blanc and %d SP", run.System, run.Warchest, 3000-share+first)
 	}
 	st, _ := store.HotSpots(ctx, pt, "hotspots")
-	if a := st.Active(); a == nil || a.Origin != "Tybalt" || a.Destination != "Le Blanc" || a.Jumps != route.Jumps {
+	if a := st.Active(); a == nil || a.Origin != "Tybalt" || a.Destination != "Le Blanc" || a.Jumps != route.Jumps || a.Travel != travel {
 		t.Errorf("the contract's trip: %+v", st.Active())
 	}
 	page := html.UnescapeString(body(t, srv, "/classic/hotspots/1/", cookie))
@@ -290,7 +296,7 @@ func TestHotSpotsContractJumps(t *testing.T) {
 	if code, msg := send("/api/hotspots/contract/end", url.Values{"campaign": {"hotspots"}, "outcome": {"victory"}, "return": {"1"}}); code != http.StatusNoContent {
 		t.Fatalf("end and return: %d %q", code, msg)
 	}
-	if run, _, _ := store.Run(ctx, pt, "hotspots"); run.System != "Tybalt" || run.Warchest != 3000-share {
+	if run, _, _ := store.Run(ctx, pt, "hotspots"); run.System != "Tybalt" || run.Warchest != 3000-share+first {
 		t.Errorf("back at the hall: at %q with %d SP", run.System, run.Warchest)
 	}
 	manage := html.UnescapeString(body(t, srv, "/classic/hotspots/1/manage/", cookie))
@@ -378,5 +384,98 @@ func TestTracksText(t *testing.T) {
 	ct.Tracks = []hotspots.Track{{Month: 2, Type: "Recon", Role: hotspots.Attacker}, {Month: 3, Type: "Pursuit", Role: hotspots.Defender}}
 	if got := tracksText(ct); got != "Tracks: Recon as Attacker in May 3151, Pursuit as Defender in June 3151." {
 		t.Errorf("two: %q", got)
+	}
+}
+
+// Warchest Debt (p. 36): maintenance the warchest can't cover runs into debt; in debt the command can't buy, recruit or improve its pilots; half of what it
+// gains pays the debt down, the rest can be paid by hand; 6 months in debt cost 1 Reputation. A warchest left below zero from before is moved into debt at
+// startup.
+func TestHotSpotsWarchestDebt(t *testing.T) {
+	srv, store := newTestServer(t)
+	ctx := context.Background()
+	const seed = "henshintigers2026"
+	cookie := post(t, srv, "/api/seed", url.Values{"seed": {seed}}, nil, "").Cookies()[0]
+	post(t, srv, "/api/account", url.Values{"account": {"Arthur"}}, cookie, srv.URL)
+	if r := post(t, srv, "/api/campaign/start", startCommand("standard", "Draconis Reach", "BMKoshi_E"), cookie, srv.URL); r.StatusCode != http.StatusNoContent {
+		t.Fatalf("start: %d", r.StatusCode)
+	}
+	pt := playthroughID(seed)
+	send := func(path string, v url.Values) (int, string) {
+		t.Helper()
+		if v == nil {
+			v = url.Values{"campaign": {"hotspots"}}
+		}
+		res := post(t, srv, path, v, cookie, srv.URL)
+		b, _ := io.ReadAll(res.Body)
+		return res.StatusCode, strings.TrimSpace(string(b))
+	}
+	runNow := func() storage.CampaignRun {
+		t.Helper()
+		run, _, _ := store.Run(ctx, pt, "hotspots")
+		return run
+	}
+	if _, err := store.DB().ExecContext(ctx, `UPDATE campaign_runs SET warchest = 100`); err != nil {
+		t.Fatal(err)
+	}
+	// May's maintenance (500 SP) with 100 in the warchest: 400 in debt, since May.
+	if code, msg := send("/api/hotspots/month/next", nil); code != http.StatusNoContent {
+		t.Fatalf("next month: %d %q", code, msg)
+	}
+	if run := runNow(); run.Warchest != 0 || run.Debt != 400 || run.DebtSince != 3151*12+4 {
+		t.Fatalf("into debt: %+v", run)
+	}
+	pilots, _ := store.Pilots(ctx, pt, "hotspots")
+	for path, v := range map[string]url.Values{
+		"/api/hangar/purchase": {"campaign": {"hotspots"}, "unit": {"BMKoshi_E"}},
+		"/api/pilots":          {"campaign": {"hotspots"}, "name": {"Kirby"}},
+		"/api/pilots/allocate": {"campaign": {"hotspots"}, "pilot": {pilots[0].ID}, "gunnery": {"10"}, "earned": {"10"}},
+	} {
+		if code, msg := send(path, v); code != http.StatusConflict || !strings.Contains(msg, "Warchest Debt") {
+			t.Errorf("%s in debt: %d %q", path, code, msg)
+		}
+	}
+	page := html.UnescapeString(body(t, srv, "/classic/hotspots/1/", cookie))
+	if !strings.Contains(page, `"debt":400,"debtSince":"May 3151","debtMonths":0,"debtLimit":6`) {
+		t.Error("the contract section lacks the debt")
+	}
+	// Signing Dahar Garrison in May (Scale 1): its Base Pay (500 SP) half to the debt (250), the rest to the warchest, which then pays half the transport (150).
+	if code, msg := send("/api/hotspots/contract/sign", contractForm("105112A", "1", nil)); code != http.StatusNoContent {
+		t.Fatalf("sign: %d %q", code, msg)
+	}
+	if run := runNow(); run.Warchest != 100 || run.Debt != 150 {
+		t.Errorf("signed in debt: %+v", run)
+	}
+	if code, msg := send("/api/hotspots/debt/pay", nil); code != http.StatusNoContent {
+		t.Fatalf("pay: %d %q", code, msg)
+	}
+	if run := runNow(); run.Warchest != 0 || run.Debt != 50 || run.DebtSince != 3151*12+4 {
+		t.Errorf("paid down: %+v", run)
+	}
+	if code, msg := send("/api/hotspots/debt/pay", nil); code != http.StatusConflict || msg != "The warchest is empty." {
+		t.Errorf("paying from an empty warchest: %d %q", code, msg)
+	}
+	manage := html.UnescapeString(body(t, srv, "/classic/hotspots/1/manage/", cookie))
+	for _, want := range []string{"May 3151: maintenance −500 SP, no contract. The warchest can't cover it: Warchest Debt 400 SP.", "Warchest Debt 150 SP (250 SP of the pay to it).", "Paid 100 SP of Warchest Debt; 50 SP left."} {
+		if !strings.Contains(manage, want) {
+			t.Errorf("the history lacks %q", want)
+		}
+	}
+	// Six months in debt cost 1 Reputation.
+	if _, err := store.DB().ExecContext(ctx, `UPDATE campaign_runs SET warchest = 0, debt = 50, debt_since = month - 5`); err != nil {
+		t.Fatal(err)
+	}
+	if code, msg := send("/api/hotspots/month/next", nil); code != http.StatusNoContent {
+		t.Fatalf("next month: %d %q", code, msg)
+	}
+	if run := runNow(); run.Reputation != 0 {
+		t.Errorf("6 months in debt: Reputation %d", run.Reputation)
+	}
+	// A warchest below zero from before debt was kept: moved into debt when the site starts.
+	if _, err := store.DB().ExecContext(ctx, `UPDATE campaign_runs SET warchest = -400, debt = 0, debt_since = 0`); err != nil {
+		t.Fatal(err)
+	}
+	NewHandler(plainScenario001Root(t), store)
+	if run := runNow(); run.Warchest != 0 || run.Debt != 400 || run.DebtSince != run.Month {
+		t.Errorf("moved into debt: %+v", run)
 	}
 }

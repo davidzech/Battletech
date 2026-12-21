@@ -39,13 +39,18 @@ type Contract struct {
 	// Tracks are its tracks as rolled when it was signed (a random contract's); TracksRolled says they were (a hot spot's are its brief's, in the book).
 	Tracks       []hotspots.Track
 	TracksRolled bool
+	// Travel is how many months the trip to it took before its own months (Tracking Jumps, 4 jumps or more; 0 without): its months paid count them first.
+	Travel int
 }
 
 // Active reports whether the contract is in force.
 func (c Contract) Active() bool { return c.Outcome == "" }
 
-// MonthsLeft is how many of its months Base Pay hasn't been paid for yet.
-func (c Contract) MonthsLeft() int { return max(c.Months-c.MonthsPaid, 0) }
+// MonthsLeft is how many of its months, travel months included, haven't been paid for yet.
+func (c Contract) MonthsLeft() int { return max(c.Travel+c.Months-c.MonthsPaid, 0) }
+
+// Travelling reports whether the command is still on its way to the contract (its month paid last is a travel month).
+func (c Contract) Travelling() bool { return c.MonthsPaid <= c.Travel }
 
 // HotSpotsState is what a Hot Spots command's contract pages read: its contracts, newest first, and the last month it paid maintenance for.
 type HotSpotsState struct {
@@ -63,14 +68,14 @@ func (h HotSpotsState) Active() *Contract {
 	return nil
 }
 
-const contractColumns = `seq, name, employer, kind, months, scale, offered, terms, reputation_used, signed_month, months_paid, ended_month, outcome, origin, destination, jumps, offer, tracks`
+const contractColumns = `seq, name, employer, kind, months, scale, offered, terms, reputation_used, signed_month, months_paid, ended_month, outcome, origin, destination, jumps, offer, tracks, travel_months`
 
 type rowScanner interface{ Scan(dest ...any) error }
 
 func scanContract(r rowScanner) (Contract, error) {
 	var c Contract
 	var offered, terms, tracks string
-	if err := r.Scan(&c.Seq, &c.Name, &c.Employer, &c.Kind, &c.Months, &c.Scale, &offered, &terms, &c.ReputationUsed, &c.SignedMonth, &c.MonthsPaid, &c.EndedMonth, &c.Outcome, &c.Origin, &c.Destination, &c.Jumps, &c.Offer, &tracks); err != nil {
+	if err := r.Scan(&c.Seq, &c.Name, &c.Employer, &c.Kind, &c.Months, &c.Scale, &offered, &terms, &c.ReputationUsed, &c.SignedMonth, &c.MonthsPaid, &c.EndedMonth, &c.Outcome, &c.Origin, &c.Destination, &c.Jumps, &c.Offer, &tracks, &c.Travel); err != nil {
 		return c, err
 	}
 	if err := json.Unmarshal([]byte(offered), &c.Offered); err != nil {
@@ -130,6 +135,7 @@ func (s *Store) HotSpots(ctx context.Context, playthroughID, campaign string) (H
 // HotSpotsEdit is one change to a Hot Spots command's month, money and contracts, made in EditHotSpots' transaction: the function sets the fields it changes.
 type HotSpotsEdit struct {
 	Warchest, Scale, Reputation, Month, PaidMonth int
+	Debt, DebtSince                               int    // its Warchest Debt and the month it began (hotspots.Ledger)
 	System                                        string // the star system the command is at (campaign_runs.star_system)
 	// Active is the contract in force (nil for none): the function may change its months paid and end it (setting its outcome and ended month). Sign puts a
 	// new contract in force (its Seq is given on saving); only when Active is nil.
@@ -152,8 +158,8 @@ func (s *Store) EditHotSpots(ctx context.Context, playthroughID, campaign string
 		return HotSpotsEdit{}, err
 	}
 	var e HotSpotsEdit
-	if err := tx.QueryRowContext(ctx, s.q(`SELECT warchest, scale, reputation, month, paid_month, star_system FROM campaign_runs WHERE playthrough_id = ? AND campaign = ?`), playthroughID, campaign).
-		Scan(&e.Warchest, &e.Scale, &e.Reputation, &e.Month, &e.PaidMonth, &e.System); err != nil {
+	if err := tx.QueryRowContext(ctx, s.q(`SELECT warchest, scale, reputation, month, paid_month, star_system, debt, debt_since FROM campaign_runs WHERE playthrough_id = ? AND campaign = ?`), playthroughID, campaign).
+		Scan(&e.Warchest, &e.Scale, &e.Reputation, &e.Month, &e.PaidMonth, &e.System, &e.Debt, &e.DebtSince); err != nil {
 		return HotSpotsEdit{}, err
 	}
 	c, err := scanContract(tx.QueryRowContext(ctx, s.q(`SELECT `+contractColumns+` FROM hotspots_contracts WHERE playthrough_id = ? AND campaign = ? AND outcome = '' ORDER BY seq DESC LIMIT 1`),
@@ -167,8 +173,8 @@ func (s *Store) EditHotSpots(ctx context.Context, playthroughID, campaign string
 	if err := edit(&e); err != nil {
 		return HotSpotsEdit{}, err
 	}
-	if _, err := tx.ExecContext(ctx, s.q(`UPDATE campaign_runs SET warchest = ?, scale = ?, reputation = ?, month = ?, paid_month = ?, star_system = ? WHERE playthrough_id = ? AND campaign = ?`),
-		e.Warchest, e.Scale, e.Reputation, e.Month, e.PaidMonth, e.System, playthroughID, campaign); err != nil {
+	if _, err := tx.ExecContext(ctx, s.q(`UPDATE campaign_runs SET warchest = ?, scale = ?, reputation = ?, month = ?, paid_month = ?, star_system = ?, debt = ?, debt_since = ? WHERE playthrough_id = ? AND campaign = ?`),
+		e.Warchest, e.Scale, e.Reputation, e.Month, e.PaidMonth, e.System, e.Debt, e.DebtSince, playthroughID, campaign); err != nil {
 		return HotSpotsEdit{}, err
 	}
 	if e.Active != nil {
@@ -186,9 +192,9 @@ func (s *Store) EditHotSpots(ctx context.Context, playthroughID, campaign string
 		}
 		offered, _ := json.Marshal(n.Offered)
 		terms, _ := json.Marshal(n.Terms)
-		if _, err := tx.ExecContext(ctx, s.q(`INSERT INTO hotspots_contracts (playthrough_id, campaign, `+contractColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+		if _, err := tx.ExecContext(ctx, s.q(`INSERT INTO hotspots_contracts (playthrough_id, campaign, `+contractColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
 			playthroughID, campaign, n.Seq, n.Name, n.Employer, n.Kind, n.Months, n.Scale, string(offered), string(terms), n.ReputationUsed, n.SignedMonth, n.MonthsPaid, n.EndedMonth, n.Outcome,
-			n.Origin, n.Destination, n.Jumps, n.Offer, tracksJSON(n)); err != nil {
+			n.Origin, n.Destination, n.Jumps, n.Offer, tracksJSON(n), n.Travel); err != nil {
 			return HotSpotsEdit{}, err
 		}
 	}

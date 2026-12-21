@@ -46,7 +46,13 @@ type CampaignRun struct {
 	FreeRecruits int    // recruits that cost no SP (a mission outcome can grant them, e.g. a replacement for a pilot who died)
 	Players      int    // how many players this campaign is played with: the Deploy wizard's default count (0 on a run from before it was asked)
 	Standing            // a Hot Spots command's; zero on any other run
+	// Debt is a Hot Spots command's Warchest Debt (hotspots.Ledger): what maintenance and transport cost beyond its warchest, owed since DebtSince (a campaign
+	// month); 0 when it owes nothing, and on any other run.
+	Debt, DebtSince int
 }
+
+// InDebt reports whether the run owes Warchest Debt: it may not buy services or equipment or improve its pilots until it is paid.
+func (r CampaignRun) InDebt() bool { return r.Debt > 0 }
 
 // Standing is a Hot Spots command's (content.KindHotSpots): the Scale its contracts and tracks are played at (1 or more), its Reputation, the region it is
 // in (one of the campaign's start_regions, e.g. Draconis Reach), the faction whose units its purchases offer ("" for Custom: every unit of the era) and the
@@ -356,6 +362,13 @@ func (s *Store) init() error {
 	if err := s.ensureColumn("campaign_runs", "paid_month", "INTEGER NOT NULL DEFAULT 0"); err != nil { // the last month a Hot Spots command paid maintenance for
 		return err
 	}
+	// A Hot Spots command's Warchest Debt and the month it began; a contract's travel months before its own (Tracking Jumps, 4+ jumps).
+	for _, c := range [][3]string{{"campaign_runs", "debt", "INTEGER NOT NULL DEFAULT 0"}, {"campaign_runs", "debt_since", "INTEGER NOT NULL DEFAULT 0"},
+		{"hotspots_contracts", "travel_months", "INTEGER NOT NULL DEFAULT 0"}} {
+		if err := s.ensureColumn(c[0], c[1], c[2]); err != nil {
+			return err
+		}
+	}
 	if err := s.ensureColumn("named_pilots", "mvps", "INTEGER NOT NULL DEFAULT 0"); err != nil { // missions the pilot was MVP of; from 0 when added
 		return err
 	}
@@ -574,18 +587,25 @@ func (s *Store) SetWarchest(ctx context.Context, playthroughID, campaign string,
 // ErrInsufficientFunds is returned when the warchest can't cover a charge.
 var ErrInsufficientFunds = errors.New("not enough funds in the warchest")
 
+// ErrInDebt is returned for a charge while a Hot Spots command owes Warchest Debt: it may not buy services or equipment or improve its pilots (p. 36).
+var ErrInDebt = errors.New("the command is in Warchest Debt")
+
 // SpendWarchest takes funds out of the warchest in one statement, so two charges can't overspend it, and returns the warchest the charge left. When the
 // warchest can't cover it nothing is taken, and it returns ErrInsufficientFunds with the warchest as it is (0 for a campaign not started), so a reply can say
 // what there is even when another request changed it since this one loaded the run.
 func (s *Store) SpendWarchest(ctx context.Context, playthroughID, campaign string, amount int) (left int, err error) {
-	err = s.db.QueryRowContext(ctx, s.q(`UPDATE campaign_runs SET warchest = warchest - ? WHERE playthrough_id = ? AND campaign = ? AND warchest >= ? RETURNING warchest`),
+	err = s.db.QueryRowContext(ctx, s.q(`UPDATE campaign_runs SET warchest = warchest - ? WHERE playthrough_id = ? AND campaign = ? AND warchest >= ? AND debt = 0 RETURNING warchest`),
 		amount, playthroughID, campaign, amount).Scan(&left)
 	if !errors.Is(err, sql.ErrNoRows) {
 		return left, err
 	}
-	err = s.db.QueryRowContext(ctx, s.q(`SELECT warchest FROM campaign_runs WHERE playthrough_id = ? AND campaign = ?`), playthroughID, campaign).Scan(&left)
+	var debt int
+	err = s.db.QueryRowContext(ctx, s.q(`SELECT warchest, debt FROM campaign_runs WHERE playthrough_id = ? AND campaign = ?`), playthroughID, campaign).Scan(&left, &debt)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return 0, err
+	}
+	if debt > 0 {
+		return left, ErrInDebt
 	}
 	return left, ErrInsufficientFunds
 }
@@ -603,7 +623,7 @@ func (s *Store) Run(ctx context.Context, playthroughID, campaign string) (r Camp
 	err = s.db.QueryRowContext(ctx,
 		s.q(`SELECT `+runColumns+` FROM campaign_runs WHERE playthrough_id = ? AND campaign = ?`),
 		playthroughID, campaign,
-	).Scan(&r.Campaign, &r.RunID, &r.Warchest, &r.Players, &r.ForceName, &r.FreeRecruits, &r.Scale, &r.Reputation, &r.Location, &r.Faction, &r.Month, (*intFlag)(&r.Handicap), (*intFlag)(&r.TrackingJumps), &r.System)
+	).Scan(&r.Campaign, &r.RunID, &r.Warchest, &r.Players, &r.ForceName, &r.FreeRecruits, &r.Scale, &r.Reputation, &r.Location, &r.Faction, &r.Month, (*intFlag)(&r.Handicap), (*intFlag)(&r.TrackingJumps), &r.System, &r.Debt, &r.DebtSince)
 	if errors.Is(err, sql.ErrNoRows) {
 		return CampaignRun{}, false, nil
 	}
@@ -616,7 +636,7 @@ func slugOfKey(key string) string {
 	return slug
 }
 
-const runColumns = `campaign, run_id, warchest, players, force_name, free_recruits, scale, reputation, location, faction, month, handicap, tracking_jumps, star_system`
+const runColumns = `campaign, run_id, warchest, players, force_name, free_recruits, scale, reputation, location, faction, month, handicap, tracking_jumps, star_system, debt, debt_since`
 
 // runsOf is the SQL condition matching a campaign's runs by their keys: its slug itself (its first force) or slug~<n>, by an exact prefix (substr, in
 // SQLite and Postgres alike), not LIKE, whose _ and % in a slug would match other campaigns' keys. Its arguments: runsOfArgs.
@@ -631,7 +651,7 @@ func (s *Store) RunByID(ctx context.Context, playthroughID, slug, runID string) 
 	}
 	err = s.db.QueryRowContext(ctx, s.q(`SELECT `+runColumns+` FROM campaign_runs WHERE playthrough_id = ? AND `+runsOf+` AND run_id = ?`),
 		append(append([]any{playthroughID}, runsOfArgs(slug)...), runID)...).
-		Scan(&r.Campaign, &r.RunID, &r.Warchest, &r.Players, &r.ForceName, &r.FreeRecruits, &r.Scale, &r.Reputation, &r.Location, &r.Faction, &r.Month, (*intFlag)(&r.Handicap), (*intFlag)(&r.TrackingJumps), &r.System)
+		Scan(&r.Campaign, &r.RunID, &r.Warchest, &r.Players, &r.ForceName, &r.FreeRecruits, &r.Scale, &r.Reputation, &r.Location, &r.Faction, &r.Month, (*intFlag)(&r.Handicap), (*intFlag)(&r.TrackingJumps), &r.System, &r.Debt, &r.DebtSince)
 	if errors.Is(err, sql.ErrNoRows) {
 		return CampaignRun{}, false, nil
 	}
@@ -649,7 +669,7 @@ func (s *Store) Runs(ctx context.Context, playthroughID, slug string) ([]Campaig
 	var out []CampaignRun
 	for rows.Next() {
 		var r CampaignRun
-		if err := rows.Scan(&r.Campaign, &r.RunID, &r.Warchest, &r.Players, &r.ForceName, &r.FreeRecruits, &r.Scale, &r.Reputation, &r.Location, &r.Faction, &r.Month, (*intFlag)(&r.Handicap), (*intFlag)(&r.TrackingJumps), &r.System); err != nil {
+		if err := rows.Scan(&r.Campaign, &r.RunID, &r.Warchest, &r.Players, &r.ForceName, &r.FreeRecruits, &r.Scale, &r.Reputation, &r.Location, &r.Faction, &r.Month, (*intFlag)(&r.Handicap), (*intFlag)(&r.TrackingJumps), &r.System, &r.Debt, &r.DebtSince); err != nil {
 			return nil, err
 		}
 		out = append(out, r)
@@ -723,8 +743,8 @@ func (s *Store) SetStanding(ctx context.Context, playthroughID, campaign string,
 func (s *Store) SetMissingSystems(ctx context.Context, slug string, byRegion map[string]string, fallback string) (int64, error) {
 	var placed int64
 	set := func(system, where string, args ...any) error {
-		res, err := s.db.ExecContext(ctx, s.q(`UPDATE campaign_runs SET star_system = ? WHERE star_system = '' AND (campaign = ? OR campaign LIKE ?)`+where),
-			append([]any{system, slug, slug + "~%"}, args...)...)
+		res, err := s.db.ExecContext(ctx, s.q(`UPDATE campaign_runs SET star_system = ? WHERE star_system = '' AND `+runsOf+where),
+			append(append([]any{system}, runsOfArgs(slug)...), args...)...)
 		if err != nil {
 			return err
 		}
@@ -743,6 +763,16 @@ func (s *Store) SetMissingSystems(ctx context.Context, slug string, byRegion map
 		}
 	}
 	return placed, nil
+}
+
+// MoveNegativeWarchests turns every run of a campaign (slug, slug~n) whose warchest went below zero, before Warchest Debt was kept, into a warchest of 0 owing
+// that much, in debt since its current month. It answers how many it moved.
+func (s *Store) MoveNegativeWarchests(ctx context.Context, slug string) (int64, error) {
+	res, err := s.db.ExecContext(ctx, s.q(`UPDATE campaign_runs SET debt = debt - warchest, debt_since = month, warchest = 0 WHERE warchest < 0 AND `+runsOf), runsOfArgs(slug)...)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
 }
 
 // SetRunPlayers changes how many players a started campaign is played with, which is the count the Deploy wizard starts at.

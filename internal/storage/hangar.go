@@ -68,7 +68,7 @@ func (s *Store) EditHangar(ctx context.Context, playthroughID, campaign string, 
 // run's row lock first (lockRun), so edits made at once, on one server or several sharing the database, take turns and each starts from the hangar the last one
 // saved. With the lock held it checks that no battle the guard doesn't allow is in progress (BattleInProgressError): a request checks the battle lock before it
 // gets here, and a battle started since must not be built from a hangar changed under it. A charge the warchest can't cover changes nothing and returns
-// ErrInsufficientFunds with the warchest as it is; an error from edit changes nothing and is returned as it is. sql.ErrNoRows if the campaign isn't started,
+// ErrInsufficientFunds with the warchest as it is, and any charge while the run owes Warchest Debt ErrInDebt; an error from edit changes nothing and is returned as it is. sql.ErrNoRows if the campaign isn't started,
 // ErrNoHangar if it has no hangar.
 func (s *Store) EditHangarGuarded(ctx context.Context, playthroughID, campaign string, guard BattleGuard, edit HangarEdit) (warchest int, err error) {
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -83,7 +83,8 @@ func (s *Store) EditHangarGuarded(ctx context.Context, playthroughID, campaign s
 		return 0, err
 	}
 	var data string
-	if err := tx.QueryRowContext(ctx, s.q(`SELECT hangar, warchest FROM campaign_runs WHERE playthrough_id = ? AND campaign = ?`), playthroughID, campaign).Scan(&data, &warchest); err != nil {
+	var debt int
+	if err := tx.QueryRowContext(ctx, s.q(`SELECT hangar, warchest, debt FROM campaign_runs WHERE playthrough_id = ? AND campaign = ?`), playthroughID, campaign).Scan(&data, &warchest, &debt); err != nil {
 		return 0, err
 	}
 	hangar, err := decodeHangar(data)
@@ -93,6 +94,9 @@ func (s *Store) EditHangarGuarded(ctx context.Context, playthroughID, campaign s
 	sp, err := edit(hangar)
 	if err != nil {
 		return warchest, err
+	}
+	if sp < 0 && debt > 0 {
+		return warchest, ErrInDebt
 	}
 	if warchest+sp < 0 {
 		return warchest, ErrInsufficientFunds

@@ -181,7 +181,8 @@ test('signs a contract, moves on a month and ends it in victory', async ({ page 
   await page.goto('/classic/hotspots/1/');
   const box = page.locator('#hotspots-contract');
   await expect(page.locator('#starmap-date')).toHaveText('Date April 3151'); // the campaign month, over the map's corner
-  await expect(box).toContainText('No contract in force.');
+  await expect(box.locator('#contract-idle')).toContainText('Not under contract');
+  await expect(box.locator('#contract-idle .contract-idle-cost')).toHaveText('Waiting at Tybalt · maintenance 500 SP a month');
   // Find a contract, beside Next month, opens the cards: Tybalt's random offer of the month first, then the Draconis Reach's hot spots, none of the
   // Hinterlands'.
   const finder = page.locator('dialog.contract-offers-dialog');
@@ -254,8 +255,8 @@ test('signs a contract, moves on a month and ends it in victory', async ({ page 
   await expect(power).toHaveText('1 of 3 steps to raise left'); // a second sacrifice
   await slide(command, 8); // back to its offer
   await expect(power).toHaveText('0 of 2 steps to raise left');
-  // Half the transport (300); April's maintenance (1,000) and Base Pay (1,100).
-  await expect(dlg.locator('#contract-money')).toContainText('3,000 → 2,800 SP');
+  // Half the transport (300) and April's Base Pay (1,100); April's maintenance was paid as the command began.
+  await expect(dlg.locator('#contract-money')).toContainText('3,000 → 3,800 SP');
   await sign.click();
 
   await expect(box.locator('#contract-active .contract-name')).toHaveText('Operation Sundown');
@@ -264,13 +265,13 @@ test('signs a contract, moves on a month and ends it in victory', async ({ page 
   await expect(box.locator('#contract-active .contract-terms')).toContainText('110% (offered 100%)');
   await expect(box.locator('#contract-active .contract-trip')).toHaveText('On Le Blanc (from Tybalt)');
   await expect(page.locator('#starmap-inline-title')).toHaveText('Location: Le Blanc');
-  await expect(page.locator('.overview-warchest').last()).toContainText('2,800 SP');
+  await expect(page.locator('.overview-warchest').last()).toContainText('3,800 SP');
   await expect(box.locator('#contract-find')).toHaveCount(0); // no offers while under contract
 
   await box.locator('#contract-next').click();
   const confirm = page.locator('dialog.confirm-dialog');
   await expect(confirm.locator('#confirm-title')).toHaveText('Move on to May 3151?');
-  await expect(confirm).toContainText('2,800 → 2,900 SP');
+  await expect(confirm).toContainText('3,800 → 3,900 SP');
   await confirm.getByRole('button', { name: 'Next month' }).click();
   await expect(box.locator('#contract-active')).toContainText('Month 2 of 3');
   await expect(page.locator('#starmap-date')).toHaveText('Date May 3151');
@@ -281,7 +282,7 @@ test('signs a contract, moves on a month and ends it in victory', async ({ page 
   await end.getByRole('radio', { name: /Victory/ }).check();
   await expect(end.locator('#contract-return')).toBeChecked(); // signed at Tybalt's hiring hall: the trip back is included
   await end.getByRole('button', { name: 'End contract' }).click();
-  await expect(box).toContainText('No contract in force.');
+  await expect(box.locator('#contract-idle')).toContainText('Not under contract');
   await expect(page.locator('#starmap-inline-title')).toHaveText('Location: Tybalt');
   await expect(box.locator('#contract-past li')).toHaveCount(1);
   await expect(box.locator('#contract-past li')).toContainText('Operation Sundown');
@@ -332,9 +333,14 @@ test('charges the jumps to the contract\'s system for a command that tracks jump
   await expect(map.locator('canvas')).toHaveAttribute('aria-label', 'The jump route from Tybalt to Le Blanc');
   await expect(dlg.locator('#contract-money')).toContainText('Transport, your share (' + n + ' jumps)');
   await expect(dlg.locator('#contract-money')).toContainText('−' + share + ' SP');
+  // 4 jumps or more take months of travel: April pays Base Pay at the 50% transportation term (250 SP), for a third of the 3 months at most.
+  const travel = Math.floor(n / 4), first = travel ? 250 : 500;
+  if (travel) await expect(dlg.locator('#contract-money')).toContainText(travel + (travel === 1 ? ' month' : ' months') + ' of travel');
+  await expect(dlg.locator('#contract-money')).toContainText('3,000 → ' + (3000 - share + first).toLocaleString('en-US') + ' SP');
   await dlg.getByRole('button', { name: 'Sign contract' }).click();
   await expect(box.locator('#contract-active .contract-trip')).toHaveText('On Le Blanc (from Tybalt, ' + n + ' jumps)');
-  await expect(page.locator('.overview-warchest').last()).toContainText((3000 - share).toLocaleString('en-US') + ' SP');
+  if (travel) await expect(box.locator('#contract-active .contract-travelling')).toContainText('Travelling: month 1 of ' + travel);
+  await expect(page.locator('.overview-warchest').last()).toContainText((3000 - share + first).toLocaleString('en-US') + ' SP');
 });
 
 // Signing a hiring hall's random contract rolls its tracks: the contract card lists them month by month, each with the command's role (or none at all).

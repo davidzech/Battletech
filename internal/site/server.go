@@ -322,6 +322,7 @@ func NewHandler(contentRoot string, store *storage.Store, opts ...Option) http.H
 	mux.HandleFunc("POST /api/hotspots/contract/sign", s.signContract)
 	mux.HandleFunc("POST /api/hotspots/contract/end", s.endContract)
 	mux.HandleFunc("POST /api/hotspots/month/next", s.nextMonth)
+	mux.HandleFunc("POST /api/hotspots/debt/pay", s.payDebt)
 	mux.HandleFunc("POST /api/aces/force", s.createAcesForce)
 	mux.HandleFunc("POST /api/aces/force/settings", s.acesSettings)
 	mux.HandleFunc("POST /api/aces/force/delete", s.acesDeleteForce)
@@ -814,7 +815,7 @@ func (s *Server) force(w http.ResponseWriter, r *http.Request) {
 }
 
 // placeCommands places every Hot Spots command started before systems were kept at its region's first hiring hall (where every command starts now), or the
-// campaign's first hall when its region has none, once at startup.
+// campaign's first hall when its region has none, and turns a warchest left below zero (before Warchest Debt) into debt, once at startup.
 func (s *Server) placeCommands() {
 	if s.store == nil {
 		return
@@ -832,6 +833,11 @@ func (s *Server) placeCommands() {
 			if _, ok := byRegion[h.Region]; !ok {
 				byRegion[h.Region] = h.System
 			}
+		}
+		if n, err := s.store.MoveNegativeWarchests(context.Background(), c.Slug); err != nil {
+			log.Printf("moving the %s commands' negative warchests into debt: %v", c.Slug, err)
+		} else if n > 0 {
+			log.Printf("moved %d %s commands' negative warchests into Warchest Debt", n, c.Slug)
 		}
 		n, err := s.store.SetMissingSystems(context.Background(), c.Slug, byRegion, c.StartSystems[0].System)
 		if err != nil {

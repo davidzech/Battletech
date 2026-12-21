@@ -188,6 +188,8 @@ func (s *Server) reconfigureForBattle(ctx context.Context, r *http.Request, bp *
 		return refusal.msg, refusal.status
 	case errors.As(err, &battle):
 		return battleRefusal(bp.c, battle), http.StatusConflict
+	case errors.Is(err, storage.ErrInDebt):
+		return inDebtMessage, http.StatusConflict
 	case errors.Is(err, storage.ErrInsufficientFunds):
 		return fmt.Sprintf("Not enough in the warchest: reconfiguring costs %d SP and you have %d.", cost, left), http.StatusConflict
 	case errors.Is(err, storage.ErrNoHangar):
