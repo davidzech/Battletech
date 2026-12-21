@@ -314,25 +314,25 @@ func TestHotSpotsContractJumps(t *testing.T) {
 	if !strings.Contains(page, `"tracksRolled":false,"brief":"Hot Spots: Draconis Reach, pp. 86-89","briefTracks":"2"`) {
 		t.Error("a hot spot's tracks aren't the brief's")
 	}
-	if !strings.Contains(page, `"trackingJumps":true`) || !strings.Contains(page, `"returnTo":"Tybalt"`) || !strings.Contains(page, `"destination":"Le Blanc"`) {
+	if !strings.Contains(page, `"trackingJumps":true`) || strings.Contains(page, `"returnTo"`) || !strings.Contains(page, `"destination":"Le Blanc"`) {
 		t.Errorf("the contract section's data lacks the trip")
 	}
-	// Breaking it doesn't include the trip back.
-	if code, _ := send("/api/hotspots/contract/end", url.Values{"campaign": {"hotspots"}, "outcome": {"broken"}, "return": {"1"}}); code != http.StatusBadRequest {
-		t.Errorf("a broken contract's trip back: %d", code)
+	// A hot spot's contract has no trip back (only a hall's random contract has): the command stays where it ended.
+	if code, _ := send("/api/hotspots/contract/end", url.Values{"campaign": {"hotspots"}, "outcome": {"victory"}, "return": {"1"}}); code != http.StatusBadRequest {
+		t.Errorf("a hot spot's trip back: %d", code)
 	}
-	if code, msg := send("/api/hotspots/contract/end", url.Values{"campaign": {"hotspots"}, "outcome": {"victory"}, "return": {"1"}}); code != http.StatusNoContent {
-		t.Fatalf("end and return: %d %q", code, msg)
+	if code, msg := send("/api/hotspots/contract/end", url.Values{"campaign": {"hotspots"}, "outcome": {"victory"}}); code != http.StatusNoContent {
+		t.Fatalf("end: %d %q", code, msg)
 	}
-	if run, _, _ := store.Run(ctx, pt, "hotspots"); run.System != "Tybalt" || run.Warchest != held {
-		t.Errorf("back at the hall: at %q with %d SP", run.System, run.Warchest)
+	if run, _, _ := store.Run(ctx, pt, "hotspots"); run.System != "Le Blanc" || run.Warchest != held {
+		t.Errorf("ended: at %q with %d SP", run.System, run.Warchest)
 	}
 	manage := html.UnescapeString(body(t, srv, "/classic/hotspots/1/manage/", cookie))
 	for _, want := range []string{
 		fmt.Sprintf("To Le Blanc from Tybalt: %d jumps, %.1f LY, ", route.Jumps, route.LY),
 		fmt.Sprintf("Transport −%d SP.", share),
 		"Arrived at Le Blanc.",
-		"Ended Operation Sundown in victory: Reputation +1 (now 2). Returned to Tybalt.",
+		"Ended Operation Sundown in victory: Reputation +1 (now 2).",
 	} {
 		if !strings.Contains(manage, want) {
 			t.Errorf("the history lacks %q", want)
@@ -394,12 +394,19 @@ func TestHotSpotsRandomOffer(t *testing.T) {
 	if a := st.Active(); a != nil && !strings.Contains(manage, tracksText(*a)) {
 		t.Errorf("the history lacks %q", tracksText(*a))
 	}
-	if page := html.UnescapeString(body(t, srv, "/classic/hotspots/1/", cookie)); !strings.Contains(page, `"tracksRolled":true`) {
+	page = html.UnescapeString(body(t, srv, "/classic/hotspots/1/", cookie))
+	if !strings.Contains(page, `"tracksRolled":true`) {
 		t.Error("the card lacks the tracks")
 	}
+	if rc.System == "Tybalt" {
+		t.Fatal("the offer is at the hall itself: no trip back to test")
+	}
+	// Taken at the hiring hall, it includes the trip back; ended without it, the command stays, away from the hall: no random offer.
+	if !strings.Contains(page, `"returnTo":"Tybalt"`) {
+		t.Error("the random contract lacks its trip back")
+	}
 	post(t, srv, "/api/hotspots/contract/end", url.Values{"campaign": {"hotspots"}, "outcome": {"completed"}}, cookie, srv.URL)
-	// Now away from the hall: no random offer.
-	if page := html.UnescapeString(body(t, srv, "/classic/hotspots/1/", cookie)); rc.System != "Tybalt" && strings.Contains(page, `"kind":"random"`) {
+	if page := html.UnescapeString(body(t, srv, "/classic/hotspots/1/", cookie)); strings.Contains(page, `"kind":"random"`) {
 		t.Error("a random offer away from a hiring hall")
 	}
 }

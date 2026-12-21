@@ -500,7 +500,7 @@ func (s *Server) endContract(w http.ResponseWriter, r *http.Request) {
 			return contractConflict("The command has no contract in force.")
 		}
 		if goBack {
-			hall := returnHall(c, *e.Active, commandSystem(c, e.System, run.Location))
+			hall := returnHall(*e.Active, commandSystem(c, e.System, run.Location))
 			if hall == "" || outcome == storage.ContractBroken {
 				return contractProblem{http.StatusBadRequest, "Only a contract taken at a hiring hall, and not broken, includes the trip back."}
 			}
@@ -533,18 +533,14 @@ func (s *Server) endContract(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// returnHall is the hiring hall a contract can take the command back to when it ends: the system it was signed at, if that is one of the campaign's halls and
-// the command isn't there now; "" otherwise.
-func returnHall(c *content.Campaign, ct storage.Contract, at string) string {
-	if ct.Origin == "" || ct.Origin == at {
+// returnHall is the hiring hall a contract can take the command back to when it ends: the hall whose random contract it was (the books' "a contract
+// taken at a hiring hall includes the return trip"), if the command isn't there now; "" otherwise. A hot spot's contract has no trip back: the command
+// stays where it ended.
+func returnHall(ct storage.Contract, at string) string {
+	if !strings.HasPrefix(ct.Offer, "random:") || ct.Origin == "" || ct.Origin == at {
 		return ""
 	}
-	for _, h := range c.StartSystems {
-		if h.System == ct.Origin {
-			return h.System
-		}
-	}
-	return ""
+	return ct.Origin
 }
 
 // contractView is a contract as the force page's script shows it.
@@ -636,7 +632,7 @@ func viewContract(c *content.Campaign, ct storage.Contract, at string) contractV
 		v.Destination = c.SystemLabel(ct.Destination)
 	}
 	if ct.Active() {
-		if h := returnHall(c, ct, at); h != "" {
+		if h := returnHall(ct, at); h != "" {
 			v.ReturnTo = c.SystemLabel(h)
 		}
 	}

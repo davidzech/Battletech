@@ -280,10 +280,10 @@ test('signs a contract, moves on a month and ends it in victory', async ({ page 
   const end = page.locator('dialog.contract-dialog');
   await expect(end).toContainText('still has 1 month to run');
   await end.getByRole('radio', { name: /Victory/ }).check();
-  await expect(end.locator('#contract-return')).toBeChecked(); // signed at Tybalt's hiring hall: the trip back is included
+  await expect(end.locator('#contract-return')).toHaveCount(0); // a hot spot's contract: no trip back (only a hall's random contract has one)
   await end.getByRole('button', { name: 'End contract' }).click();
   await expect(box.locator('#contract-idle')).toContainText('Not under contract');
-  await expect(page.locator('#starmap-inline-title')).toHaveText('Location: Tybalt');
+  await expect(page.locator('#starmap-inline-title')).toHaveText('Location: Le Blanc'); // it stays where the contract was
   await expect(box.locator('#contract-past li')).toHaveCount(1);
   await expect(box.locator('#contract-past li')).toContainText('Operation Sundown');
   await expect(box.locator('#contract-past .outcome-victory')).toHaveText('Victory');
