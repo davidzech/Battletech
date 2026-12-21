@@ -323,6 +323,7 @@ func NewHandler(contentRoot string, store *storage.Store, opts ...Option) http.H
 	mux.HandleFunc("POST /api/hotspots/contract/end", s.endContract)
 	mux.HandleFunc("POST /api/hotspots/month/next", s.nextMonth)
 	mux.HandleFunc("POST /api/hotspots/debt/pay", s.payDebt)
+	mux.HandleFunc("POST /api/hotspots/travel", s.travel)
 	mux.HandleFunc("POST /api/aces/force", s.createAcesForce)
 	mux.HandleFunc("POST /api/aces/force/settings", s.acesSettings)
 	mux.HandleFunc("POST /api/aces/force/delete", s.acesDeleteForce)

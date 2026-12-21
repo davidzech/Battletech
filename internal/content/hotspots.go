@@ -34,8 +34,8 @@ func (c *Campaign) applyKind(meta introMeta) {
 	}
 	c.MaxScale, c.StartingReputation = meta.MaxScale, meta.StartingReputation
 	if !c.HotSpots() {
-		if c.MaxScale != 0 || c.StartingReputation != 0 || len(meta.StartRegions) > 0 || len(meta.Factions) > 0 || meta.StartDate != "" || meta.Veteran != nil || meta.HandicapOption || len(meta.StartSystems) > 0 {
-			c.Problems = append(c.Problems, "Intro.md: max_scale, starting_reputation, start_regions, factions, start_date, veteran, handicap_option and start_systems are only for a Hot Spots campaign (kind: "+KindHotSpots+")")
+		if c.MaxScale != 0 || c.StartingReputation != 0 || len(meta.StartRegions) > 0 || len(meta.Factions) > 0 || meta.StartDate != "" || meta.Veteran != nil || meta.HandicapOption || len(meta.StartSystems) > 0 || len(meta.SeaFoxPorts) > 0 {
+			c.Problems = append(c.Problems, "Intro.md: max_scale, starting_reputation, start_regions, factions, start_date, veteran, handicap_option, start_systems and sea_fox_ports are only for a Hot Spots campaign (kind: "+KindHotSpots+")")
 		}
 		c.MaxScale, c.StartingReputation = 0, 0
 		return
@@ -77,7 +77,8 @@ func (c *Campaign) applyKind(meta introMeta) {
 		c.Problems = append(c.Problems, "Intro.md: a Hot Spots campaign needs start_regions, where a command may start")
 	}
 	c.applyFactions(meta.Factions)
-	c.applyStartSystems(meta.StartSystems)
+	c.StartSystems = c.regionSystems("start_systems", meta.StartSystems)
+	c.SeaFoxPorts = c.regionSystems("sea_fox_ports", meta.SeaFoxPorts)
 }
 
 // StartSystem is a star system a Hot Spots command that tracks jumps may start at: its name on the star map (the Sarna kit's, internal/starmap), the name
@@ -113,7 +114,7 @@ func (c *Campaign) StartSystem(region, system string) (StartSystem, bool) {
 
 // SystemLabel is how a system a command is at is shown: its start system's label when it is one ("Kandersteg (Matahari)"), else its star map name.
 func (c *Campaign) SystemLabel(system string) string {
-	for _, s := range c.StartSystems {
+	for _, s := range append(append([]StartSystem{}, c.StartSystems...), c.SeaFoxPorts...) {
 		if s.System == system {
 			return s.Label()
 		}
@@ -121,30 +122,33 @@ func (c *Campaign) SystemLabel(system string) string {
 	return system
 }
 
-// applyStartSystems takes the systems a command may start at, each a system on the star map in one of the campaign's start regions.
-func (c *Campaign) applyStartSystems(list []StartSystem) {
+// regionSystems checks a list of Intro.md's systems (start_systems, sea_fox_ports): each a system on the star map in one of the campaign's start regions,
+// listed once.
+func (c *Campaign) regionSystems(field string, list []StartSystem) []StartSystem {
 	m, err := starmap.Load()
 	if err != nil {
-		c.Problems = append(c.Problems, "start_systems: cannot read the star map: "+err.Error())
-		return
+		c.Problems = append(c.Problems, field+": cannot read the star map: "+err.Error())
+		return nil
 	}
+	var out []StartSystem
 	seen := map[string]bool{}
 	for _, s := range list {
 		name, ok := m.SystemNamed(s.System)
 		region, inRegion := c.StartRegion(s.Region)
 		switch {
 		case !ok:
-			c.Problems = append(c.Problems, fmt.Sprintf("Intro.md: start_systems: %q is not a system on the star map", s.System))
+			c.Problems = append(c.Problems, fmt.Sprintf("Intro.md: %s: %q is not a system on the star map", field, s.System))
 		case !inRegion:
-			c.Problems = append(c.Problems, fmt.Sprintf("Intro.md: start_systems: %s is in %q, which is not one of start_regions", s.System, s.Region))
+			c.Problems = append(c.Problems, fmt.Sprintf("Intro.md: %s: %s is in %q, which is not one of start_regions", field, s.System, s.Region))
 		case seen[strings.ToLower(region+"|"+name)]:
-			c.Problems = append(c.Problems, fmt.Sprintf("Intro.md: start_systems lists %s more than once", s.System))
+			c.Problems = append(c.Problems, fmt.Sprintf("Intro.md: %s lists %s more than once", field, s.System))
 		default:
 			seen[strings.ToLower(region+"|"+name)] = true
 			s.System, s.Region = name, region
-			c.StartSystems = append(c.StartSystems, s)
+			out = append(out, s)
 		}
 	}
+	return out
 }
 
 // CustomFaction is what a Hot Spots command of no faction is called: its purchases offer every unit of the campaign's era.

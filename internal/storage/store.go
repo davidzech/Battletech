@@ -364,7 +364,10 @@ func (s *Store) init() error {
 	}
 	// A Hot Spots command's Warchest Debt and the month it began; a contract's travel months before its own (Tracking Jumps, 4+ jumps).
 	for _, c := range [][3]string{{"campaign_runs", "debt", "INTEGER NOT NULL DEFAULT 0"}, {"campaign_runs", "debt_since", "INTEGER NOT NULL DEFAULT 0"},
-		{"hotspots_contracts", "travel_months", "INTEGER NOT NULL DEFAULT 0"}} {
+		{"hotspots_contracts", "travel_months", "INTEGER NOT NULL DEFAULT 0"},
+		// its journey between contracts (JSON, '' for none) and its reduced maintenance at the hiring halls: months used, standard months paid in a row since
+		{"campaign_runs", "trip", "TEXT NOT NULL DEFAULT ''"}, {"campaign_runs", "hall_used", "INTEGER NOT NULL DEFAULT 0"},
+		{"campaign_runs", "hall_standard", "INTEGER NOT NULL DEFAULT 0"}} {
 		if err := s.ensureColumn(c[0], c[1], c[2]); err != nil {
 			return err
 		}

@@ -129,6 +129,9 @@ func (s *Server) signContract(w http.ResponseWriter, r *http.Request) {
 		if e.Active != nil {
 			return contractConflict("The command is already under contract: " + e.Active.Name + ".")
 		}
+		if e.Trip != nil {
+			return contractConflict("The command is travelling to " + c.SystemLabel(e.Trip.To) + ": it signs once it is there.")
+		}
 		var err error
 		month = e.Month
 		at := commandSystem(c, e.System, run.Location)
@@ -412,11 +415,14 @@ func (s *Server) nextMonth(w http.ResponseWriter, r *http.Request) {
 		}
 		n := 1
 		if travel { // the whole trip at once: every travel month left, to the one it arrives in
-			a := e.Active
-			if a == nil || !a.Travelling() {
+			switch a := e.Active; {
+			case e.Trip != nil:
+				n = e.Trip.Months - e.Trip.Done
+			case a != nil && a.Travelling():
+				n = a.Travel - a.MonthsPaid + 1
+			default:
 				return contractConflict("The command isn't travelling.")
 			}
-			n = a.Travel - a.MonthsPaid + 1
 		}
 		for range n {
 			line, sp := advanceMonth(c, e)
@@ -437,10 +443,15 @@ func (s *Server) nextMonth(w http.ResponseWriter, r *http.Request) {
 // advanceMonth moves a command on a month: that month's maintenance, what the contract pays for it, the trip's next 4 jumps while it travels (arriving as the
 // contract's own months begin), and Warchest Debt's Reputation cost. It answers the month's history line and what it did to the warchest.
 func advanceMonth(c *content.Campaign, e *storage.HotSpotsEdit) (string, int) {
+	// Waiting at a hiring hall, not under contract nor setting out, the month's maintenance may be the hall's reduced rate.
+	atHall := e.Active == nil && e.Trip == nil && isHall(c, e.System, e.Month+1)
 	e.Month++
 	e.PaidMonth = e.Month
-	m, pay := hotspots.Maintenance(max(e.Scale, 1)), 0
+	m, pay := e.Hall.Month(max(e.Scale, 1), atHall), 0
 	moved := ""
+	if e.Trip != nil && e.Active == nil {
+		moved = advanceTrip(c, e)
+	}
 	if a := e.Active; a != nil {
 		a.MonthsPaid++
 		pay = a.Terms.ContractMonthPay(a.MonthsPaid, a.Travel, a.Months, a.Scale)
@@ -464,6 +475,9 @@ func advanceMonth(c *content.Campaign, e *storage.HotSpotsEdit) (string, int) {
 	if penalty != 0 {
 		e.Reputation += penalty
 		note += fmt.Sprintf(" %s in Warchest Debt: Reputation %d.", monthsText(e.Month-e.DebtSince), penalty)
+	}
+	if atHall && m == hotspots.HallMaintenance {
+		moved += fmt.Sprintf(" Reduced maintenance at the hiring hall (%d of %d months).", e.Hall.Used, hotspots.HallMaintenanceMonths)
 	}
 	return monthText(e.Month, e.Active, m, pay) + moved + note, e.Warchest - was
 }
@@ -493,8 +507,10 @@ func (s *Server) endContract(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	goBack := r.PostFormValue("return") == "1"
+	tracking := c.TrackingJumps() && run.TrackingJumps
 	var ended storage.Contract
 	var returned string
+	var homeward *storage.Trip
 	e, ok := s.editHotSpots(w, r, c, c.Key, pt.ID, func(e *storage.HotSpotsEdit) error {
 		if e.Active == nil {
 			return contractConflict("The command has no contract in force.")
@@ -504,7 +520,20 @@ func (s *Server) endContract(w http.ResponseWriter, r *http.Request) {
 			if hall == "" || outcome == storage.ContractBroken {
 				return contractProblem{http.StatusBadRequest, "Only a contract taken at a hiring hall, and not broken, includes the trip back."}
 			}
-			e.System, returned = hall, hall
+			returned = hall
+			// With Tracking Jumps a trip back of 4 jumps or more takes months, as the way out did: the transport is the contract's, the maintenance the
+			// command's.
+			if from := commandSystem(c, e.System, run.Location); tracking {
+				if m, era := eraAt(e.Month); m != nil {
+					if rt, ok := m.RouteIn(era, from, hall); ok && hotspots.TravelMonths(rt.Jumps) > 0 {
+						homeward = &storage.Trip{Kind: storage.TripReturn, From: from, To: hall, SetOut: e.Month, Months: hotspots.TravelMonths(rt.Jumps)}
+						e.Trip = homeward
+					}
+				}
+			}
+			if homeward == nil {
+				e.System = hall
+			}
 		}
 		e.Active.Outcome, e.Active.EndedMonth = outcome, e.Month
 		e.Reputation += delta
@@ -525,7 +554,10 @@ func (s *Server) endContract(w http.ResponseWriter, r *http.Request) {
 	default:
 		line = fmt.Sprintf("Broke %s: Reputation −%d (now %d).", ended.Name, -delta, e.Reputation)
 	}
-	if returned != "" {
+	switch {
+	case homeward != nil:
+		line += fmt.Sprintf(" Set out back to %s: %s of travel, the transport included.", c.SystemLabel(returned), monthsText(homeward.Months))
+	case returned != "":
 		line += " Returned to " + c.SystemLabel(returned) + "."
 	}
 	s.logHistory(r, pt.ID, c.Key, storage.HistoryContract, 0, line)
@@ -596,8 +628,15 @@ type hotSpotsView struct {
 	Month     string `json:"month"`
 	NextMonth string `json:"nextMonth"`
 	// Debt is the command's Warchest Debt (0 for none), owed since DebtSince for DebtMonths; at DebtLimit months it costs Reputation.
-	// Trip is the rest of a contract's travel, month by month, to the month the command arrives in (Travel, all at once); none when it isn't travelling.
-	Trip        []tripMonth     `json:"trip,omitempty"`
+	// Trip is the rest of the command's travel (a contract's or a journey's between contracts), month by month, to the month it arrives in (Travel, all at
+	// once); none when it isn't travelling.
+	Trip []tripMonth `json:"trip,omitempty"`
+	// Journey is the command's journey between contracts, while it makes one; Destinations the journeys it may make while it waits (travel.go).
+	Journey      *journeyView   `json:"journey,omitempty"`
+	Destinations []travelOption `json:"destinations,omitempty"`
+	// AtHall is whether the command waits at a hiring hall, and HallLeft its months of reduced maintenance left there (hotspots.HallAllowance).
+	AtHall      bool            `json:"atHall"`
+	HallLeft    int             `json:"hallLeft"`
 	Debt        int             `json:"debt"`
 	DebtSince   string          `json:"debtSince,omitempty"`
 	DebtMonths  int             `json:"debtMonths"`
@@ -676,15 +715,36 @@ func (p Page) ContractsJSON() string {
 		if ct.Active() {
 			cv := viewContract(p.Campaign, ct, v.System)
 			v.Active = &cv
-			if ct.Travelling() {
-				v.Trip = tripMonths(p.Campaign, ct, month)
-			}
 		} else {
 			v.Past = append(v.Past, viewContract(p.Campaign, ct, v.System))
 		}
 	}
-	if v.Active == nil {
+	scale := max(p.Run.Scale, 1)
+	v.HallLeft = p.Contracts.Hall.Left()
+	switch t := p.Contracts.Trip; {
+	case t != nil && v.Active == nil:
+		v.Journey = &journeyView{Kind: t.Kind, To: t.To, ToLabel: p.Campaign.SystemLabel(t.To), Region: t.Region, Months: t.Months, Done: t.Done}
+		if svc, ok := hotspots.SeaFoxByKey(t.Service); ok && t.Kind == storage.TripSeaFox {
+			v.Journey.Service = svc.Name
+		}
+		for i := t.Done + 1; i <= t.Months; i++ {
+			at := *t
+			at.Done = i
+			v.Trip = append(v.Trip, tripMonth{Month: content.MonthLabel(month + i - t.Done), At: p.Campaign.SystemLabel(tripPosition(at)), Maintenance: hotspots.Maintenance(scale)})
+		}
+	case v.Active != nil:
+		if a := p.Contracts.Active(); a != nil && a.Travelling() {
+			v.Trip = tripMonths(p.Campaign, *a, month)
+		}
+	default:
 		v.Offers = contractOffers(p.Campaign, p.Play.ID, p.Run, v.System, month, p.Contracts.Contracts)
+		v.AtHall = isHall(p.Campaign, v.System, month+1)
+		v.Maintenance = p.Contracts.Hall.Peek(scale, v.AtHall)
+		bv := 0
+		if p.Hangar != nil {
+			bv, _ = forceData(*p.Hangar, p.Campaign)["bv"].(int)
+		}
+		v.Destinations = travelOptions(p.Campaign, v.System, commandRegion(p.Campaign, p.Run.Location), month, p.Run.Scale, bv, v.TrackingJumps)
 	}
 	b, _ := json.Marshal(v)
 	return string(b)
@@ -692,8 +752,21 @@ func (p Page) ContractsJSON() string {
 
 // tripMonth is a month of a contract's travel, as the Travel dialog lists it: its label and where it takes the command.
 type tripMonth struct {
-	Month string `json:"month"`
-	At    string `json:"at"`
+	Month       string `json:"month"`
+	At          string `json:"at"`
+	Pay         int    `json:"pay"`
+	Maintenance int    `json:"maintenance"`
+}
+
+// journeyView is a command's journey between contracts, as the force page's script shows it.
+type journeyView struct {
+	Kind    string `json:"kind"`
+	To      string `json:"to"`
+	ToLabel string `json:"toLabel"`
+	Region  string `json:"region,omitempty"` // a Sea Fox passage's
+	Service string `json:"service,omitempty"`
+	Months  int    `json:"months"`
+	Done    int    `json:"done"`
 }
 
 // tripMonths are the months left of a contract's travel, the month the command is in being paid: each with where 4 more jumps take it, the last arriving.
@@ -702,7 +775,8 @@ func tripMonths(c *content.Campaign, ct storage.Contract, month int) []tripMonth
 	for i := ct.MonthsPaid + 1; i <= ct.Travel+1; i++ {
 		ct.MonthsPaid = i
 		at := travelPosition(ct)
-		out = append(out, tripMonth{Month: content.MonthLabel(month + len(out) + 1), At: c.SystemLabel(at)})
+		out = append(out, tripMonth{Month: content.MonthLabel(month + len(out) + 1), At: c.SystemLabel(at), Pay: ct.Terms.ContractMonthPay(i, ct.Travel, ct.Months, ct.Scale),
+			Maintenance: hotspots.Maintenance(max(ct.Scale, 1))})
 	}
 	return out
 }

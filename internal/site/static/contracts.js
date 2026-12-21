@@ -134,6 +134,22 @@
       brk.id = 'contract-break';
       acts.appendChild(brk);
       box.appendChild(acts);
+    } else if (data.journey) {
+      // On a journey between contracts: the same panel, saying where to, and Travel the only action.
+      var j = data.journey;
+      var going = el('div', 'contract-idle contract-journey');
+      going.id = 'contract-idle';
+      var jstamp = el('div', 'contract-idle-stamp');
+      jstamp.appendChild(el('span', 'contract-idle-label', 'Status'));
+      jstamp.appendChild(el('b', null, 'En route'));
+      going.appendChild(jstamp);
+      going.appendChild(el('p', 'contract-idle-cost', (j.kind === 'seafox' ? 'Clan Sea Fox ' + j.service.toLowerCase() + ' passage to ' + j.toLabel + ', in the ' + j.region :
+        j.kind === 'return' ? 'Back to ' + j.toLabel + ', the contract’s trip home' : 'To ' + j.toLabel) + ' · month ' + (j.done + 1) + ' of ' + j.months));
+      var go = button('Travel', 'button', travelAll);
+      go.id = 'contract-next';
+      acts.appendChild(go);
+      going.appendChild(acts);
+      box.appendChild(going);
     } else {
       // Not under contract: a stamped, hazard-striped panel with what waiting costs, and the actions inside it.
       var idle = el('div', 'contract-idle');
@@ -146,10 +162,16 @@
       cost.appendChild(document.createTextNode((data.systemLabel ? 'Waiting at ' + data.systemLabel + ' · ' : '') + 'maintenance '));
       cost.appendChild(el('b', null, commas(data.maintenance) + ' SP'));
       cost.appendChild(document.createTextNode(' a month'));
+      if (data.atHall) cost.appendChild(document.createTextNode(data.hallLeft ? ' (the hiring hall’s reduced rate: ' + months(data.hallLeft) + ' of it left)' : ' (the hiring hall’s reduced rate is used up for now)'));
       idle.appendChild(cost);
       var find = button('Find a contract', 'button', offerList);
       find.id = 'contract-find';
       acts.appendChild(find);
+      if (data.destinations && data.destinations.length) {
+        var trav = button('Travel', 'button button-outline', travelDialog);
+        trav.id = 'contract-travel';
+        acts.appendChild(trav);
+      }
       var wait = button('Next month', 'button button-outline', nextMonth);
       wait.id = 'contract-next';
       acts.appendChild(wait);
@@ -345,27 +367,110 @@
   // --- Next month ---
   // Travel: the rest of the trip at once, each month's maintenance and pay listed, then the totals; the last month arrives, and the contract begins.
   function travelAll() {
-    var a = data.active, items = [], w = data.warchest, d = data.debt, gained = 0, spent = 0, penalties = 0, dm = data.debtMonths;
+    var a = data.active, j = data.journey, items = [], w = data.warchest, d = data.debt, gained = 0, spent = 0, penalties = 0, dm = data.debtMonths;
+    var dest = j ? j.toLabel : a.destination, seaFox = j && j.kind === 'seafox';
     data.trip.forEach(function (t, k) {
-      var i = a.monthsPaid + 1 + k, pay = monthPay(i, a.travel, a.months, a.basePay, a.travelPay), last = k === data.trip.length - 1;
-      items.push({ label: t.month + (last ? ': arrives at ' : ': jumps to ') + t.at, value: (pay ? sp(pay) : 'no pay') + ', ' + sp(-data.maintenance) });
+      var last = k === data.trip.length - 1;
+      items.push({ label: t.month + (last ? ': arrives at ' + t.at : seaFox ? ': in transit' : ': jumps to ' + t.at), value: (a ? (t.pay ? sp(t.pay) : 'no pay') + ', ' : '') + sp(-t.maintenance) });
       if (d) { dm++; if (dm % data.debtLimit === 0) penalties++; } // as the server: a month further into debt, each 6th costing 1 Reputation
-      var after = settle(w, d, pay, data.maintenance);
+      var after = settle(w, d, t.pay, t.maintenance);
       if (!d || !after.debt) dm = 0; // out of debt, or newly into it this month
-      w = after.warchest; d = after.debt; gained += pay; spent += data.maintenance;
+      w = after.warchest; d = after.debt; gained += t.pay; spent += t.maintenance;
     });
     if (data.trip.length > 1) { // the totals, when there's more than the one month to add up
-      items.push({ label: 'Pay, ' + months(data.trip.length), value: sp(gained) });
+      if (a) items.push({ label: 'Pay, ' + months(data.trip.length), value: sp(gained) });
       items.push({ label: 'Maintenance, ' + months(data.trip.length), value: sp(-spent) });
     }
     items.push({ label: 'Warchest', value: commas(data.warchest) + ' → ' + commas(w) + ' SP' });
     if (data.debt || d) items.push({ label: 'Warchest Debt', value: commas(data.debt) + ' → ' + commas(d) + ' SP' });
     if (penalties) items.push({ label: 'Months in debt', value: 'Reputation −' + penalties });
     Confirm.ask({
-      title: 'Travel to ' + a.destination + '?',
-      message: 'The command jumps to ' + a.destination + ' over ' + months(data.trip.length) + ', arriving in ' + data.trip[data.trip.length - 1].month + ', when ' + a.name + ' begins.',
+      title: 'Travel to ' + dest + '?',
+      message: (seaFox ? 'Clan Sea Fox carries the command to ' + dest + ', in the ' + j.region + ',' : 'The command jumps to ' + dest) + ' over ' + months(data.trip.length) + ', arriving in ' +
+        data.trip[data.trip.length - 1].month + (a ? ', when ' + a.name + ' begins.' : '.') + ' Maintenance is paid every month of it.',
       items: items, confirmLabel: 'Travel', busyLabel: 'Travelling',
       action: function () { return post('/api/hotspots/month/next', form({ travel: '1' })).then(function (msg) { if (!msg) window.location.reload(); return msg; }); }
+    });
+  }
+
+  // Travel between contracts: the region's other hiring halls and Sea Fox ports, and from a port Clan Sea Fox's passages to the other region, as cards beside
+  // a star map of the picked one's route.
+  function travelDialog() {
+    var m = modal('Travel', 'contract-offers-dialog contract-travel-dialog');
+    m.actions.appendChild(button('Close', '', function () { m.close(); }));
+    m.open();
+    var map = routeMap({ system: data.destinations[0].to, systemLabel: data.destinations[0].toLabel }), mapView = null;
+    if (map) map.classList.add('contract-offers-map');
+    var cards = [];
+    function pick(o, card) {
+      cards.forEach(function (c) { c.classList.toggle('picked', c === card); c.setAttribute('aria-pressed', c === card ? 'true' : 'false'); });
+      if (!map) return;
+      var sea = o.kind === 'seafox'; // a passage to the other region: no jump route to draw
+      map.querySelector('canvas').setAttribute('aria-label', sea ? 'The command at ' + data.systemLabel : 'The jump route from ' + (data.systemLabel || 'the command') + ' to ' + o.toLabel);
+      if (mapView) mapView.routeTo(sea ? data.system : o.to);
+    }
+    var list = el('div', 'contract-offers');
+    list.id = 'travel-options';
+    var cue = Dom.scrollCue(list, '.contract-offer');
+    data.destinations.forEach(function (o) {
+      var card = el('article', 'panel contract-offer contract-travel-option' + (o.kind === 'seafox' ? ' contract-offer-random' : ''));
+      card.dataset.to = o.to + (o.service ? ':' + o.service : '');
+      if (map) {
+        card.tabIndex = 0;
+        card.setAttribute('role', 'button');
+        card.setAttribute('aria-label', 'Show the route to ' + o.toLabel);
+        card.addEventListener('click', function (e) { if (!e.target.closest('button')) pick(o, card); });
+        card.addEventListener('keydown', function (e) { if (e.target === card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pick(o, card); } });
+      }
+      cards.push(card);
+      var head = el('header', 'contract-offer-head');
+      head.appendChild(el('span', 'contract-offer-tag', o.kind === 'seafox' ? 'Clan Sea Fox · ' + o.serviceName : o.what));
+      head.appendChild(el('h3', null, o.toLabel));
+      var how = [];
+      if (o.kind === 'seafox') how.push('to the ' + o.region);
+      else if (o.jumps != null) how.push(jumps(o.jumps));
+      how.push(o.months ? months(o.months) + (o.kind === 'seafox' ? '' : ' of travel') : 'under a month');
+      head.appendChild(el('p', 'muted contract-offer-where', how.join(' · ')));
+      card.appendChild(head);
+      // The cost, then how it's worked out: Sea Fox's fare by the Scale the force fills; Tracking Jumps' 50 SP + 50 SP a jump; else the generic 300 SP, by Scale.
+      var price = el('p', 'contract-travel-cost');
+      price.appendChild(document.createTextNode(o.kind === 'seafox' ? 'Passage ' : 'Transport '));
+      price.appendChild(el('b', null, commas(o.cost) + ' SP'));
+      price.appendChild(el('span', 'muted', o.kind === 'seafox' ? ' · Scale ' + o.scale + ', the largest the force fills' :
+        o.jumps != null && data.trackingJumps ? ' · 50 SP + 50 SP a jump, × Scale ' + o.scale : ' · 300 SP × Scale ' + o.scale));
+      card.appendChild(price);
+      var go = button('Travel', 'button button-outline', function () { m.close(); setOut(o); });
+      go.dataset.travel = card.dataset.to;
+      card.appendChild(go);
+      list.appendChild(card);
+    });
+    var left = m.body;
+    if (map) {
+      var cols = el('div', 'contract-offers-cols');
+      left = el('div', 'contract-offers-left');
+      cols.appendChild(left);
+      cols.appendChild(map);
+      m.body.appendChild(cols);
+      m.dlg.classList.add('with-map');
+    }
+    left.appendChild(cue.wrap);
+    left.appendChild(cue.more);
+    pick(data.destinations[0], cards[0]);
+    requestAnimationFrame(cue.update);
+    if (map) mapView = StarMap.mount(map);
+  }
+
+  function setOut(o) {
+    var after = settle(data.warchest, data.debt, 0, o.cost);
+    var items = [{ label: 'Transport', value: sp(-o.cost) }, { label: 'Warchest', value: commas(data.warchest) + ' → ' + commas(after.warchest) + ' SP' }];
+    if (data.debt || after.debt) items.push({ label: 'Warchest Debt', value: commas(data.debt) + ' → ' + commas(after.debt) + ' SP' });
+    if (o.months) items.push({ label: 'Then', value: months(o.months) + ' of travel, maintenance paid each' });
+    Confirm.ask({
+      title: (o.kind === 'seafox' ? 'Book the ' + o.serviceName.toLowerCase() + ' passage to ' : 'Travel to ') + o.toLabel + '?',
+      message: o.kind === 'seafox' ? 'Clan Sea Fox carries the command to ' + o.toLabel + ', in the ' + o.region + ', in ' + months(o.months) + '. It signs no contract on the way.' :
+        o.months ? 'The command sets out now and arrives in ' + months(o.months) + ' (Travel). It signs no contract on the way.' : 'The command is there within the month.',
+      items: items, confirmLabel: 'Travel', busyLabel: 'Travelling',
+      action: function () { return post('/api/hotspots/travel', form({ to: o.to, service: o.service || '' })).then(function (msg) { if (!msg) window.location.reload(); return msg; }); }
     });
   }
 

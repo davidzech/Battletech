@@ -175,6 +175,9 @@ type Campaign struct {
 	// StartSystems are the star systems a Hot Spots command that tracks jumps (the optional Tracking Jumps rule, Hot Spots: Draconis Reach p. 26) may start
 	// at (Intro.md start_systems: each region's hiring halls); a campaign with none doesn't offer the rule. See StartSystem.
 	StartSystems []StartSystem
+	// SeaFoxPorts are where Clan Sea Fox carries a Hot Spots command between the regions (Intro.md sea_fox_ports; Hot Spots: Draconis Reach p. 40: Tybalt or
+	// Hean, and Almotacen), each in its region.
+	SeaFoxPorts []StartSystem
 	// HotSpotList are the books' hot spots (HotSpots.md), whose contracts a command picks from; see hotspotcontracts.go.
 	HotSpotList []HotSpot
 	// RegionBanners are each region's 3:1 banner (Intro.md region_banners, files in images/), shown on a command's pages while it is in that region.
@@ -390,6 +393,7 @@ type introMeta struct {
 	Factions            []FactionChoice   `yaml:"factions"`
 	RegionBanners       map[string]string `yaml:"region_banners"`
 	StartSystems        []StartSystem     `yaml:"start_systems"`
+	SeaFoxPorts         []StartSystem     `yaml:"sea_fox_ports"`
 	RecruitPilotSP      *int              `yaml:"recruit_pilot_sp"`
 	MaxNamedPilots      int               `yaml:"max_named_pilots"`
 	RecruitCost         int               `yaml:"recruit_cost"`

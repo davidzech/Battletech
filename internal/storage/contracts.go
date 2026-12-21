@@ -56,6 +56,48 @@ func (c Contract) Travelling() bool { return c.MonthsPaid <= c.Travel }
 type HotSpotsState struct {
 	Contracts []Contract
 	PaidMonth int
+	Trip      *Trip                  // the command's journey between contracts, nil when it isn't travelling
+	Hall      hotspots.HallAllowance // its reduced maintenance at the hiring halls
+}
+
+// Trip is a Hot Spots command's journey between contracts (campaign_runs.trip, JSON; ” for none): the trip back to a hiring hall a random contract
+// includes, a journey to a hall or a Sea Fox port it pays for, or a Sea Fox passage to the other region. It set out from From in month SetOut (along the
+// star map's route then, 4 jumps a month) and arrives at To, in region Region when that changes, after Months months; Done of them are over.
+type Trip struct {
+	Kind    string `json:"kind"` // TripReturn, TripHall or TripSeaFox
+	From    string `json:"from"`
+	To      string `json:"to"`
+	Region  string `json:"region,omitempty"`
+	Service string `json:"service,omitempty"` // a Sea Fox passage's (hotspots.SeaFox)
+	SetOut  int    `json:"setOut"`
+	Months  int    `json:"months"`
+	Done    int    `json:"done"`
+}
+
+// The kinds of trip.
+const (
+	TripReturn = "return"
+	TripHall   = "hall"
+	TripSeaFox = "seafox"
+)
+
+func tripJSON(t *Trip) string {
+	if t == nil {
+		return ""
+	}
+	b, _ := json.Marshal(t)
+	return string(b)
+}
+
+func parseTrip(s string) *Trip {
+	if s == "" {
+		return nil
+	}
+	var t Trip
+	if json.Unmarshal([]byte(s), &t) != nil {
+		return nil
+	}
+	return &t
 }
 
 // Active is the contract in force, or nil.
@@ -109,9 +151,12 @@ type queryer interface {
 
 func (s *Store) hotSpotsState(ctx context.Context, q queryer, playthroughID, campaign string) (HotSpotsState, error) {
 	var st HotSpotsState
-	if err := q.QueryRowContext(ctx, s.q(`SELECT paid_month FROM campaign_runs WHERE playthrough_id = ? AND campaign = ?`), playthroughID, campaign).Scan(&st.PaidMonth); err != nil {
+	var trip string
+	if err := q.QueryRowContext(ctx, s.q(`SELECT paid_month, trip, hall_used, hall_standard FROM campaign_runs WHERE playthrough_id = ? AND campaign = ?`), playthroughID, campaign).
+		Scan(&st.PaidMonth, &trip, &st.Hall.Used, &st.Hall.Standard); err != nil {
 		return st, err
 	}
+	st.Trip = parseTrip(trip)
 	rows, err := q.QueryContext(ctx, s.q(`SELECT `+contractColumns+` FROM hotspots_contracts WHERE playthrough_id = ? AND campaign = ? ORDER BY seq DESC`), playthroughID, campaign)
 	if err != nil {
 		return st, err
@@ -137,6 +182,9 @@ type HotSpotsEdit struct {
 	Warchest, Scale, Reputation, Month, PaidMonth int
 	Debt, DebtSince                               int    // its Warchest Debt and the month it began (hotspots.Ledger)
 	System                                        string // the star system the command is at (campaign_runs.star_system)
+	Location                                      string // the region it is in
+	Trip                                          *Trip  // its journey between contracts, nil for none
+	Hall                                          hotspots.HallAllowance
 	// Active is the contract in force (nil for none): the function may change its months paid and end it (setting its outcome and ended month). Sign puts a
 	// new contract in force (its Seq is given on saving); only when Active is nil.
 	Active *Contract
@@ -158,10 +206,12 @@ func (s *Store) EditHotSpots(ctx context.Context, playthroughID, campaign string
 		return HotSpotsEdit{}, err
 	}
 	var e HotSpotsEdit
-	if err := tx.QueryRowContext(ctx, s.q(`SELECT warchest, scale, reputation, month, paid_month, star_system, debt, debt_since FROM campaign_runs WHERE playthrough_id = ? AND campaign = ?`), playthroughID, campaign).
-		Scan(&e.Warchest, &e.Scale, &e.Reputation, &e.Month, &e.PaidMonth, &e.System, &e.Debt, &e.DebtSince); err != nil {
+	var trip string
+	if err := tx.QueryRowContext(ctx, s.q(`SELECT warchest, scale, reputation, month, paid_month, star_system, debt, debt_since, location, trip, hall_used, hall_standard FROM campaign_runs WHERE playthrough_id = ? AND campaign = ?`), playthroughID, campaign).
+		Scan(&e.Warchest, &e.Scale, &e.Reputation, &e.Month, &e.PaidMonth, &e.System, &e.Debt, &e.DebtSince, &e.Location, &trip, &e.Hall.Used, &e.Hall.Standard); err != nil {
 		return HotSpotsEdit{}, err
 	}
+	e.Trip = parseTrip(trip)
 	c, err := scanContract(tx.QueryRowContext(ctx, s.q(`SELECT `+contractColumns+` FROM hotspots_contracts WHERE playthrough_id = ? AND campaign = ? AND outcome = '' ORDER BY seq DESC LIMIT 1`),
 		playthroughID, campaign))
 	switch {
@@ -173,8 +223,8 @@ func (s *Store) EditHotSpots(ctx context.Context, playthroughID, campaign string
 	if err := edit(&e); err != nil {
 		return HotSpotsEdit{}, err
 	}
-	if _, err := tx.ExecContext(ctx, s.q(`UPDATE campaign_runs SET warchest = ?, scale = ?, reputation = ?, month = ?, paid_month = ?, star_system = ?, debt = ?, debt_since = ? WHERE playthrough_id = ? AND campaign = ?`),
-		e.Warchest, e.Scale, e.Reputation, e.Month, e.PaidMonth, e.System, e.Debt, e.DebtSince, playthroughID, campaign); err != nil {
+	if _, err := tx.ExecContext(ctx, s.q(`UPDATE campaign_runs SET warchest = ?, scale = ?, reputation = ?, month = ?, paid_month = ?, star_system = ?, debt = ?, debt_since = ?, location = ?, trip = ?, hall_used = ?, hall_standard = ? WHERE playthrough_id = ? AND campaign = ?`),
+		e.Warchest, e.Scale, e.Reputation, e.Month, e.PaidMonth, e.System, e.Debt, e.DebtSince, e.Location, tripJSON(e.Trip), e.Hall.Used, e.Hall.Standard, playthroughID, campaign); err != nil {
 		return HotSpotsEdit{}, err
 	}
 	if e.Active != nil {

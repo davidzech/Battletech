@@ -228,7 +228,7 @@ func TestNextMonthPaysOneMonth(t *testing.T) {
 	if r := post(t, srv, "/api/campaign/start", startCommand("standard", "Draconis Reach", "BMKoshi_E"), cookie, srv.URL); r.StatusCode != http.StatusNoContent {
 		t.Fatalf("start: %d", r.StatusCode)
 	}
-	for i, want := range []int{2500, 2000} {
+	for i, want := range []int{2900, 2800} { // waiting at Tybalt's hiring hall: its reduced 100 SP
 		if r := post(t, srv, "/api/hotspots/month/next", url.Values{"campaign": {"hotspots"}}, cookie, srv.URL); r.StatusCode != http.StatusNoContent {
 			t.Fatalf("next month: %d", r.StatusCode)
 		}
@@ -237,7 +237,7 @@ func TestNextMonthPaysOneMonth(t *testing.T) {
 			t.Errorf("month %d: %+v, want %d SP", i+1, run, want)
 		}
 	}
-	if h := html.UnescapeString(body(t, srv, "/classic/hotspots/1/manage/", cookie)); strings.Contains(h, "April 3151: maintenance") || !strings.Contains(h, "May 3151: maintenance −500 SP, no contract.") {
+	if h := html.UnescapeString(body(t, srv, "/classic/hotspots/1/manage/", cookie)); strings.Contains(h, "April 3151: maintenance") || !strings.Contains(h, "May 3151: maintenance −100 SP, no contract. Reduced maintenance at the hiring hall (1 of 6 months).") {
 		t.Error("only May's maintenance is paid")
 	}
 }
@@ -293,7 +293,7 @@ func TestHotSpotsContractJumps(t *testing.T) {
 	if page := html.UnescapeString(body(t, srv, "/classic/hotspots/1/", cookie)); !strings.Contains(page, `<h2 id="starmap-inline-title">En route to Le Blanc</h2>`) || !strings.Contains(page, `data-here="Tybalt"`) || !strings.Contains(page, `data-to="Le Blanc"`) {
 		t.Error("the force page's map doesn't show the command under way")
 	}
-	if !strings.Contains(html.UnescapeString(body(t, srv, "/classic/hotspots/1/", cookie)), `"trip":[{"month":"May 3151","at":"Le Blanc"}]`) {
+	if !strings.Contains(html.UnescapeString(body(t, srv, "/classic/hotspots/1/", cookie)), `"trip":[{"month":"May 3151","at":"Le Blanc","pay":500,"maintenance":500}]`) {
 		t.Error("the contract section lacks the trip's months")
 	}
 	if code, _ := send("/api/hotspots/month/next", url.Values{"campaign": {"hotspots"}, "travel": {"1"}}); code != http.StatusNoContent {
@@ -450,10 +450,10 @@ func TestHotSpotsWarchestDebt(t *testing.T) {
 		run, _, _ := store.Run(ctx, pt, "hotspots")
 		return run
 	}
-	if _, err := store.DB().ExecContext(ctx, `UPDATE campaign_runs SET warchest = 100`); err != nil {
+	if _, err := store.DB().ExecContext(ctx, `UPDATE campaign_runs SET warchest = 100, star_system = 'Tikonov'`); err != nil {
 		t.Fatal(err)
 	}
-	// May's maintenance (500 SP) with 100 in the warchest: 400 in debt, since May.
+	// May's maintenance (500 SP: away from the hiring hall) with 100 in the warchest: 400 in debt, since May.
 	if code, msg := send("/api/hotspots/month/next", nil); code != http.StatusNoContent {
 		t.Fatalf("next month: %d %q", code, msg)
 	}

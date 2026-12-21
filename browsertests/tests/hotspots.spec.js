@@ -182,7 +182,7 @@ test('signs a contract, moves on a month and ends it in victory', async ({ page 
   const box = page.locator('#hotspots-contract');
   await expect(page.locator('#starmap-date')).toHaveText('Date April 3151'); // the campaign month, over the map's corner
   await expect(box.locator('#contract-idle')).toContainText('Not under contract');
-  await expect(box.locator('#contract-idle .contract-idle-cost')).toHaveText('Waiting at Tybalt · maintenance 500 SP a month');
+  await expect(box.locator('#contract-idle .contract-idle-cost')).toHaveText('Waiting at Tybalt · maintenance 100 SP a month (the hiring hall’s reduced rate: 6 months of it left)');
   // Find a contract, beside Next month, opens the cards: Tybalt's random offer of the month first, then the Draconis Reach's hot spots, none of the
   // Hinterlands'.
   const finder = page.locator('dialog.contract-offers-dialog');
@@ -380,4 +380,51 @@ test('rolls a random contract\'s tracks when it is signed', async ({ page }) => 
   } else {
     await expect(tracks).toContainText('None: the contract passes without a fight.');
   }
+});
+
+// Between contracts the command waits at a hiring hall on its reduced maintenance, or travels: the Travel dialog lists the region's other halls and Sea Fox
+// ports (the route on the map beside them) and, from a port, Clan Sea Fox's passages to the other region; a journey of months makes the panel En route, and
+// Travel takes it there at once.
+test('travels between contracts', async ({ page }) => {
+  await newAccount(page, 'Arthur');
+  const start = await page.request.post('/api/campaign/start', { form: {
+    campaign: 'hotspots', force_name: 'Henshin Tigers', command: 'standard', region: 'Draconis Reach', system: 'Tybalt', jumps: '1', faction: 'Mercenary', unit: 'BMKoshi_E', players: '1',
+    pilot0_name: 'Aiko', pilot0_gunnery: '90', pilot0_edge_tokens: '60', pilot1_name: 'Damon', pilot1_gunnery: '90', pilot1_edge_tokens: '60',
+  } });
+  expect(start.ok()).toBeTruthy();
+  await page.goto('/classic/hotspots/1/');
+  const box = page.locator('#hotspots-contract');
+  await expect(box.locator('#contract-idle .contract-idle-cost')).toContainText('maintenance 100 SP a month (the hiring hall’s reduced rate: 6 months of it left)');
+  await box.locator('#contract-travel').click();
+  const dlg = page.locator('dialog.contract-travel-dialog');
+  const map = dlg.locator('.contract-offers-map');
+  await expect(map).toHaveAttribute('data-ready', '1');
+  const proserpina = dlg.locator('.contract-travel-option[data-to="Proserpina"]');
+  await expect(proserpina.locator('.contract-offer-tag')).toHaveText('Hiring hall');
+  await expect(proserpina.locator('.contract-offer-where')).toContainText(/^\d+ jumps · /);
+  await expect(dlg.locator('.contract-travel-option[data-to="Hean"] .contract-offer-tag')).toHaveText('Sea Fox port');
+  const express = dlg.locator('.contract-travel-option[data-to="Stonarboi:express"]');
+  await expect(express.locator('h3')).toHaveText('Almotacen (Stonarboi)');
+  await expect(express.locator('.contract-travel-cost')).toHaveText('Passage 2,500 SP · Scale 1, the largest the force fills');
+  await expect(dlg.locator('.contract-travel-option[data-to="Hean"] .contract-travel-cost')).toContainText(/^Transport [\d,]+ SP · 50 SP \+ 50 SP a jump, × Scale 1$/);
+  await proserpina.locator('h3').click();
+  await expect(map).toHaveAttribute('data-to', 'Proserpina');
+  await express.locator('h3').click();
+  await expect(map).toHaveAttribute('data-to', 'Tybalt'); // a passage to the other region: no jump route
+  await express.getByRole('button', { name: 'Travel' }).click();
+  const confirm = page.locator('dialog.confirm-dialog');
+  await expect(confirm.locator('#confirm-title')).toHaveText('Book the express passage to Almotacen (Stonarboi)?');
+  await expect(confirm).toContainText('3,000 → 500 SP');
+  await confirm.getByRole('button', { name: 'Travel' }).click();
+  await expect(box.locator('#contract-idle')).toContainText('En route');
+  await expect(box.locator('#contract-idle .contract-idle-cost')).toHaveText('Clan Sea Fox express passage to Almotacen (Stonarboi), in the Hinterlands · month 1 of 3');
+  await expect(page.locator('#starmap-inline-title')).toHaveText('En route to Almotacen (Stonarboi)');
+  await expect(box.locator('#contract-find')).toHaveCount(0);
+  await box.locator('#contract-next').filter({ hasText: 'Travel' }).click();
+  await expect(confirm.locator('#confirm-title')).toHaveText('Travel to Almotacen (Stonarboi)?');
+  await expect(confirm).toContainText('arrives at Almotacen (Stonarboi)');
+  await expect(confirm).toContainText('Maintenance, 3 months');
+  await confirm.getByRole('button', { name: 'Travel' }).click();
+  await expect(page.locator('#starmap-inline-title')).toHaveText('Location: Almotacen (Stonarboi)');
+  await expect(page.locator('h1')).toContainText('Hinterlands'); // now in the other region
 });

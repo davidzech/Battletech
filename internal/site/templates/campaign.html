@@ -21,7 +21,7 @@
 {{if not .Campaign.HotSpots}}{{template "keywords" .}}{{end}}
 <p class="downloads"><a class="button" href="{{.Campaign.Base}}manage/">Manage force</a>{{if and .Campaign.HotSpots (not .InlineStarMap)}} <a class="button button-outline" id="starmap-link" href="{{.StarMapURL}}">Star map</a>{{end}}</p>
 </section>
-{{with .InlineStarMap}}<section class="starmap-block" aria-labelledby="starmap-inline-title"><div class="starmap-block-head"><h2 id="starmap-inline-title">{{if .To}}En route to {{.ToLabel}}{{else}}Location: {{.HereLabel}}{{end}}</h2><a class="button button-outline" id="starmap-link" href="{{.Full}}">Open star map</a></div>
+{{with .InlineStarMap}}<section class="starmap-block" aria-labelledby="starmap-inline-title"><div class="starmap-block-head"><h2 id="starmap-inline-title">{{if .ToLabel}}En route to {{.ToLabel}}{{else}}Location: {{.HereLabel}}{{end}}</h2><a class="button button-outline" id="starmap-link" href="{{.Full}}">Open star map</a></div>
 <div class="starmap starmap-inline" id="starmap" data-inline="1" data-src="{{.DataURL}}" data-era="{{.Era}}" data-here="{{.Here}}" data-force="{{.Force}}" data-full="{{.Full}}" data-emblems="{{.Emblems}}"{{with .To}} data-to="{{.}}"{{end}}>
   <canvas id="starmap-canvas" role="img" aria-label="{{.Force}} at {{.HereLabel}} on the star map{{with .ToLabel}}, en route to {{.}}{{end}}"></canvas>
   <div class="target-frame" aria-hidden="true"></div>

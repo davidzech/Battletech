@@ -11,6 +11,7 @@ import (
 	"github.com/davidzech/Battletech/internal/content"
 	"github.com/davidzech/Battletech/internal/hotspots"
 	"github.com/davidzech/Battletech/internal/starmap"
+	"github.com/davidzech/Battletech/internal/storage"
 )
 
 // starMapPage is what the star map page (/starmap/) needs: where its data is (starmap.json, named by its hash so browsers keep it), the eras for its
@@ -221,8 +222,14 @@ func (p Page) InlineStarMap() *inlineStarMap {
 	im := &inlineStarMap{DataURL: "/starmap/data.json?v=" + starmap.Hash, Full: p.StarMapURL(), Emblems: (&starMapPage{}).Emblems(),
 		Here: p.CurrentSystem(), HereLabel: p.SystemLabel(), Force: p.Run.ForceLabel()}
 	if p.Contracts != nil {
-		if a := p.Contracts.Active(); a != nil && a.Travelling() && a.Destination != "" && a.Destination != im.Here {
+		switch a, t := p.Contracts.Active(), p.Contracts.Trip; {
+		case a != nil && a.Travelling() && a.Destination != "" && a.Destination != im.Here:
 			im.To, im.ToLabel = a.Destination, p.Campaign.SystemLabel(a.Destination)
+		case a == nil && t != nil:
+			im.ToLabel = p.Campaign.SystemLabel(t.To)
+			if t.Kind != storage.TripSeaFox { // a Sea Fox passage crosses to the other region: no jump route to draw
+				im.To = t.To
+			}
 		}
 	}
 	month := p.Run.Month
