@@ -113,3 +113,25 @@ func TestOpForComplications(t *testing.T) {
 		t.Errorf("a random contract: %+v", g)
 	}
 }
+
+// Every hot spot that rolls complications has its distilled table, and the rolls find their rows.
+func TestComplicationTables(t *testing.T) {
+	c, _ := content.Library{Root: "../../campaigns"}.Campaign("hotspots")
+	for _, h := range c.HotSpotList {
+		if _, _, ok := h.ComplicationsFor("House"); !ok {
+			continue
+		}
+		for _, ct := range h.Contracts {
+			if len(c.ComplicationTableFor(h.ID, ct.Side)) == 0 {
+				t.Errorf("%s (%s) has complications but no table", h.Name, ct.Side)
+			}
+		}
+	}
+	if n := len(c.ComplicationTableFor("random", "")); n != 15 {
+		t.Errorf("random table has %d rows, want 15", n)
+	}
+	g, _ := complicationsFor("pt", c, storage.Contract{Seq: 1, Offer: "124704A"}, "Strike", 1)
+	if g == nil || len(g.Table) == 0 || len(g.OpForTable) == 0 {
+		t.Errorf("the guide carries no tables: %+v", g)
+	}
+}

@@ -508,6 +508,16 @@
     var typeText = guided ? gt.type : '';
     var roleText = guided ? gt.role || '' : '';
 
+    // The OpFor as the review shows it: a Share link's name and units, else just that a MekBay link is set.
+    function opforText() {
+      var v = link.value.trim(), u;
+      try { u = new URL(v); } catch (e) { return v; }
+      var n = u.searchParams.get('name'), units = u.searchParams.get('units');
+      var count = units ? units.split(/[|,]/).filter(function (x) { return /^[0-9a-f-]{20,}/.test(x.replace(/^.*~/, '')); }).length : 0;
+      if (n || count) return (n || 'MekBay force') + (count ? ' · ' + count + ' units' : '');
+      return 'MekBay force, read when the track is prepared';
+    }
+
     function leadLine() {
       var lead = el('p', 'track-guided');
       lead.appendChild(el('b', null, 'Track ' + gt.n + ': ' + gt.type));
@@ -530,17 +540,18 @@
         body.appendChild(field('Type', kind));
         body.appendChild(field('Your role', role));
       }
-      if (guided && gt.note) body.appendChild(el('p', 'track-note', gt.note));
-      if (guided && gt.optional) body.appendChild(el('p', 'muted', 'The side may decline this track, which ends the contract’s tracks.'));
+      if (guided && gt.note) body.appendChild(el('p', 'track-line', gt.note));
+      if (guided && gt.optional) body.appendChild(el('p', 'track-line', 'The side may decline this track, which ends the contract’s tracks.'));
       var carry = (a.tracks || []).filter(function (t) { return t.next && t.carry; })[0];
-      if (carry) body.appendChild(el('p', 'muted', 'No repairs or rearming before this track.'));
+      if (carry) body.appendChild(el('p', 'track-line', 'No repairs or rearming before this track.'));
       if (!guided || scales.length > 1) body.appendChild(field('Track Scale', scale, 'Up to the Contract Scale, agreed by the players: ' + commas(data.trackBV || 3500) + ' BV and 3 units a Scale.'));
-      else body.appendChild(el('p', 'muted', 'Scale ' + scale.value + ': ' + commas((data.trackBV || 3500) * scale.value) + ' BV and ' + 3 * scale.value + ' units, at most 4 named pilots.'));
+      else body.appendChild(el('p', 'track-line', 'Scale ' + scale.value + ': up to ' + commas((data.trackBV || 3500) * scale.value) + ' BV and ' + 3 * scale.value + ' units, with at most 4 named pilots.'));
       // The hot spot's temporary hires for this side: each a named pilot of the track's 4 with their own unit, its BV off the limit; a group (the Twins) is one box.
       if (a.hires && a.hires.length) {
         var hl = el('div', 'track-hires');
         hl.id = 'track-hires-pick';
-        hl.appendChild(el('p', 'track-units-head', 'Temporary hires (each takes one of the 4 named pilots’ places; your own units must come to under ' + commas(2000) + ' BV a Scale, unless you hired in an earlier track of this contract):'));
+        hl.appendChild(el('h3', 'track-hires-head', 'Temporary hires'));
+        hl.appendChild(el('p', 'track-line', 'Each takes one of the 4 named pilots’ places, and your own units must stay under ' + commas(2000) + ' BV a Scale, unless you hired in an earlier track of this contract.'));
         var seen = {};
         if (!hireBoxes.length) {
           a.hires.forEach(function (h) {
@@ -559,10 +570,10 @@
           if (h.group) seen[h.group] = true;
           var l = el('label', 'check themed-check track-hire');
           l.appendChild(hireBoxes[k++]);
-          var txt = el('span');
-          txt.appendChild(el('b', null, ' ' + members.map(function (o) { return o.name; }).join(' and ')));
-          txt.appendChild(document.createTextNode(', ' + members.map(function (o) { return o.unit + ' (' + o.gunnery + '/' + o.piloting + ', ' + commas(o.bv) + ' BV' + (o.abilities ? ', ' + o.abilities.join(', ') : '') + ')'; }).join(' and ') + ': ' + h.pay + '.'));
-          if (h.note) txt.appendChild(el('span', 'muted', ' ' + h.note));
+          var txt = el('span', 'track-hire-text');
+          txt.appendChild(el('b', null, members.map(function (o) { return o.name; }).join(' and ')));
+          txt.appendChild(el('span', 'track-hire-detail', members.map(function (o) { return o.unit + ' · ' + o.gunnery + '/' + o.piloting + ' · ' + commas(o.bv) + ' BV' + (o.abilities ? ' · ' + o.abilities.join(', ') : ''); }).join(' + ')));
+          txt.appendChild(el('span', 'track-hire-detail', h.pay + (h.note ? ' · ' + h.note : '')));
           l.appendChild(txt);
           hl.appendChild(l);
         });
@@ -573,25 +584,43 @@
     if (comp) {
       function modText(mod) { return mod ? (mod > 0 ? '+' : '−') + Math.abs(mod) : ''; }
       steps.push({ title: 'Complications', render: function (body) {
-        body.appendChild(el('p', 'muted', 'Roll ' + comp.dice + modText(comp.modifier) + ' on the contract’s Command Complications table before the track, then look the result up in the book.' + (comp.note ? ' ' + comp.note : '')));
-        if (comp.opforRolls && comp.opforRolls.length) body.appendChild(el('p', 'muted', 'The OpFor rolls ' + comp.opforDice + modText(comp.opforModifier) + ', as ' + comp.opforCommand + ' command rights: the other side’s terms, or the standard terms. The site makes its roll.'));
-        function row(label, key, total, dice, mod, locked) {
+        body.appendChild(el('p', 'track-line', 'Roll ' + comp.dice + modText(comp.modifier) + ' before the track' + (comp.you > 1 ? ', ' + comp.you + ' times' : '') + '.' + (comp.note ? ' ' + comp.note : '')));
+        if (comp.opforRolls && comp.opforRolls.length) body.appendChild(el('p', 'track-line', 'The OpFor rolls ' + comp.opforDice + modText(comp.opforModifier) + ' (' + comp.opforCommand + ' command rights, the other side’s terms or the standard terms), and the site rolls for it.'));
+        function look(table, total) {
+          var found = null;
+          (table || []).forEach(function (r) { if (total >= r.from && (!r.to || total <= r.to)) found = r; });
+          if (!found && table && table.length) found = total < table[0].from ? table[0] : table[table.length - 1];
+          return found;
+        }
+        function row(label, key, total, dice, mod, table, locked) {
           var two = dice === '2D6';
           var r = el('div', 'complication-roll');
-          r.appendChild(el('span', 'complication-who', label));
-          r.appendChild(Dice.check({
+          var head = el('div', 'complication-head');
+          var text = el('p', 'complication-text');
+          function show(sum) {
+            var f = look(table, sum + mod);
+            text.textContent = f ? f.text : '';
+            text.hidden = !f;
+            text.classList.toggle('none', !!f && /^No complication/.test(f.text));
+          }
+          head.appendChild(el('span', 'complication-who', label));
+          head.appendChild(Dice.check({
             label: 'Roll', name: label, count: two ? 2 : 1, title: 'Roll ' + dice + modText(mod),
             dice: total ? (two ? [Math.max(1, total - 6), total - Math.max(1, total - 6)] : [total]) : null, fixed: false,
             result: function (sum) { return { label: mod ? 'Result ' + (sum + mod) + ' (' + sum + modText(mod) + ')' : 'Result ' + sum, kind: 'warn' }; },
-            onResult: function (d, sum) { rolled[key] = sum; updateNext(); }
+            onResult: function (d, sum) { rolled[key] = sum; show(sum); updateNext(); }
           }));
-          if (locked) r.appendChild(el('span', 'muted complication-auto', 'rolled by the site'));
+          if (locked) head.appendChild(el('span', 'muted complication-auto', 'rolled by the site'));
+          r.appendChild(head);
+          r.appendChild(text);
+          show(total || 0);
+          if (!total) text.hidden = true;
           return r;
         }
         var wrap = el('div', 'complication-rolls');
         wrap.id = 'track-complications';
-        for (var k = 0; k < comp.you; k++) wrap.appendChild(row(comp.you > 1 ? 'You, roll ' + (k + 1) : 'You', k, rolled[k] || 0, comp.dice, comp.modifier, false));
-        (comp.opforRolls || []).forEach(function (t, k) { wrap.appendChild(row((comp.opforRolls.length > 1 ? 'OpFor, roll ' + (k + 1) : 'OpFor'), 'o' + k, t, comp.opforDice, comp.opforModifier, true)); });
+        for (var k = 0; k < comp.you; k++) wrap.appendChild(row(comp.you > 1 ? 'You, roll ' + (k + 1) : 'You', k, rolled[k] || 0, comp.dice, comp.modifier, comp.table, false));
+        (comp.opforRolls || []).forEach(function (t, k) { wrap.appendChild(row((comp.opforRolls.length > 1 ? 'OpFor, roll ' + (k + 1) : 'OpFor'), 'o' + k, t, comp.opforDice, comp.opforModifier, comp.opforTable, true)); });
         body.appendChild(wrap);
       }, ready: function () {
         for (var k = 0; k < comp.you; k++) if (!rolled[k]) return 'Roll the Command Complications.';
@@ -600,18 +629,27 @@
     }
 
     steps.push({ title: 'Review', render: function (body) {
-      var ul = el('ul', 'confirm-items track-review');
-      function line(label, value) { var li = el('li'); li.appendChild(el('span', null, label)); li.appendChild(el('b', null, value)); ul.appendChild(li); }
+      var ul = el('dl', 'track-summary');
+      function line(label, value) { ul.appendChild(el('dt', null, label)); var dd = el('dd'); (Array.isArray(value) ? value : [value]).forEach(function (v) { dd.appendChild(typeof v === 'string' ? el('div', null, v) : v); }); ul.appendChild(dd); }
       line('Track', guided ? 'Track ' + gt.n + ': ' + gt.type : (kind.value.trim() || '—'));
       var rl = guided ? gt.role : role.value;
       if (rl) line('Your role', rl);
-      line('Scale', 'Scale ' + scale.value + ' · ' + commas((data.trackBV || 3500) * scale.value) + ' BV, ' + 3 * scale.value + ' units');
-      line('OpFor', link.value.trim());
+      line('Scale', 'Scale ' + scale.value + ' · up to ' + commas((data.trackBV || 3500) * scale.value) + ' BV, ' + 3 * scale.value + ' units');
+      line('OpFor', opforText());
       var hired = hireBoxes.filter(function (cb) { return cb.checked; }).map(function (cb) { return a.hires.filter(function (h) { return h.id === cb.value; })[0].name; });
       if (hired.length) line('Temporary hires', hired.join(', '));
       if (comp) {
-        var txt = rolled.slice(0, comp.you).map(function (n) { return n + (comp.modifier ? ' (' + (n + comp.modifier) + ')' : ''); }).join(', ');
-        line('Complications', 'you ' + txt + (comp.opforRolls && comp.opforRolls.length ? '; OpFor ' + comp.opforRolls.map(function (n) { return n + (comp.opforModifier ? ' (' + (n + comp.opforModifier) + ')' : ''); }).join(', ') : ''));
+        function lookup(table, total) {
+          var found = null;
+          (table || []).forEach(function (r) { if (total >= r.from && (!r.to || total <= r.to)) found = r; });
+          if (!found && table && table.length) found = total < table[0].from ? table[0] : table[table.length - 1];
+          return found ? found.text : '';
+        }
+        var items = [];
+        function item(who, total, table) { var d = el('div', 'track-compl'); d.appendChild(el('b', null, who + ' (' + total + ') ')); d.appendChild(document.createTextNode(lookup(table, total))); items.push(d); }
+        rolled.slice(0, comp.you).forEach(function (n) { item('You', n + comp.modifier, comp.table); });
+        (comp.opforRolls || []).forEach(function (n) { item('OpFor', n + comp.opforModifier, comp.opforTable); });
+        line('Complications', items);
       }
       body.appendChild(ul);
     } });

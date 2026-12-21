@@ -197,6 +197,8 @@ type Campaign struct {
 	SeaFoxPorts []StartSystem
 	// HotSpotList are the books' hot spots (HotSpots.md), whose contracts a command picks from; see hotspotcontracts.go.
 	HotSpotList []HotSpot
+	// ComplicationTables are the Command Complications tables (Complications.md; complications.go).
+	ComplicationTables []ComplicationTable
 	// MarketTables and Markets are the books' purchase tables and where each is rolled each month (Markets.md; markets.go).
 	MarketTables map[string]MarketTable
 	Markets      []Market
@@ -682,6 +684,7 @@ func (l Library) load(name string) (*Campaign, bool) {
 	c.loadNames(dir)
 	c.loadHotSpots(dir)
 	c.loadMarkets(dir)
+	c.loadComplications(dir)
 	c.checkGrants()
 	c.checkPromotions()
 	c.checkScenarios()

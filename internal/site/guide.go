@@ -58,6 +58,9 @@ type guideComplications struct {
 	OpForDice     string `json:"opforDice,omitempty"`
 	OpForModifier int    `json:"opforModifier,omitempty"`
 	OpForRolls    []int  `json:"opforRolls,omitempty"`
+	// The table's rows the rolls are looked up in, for each side (distilled, in Complications.md).
+	Table      []content.ComplicationRow `json:"table,omitempty"`
+	OpForTable []content.ComplicationRow `json:"opforTable,omitempty"`
 }
 
 // complicationsFor is a track's complications for a contract: its hot spot's, else the random contracts'.
@@ -75,6 +78,15 @@ func complicationsFor(playthroughID string, c *content.Campaign, ct storage.Cont
 	g := &guideComplications{ComplicationRolls: rolls}
 	// The OpFor rolls under its own Command rights: the other side's terms of the hot spot, else the standard terms' (House).
 	g.OpForCommand = "House"
+	tableID, mySide, theirSide := "random", "", ""
+	if h, mine, ok := c.HotSpotContractByID(ct.Offer); ok {
+		tableID, mySide = h.ID, mine.Side
+		if other, has := h.OtherSide(ct.Offer); has {
+			theirSide = other.Side
+		}
+	}
+	g.Table = c.ComplicationTableFor(tableID, mySide)
+	g.OpForTable = c.ComplicationTableFor(tableID, theirSide)
 	op := content.RandomRolls("House")
 	if h, _, ok := c.HotSpotContractByID(ct.Offer); ok {
 		if other, has := h.OtherSide(ct.Offer); has {
