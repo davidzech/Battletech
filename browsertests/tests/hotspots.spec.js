@@ -553,6 +553,7 @@ test('prepares, fights and completes a track', async ({ page }) => {
   await expect(prep.locator('.track-guided')).toContainText('Track 1: Objective Raid');
   await expect(prep.locator('#track-kind')).toHaveCount(0);
   await expect(prep.locator('#track-name')).toHaveCount(0);
+  await prep.locator('[data-mode=link]').click();
   await prep.locator('#track-opfor').fill('https://mekbay.com/?instance=0b7c1f3e-6d2a-4c11-9a3e-5f1d2c3b4a59');
   await walkPrepare(prep);
 
@@ -583,7 +584,7 @@ test('prepares, fights and completes a track', async ({ page }) => {
   await expect(done.locator('#track-complete-step')).toContainText('Outcome');
   await done.locator('input[name=track-result][value=successful]').check();
   await done.locator('#track-complete-next').click();
-  await expect(done.locator('.track-pilot')).toContainText('Aiko');
+  await expect(done.locator('.aces-pilot-line')).toContainText('Aiko');
   await done.locator('#track-complete-next').click();
   await expect(done.locator('#track-complete-step')).toContainText('Salvage');
   await expect(done).toContainText('Exchange rights');
@@ -593,12 +594,59 @@ test('prepares, fights and completes a track', async ({ page }) => {
   await done.locator('#track-complete-go').click();
   await page.locator('dialog.confirm-dialog').getByRole('button', { name: 'Complete' }).click();
   await expect(page.locator('#track-result')).toContainText('Successful');
+  await expect(page.locator('#back-to-contract')).toHaveAttribute('href', /#hotspots-contract$/);
   await expect(page.locator('#deploy-open')).toHaveCount(0);
 
   // The contract card lists it as fought.
   await page.goto('/classic/hotspots/1/');
   await expect(box.locator('#contract-played li')).toContainText('Successful');
   await expect(box.locator('#track-prepare')).toBeVisible();
+});
+
+// A track's OpFor is rolled for it by default, shown as unit rows that Reroll changes; the plan takes the rolled force (its Share link), commander and all.
+test('prepares a track against a random OpFor', async ({ page }) => {
+  await newAccount(page, 'Arthur');
+  const start = await page.request.post('/api/campaign/start', { form: {
+    campaign: 'hotspots', force_name: 'Henshin Tigers', command: 'standard', region: 'Draconis Reach', system: 'Tybalt', faction: 'Mercenary', unit: 'BMKoshi_E', players: '1',
+    pilot0_name: 'Aiko', pilot0_gunnery: '90', pilot0_edge_tokens: '60', pilot1_name: 'Damon', pilot1_gunnery: '90', pilot1_edge_tokens: '60',
+  } });
+  expect(start.ok()).toBeTruthy();
+  await setHangar(page, [unit('k1', 'BMKoshi_E'), unit('k2', 'BMLoki_Prime')], 'hotspots');
+  // Le Blanc's Operation Sundown, as offered: Exchange salvage, Battle/10% support.
+  const sign = await page.request.post('/api/hotspots/contract/sign', { form: {
+    campaign: 'hotspots', contract: '124704A', scale: '1', agreed_base_pay: '7', agreed_command: '8', agreed_salvage: '3', agreed_support: '9', agreed_transport: '7',
+  } });
+  expect(sign.ok()).toBeTruthy();
+  for (let i = 0; i < 2; i++) { // its brief's tracks are both in its third month
+    expect((await page.request.post('/api/hotspots/month/next', { form: { campaign: 'hotspots' } })).ok()).toBeTruthy();
+  }
+  // The OpFor's MekBay link answers this force (the fake answers every link with the hangar it was given).
+  await setHangar(page, [unit('o1', 'BMGrizzly', { Destroyed: true }), unit('o2', 'BMLoki_Prime')]);
+
+  await page.goto('/classic/hotspots/1/');
+  const box = page.locator('#hotspots-contract');
+  await box.locator('#track-prepare').click();
+  const prep = page.locator('dialog.track-prepare-dialog');
+  // The brief says which track this is: the OpFor's link is the only thing asked.
+  await expect(prep.locator('.track-guided')).toContainText('Track 1: Objective Raid');
+  await expect(prep.locator('#track-kind')).toHaveCount(0);
+  await expect(prep.locator('#track-name')).toHaveCount(0);
+  await expect(prep.locator('.force-unit').first()).toBeVisible();
+  await expect(prep.locator('.track-opfor-sum')).toContainText('Mercenary OpFor');
+  await expect(prep.locator('.commander-mark')).toHaveCount(1);
+  await expect(prep.locator('#track-next')).toBeEnabled();
+  const first = await prep.locator('.force-unit').allTextContents();
+  let changed = false;
+  for (let i = 0; i < 6 && !changed; i++) { // a reroll almost always differs
+    await prep.locator('#track-opfor-reroll').click();
+    await expect(prep.locator('#track-opfor-reroll')).toBeEnabled();
+    changed = JSON.stringify(await prep.locator('.force-unit').allTextContents()) !== JSON.stringify(first);
+  }
+  expect(changed).toBeTruthy();
+  const shown = await prep.locator('.force-unit').count();
+  await walkPrepare(prep);
+  await expect(page).toHaveURL(/\/classic\/hotspots\/1\/track-1-1\/$/);
+  await expect(page.locator('#track-opfor .mech-row')).toHaveCount(shown);
 });
 
 // A hot spot's brief: the contract card lists its tracks as they stand (one decided by the first), Prepare track takes the next one, and Complete track asks
@@ -633,6 +681,7 @@ test('follows a hot spot\'s brief', async ({ page }) => {
   await expect(prep.locator('.track-guided')).toContainText('Track 1: Objective Raid · Defender');
   // A wizard: the OpFor first (Next waits for its link), then the track's special rules, the Command Complications and a review.
   await expect(prep.locator('#track-step')).toHaveText('Step 1 of 4');
+  await prep.locator('[data-mode=link]').click();
   await expect(prep.locator('#track-next')).toBeDisabled();
   await prep.locator('#track-opfor').fill('https://mekbay.com/?instance=0b7c1f3e-6d2a-4c11-9a3e-5f1d2c3b4a59');
   await prep.locator('#track-next').click();
@@ -759,6 +808,7 @@ test('fields and keeps a temporary hire', async ({ page }) => {
   await box.locator('#track-prepare').click();
   const prep = page.locator('dialog.track-prepare-dialog');
   const hire = prep.locator('#track-hires-pick .track-hire');
+  await prep.locator('[data-mode=link]').click();
   await prep.locator('#track-opfor').fill('https://mekbay.com/?instance=0b7c1f3e-6d2a-4c11-9a3e-5f1d2c3b4a59');
   await walkPrepare(prep, { 'Special rules': async () => { // the hot spot's hires are chosen with the track's other special rules
     await expect(hire).toHaveCount(1);

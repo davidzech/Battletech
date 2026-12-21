@@ -57,5 +57,6 @@
 <p id="track-complete-error" class="form-error" role="alert"></p>
 <div class="form-actions"><button type="button" id="track-complete-back" data-wizard-back hidden>Back</button><button type="button" class="button" id="track-complete-next" data-wizard-next>Next</button><button type="button" class="button alert" id="track-complete-go" hidden>Complete {{$.Term}}</button><button type="button" id="track-complete-cancel">Cancel</button></div>
 </dialog>
+{{end}}{{if eq $.ScenarioState "completed"}}<p class="downloads"><a class="button" id="back-to-contract" href="{{$.Campaign.Base}}#hotspots-contract">Back to the contract</a></p>
 {{end}}<script src="/static/trackcomplete.js" defer></script>
 {{end}}{{end}}

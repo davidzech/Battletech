@@ -18,7 +18,8 @@
 <h2 id="settings-title">Settings</h2>
 <div class="overview-players" id="overview-players"><span class="hangar-stat-label">Default players</span><span class="overview-players-pick" id="overview-players-pick"></span></div>
 <p class="muted">How many players a Deploy starts with; you can still change it for a single deploy.</p>
-<div class="form-actions"><button type="button" id="settings-close">Close</button></div>
+{{if .Campaign.HotSpots}}<section class="collection" id="collection" data-campaign="{{.Campaign.Key}}" data-collection="{{.CollectionJSON}}"></section>
+{{end}}<div class="form-actions"><button type="button" id="settings-close">Close</button></div>
 </dialog>
 </section>
 <fieldset class="battle-lock-scope"{{if .OtherBattle}} disabled{{end}}>
@@ -262,6 +263,7 @@
 <script src="/static/allocator.js" defer></script>
 <script src="/static/pilotnames.js" data-names="{{.Campaign.NamesJSON}}" defer></script>
 <script src="/static/overview.js" defer></script>
+{{if .Campaign.HotSpots}}<script src="/static/collection.js" defer></script>{{end}}
 <script src="/static/abilitycard.js" defer></script>
 <script src="/static/pilots.js" defer></script>
 {{if not .Campaign.HotSpots}}<script src="/static/keywordchips.js" defer></script>{{end}}

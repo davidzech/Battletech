@@ -2,6 +2,8 @@ package site
 
 import (
 	"context"
+	cryptorand "crypto/rand"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,10 +15,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/davidzech/Battletech/internal/catalog"
 	"github.com/davidzech/Battletech/internal/content"
+	"github.com/davidzech/Battletech/internal/forcegen"
 	"github.com/davidzech/Battletech/internal/format"
 	"github.com/davidzech/Battletech/internal/hotspots"
 	"github.com/davidzech/Battletech/internal/mekbay"
+	"github.com/davidzech/Battletech/internal/owned"
 	"github.com/davidzech/Battletech/internal/pilot"
 	"github.com/davidzech/Battletech/internal/storage"
 )
@@ -1062,4 +1067,81 @@ func (s *Server) tracksDue(ctx context.Context, playthroughID string, c *content
 		return fmt.Sprintf("This month has %d of %s's tracks to fight, and %d fought: fight them first.", due, ct.Name, fought), nil
 	}
 	return "", nil
+}
+
+// opforEra and opforFaction are what a track's random OpFor is drawn from: Hot Spots is set in the ilClan era, and the other side is usually mercenaries.
+const (
+	opforEra     = "ilClan"
+	opforFaction = "Mercenary"
+)
+
+// randomOpFor is POST /api/hotspots/track/opfor: a random OpFor for a track of a Scale (forcegen), shown in Prepare track's OpFor step and taken as the
+// track's OpFor by its Share link, which the plan reads like any pasted one. It builds from the command's collection when it has one. Every call is a new
+// roll (the step's Reroll). Nothing is stored.
+func (s *Server) randomOpFor(w http.ResponseWriter, r *http.Request) {
+	pt, c, _, ok := s.hotSpotsRequest(w, r)
+	if !ok {
+		return
+	}
+	scale, err := strconv.Atoi(strings.TrimSpace(r.PostFormValue("scale")))
+	if err != nil || scale < 1 || scale > max(c.MaxScale, 1) {
+		http.Error(w, "Choose the track's Scale.", http.StatusBadRequest)
+		return
+	}
+	var own *owned.Collection
+	// The collection as last set, not as in force this month: nothing here has to stay as it was (unlike a market's offers), so a change counts at once.
+	if row, err := s.store.Collection(r.Context(), pt.ID, c.Key); err != nil {
+		log.Printf("read the collection setting: %v", err)
+	} else if row.Source != "" {
+		if list, ok := s.readCollection(r.Context(), pt.ID, c.Key, row, row.Source); ok {
+			if o := owned.FromTag(list); !o.Empty() {
+				own = o
+			}
+		}
+	}
+	faction := opforFaction
+	if catalog.Available(faction, opforEra) == nil {
+		faction = ""
+	}
+	var seedBytes [8]byte
+	if _, err := cryptorand.Read(seedBytes[:]); err != nil {
+		http.Error(w, "could not roll", http.StatusInternalServerError)
+		return
+	}
+	f, err := forcegen.Generate(forcegen.For(c.TrackBV(scale), scale, faction, opforEra, own, binary.LittleEndian.Uint64(seedBytes[:])))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusConflict)
+		return
+	}
+	forcegen.Sort(f.Units)
+	type view struct {
+		Name      string                 `json:"name"`
+		Faction   string                 `json:"faction"`
+		BV        int                    `json:"bv"`
+		MaxBV     int                    `json:"maxBV"`
+		MaxUnits  int                    `json:"maxUnits"`
+		Collected bool                   `json:"collection"`
+		Link      string                 `json:"link"`
+		Units     []content.ForceUnitRow `json:"units"`
+	}
+	label := faction
+	if label == "" {
+		label = "Random"
+	}
+	v := view{Name: label + " OpFor", Faction: faction, BV: f.BV, MaxBV: c.TrackBV(scale), MaxUnits: 3 * scale, Collected: own != nil, Units: []content.ForceUnitRow{}}
+	var parts []string
+	for _, u := range f.Units {
+		row := content.NewForceUnitRow(u.Unit)
+		row.SetSkills(u.Gunnery, u.Piloting)
+		row.Commander = u.Commander
+		v.Units = append(v.Units, row)
+		enc := fmt.Sprintf("%s:%d:%d", u.Unit.UUID, u.Gunnery, u.Piloting)
+		if u.Commander {
+			enc += ":c"
+		}
+		parts = append(parts, enc)
+	}
+	v.Link = "https://mekbay.com/?" + url.Values{"name": {v.Name}, "units": {strings.Join(parts, ",")}}.Encode()
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(v)
 }

@@ -502,7 +502,23 @@
     var scale = select(scales, only || a.scale);
     scale.id = 'track-scale';
     var link = document.createElement('input');
-    link.type = 'url'; link.id = 'track-opfor'; link.placeholder = 'https://mekbay.com/?instance=… or a Share link';
+    link.type = 'url'; link.className = 'wide'; link.id = 'track-opfor'; link.placeholder = 'https://mekbay.com/?instance=… or a Share link';
+    // The OpFor is a random one the site builds for the track (shown as unit rows, with Reroll), or a pasted MekBay link.
+    var op = { mode: 'random', gen: null, busy: false, error: '' };
+    function opforValue() { return op.mode === 'random' ? (op.gen ? op.gen.link : '') : link.value.trim(); }
+    function rollOpFor(redraw) {
+      op.busy = true; op.error = '';
+      redraw();
+      updateNext();
+      fetch('/api/hotspots/track/opfor', {
+        method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, credentials: 'same-origin',
+        body: 'campaign=' + encodeURIComponent(box.dataset.campaign) + '&scale=' + encodeURIComponent(scale.value)
+      }).then(function (res) {
+        if (res.ok) return res.json();
+        return res.text().then(function (t) { throw new Error(t.trim() || 'Could not roll an OpFor.'); });
+      }).then(function (g) { op.gen = g; }, function (e) { op.gen = null; op.error = e.message === 'Failed to fetch' ? 'Could not reach the server.' : e.message; })
+        .then(function () { op.busy = false; redraw(); updateNext(); });
+    }
     var hireBoxes = [];
     var rolled = []; // the command's complications rolls, each the dice's total
     var typeText = guided ? gt.type : '';
@@ -510,6 +526,7 @@
 
     // The OpFor as the review shows it: a Share link's name and units, else just that a MekBay link is set.
     function opforText() {
+      if (op.mode === 'random') return op.gen ? op.gen.name + ' · ' + op.gen.units.length + ' units · ' + commas(op.gen.bv) + ' BV' : 'No OpFor yet';
       var v = link.value.trim(), u;
       try { u = new URL(v); } catch (e) { return v; }
       var n = u.searchParams.get('name'), units = u.searchParams.get('units');
@@ -526,12 +543,68 @@
     }
 
     var steps = [];
-    steps.push({ title: 'OpFor', render: function (body) {
+    steps.push({ title: 'OpFor', render: function redrawStep(body) {
+      body = body || m.body;
+      body.textContent = '';
       if (guided) body.appendChild(leadLine());
-      body.appendChild(el('p', 'muted', 'Build the OpFor ' + (guided ? 'this track sets' : 'the book’s track sets') + ' in MekBay and paste its link, or the link its Share button gives: the site copies it into the battle, so later changes in MekBay don’t reach it.'));
-      body.appendChild(field('OpFor link', link));
-      setTimeout(function () { link.focus(); }, 0);
-    }, ready: function () { return !!link.value.trim() || 'Paste the OpFor’s MekBay link.'; } });
+      // The two ways to get an OpFor, as the start wizard's option rows.
+      var modes = el('div', 'wiz-option-list track-opfor-modes');
+      modes.setAttribute('role', 'radiogroup');
+      modes.setAttribute('aria-label', 'OpFor');
+      [['random', 'Random OpFor', 'The site rolls a force for the track: its BV, units and crews\u2019 skills are set by the track.'],
+       ['link', 'Paste a MekBay link', 'Build the force in MekBay yourself, or use its Share link.']].forEach(function (x) {
+        var on = op.mode === x[0];
+        var row = el('button', 'option-row' + (on ? ' active' : ''));
+        row.type = 'button';
+        row.setAttribute('role', 'radio');
+        row.setAttribute('aria-checked', on ? 'true' : 'false');
+        row.dataset.mode = x[0];
+        var text = el('span', 'option-text');
+        text.appendChild(el('b', null, x[1]));
+        text.appendChild(el('span', 'option-sub', x[2]));
+        row.appendChild(text);
+        row.addEventListener('click', function () {
+          if (op.mode === x[0]) return;
+          op.mode = x[0];
+          if (op.mode === 'random' && !op.gen && !op.busy) rollOpFor(redrawStep); else redrawStep();
+          updateNext();
+        });
+        modes.appendChild(row);
+      });
+      body.appendChild(modes);
+      if (scales.length > 1) {
+        scale.onchange = function () { if (op.mode !== 'random') return; op.gen = null; rollOpFor(redrawStep); updateNext(); };
+        body.appendChild(field('Track Scale', scale, 'Up to the Contract Scale, agreed by the players: ' + commas(data.trackBV || 3500) + ' BV and 3 units a Scale.'));
+      }
+      if (op.mode === 'random') {
+        if (op.busy) body.appendChild(el('p', 'muted', 'Rolling\u2026'));
+        else if (op.error) body.appendChild(el('p', 'form-error', op.error));
+        else if (op.gen) {
+          var head = el('div', 'track-opfor-head');
+          var sum = el('p', 'track-opfor-sum');
+          sum.appendChild(el('b', null, op.gen.name));
+          sum.appendChild(document.createTextNode(' \u00b7 ' + commas(op.gen.bv) + ' of ' + commas(op.gen.maxBV) + ' BV \u00b7 ' + op.gen.units.length + ' of ' + op.gen.maxUnits + ' units'));
+          head.appendChild(sum);
+          var again = el('button', 'op-icon op-refresh');
+          again.type = 'button'; again.id = 'track-opfor-reroll';
+          again.title = 'Reroll the OpFor'; again.setAttribute('aria-label', 'Reroll the OpFor');
+          again.innerHTML = Dom.REFRESH_ICON; // a constant, never data
+          again.addEventListener('click', function () { rollOpFor(redrawStep); updateNext(); });
+          head.appendChild(again);
+          body.appendChild(head);
+          body.appendChild(ForceList.build(op.gen.units));
+        }
+        if (!op.gen && !op.busy && !op.error) rollOpFor(redrawStep);
+      } else {
+        body.appendChild(el('p', 'muted', 'Build the OpFor ' + (guided ? 'this track sets' : 'the book\u2019s track sets') + ' in MekBay and paste its link, or the link its Share button gives: the site copies it into the battle, so later changes in MekBay don\u2019t reach it.'));
+        body.appendChild(field('OpFor link', link));
+        link.oninput = updateNext;
+        setTimeout(function () { link.focus(); }, 0);
+      }
+    }, ready: function () {
+      if (op.mode === 'random') return op.gen && !op.busy ? true : op.error || 'Rolling the OpFor.';
+      return !!link.value.trim() || 'Paste the OpFor\u2019s MekBay link.';
+    } });
 
     steps.push({ title: 'Special rules', render: function (body) {
       if (guided) body.appendChild(leadLine());
@@ -544,8 +617,7 @@
       if (guided && gt.optional) body.appendChild(el('p', 'track-line', 'The side may decline this track, which ends the contract’s tracks.'));
       var carry = (a.tracks || []).filter(function (t) { return t.next && t.carry; })[0];
       if (carry) body.appendChild(el('p', 'track-line', 'No repairs or rearming before this track.'));
-      if (!guided || scales.length > 1) body.appendChild(field('Track Scale', scale, 'Up to the Contract Scale, agreed by the players: ' + commas(data.trackBV || 3500) + ' BV and 3 units a Scale.'));
-      else body.appendChild(el('p', 'track-line', 'Scale ' + scale.value + ': up to ' + commas((data.trackBV || 3500) * scale.value) + ' BV and ' + 3 * scale.value + ' units, with at most 4 named pilots.'));
+      body.appendChild(el('p', 'track-line', 'Scale ' + scale.value + ': up to ' + commas((data.trackBV || 3500) * scale.value) + ' BV and ' + 3 * scale.value + ' units, with at most 4 named pilots.'));
       // The hot spot's temporary hires for this side: each a named pilot of the track's 4 with their own unit, its BV off the limit; a group (the Twins) is one box.
       if (a.hires && a.hires.length) {
         var hl = el('div', 'track-hires');
@@ -669,7 +741,7 @@
       m.error('');
       fetch('/api/hotspots/track/plan', {
         method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, credentials: 'same-origin',
-        body: 'campaign=' + encodeURIComponent(box.dataset.campaign) + '&' + form({ name: name.value.trim(), kind: guided ? typeText : kind.value.trim(), role: guided ? roleText : role.value, scale: scale.value, opfor: link.value.trim() }) +
+        body: 'campaign=' + encodeURIComponent(box.dataset.campaign) + '&' + form({ name: name.value.trim(), kind: guided ? typeText : kind.value.trim(), role: guided ? roleText : role.value, scale: scale.value, opfor: opforValue() }) +
           hireBoxes.filter(function (cb) { return cb.checked; }).map(function (cb) { return '&hire=' + encodeURIComponent(cb.value); }).join('') +
           (comp ? rolled.slice(0, comp.you).map(function (n) { return '&roll_you=' + n; }).join('') : '')
       }).then(function (res) {

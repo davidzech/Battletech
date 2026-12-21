@@ -658,7 +658,7 @@ func TestMekBayProxyAcesCritTable(t *testing.T) {
 	}
 	_, page := p.get(t, storage.LinkPrefix+id+".localhost", "/")
 	if strings.Contains(page, `<script src="main-1.js" type="module"></script>`) || !strings.Contains(page, "var MAIN = 'main-1.js'") ||
-		!strings.Contains(page, "ASVehiclesCriticalHitTable = 'scouringSands'") || !strings.Contains(page, "indexedDB.open('mekbay')") {
+		!strings.Contains(page, `"ASVehiclesCriticalHitTable":"scouringSands"`) || !strings.Contains(page, "indexedDB.open('mekbay')") {
 		t.Errorf("an Aces link's page: %s", page)
 	}
 	// It also carries the crit-roll dialog's APPLY (critbridge.js).
@@ -666,6 +666,30 @@ func TestMekBayProxyAcesCritTable(t *testing.T) {
 		t.Errorf("an Aces link's page reports critical hits: %s", page)
 	}
 	if _, page := p.get(t, p.link(t, "player-1", testAccount), "/"); !strings.Contains(page, `<script src="main-1.js" type="module"></script>`) || strings.Contains(page, "scouringSands") || strings.Contains(page, "/__bt/crit") {
+		t.Errorf("a Classic link's page is MekBay's: %s", page)
+	}
+}
+
+// A Hot Spots command's link starts MekBay with its phases, initiative die, attack resolution and automations on (Ask), the same way; its second force's key
+// (slug~n) too, and not another Classic campaign's.
+func TestMekBayProxyHotSpotsOptions(t *testing.T) {
+	p := newProxyFixture(t)
+	for _, key := range []string{"hotspots", "hotspots~2"} {
+		id, err := p.store.EnsureMekBayLink(context.Background(), "pt", key, "hs", testAccount, time.Hour, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, page := p.get(t, storage.LinkPrefix+id+".localhost", "/")
+		for _, want := range []string{"var MAIN = 'main-1.js'", `"realPhases":true`, `"initiativeDie":true`, `"attackResolution":true`, `"fallingCheck":"ask"`, `"pilotSkillCheck":"ask"`} {
+			if !strings.Contains(page, want) {
+				t.Errorf("%s link's page lacks %s: %s", key, want, page)
+			}
+		}
+		if strings.Contains(page, "/__bt/crit") {
+			t.Errorf("%s link has the Aces crit bridge", key)
+		}
+	}
+	if _, page := p.get(t, p.link(t, "player-1", testAccount), "/"); strings.Contains(page, "realPhases") {
 		t.Errorf("a Classic link's page is MekBay's: %s", page)
 	}
 }

@@ -136,6 +136,8 @@ type MekBay interface {
 	// RemoveBattleUnit takes a unit out of a battle force the account owns while it is played, and RestoreBattleUnit puts it back (see battleunit.go).
 	RemoveBattleUnit(ctx context.Context, account, instance, unitID string) (json.RawMessage, error)
 	RestoreBattleUnit(ctx context.Context, account string, removed json.RawMessage) error
+	// ReadPublicTag reads a player's shared tag, their collection of miniatures (see tags.go); ok is false when they have no such tag.
+	ReadPublicTag(ctx context.Context, ref TagRef) (TagList, bool, error)
 }
 
 // Client is the real implementation, speaking to MekBay's WebSocket server.

@@ -12,6 +12,8 @@ import (
 	"testing"
 
 	"github.com/davidzech/Battletech/internal/catalog"
+	"github.com/davidzech/Battletech/internal/mekbay"
+	"github.com/davidzech/Battletech/internal/owned"
 )
 
 // A Hot Spots command buys only what its market has for sale this month: at Tybalt's hiring hall the Sea Fox table (2+ one, so never empty), each 'Mech once,
@@ -316,5 +318,94 @@ func TestHotSpotsFreeRewardMarket(t *testing.T) {
 		if after, _, _ := store.Run(ctx, pt, "hotspots"); after.Warchest != run.Warchest {
 			t.Errorf("a free 'Mech cost %d", run.Warchest-after.Warchest)
 		}
+	}
+}
+
+// A command that plays with its own miniatures: a unit the market rolls that the collection lacks is replaced by one it has (the same kind and class), the
+// replacement stays when the collection changes, a change made in the game takes effect the next month, and a bad link is refused.
+func TestHotSpotsCollectionReplacesTheMarket(t *testing.T) {
+	const id = "e7aadf81-ca10-4108-a8d7-b71118e6558d"
+	link := "https://mekbay.com/?filters=_tags%3AOwned+Units&pt=" + id + "%3AOwned+Units&gs=cbt"
+	locust, _ := catalog.ByName("BMLocust_LCT3M")
+	atlas, _ := catalog.ByName("BMAtlas_AS7K")
+	tagOf := func(us ...catalog.Unit) mekbay.TagList {
+		l := mekbay.TagList{Name: "Owned Units", Chassis: map[string]int{}, Units: map[string]int{}}
+		for _, u := range us {
+			l.Chassis[owned.Key(u)]++
+		}
+		return l
+	}
+	fake := &fakeMekBay{hangar: startingHangar(), tags: map[string]mekbay.TagList{id + ":Owned Units": tagOf(locust, atlas)}}
+	srv, store := newMekBayTestServer(t, fake)
+	ctx := context.Background()
+	const seed = "henshintigers2032"
+	cookie := post(t, srv, "/api/seed", url.Values{"seed": {seed}}, nil, "").Cookies()[0]
+	post(t, srv, "/api/account", url.Values{"account": {"Arthur"}}, cookie, srv.URL)
+	// A link to no tag is refused before anything is made.
+	bad := startCommand("standard", "Draconis Reach", "BMKoshi_E")
+	bad.Set("collection", "https://mekbay.com/?pt="+id+"%3ANothing")
+	if r := post(t, srv, "/api/campaign/start", bad, cookie, srv.URL); r.StatusCode != http.StatusBadRequest {
+		t.Fatalf("a tag that doesn't exist: %d", r.StatusCode)
+	}
+	good := startCommand("standard", "Draconis Reach", "BMKoshi_E")
+	good.Set("collection", link)
+	if r := post(t, srv, "/api/campaign/start", good, cookie, srv.URL); r.StatusCode != http.StatusNoContent {
+		t.Fatalf("start: %d", r.StatusCode)
+	}
+	pt := playthroughID(seed)
+	market := func() marketView {
+		t.Helper()
+		m := regexp.MustCompile(`id="market-data" hidden data-market="([^"]*)"`).FindStringSubmatch(body(t, srv, "/classic/hotspots/1/", cookie))
+		if m == nil {
+			t.Fatal("no market")
+		}
+		var v marketView
+		if err := json.Unmarshal([]byte(html.UnescapeString(m[1])), &v); err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	v := market()
+	if len(v.Offers) == 0 {
+		t.Fatal("nothing for sale")
+	}
+	allowed := map[string]bool{locust.Chassis: true, atlas.Chassis: true}
+	for _, o := range v.Offers {
+		u, _ := catalog.ByName(o.Unit.Unit)
+		if !allowed[u.Chassis] {
+			t.Errorf("%s isn't in the collection", u.Name)
+		}
+	}
+	if v.Scrap == nil {
+		t.Fatal("no scrapyard")
+	}
+	if u, _ := catalog.ByName(v.Scrap.Unit.Unit); !allowed[u.Chassis] {
+		t.Errorf("the scrapyard's %s isn't in the collection", u.Name)
+	}
+	if rows, _ := store.Swaps(ctx, pt, "hotspots", 3151*12+3); len(rows) == 0 {
+		t.Error("the replacements are kept")
+	}
+	// The collection shrinks to a lone Locust: this month's market doesn't change, the stored replacements stand.
+	fake.mu.Lock()
+	fake.tags[id+":Owned Units"] = tagOf(locust)
+	fake.mu.Unlock()
+	again := market()
+	for i, o := range again.Offers {
+		if o.Unit.Unit != v.Offers[i].Unit.Unit {
+			t.Errorf("offer %d changed with the collection: %s then %s", i, v.Offers[i].Unit.Unit, o.Unit.Unit)
+		}
+	}
+	// A change in the game applies from the next month.
+	set := func(link string) int {
+		return post(t, srv, "/api/hotspots/collection", url.Values{"campaign": {"hotspots"}, "link": {link}}, cookie, srv.URL).StatusCode
+	}
+	if set("nonsense") != http.StatusBadRequest {
+		t.Error("a link that isn't a tag is refused")
+	}
+	if set("") != http.StatusNoContent {
+		t.Fatal("clearing it")
+	}
+	if c, _ := store.Collection(ctx, pt, "hotspots"); c.For(3151*12+3) == "" || c.For(3151*12+4) != "" {
+		t.Errorf("a change takes effect next month: %+v", c)
 	}
 }

@@ -2710,15 +2710,10 @@ main.full { max-width: none; padding: 0; }
 .track-complications { margin: 1rem 0; padding: 0.8rem 1rem; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--accent); }
 .track-complications p { margin: 0.4rem 0 0; }
 .track-roll { font: 700 1.25rem var(--display); color: var(--accent); letter-spacing: 0.04em; }
-.track-opfor-list, .track-units, .track-pilots { margin: 0.5rem 0 0; padding: 0; list-style: none; display: grid; gap: 0.3rem; }
-.track-unit, .track-pilot { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.8rem; }
+.track-opfor-list, .track-units { margin: 0.5rem 0 0; padding: 0; list-style: none; display: grid; gap: 0.3rem; }
+.track-unit { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.8rem; }
 .track-unit > :first-child { flex: 1 1 16rem; min-width: 0; }
 .track-unit-value { font-variant-numeric: tabular-nums; color: var(--muted); }
-.track-pilot { padding: 0.35rem 0.5rem; background: var(--panel-2); border: 1px solid var(--line); }
-.track-pilot-who { display: grid; flex: 1 1 auto; }
-.track-pilot-state { font: 700 0.75rem var(--display); letter-spacing: 0.06em; text-transform: uppercase; color: #5fc47e; }
-.track-pilot-state.warn { color: var(--accent); }
-.track-pilot-state.bad { color: var(--alert); }
 .track-results { display: grid; gap: 0.35rem; margin: 0.6rem 0 1rem; }
 .track-result-pick { display: grid; grid-template-columns: auto 1fr auto; align-items: baseline; gap: 0.1rem 0.6rem; padding: 0.45rem 0.6rem; background: var(--panel-2); border: 1px solid var(--line); }
 .track-result-pick .outcome-help { grid-column: 2 / -1; }
@@ -2770,3 +2765,16 @@ ul.track-hires { list-style: none; padding: 0; }
 .complication-text { margin: 0; padding: 0.5rem 0.7rem; background: var(--bg); border-left: 3px solid var(--accent); line-height: 1.45; }
 .complication-text.none { border-left-color: var(--line); color: var(--muted); }
 .complication-text[hidden] { display: none; }
+
+.wiz-collection { margin-top: 1rem; }
+.wiz-collection .muted { font-size: 0.8rem; }
+.market-replaces { margin: -0.2rem 0 0.4rem; font-size: 0.8rem; }
+.collection { margin-top: 1.2rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.collection-title { margin: 0 0 0.4rem; font: 700 1.1rem var(--display); letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); }
+.collection .muted { font-size: 0.85rem; }
+.collection-status { margin: 0.6rem 0; }
+.collection-form { display: grid; gap: 0.6rem; }
+.collection-actions { display: flex; gap: 0.6rem; }
+.track-opfor-modes { max-height: none; overflow: visible; }
+.track-opfor-head { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; margin: 0.8rem 0 0.4rem; }
+.track-opfor-head .track-opfor-sum { margin: 0; }

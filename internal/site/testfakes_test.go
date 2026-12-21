@@ -54,6 +54,9 @@ type fakeMekBay struct {
 	statusOps     []string                  // the operations ReadBattle was asked for
 	battleUnits   map[string]map[string]any // what ReadBattleUnits answers: the battle's units by ID
 	unitsErr      error                     // ReadBattleUnits fails with it
+	tags          map[string]mekbay.TagList // the shared tags ReadPublicTag finds, by "publicId:name"
+	tagErr        error                     // ReadPublicTag fails with it
+	tagReads      int                       // how many times a tag was read
 	unitReads     []string                  // the operations ReadBattleUnits was asked for
 	unitSkips     [][]string                // and the forces it was told to skip
 	battleDeletes []string
@@ -506,4 +509,16 @@ func completeByTracks(t *testing.T, send func(string, url.Values) (int, string),
 		}
 	}
 	t.Fatal("the contract never completed")
+}
+
+// ReadPublicTag answers the tag the test set in tags (by its "publicId:name"), found or not.
+func (f *fakeMekBay) ReadPublicTag(_ context.Context, ref mekbay.TagRef) (mekbay.TagList, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.tagErr != nil {
+		return mekbay.TagList{}, false, f.tagErr
+	}
+	f.tagReads++
+	l, ok := f.tags[ref.String()]
+	return l, ok, nil
 }

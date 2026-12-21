@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/davidzech/Battletech/internal/catalog"
 	"github.com/davidzech/Battletech/internal/content"
@@ -74,6 +75,20 @@ type marketOffer struct {
 	Unit   hangarUnitView `json:"unit"`
 	Price  int            `json:"price"` // what it costs: its BV, less on some markets (Chahar's raiders: two-thirds; Alyina's factory 'Mech: nothing)
 	Bought bool           `json:"bought"`
+	// Replaces is the unit the table rolled when it isn't in the command's collection of miniatures and this one stands in for it ("" otherwise).
+	Replaces string `json:"replaces,omitempty"`
+}
+
+// replacedName is how a rolled unit that was replaced is shown.
+func replacedName(name string) string {
+	if name == "" {
+		return ""
+	}
+	u, ok := catalog.ByName(name)
+	if !ok {
+		return name
+	}
+	return strings.TrimSpace(catalog.DisplayName(u) + " " + u.Model)
 }
 
 // trackMarketView is a market rolled after a track of the command's contract, still for sale (market.js's After the tracks).
@@ -102,7 +117,7 @@ func marketOpens(c *content.Campaign, mk content.Market, ct storage.Contract, al
 
 // trackMarkets are the markets rolled after each completed track of the command's contract, while it is on the contract's system: one 2D6 per track,
 // shared by the track's markets, seeded by the command, contract and track; each kept until the contract ends, or until the next track's (until: next).
-func trackMarkets(c *content.Campaign, playthroughID, system string, st storage.HotSpotsState) []trackMarketView {
+func trackMarkets(c *content.Campaign, playthroughID, system string, st storage.HotSpotsState, sw *swapper) []trackMarketView {
 	a := st.Active()
 	if a == nil || a.Travelling() || a.Destination != system {
 		return nil
@@ -150,10 +165,10 @@ func trackMarkets(c *content.Campaign, playthroughID, system string, st storage.
 				}
 			}
 			for j, row := range rows {
-				id := tbl.Units[row]
+				id, was := sw.Swap(v.Place, j, tbl.Units[row])
 				u, _ := catalog.ByName(id)
 				v.units = append(v.units, id)
-				v.Offers = append(v.Offers, marketOffer{Offer: j, Unit: catalogUnitView(u), Price: mk.UnitPrice(u.BV), Bought: st.Market.HasKept(v.Place, j)})
+				v.Offers = append(v.Offers, marketOffer{Offer: j, Unit: catalogUnitView(u), Price: mk.UnitPrice(u.BV), Bought: st.Market.HasKept(v.Place, j), Replaces: replacedName(was)})
 			}
 			out = append(out, v)
 		}
@@ -162,11 +177,11 @@ func trackMarkets(c *content.Campaign, playthroughID, system string, st storage.
 }
 
 // marketOffers rolls a command's market for a month: its place's key, its view and the units for sale by offer.
-func marketOffers(c *content.Campaign, playthroughID, system string, month int, st storage.HotSpotsState) (string, marketView, []string) {
+func marketOffers(c *content.Campaign, playthroughID, system string, month int, st storage.HotSpotsState, sw *swapper) (string, marketView, []string) {
 	v := marketView{Month: content.MonthLabel(month), Offers: []marketOffer{}}
-	_, sv := scrapOffer(playthroughID, c, month, st.Scrap)
+	_, sv := scrapOffer(playthroughID, c, month, st.Scrap, sw)
 	v.Scrap = &sv
-	v.Tracks = trackMarkets(c, playthroughID, system, st)
+	v.Tracks = trackMarkets(c, playthroughID, system, st, sw)
 	place, label, mk, scale, why, ok := commandMarket(c, system, month, st)
 	if !ok && why == "" { // between contracts: the hall's, if it is at one with a market then
 		if mk, ok = c.MarketAt(system, month); ok {
@@ -197,10 +212,10 @@ func marketOffers(c *content.Campaign, playthroughID, system string, month int, 
 	v.Roll = roll
 	var units []string
 	for i, row := range rows {
-		id := t.Units[row]
+		id, was := sw.Swap(place, i, t.Units[row])
 		units = append(units, id)
 		u, _ := catalog.ByName(id)
-		v.Offers = append(v.Offers, marketOffer{Offer: i, Unit: catalogUnitView(u), Price: mk.UnitPrice(u.BV), Bought: st.Market.Has(month, place, i)})
+		v.Offers = append(v.Offers, marketOffer{Offer: i, Unit: catalogUnitView(u), Price: mk.UnitPrice(u.BV), Bought: st.Market.Has(month, place, i), Replaces: replacedName(was)})
 	}
 	if len(rows) == 0 {
 		v.None = "Nothing is for sale this month."
@@ -217,7 +232,7 @@ func (p Page) MarketJSON() string {
 	if month == 0 {
 		month = p.Campaign.StartMonth
 	}
-	_, v, _ := marketOffers(p.Campaign, p.Play.ID, p.CurrentSystem(), month, *p.Contracts)
+	_, v, _ := marketOffers(p.Campaign, p.Play.ID, p.CurrentSystem(), month, *p.Contracts, p.Swaps)
 	b, _ := json.Marshal(v)
 	return string(b)
 }

@@ -80,7 +80,9 @@ func (s *Server) marketPurchase(w http.ResponseWriter, r *http.Request, pt stora
 		month = c.StartMonth
 	}
 	system := commandSystem(c, run.System, run.Location)
-	place, v, units := marketOffers(c, pt.ID, system, month, st)
+	sw := s.marketSwapper(r.Context(), pt.ID, c, run, month)
+	place, v, units := marketOffers(c, pt.ID, system, month, st, sw)
+	s.saveSwaps(r.Context(), pt.ID, c, month, sw)
 	buy := &storage.MarketBuy{Month: month, Place: place, Limit: v.Pick}
 	offers := v.Offers
 	if want := r.PostFormValue("place"); want != "" { // a market after a track

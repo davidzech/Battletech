@@ -60,6 +60,10 @@ type entry struct {
 	CockpitLoc string `json:"cockpitLoc,omitempty"`
 	// Comp is read from data/units.json (the unit's components) and never written; the index keeps only the ammo among them, as Ammo.
 	Comp []compEntry `json:"comp,omitempty"`
+	// Quirks is read from data/units.json and never written; the index keeps one fact of it, Command: the unit has a command quirk (Command 'Mek ...),
+	// which the random OpFor's commander is picked by.
+	Quirks  []string `json:"quirks,omitempty"`
+	Command int      `json:"command,omitempty"`
 	// MulID is the unit's Master Unit List ID, read for the availability lookup and never written.
 	MulID int         `json:"mul1id,omitempty"`
 	Ammo  []ammoEntry `json:"ammo,omitempty"`
@@ -263,6 +267,12 @@ func main() {
 	}
 	for i := range doc.Units {
 		doc.Units[i].MulID = 0
+		for _, q := range doc.Units[i].Quirks {
+			if strings.HasPrefix(q, "Command") {
+				doc.Units[i].Command = 1
+			}
+		}
+		doc.Units[i].Quirks = nil
 	}
 	sort.Slice(doc.Units, func(i, j int) bool { return doc.Units[i].Name < doc.Units[j].Name })
 	out, err := json.Marshal(doc.Units)
@@ -281,6 +291,7 @@ func main() {
 func writeAvailability(byMul map[int]string) {
 	var factions struct {
 		Factions []struct {
+			ID   int              `json:"id"`
 			Name string           `json:"name"`
 			Eras map[string][]int `json:"eras"`
 		} `json:"factions"`
@@ -372,6 +383,53 @@ func writeAvailability(byMul map[int]string) {
 		log.Fatal(err)
 	}
 	log.Printf("wrote availability.json: %d faction and era pairs, %d bytes", len(out), len(b))
+	writeAvailabilityWeights(out, func(name string) int {
+		for _, f := range factions.Factions {
+			if f.Name == name {
+				return f.ID
+			}
+		}
+		return 0
+	})
+}
+
+// eraCodes are MegaMek's codes for the eras of its weighted availability (data/availability_weighted.json, MekBay's
+// online-assets/generated/mulized_availability_weighted.json), by era name; an era not here has no weights.
+var eraCodes = map[string]string{"ilClan": "IC", "Clan Invasion": "CLAN", "Dark Age": "DA", "Jihad": "JIHAD", "Republic": "REP", "Civil War": "CW"}
+
+// writeAvailabilityWeights writes availability_weights.json: for each "Faction|Era" pair of availability.json that MegaMek weighs, how likely each of its
+// units is to be met, as MekBay's force generator rolls it: 5 for each point of its requisition weight and 1 for each of its salvage weight. A unit with no
+// weight there is not in the file (the generator gives it 1).
+func writeAvailabilityWeights(pairs map[string][]string, factionID func(string) int) {
+	var recs []struct {
+		Name string                       `json:"n"`
+		Eras map[string]map[string][2]int `json:"e"`
+	}
+	readJSON("../../data/availability_weighted.json", &recs)
+	out := map[string]map[string]int{}
+	for pair := range pairs {
+		faction, era, _ := strings.Cut(pair, "|")
+		code, ok := eraCodes[era]
+		id := factionID(faction)
+		if !ok || id == 0 {
+			continue
+		}
+		w := map[string]int{}
+		for _, r := range recs {
+			if v, ok := r.Eras[code][strconv.Itoa(id)]; ok && 5*v[0]+v[1] > 0 {
+				w[r.Name] = 5*v[0] + v[1]
+			}
+		}
+		out[pair] = w
+	}
+	b, err := json.Marshal(out)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := os.WriteFile("availability_weights.json", b, 0o644); err != nil {
+		log.Fatal(err)
+	}
+	log.Printf("wrote availability_weights.json: %d faction and era pairs, %d bytes", len(out), len(b))
 }
 
 func readJSON(path string, into any) {

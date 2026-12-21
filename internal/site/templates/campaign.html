@@ -43,6 +43,7 @@
 <script src="/static/contracts.js" defer></script>
 {{end}}{{with .MarketJSON}}<div id="market-data" hidden data-market="{{.}}" data-campaign="{{$.Campaign.Key}}" data-warchest="{{$.Run.Warchest}}" data-debt="{{if $.Run.InDebt}}1{{end}}"></div>{{end}}<script src="/static/mechrow.js" defer></script>
 <script src="/static/unitcard.js" defer></script>
+<script src="/static/forcelist.js" defer></script>
 <script src="/static/forcesummary.js" defer></script>
 {{if .MarketJSON}}<script src="/static/market.js" defer></script>
 {{end}}

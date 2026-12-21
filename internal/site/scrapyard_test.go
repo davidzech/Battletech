@@ -67,7 +67,7 @@ func TestHotSpotsScrapyard(t *testing.T) {
 	}
 
 	setMonth(now)
-	sc, v := scrapOffer(pt, &content.Campaign{Key: "hotspots"}, now, storageScrap(t, store, pt))
+	sc, v := scrapOffer(pt, &content.Campaign{Key: "hotspots"}, now, storageScrap(t, store, pt), nil)
 	u, _ := catalog.ByName(sc.Unit)
 	if v.Price != u.BV/2 || v.Bought {
 		t.Fatalf("the offer: %+v", v)
@@ -93,7 +93,7 @@ func TestHotSpotsScrapyard(t *testing.T) {
 	}
 
 	setMonth(nearly)
-	sc, _ = scrapOffer(pt, &content.Campaign{Key: "hotspots"}, nearly, storageScrap(t, store, pt))
+	sc, _ = scrapOffer(pt, &content.Campaign{Key: "hotspots"}, nearly, storageScrap(t, store, pt), nil)
 	before = len(units())
 	if code, msg := buy(); code != http.StatusOK {
 		t.Fatalf("buy the nearly impossible: %d %q", code, msg)

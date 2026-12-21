@@ -232,6 +232,29 @@ func (s *Store) schemaStatements() []string {
 	result         TEXT NOT NULL DEFAULT '',
 	PRIMARY KEY (playthrough_id, campaign, contract_seq, num)
 )`,
+		// A Hot Spots command's collection of miniatures (collection.go): the shared MekBay tag its random tables draw from, the month it took effect from,
+		// the one before it, and the last list read from MekBay (JSON).
+		`CREATE TABLE IF NOT EXISTS hotspots_collection (
+	playthrough_id TEXT NOT NULL,
+	campaign       TEXT NOT NULL,
+	source         TEXT NOT NULL DEFAULT '',
+	since_month    INTEGER NOT NULL DEFAULT 0,
+	prev_source    TEXT NOT NULL DEFAULT '',
+	cache_source   TEXT NOT NULL DEFAULT '',
+	cache          TEXT NOT NULL DEFAULT '',
+	PRIMARY KEY (playthrough_id, campaign)
+)`,
+		// What a random table's unit was replaced by (collection.go), kept so a month's market doesn't change when the collection does.
+		`CREATE TABLE IF NOT EXISTS hotspots_swaps (
+	playthrough_id TEXT NOT NULL,
+	campaign       TEXT NOT NULL,
+	month          INTEGER NOT NULL,
+	place          TEXT NOT NULL,
+	offer          INTEGER NOT NULL,
+	original       TEXT NOT NULL,
+	unit           TEXT NOT NULL,
+	PRIMARY KEY (playthrough_id, campaign, month, place, offer, original)
+)`,
 	}
 }
 
@@ -903,7 +926,7 @@ func (s *Store) DeleteRun(ctx context.Context, playthroughID, campaign string) (
 		playthroughID, campaign); err != nil {
 		return false, err
 	}
-	for _, table := range []string{"named_pilots", "mekbay_operations", "mekbay_links", "scenario_completions", "campaign_keywords", "hotspots_contracts", "hotspots_tracks", "campaign_checkpoints", "campaign_history"} {
+	for _, table := range []string{"named_pilots", "mekbay_operations", "mekbay_links", "scenario_completions", "campaign_keywords", "hotspots_contracts", "hotspots_tracks", "hotspots_collection", "hotspots_swaps", "campaign_checkpoints", "campaign_history"} {
 		if _, err := tx.ExecContext(ctx, s.q("DELETE FROM "+table+" WHERE playthrough_id = ? AND campaign = ?"), playthroughID, campaign); err != nil {
 			return false, err
 		}

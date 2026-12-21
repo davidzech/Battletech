@@ -128,6 +128,7 @@ func (s *Server) startCampaign(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// A Hot Spots command starts as the book's standard command or as a Veteran Command (content.Campaign.ForStart), in a region, of a faction.
+	collection := ""
 	start := storage.RunStart{Players: players, ForceName: forceName}
 	if c.HotSpots() {
 		if c, err = hotSpotsStart(r, c, &start.Standing); err != nil {
@@ -139,6 +140,11 @@ func (s *Server) startCampaign(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		start.Reputation = c.StartingReputation
+		// The collection of miniatures it plays with, a MekBay tag (optional): checked before anything is made.
+		if collection, err = s.collectionSource(r.Context(), r.PostFormValue("collection")); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
 	}
 	pilots, err := parseStartingPilots(r, c)
 	if err != nil {
@@ -189,6 +195,11 @@ func (s *Server) startCampaign(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "could not start the campaign", http.StatusInternalServerError)
 		return
 	}
+	if collection != "" {
+		if err := s.store.SetCollection(r.Context(), id, c.Key, collection, 0, 0); err != nil {
+			log.Printf("keep the collection of %s: %v", c.Key, err)
+		}
+	}
 	// Logged before the starting checkpoint is recorded, so rolling back to it keeps this line.
 	names := make([]string, 0, len(pilots))
 	for _, p := range pilots {
@@ -217,6 +228,9 @@ func (s *Server) startCampaign(w http.ResponseWriter, r *http.Request) {
 		}
 		if start.TrackingJumps {
 			line += " It tracks jumps."
+		}
+		if collection != "" {
+			line += " It plays with its own miniatures: " + collectionName(collection) + "."
 		}
 	}
 	s.logHistory(r, id, c.Key, storage.HistoryCampaign, c.StartingWarchest, line)

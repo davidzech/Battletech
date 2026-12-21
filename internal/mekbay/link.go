@@ -79,7 +79,7 @@ func ParseHangarLink(raw string) (Hangar, error) {
 }
 
 // ForceFromUnits builds the force a shared link carries (Hangar.Units, MekBay's force-url.util.ts): groups split by "|", each "name;formation~" then its
-// units split by ",", each a catalog UUID (or a unit's name) with optional ":gunnery:piloting" (4/5 when left out). Every unit is pristine, as MekBay makes
+// units split by ",", each a catalog UUID (or a unit's name) with optional ":gunnery:piloting" (4/5 when left out), and ":c" after them for the commander (this site's own addition). Every unit is pristine, as MekBay makes
 // it from the link. An unknown unit is an error naming it.
 func ForceFromUnits(units, name string, now time.Time) ([]byte, error) {
 	var groups []GroupDraft
@@ -121,6 +121,7 @@ func ForceFromUnits(units, name string, now time.Time) ([]byte, error) {
 					d.Piloting = n
 				}
 			}
+			d.Commander = len(parts) > 3 && parts[3] == "c"        // this site's own mark, for the OpFors it generates: the force's commander
 			d.BV = catalog.AdjustedBV(u.BV, d.Gunnery, d.Piloting) // the force's BV as MekBay totals it
 			g.Units = append(g.Units, d)
 			count++

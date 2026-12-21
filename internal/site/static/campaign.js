@@ -100,6 +100,8 @@
   // converted to BV: 500 BV a Scale less to start.
   var bspOption = wiz.dataset.bspOption === '1';
   var bsp = false;
+  // A Hot Spots command may play with the miniatures it owns: a link to its shared MekBay tag (the server checks it when the command starts).
+  var collection = '';
   var maxPilots = Math.max(basePilots, veteran ? veteran.namedPilots : 0);
   // ...and in one of the campaign's regions (data-regions), asked for when there are several.
   var regions = JSON.parse(wiz.dataset.regions || 'null') || [];
@@ -386,6 +388,19 @@
       box.appendChild(tick);
       box.appendChild(el('span', null, 'Play with the handicap rule: your pilots\u2019 skills and Edge add up to a handicap, and in a track the side whose pilots\u2019 average is lower gets 20 BV for each point of the difference.'));
       body.appendChild(box);
+    }
+    if (asksCommand) {
+      var cbox = el('div', 'wiz-collection');
+      var clabel = el('label', null, 'Your miniatures (optional)');
+      clabel.setAttribute('for', 'wiz-collection');
+      cbox.appendChild(clabel);
+      var cin = document.createElement('input');
+      cin.type = 'url'; cin.className = 'wide'; cin.id = 'wiz-collection'; cin.value = collection; cin.autocomplete = 'off'; cin.spellcheck = false;
+      cin.placeholder = 'https://mekbay.com/?pt=\u2026';
+      cin.addEventListener('input', function () { collection = cin.value.trim(); saveState(); });
+      cbox.appendChild(cin);
+      cbox.appendChild(el('span', 'muted', 'In MekBay, tag the units and chassis you own, filter by that tag and copy the page\u2019s link. Every unit the book\u2019s tables roll that isn\u2019t in your collection is replaced by one that is: of the same kind and weight class, from your faction if you have one, of a similar BV. You can change it later in Manage; it applies from the next month.'));
+      body.appendChild(cbox);
     }
   }
 
@@ -937,6 +952,7 @@
     if (asksCommand) parts.push('command=' + command);
     if (handicap) parts.push('handicap=1');
     if (bsp) parts.push('bsp=1');
+    if (collection) parts.push('collection=' + encodeURIComponent(collection));
     if (region) parts.push('region=' + encodeURIComponent(region));
     if (system) parts.push('system=' + encodeURIComponent(system));
     if (jumps) parts.push('jumps=1');
@@ -996,6 +1012,7 @@
     if (asksCommand && command) o.c = command;
     if (handicap) o.hc = 1;
     if (bsp) o.bs = 1;
+    if (collection) o.co = collection;
     if (asksRegion && region) o.r = region;
     if (jumps) o.tj = 1;
     if (system) o.sy = system;
@@ -1037,6 +1054,7 @@
     if (asksCommand) command = d.c === 'standard' || d.c === 'veteran' ? d.c : '';
     handicap = handicapOption && !!d.hc;
     bsp = bspOption && !!d.bs;
+    collection = asksCommand && typeof d.co === 'string' ? d.co : '';
     if (asksRegion) region = regions.indexOf(d.r) >= 0 ? d.r : '';
     jumps = startSystems.length > 0 && !!d.tj;
     system = regionSystems().some(function (s) { return s.system === d.sy; }) ? d.sy : '';

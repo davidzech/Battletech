@@ -201,27 +201,48 @@
   function renderPilots() {
     var s = share();
     body.appendChild(el('p', 'muted', 'The named pilots who took part share up to ' + sp(rep.pilotPool) + ' of the combat pay, at most ' + sp(rep.pilotMax) + ' each: ' + sp(s) + ' each this time. Wounds and deaths are read from MekBay.' + (needsMVP() ? ' Choose the MVP: +' + sp(rep.mvpSp) + '.' : '')));
-    var ul = el('ul', 'track-pilots');
+    // The same rows as Complete sortie's Named pilots: portrait (with its fate), name and line, the stat strip and pilot card on hover, the MVP box beside.
+    var cards = {};
+    try { JSON.parse((document.getElementById('deploy-dialog') || { dataset: {} }).dataset.pilots || '[]').forEach(function (c) { cards[c.name] = c; }); } catch (e) { cards = {}; }
+    var list = el('div', 'aces-pilot-cards');
     rep.pilots.forEach(function (p) {
-      var li = el('li', 'track-pilot');
-      if (p.portrait) { var img = el('img', 'outcome-face'); img.src = p.portrait; img.alt = ''; li.appendChild(img); }
-      var who = el('span', 'track-pilot-who');
+      var fate = p.kia ? 'killed' : p.wounded ? 'wounded' : '', isMVP = state.mvp === p.id, canMVP = needsMVP() && !p.kia;
+      var line = el('div', 'aces-complete-unit aces-pilot-line outcome-pilot' + (isMVP ? ' aces-mvp' : ''));
+      line.dataset.pilot = p.id;
+      var row = el('div', 'aces-crew-row named');
+      var face = el('span', 'aces-crew-portrait');
+      var img = document.createElement('img');
+      img.src = p.portrait || ''; img.alt = ''; img.className = 'aces-crew-face';
+      face.appendChild(img);
+      row.appendChild(face);
+      Dom.portraitFate(face, fate);
+      var who = el('div', 'aces-crew-who');
       who.appendChild(el('b', null, p.name));
-      if (p.unit) who.appendChild(el('span', 'muted', p.unit));
-      li.appendChild(who);
-      li.appendChild(el('span', 'track-pilot-state' + (p.kia ? ' bad' : p.wounded ? ' warn' : ''), p.kia ? 'Killed in action' : p.wounded ? 'Wounded (' + p.hits + ' hit' + (p.hits === 1 ? '' : 's') + ')' : 'Unhurt'));
-      if (needsMVP() && !p.kia) {
-        var lab = el('label', 'check themed-check');
+      var sub = (p.unit ? 'In ' + p.unit : 'Took part') + (p.kia ? ' · Killed in action' : p.wounded ? ' · Wounded (' + p.hits + ' hit' + (p.hits === 1 ? '' : 's') + ')' : '');
+      who.appendChild(el('span', p.kia ? 'outcome-bad' : null, sub));
+      row.appendChild(who);
+      var card = cards[p.name];
+      if (card && typeof PilotCard !== 'undefined') { row.appendChild(PilotCard.strip(card)); PilotCard.attach(row, card); }
+      line.appendChild(row);
+      var side = el('div', 'aces-mvp-side');
+      if (canMVP) {
+        var lab = el('label', 'outcome-field check themed-check outcome-mvp-pick');
         var box = document.createElement('input');
-        box.type = 'radio'; box.name = 'track-mvp'; box.className = 'themed-box'; box.checked = state.mvp === p.id;
-        box.addEventListener('change', function () { state.mvp = p.id; renderFooter(); });
+        box.type = 'checkbox'; box.className = 'themed-box'; box.checked = isMVP;
+        box.setAttribute('aria-label', 'MVP');
+        box.dataset.mvp = p.id;
+        if (!state.mvp) box.classList.add('needs-input');
+        box.addEventListener('change', function () { state.mvp = box.checked ? p.id : ''; render(); });
         lab.appendChild(box);
-        lab.appendChild(el('span', null, 'MVP'));
-        li.appendChild(lab);
+        lab.appendChild(el('span', null, 'MVP +' + rep.mvpSp + ' SP'));
+        side.appendChild(lab);
+        line.classList.add('aces-mvp-choice');
+        row.addEventListener('click', function () { if (state.mvp !== p.id) { state.mvp = p.id; render(); } });
       }
-      ul.appendChild(li);
+      line.appendChild(side);
+      list.appendChild(line);
     });
-    body.appendChild(ul);
+    body.appendChild(list);
   }
 
   function renderSalvage() {

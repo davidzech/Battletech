@@ -63,6 +63,7 @@
       built.dataset.offer = o.offer;
       if (o.bought) built.classList.add('market-bought');
       list.appendChild(built);
+      if (o.replaces) list.appendChild(el('p', 'muted market-replaces', 'Stands in for the ' + o.replaces + ' the table rolled, which isn\u2019t in your collection.'));
     });
     return list;
   }
@@ -149,6 +150,8 @@
     built.dataset.scrap = sc.condition;
     if (sc.bought) built.classList.add('market-bought');
     list.appendChild(built);
+    if (sc.own) list.appendChild(el('p', 'muted market-replaces', 'Drawn from your collection, in the ' + sc.class + ' class the roll gave, instead of the book\u2019s table.'));
+    if (sc.replaces) list.appendChild(el('p', 'muted market-replaces', 'Stands in for the ' + sc.replaces + ' the table rolled, which isn\u2019t in your collection.'));
     sec.appendChild(list);
     if (!sc.bought) sec.appendChild(el('p', 'muted scrap-note', scrapArrival[sc.condition]));
     return sec;

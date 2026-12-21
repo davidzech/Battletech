@@ -27,6 +27,8 @@ type scrapView struct {
 	Bought    bool           `json:"bought"`            // this month's bought already
 	Pending   string         `json:"pending,omitempty"` // a Nearly Impossible wreck bought last month, waiting for its roll as the next month begins
 	Source    string         `json:"source"`
+	Own       bool           `json:"own,omitempty"`      // drawn from the command's collection, in the class the book rolled, instead of from the book's table
+	Replaces  string         `json:"replaces,omitempty"` // the wreck the table rolled, when it isn't in the collection of miniatures and this stands in for it
 }
 
 // scrapSeed is the seed of a command's wreck in a month.
@@ -35,11 +37,13 @@ func scrapSeed(playthroughID string, c *content.Campaign, month int) uint64 {
 }
 
 // scrapOffer is a command's wreck in a month.
-func scrapOffer(playthroughID string, c *content.Campaign, month int, st storage.ScrapState) (hotspots.Scrap, scrapView) {
+func scrapOffer(playthroughID string, c *content.Campaign, month int, st storage.ScrapState, sw *swapper) (hotspots.Scrap, scrapView) {
 	sc := hotspots.RollScrapyard(scrapSeed(playthroughID, c, month))
+	was, own := "", false
+	sc.Unit, was, own = sw.Scrap(sc.Unit, sc.Class, scrapSeed(playthroughID, c, month))
 	u, _ := catalog.ByName(sc.Unit)
 	v := scrapView{Rolls: [3]int{sc.ClassRoll, sc.UnitRoll, sc.ConditionRoll}, Class: sc.Class, Unit: catalogUnitView(u), Condition: string(sc.Condition),
-		Price: hotspots.ScrapPrice(u.BV), Bought: st.Month == month, Source: hotspots.ScrapSource}
+		Price: hotspots.ScrapPrice(u.BV), Bought: st.Month == month, Source: hotspots.ScrapSource, Replaces: replacedName(was), Own: own}
 	if st.Pending != "" {
 		if p, ok := catalog.ByName(st.Pending); ok {
 			v.Pending = catalog.DisplayName(p)
@@ -62,7 +66,9 @@ func (s *Server) buyScrap(w http.ResponseWriter, r *http.Request) {
 	if month == 0 {
 		month = c.StartMonth
 	}
-	sc, v := scrapOffer(pt.ID, c, month, storage.ScrapState{})
+	sw := s.marketSwapper(r.Context(), pt.ID, c, run, month)
+	sc, v := scrapOffer(pt.ID, c, month, storage.ScrapState{}, sw)
+	s.saveSwaps(r.Context(), pt.ID, c, month, sw)
 	name := v.Unit.Name
 	if v.Unit.Model != "" {
 		name += " " + v.Unit.Model

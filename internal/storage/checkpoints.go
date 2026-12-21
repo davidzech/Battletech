@@ -27,6 +27,8 @@ var snapshotTables = []snapshotTable{
 	{"mekbay_operations", "playthrough_id = ? AND campaign = ?"},
 	{"hotspots_contracts", "playthrough_id = ? AND campaign = ?"},
 	{"hotspots_tracks", "playthrough_id = ? AND campaign = ?"},
+	{"hotspots_collection", "playthrough_id = ? AND campaign = ?"},
+	{"hotspots_swaps", "playthrough_id = ? AND campaign = ?"},
 }
 
 // AcesCampaign is the key an Aces force's history and checkpoints are kept under in campaign_history and campaign_checkpoints, beside the Classic campaigns'
