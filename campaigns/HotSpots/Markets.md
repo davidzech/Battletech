@@ -1,0 +1,92 @@
+---
+# The monthly markets: what a command may buy where it is (Hot Spots: Draconis Reach pp. 31-33 and each place's Purchase Options; Hot Spots: Hinterlands
+# pp. 69-70 and its hot spots). Each month, at a hiring hall between contracts or on a hot spot's contract, a 2D6 roll against `rolls` sets how many 'Mechs
+# are for sale (one at the first threshold, two at the second, three at the third), or `count` are; each is rolled on the `table`. A command buys only those,
+# each once, at its base BV (MekBay's: the Federated Suns table's Hatchetman HCT-6D is printed at 585 BV, the Sea Fox Mad Cat Mk IV Prime at 2,781).
+#
+# Tables list MekBay unit IDs by row: `subtables` (1D6 for subtable A, B or C, then 1D6: A's six, B's, C's), `1d6`, `2d6` (rows 2 to 12) or `3d6` (3 to 18).
+#
+# Left out for now: markets rolled after each track (Achernar, Apostica, Chahar, Melcher's black market, New Ivaarsen, Xhosa VII), those that aren't a monthly
+# roll (Alta Vista's Ravens' limited list, Alyina's factory 'Mech and Sea Fox merchant with no table, Benfled, Mkuranga's vehicles, Summit, Toland, Wotan's
+# scrappers), the Scrapyard, and vehicles and battle armor (not yet units of a force). A random contract has no market of its own in the books.
+tables:
+  - id: sea_fox
+    name: Clan Sea Fox Purchase Options
+    source: "Hot Spots: Draconis Reach, p. 176"
+    dice: subtables
+    units: [BMDasherII, BMLocust_LCT7V, BMSpider_SDR8M, BMJennerIIC, BMPiranha_5, BMHavoc_HVCP6,
+      BMCrab_CRB27b, BMShadowHawk_SHD7H, BMGriffinIIC, BMGravedigger_GDR1D, BMCoyotl_Prime, BMLament_LMT2R,
+      BMVultureMkIV_Prime, BMCyclops_CP11B, BMJadeHawk_JHK03, BMOstsol_C, BMPhoenixHawkIIC_10, BMMadCatMkIV_Prime]
+  - id: draconis_combine
+    name: Draconis Combine Purchase Options
+    source: "Hot Spots: Draconis Reach, p. 178"
+    dice: subtables
+    units: [BMVenom_SDR9KA, BMPanther_PNT12A, BMJenner_JR7C3, BMCricket_RWN01, BMChimera_CMA1S, BMAvatar_AV1O,
+      BMJennerIIC_5, BMGriffinIIC, BMMauler_MAL1K, BMBlackHawkKU_BHKUO, BMArcher_ARC9M, BMShadowCatIII_Prime,
+      BMWarhammer_WHM10K, BMLancelot_LNC2509, BMMarauderII_MAD6C, BMKatanaCrockett_CRK50061, BMAtlas_AS8KE, BMGunslinger_GUN3ERD]
+  - id: federated_suns
+    name: Federated Suns Purchase Options
+    source: "Hot Spots: Draconis Reach, p. 179"
+    dice: subtables
+    units: [BMJavelin_JVN12N, BMHatchetman_HCT6D, BMOstscout_OTT8J, BMLegionnaire_LGN2D, BMEnforcer_ENF5R, BMWatchman_WTC4DM,
+      BMGunsmith_CH11NG, BMOstsol_OTL8E3, BMArgus_AGS4D, BMThanatos_TNS4T, BMVictor_VTR12D, BMCaesar_CES5R,
+      BMFalconer_FLC8R, BMMarauder_MAD11D, BMBlackKnight_BLKNT5H, BMAtlasIII_AS7D3, BMSagittaire_SGT14R, BMDevastator_DVS11]
+  - id: lucerne
+    name: Lucerne Random Allocation Table
+    source: "Hot Spots: Draconis Reach, Lucerne"
+    dice: 1d6
+    units: [BMPanther_PNT13K, BMOstscout_OTT9S, BMShadowHawkIIC, BMHatchetman_HCT6D, BMGrandDragon_DRG12K, BMPenetrator_PTR8D]
+  - id: laurels_legion
+    name: Laurel's Legion Random Allocation Table
+    source: "Hot Spots: Draconis Reach, Tigress"
+    dice: 1d6
+    units: [BMBlade_BLDXR, BMRook_NH2, BMRook_NH3X, BMKoschei_KSC6L, BMThunderbolt_TDR10SE, BMCataphract_CTF5LL]
+  - id: sea_fox_rat
+    name: Clan Sea Fox Random Allocation Table
+    source: "Hot Spots: Hinterlands, p. 70"
+    dice: 3d6
+    units: [BMFirestarter_FS9M2, BMSpider_SDR8M, BMEris_ERS2H, BMCrusader_CRD8R, BMWolverine_WVR9R, BMVictor_VTR12D, BMJennerIIC, BMLocust_LCT7V,
+      BMPhoenixHawk_PXH9, BMShadowHawk_SHD7H, BMGriffinIIC, BMWarhammer_C3, BMOstsol_C, BMVultureMkIV_Prime, BMPhoenixHawkIIC_10, BMSupernova_5]
+  - id: lyran
+    name: Lyran Commonwealth Random Allocation Table
+    source: "Hot Spots: Hinterlands, p. 70"
+    dice: 3d6
+    units: [BMClint_CLNT6S, BMStinger_STG7S, BMVulcan_VT7T, BMFirestarter_FS9NMirageII, BMWasp_WSP3S, BMCommando_COM8S, BMPhoenixHawk_PXH7S, BMStarslayer_STY4C,
+      BMNightsky_NGS7S, BMChameleon_CLN9V, BMGriffin_GRF6S, BMThunderbolt_TDR11S, BMWarhammer_WHM9S, BMLongbow_LGB14C2, BMStalker_STK8S, BMAtlas_AS7S4]
+  - id: esteros
+    name: Esteros Faction Random Allocation Table
+    source: "Hot Spots: Hinterlands, Esteros"
+    dice: 1d6
+    units: [BMCommando_COM7S, BMFirestarter_FS9S3, BMChameleon_CLN8V, BMStarslayer_STY3C, BMGriffin_GRF3N, BMCrusader_CRD8R]
+  - id: mississauga
+    name: Mississauga Spaceport Random Allocation Table
+    source: "Hot Spots: Hinterlands, Mississauga"
+    dice: 1d6
+    units: [BMWolfhound_WLF6S, BMHatchetman_HCT8S, BMBushwacker_BSWX4, BMAxman_AXM3S, BMFlashman_FLS10E, BMZeus_ZEU11S]
+markets:
+  # The hiring halls, between contracts.
+  - {at: Tybalt, table: sea_fox, rolls: [2, 7, 10]}
+  - {at: Proserpina, table: draconis_combine, rolls: [2, 6, 9]}
+  - {at: Matahari, table: lyran, rolls: [2, 6, 9]} # Kandersteg
+  - {at: Stonarboi, from: "3152-01", table: sea_fox_rat, rolls: [2, 7, 10]} # Almotacen, from when its hall opens
+  # Draconis Reach's hot spots.
+  - {hot_spot: dahar, table: federated_suns, rolls: [7, 11]}
+  - {hot_spot: le_blanc, table: federated_suns, rolls: [7, 11]}
+  - {hot_spot: lucerne, table: lucerne, rolls: [6, 10]}
+  - {hot_spot: melcher, table: sea_fox, rolls: [9, 12]} # the Sea Fox merchant
+  - {hot_spot: protection, table: sea_fox, rolls: [7, 11]}
+  - {hot_spot: sun_prairie, table: federated_suns, rolls: [7, 11]}
+  - {contract: "565634A", table: sea_fox, count: 1} # Alta Vista, Escobar's side
+  - {contract: "145202A", table: draconis_combine, count: 1} # Pascagoula, the Jewel Thieves
+  - {contract: "145202B", table: federated_suns, count: 1} # Pascagoula, the Ranger Raiders
+  - {contract: "312332A", table: laurels_legion, count: 1} # Tigress, the Legion Trainers
+  - {contract: "312332B", table: sea_fox, count: 1} # Tigress, the Roughriders Recon
+  # The Hinterlands' hot spots.
+  - {hot_spot: esteros, table: esteros, rolls: [6, 10]}
+  - {hot_spot: evciler, table: sea_fox_rat, rolls: [7, 11]}
+  - {hot_spot: krievci, table: lyran, count: 1}
+  - {hot_spot: mississauga, table: mississauga, rolls: [7, 11]}
+  - {hot_spot: mogyorod, table: lyran, rolls: [9, 12]}
+---
+
+The tables are the books' purchase tables, unit for unit; the markets are each place's Purchase Options. Neither holds the books' text.

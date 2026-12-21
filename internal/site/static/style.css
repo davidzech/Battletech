@@ -2650,3 +2650,12 @@ main.full { max-width: none; padding: 0; }
   .starmap-zoom { display: none; } /* pinch instead */
   .starmap-credit { left: 0.75rem; max-width: none; }
 }
+
+/* A Hot Spots command's market (market.js): its month beside the title, where it is and what was rolled, then the 'Mechs for sale. */
+.market-dialog { width: min(46rem, 94vw); }
+.market-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+.market-month { color: var(--muted); font-size: 0.85rem; letter-spacing: 0.08em; text-transform: uppercase; }
+.market-where { margin: 0.25rem 0 0; }
+.market-roll { margin: 0.25rem 0 0.75rem; font-size: 0.9rem; }
+.market-list .market-bought { opacity: 0.55; }
+.market-warchest { font-size: 0.9rem; }

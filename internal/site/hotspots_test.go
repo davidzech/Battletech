@@ -293,7 +293,7 @@ func TestHotSpotsPages(t *testing.T) {
 	if p := body(t, srv, "/classic/hotspots/1/", cookie); !strings.Contains(p, `src="/classic/hotspots/images/hinterlands-banner.jpg"`) || strings.Contains(p, "draconis-reach-banner") {
 		t.Error("the banner follows the command to the Hinterlands")
 	}
-	if p := body(t, srv, "/classic/hotspots/1/manage/", cookie); !strings.Contains(p, "Hot Spots: Hinterlands") || strings.Contains(p, "Hot Spots: Draconis Reach") {
+	if p := body(t, srv, "/classic/hotspots/1/manage/", cookie); !strings.Contains(p, "Hot Spots: Hinterlands") || strings.Contains(p, "<title>Hot Spots: Draconis Reach") || strings.Contains(p, "| Hot Spots: Draconis Reach") { // the market names its book, Draconis Reach's
 		t.Error("the title follows the command to the Hinterlands")
 	}
 	hist, _ := store.History(ctx, playthroughID(seed), "hotspots")

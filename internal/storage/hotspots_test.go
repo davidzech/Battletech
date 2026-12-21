@@ -74,7 +74,7 @@ func TestRunStandingMigration(t *testing.T) {
 	if err := s.StartRun(ctx, id, "camp", testHangar("Old")); err != nil {
 		t.Fatal(err)
 	}
-	for _, q := range []string{`ALTER TABLE campaign_runs DROP COLUMN scale`, `ALTER TABLE campaign_runs DROP COLUMN reputation`, `ALTER TABLE campaign_runs DROP COLUMN location`, `ALTER TABLE campaign_runs DROP COLUMN faction`, `ALTER TABLE campaign_runs DROP COLUMN month`, `ALTER TABLE campaign_runs DROP COLUMN handicap`, `ALTER TABLE campaign_runs DROP COLUMN tracking_jumps`, `ALTER TABLE campaign_runs DROP COLUMN star_system`, `ALTER TABLE campaign_runs DROP COLUMN debt`, `ALTER TABLE campaign_runs DROP COLUMN debt_since`, `ALTER TABLE campaign_runs DROP COLUMN trip`, `ALTER TABLE campaign_runs DROP COLUMN hall_used`, `ALTER TABLE campaign_runs DROP COLUMN hall_standard`} {
+	for _, q := range []string{`ALTER TABLE campaign_runs DROP COLUMN scale`, `ALTER TABLE campaign_runs DROP COLUMN reputation`, `ALTER TABLE campaign_runs DROP COLUMN location`, `ALTER TABLE campaign_runs DROP COLUMN faction`, `ALTER TABLE campaign_runs DROP COLUMN month`, `ALTER TABLE campaign_runs DROP COLUMN handicap`, `ALTER TABLE campaign_runs DROP COLUMN tracking_jumps`, `ALTER TABLE campaign_runs DROP COLUMN star_system`, `ALTER TABLE campaign_runs DROP COLUMN debt`, `ALTER TABLE campaign_runs DROP COLUMN debt_since`, `ALTER TABLE campaign_runs DROP COLUMN trip`, `ALTER TABLE campaign_runs DROP COLUMN hall_used`, `ALTER TABLE campaign_runs DROP COLUMN hall_standard`, `ALTER TABLE campaign_runs DROP COLUMN market`} {
 		if _, err := s.db.Exec(q); err != nil {
 			t.Fatal(err)
 		}
@@ -88,7 +88,7 @@ func TestRunStandingMigration(t *testing.T) {
 	if err != nil || !ok || run.Standing != (Standing{}) || run.ForceName != "" || run.Debt != 0 || run.DebtSince != 0 {
 		t.Fatalf("an old run after the migration: %+v %v %v", run, ok, err)
 	}
-	if st, err := s.HotSpots(ctx, id, "camp"); err != nil || st.Trip != nil || st.Hall != (hotspots.HallAllowance{}) {
+	if st, err := s.HotSpots(ctx, id, "camp"); err != nil || st.Trip != nil || st.Hall != (hotspots.HallAllowance{}) || st.Market.Month != 0 || len(st.Market.Bought) != 0 {
 		t.Fatalf("an old run's trip and hall allowance after the migration: %+v %v", st, err)
 	}
 }

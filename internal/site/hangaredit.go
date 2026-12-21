@@ -233,8 +233,20 @@ type hangarChange func(force map[string]any, h mekbay.HangarForce) (sp int, hist
 // change's line is logged once it is made. It answers the request itself on a problem and reports ok=false; on success it
 // returns the warchest the change left (not the run loaded at the start of the request, which another request may have changed since) and the SP it moved.
 func (s *Server) changeHangar(w http.ResponseWriter, r *http.Request, pt storage.Playthrough, c *content.Campaign, change hangarChange) (warchest, sp int, ok bool) {
+	return s.changeHangarBuying(w, r, pt, c, nil, change)
+}
+
+// changeHangarBuying is changeHangar for a purchase from a Hot Spots command's monthly market (buy; nil for any other change): the offers bought are recorded
+// in the same transaction, and one bought already refuses it all.
+func (s *Server) changeHangarBuying(w http.ResponseWriter, r *http.Request, pt storage.Playthrough, c *content.Campaign, buy *storage.MarketBuy, change hangarChange) (warchest, sp int, ok bool) {
 	var history string
-	warchest, err := s.store.EditHangarGuarded(r.Context(), pt.ID, c.Key, hangarGuard(c, ""), func(force map[string]any) (int, error) {
+	edit := s.store.EditHangarGuarded
+	if buy != nil {
+		edit = func(ctx context.Context, playthroughID, campaign string, guard storage.BattleGuard, e storage.HangarEdit) (int, error) {
+			return s.store.EditHangarMarket(ctx, playthroughID, campaign, guard, *buy, e)
+		}
+	}
+	warchest, err := edit(r.Context(), pt.ID, c.Key, hangarGuard(c, ""), func(force map[string]any) (int, error) {
 		if err := mekbay.UpgradeHangar(force); err != nil {
 			return 0, err
 		}
@@ -254,6 +266,8 @@ func (s *Server) changeHangar(w http.ResponseWriter, r *http.Request, pt storage
 		http.Error(w, battleRefusal(c, battle), http.StatusConflict)
 	case errors.Is(err, storage.ErrInDebt):
 		http.Error(w, inDebtMessage, http.StatusConflict)
+	case errors.Is(err, storage.ErrSold):
+		http.Error(w, "The command has already bought that 'Mech this month.", http.StatusConflict)
 	case errors.Is(err, storage.ErrInsufficientFunds):
 		http.Error(w, fmt.Sprintf("Not enough in the warchest: that costs %d SP and you have %d.", -sp, warchest), http.StatusConflict)
 	case errors.Is(err, storage.ErrNoHangar):

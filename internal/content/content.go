@@ -180,6 +180,9 @@ type Campaign struct {
 	SeaFoxPorts []StartSystem
 	// HotSpotList are the books' hot spots (HotSpots.md), whose contracts a command picks from; see hotspotcontracts.go.
 	HotSpotList []HotSpot
+	// MarketTables and Markets are the books' purchase tables and where each is rolled each month (Markets.md; markets.go).
+	MarketTables map[string]MarketTable
+	Markets      []Market
 	// RegionBanners are each region's 3:1 banner (Intro.md region_banners, files in images/), shown on a command's pages while it is in that region.
 	RegionBanners map[string]string
 	// RecruitPilotSP is the SP a pilot recruited after the start has to allocate (Intro.md recruit_pilot_sp; the starting pilots' starting_pilot_sp when not
@@ -660,6 +663,7 @@ func (l Library) load(name string) (*Campaign, bool) {
 	c.loadKeywords(dir)
 	c.loadNames(dir)
 	c.loadHotSpots(dir)
+	c.loadMarkets(dir)
 	c.checkGrants()
 	c.checkPromotions()
 	c.checkScenarios()

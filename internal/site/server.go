@@ -427,7 +427,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name
 					for _, v := range p.Pilots {
 						p.Memorial = p.Memorial || v.Fallen
 					}
-					if name == "campaign" && p.Campaign.HotSpots() {
+					if (name == "campaign" || name == "manage") && p.Campaign.HotSpots() { // its contracts, and its market's state
 						if st, err := s.store.HotSpots(r.Context(), id, p.Campaign.Key); err != nil {
 							log.Printf("load the contracts: %v", err)
 						} else {

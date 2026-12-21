@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 )
 
@@ -71,6 +72,38 @@ func (s *Store) EditHangar(ctx context.Context, playthroughID, campaign string, 
 // ErrInsufficientFunds with the warchest as it is, and any charge while the run owes Warchest Debt ErrInDebt; an error from edit changes nothing and is returned as it is. sql.ErrNoRows if the campaign isn't started,
 // ErrNoHangar if it has no hangar.
 func (s *Store) EditHangarGuarded(ctx context.Context, playthroughID, campaign string, guard BattleGuard, edit HangarEdit) (warchest int, err error) {
+	return s.editHangar(ctx, playthroughID, campaign, guard, nil, edit)
+}
+
+// MarketBuy is a purchase from a Hot Spots command's monthly market: the month, the place it is rolled at (a market is the place's in the month) and the
+// offers bought (their places in the month's list).
+type MarketBuy struct {
+	Month  int
+	Place  string
+	Offers []int
+}
+
+// MarketState is what a command has bought from its market (campaign_runs.market, JSON; ” for nothing): the offers of a month at a place.
+type MarketState struct {
+	Month  int    `json:"month"`
+	Place  string `json:"place"`
+	Bought []int  `json:"bought"`
+}
+
+// Has reports whether an offer of a month's market at a place was bought.
+func (m MarketState) Has(month int, place string, offer int) bool {
+	return m.Month == month && m.Place == place && slices.Contains(m.Bought, offer)
+}
+
+// ErrSold is a purchase from the market refused because an offer was bought already (each is for sale once).
+var ErrSold = errors.New("already bought")
+
+// EditHangarMarket is EditHangarGuarded for a purchase from the monthly market: in the same transaction it refuses offers already bought and records them.
+func (s *Store) EditHangarMarket(ctx context.Context, playthroughID, campaign string, guard BattleGuard, buy MarketBuy, edit HangarEdit) (warchest int, err error) {
+	return s.editHangar(ctx, playthroughID, campaign, guard, &buy, edit)
+}
+
+func (s *Store) editHangar(ctx context.Context, playthroughID, campaign string, guard BattleGuard, buy *MarketBuy, edit HangarEdit) (warchest int, err error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
@@ -100,6 +133,26 @@ func (s *Store) EditHangarGuarded(ctx context.Context, playthroughID, campaign s
 	}
 	if warchest+sp < 0 {
 		return warchest, ErrInsufficientFunds
+	}
+	if buy != nil {
+		var raw string
+		if err := tx.QueryRowContext(ctx, s.q(`SELECT market FROM campaign_runs WHERE playthrough_id = ? AND campaign = ?`), playthroughID, campaign).Scan(&raw); err != nil {
+			return warchest, err
+		}
+		m := parseMarket(raw)
+		if m.Month != buy.Month || m.Place != buy.Place {
+			m = MarketState{Month: buy.Month, Place: buy.Place}
+		}
+		for _, o := range buy.Offers {
+			if slices.Contains(m.Bought, o) {
+				return warchest, ErrSold
+			}
+			m.Bought = append(m.Bought, o)
+		}
+		b, _ := json.Marshal(m)
+		if _, err := tx.ExecContext(ctx, s.q(`UPDATE campaign_runs SET market = ? WHERE playthrough_id = ? AND campaign = ?`), string(b), playthroughID, campaign); err != nil {
+			return warchest, err
+		}
 	}
 	if err := s.saveHangar(ctx, tx, playthroughID, campaign, hangar, sp); err != nil {
 		return warchest, err
@@ -168,4 +221,12 @@ func (s *Store) saveHangar(ctx context.Context, tx *sql.Tx, playthroughID, campa
 	}
 	_, err = tx.ExecContext(ctx, s.q(`UPDATE campaign_runs SET hangar = ?, warchest = warchest + ? WHERE playthrough_id = ? AND campaign = ?`), string(b), sp, playthroughID, campaign)
 	return err
+}
+
+func parseMarket(raw string) MarketState {
+	var m MarketState
+	if raw != "" {
+		_ = json.Unmarshal([]byte(raw), &m)
+	}
+	return m
 }

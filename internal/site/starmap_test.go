@@ -81,8 +81,9 @@ func TestHotSpotsStarMapLink(t *testing.T) {
 		t.Fatalf("start: %d", r.StatusCode)
 	}
 	b, _ := io.ReadAll(get(t, srv, "/classic/hotspots/1/", cookie).Body)
-	if !strings.Contains(string(b), `id="starmap-link" href="/starmap/?era=3151&amp;sys=Tybalt"`) {
-		t.Error("the command's page should link the star map at 3151, at its hiring hall")
+	// The inline map's system card opens the star map (data-full); its head's button is the market's.
+	if !strings.Contains(string(b), `data-full="/starmap/?era=3151&amp;sys=Tybalt"`) || !strings.Contains(string(b), `id="market-open" data-market-open>View market</button>`) {
+		t.Error("the command's page should link the star map at 3151, at its hiring hall, and open its market")
 	}
 }
 
@@ -141,7 +142,7 @@ func TestHotSpotsStartSystem(t *testing.T) {
 	}
 	page := body(t, srv, "/classic/hotspots/1/", cookie)
 	// The map's heading says where it is, not the overview's standing too.
-	if strings.Contains(page, `id="overview-system"`) || !strings.Contains(page, `id="starmap-link" href="/starmap/?era=3151&amp;sys=Matahari"`) {
+	if strings.Contains(page, `id="overview-system"`) || !strings.Contains(page, `data-full="/starmap/?era=3151&amp;sys=Matahari"`) {
 		t.Error("the command's page says where it is once, and opens the star map there")
 	}
 	// Between the force and the contract, a star map centred on it.

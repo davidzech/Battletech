@@ -105,7 +105,8 @@
 <div class="hangar-units-summary" id="hangar-units-summary"></div>
 <p class="muted">{{.Run.ForceLabel}}&rsquo;s hangar holds your mechs, and scenarios deploy from it.</p>
 <div class="mech-list" id="hangar-units-list"><p class="muted">Reading your hangar&hellip;</p></div>
-<p class="recruit" id="campaign-run" data-campaign="{{.Campaign.Key}}"><button type="button" class="button" id="purchase-open">Purchase New Units</button></p>
+<p class="recruit" id="campaign-run" data-campaign="{{.Campaign.Key}}">{{if .MarketJSON}}<button type="button" class="button" id="market-open" data-market-open>Purchase New Units</button>{{else}}<button type="button" class="button" id="purchase-open">Purchase New Units</button>{{end}}</p>
+{{with .MarketJSON}}<div id="market-data" hidden data-market="{{.}}" data-campaign="{{$.Campaign.Key}}" data-warchest="{{$.Run.Warchest}}" data-debt="{{if $.Run.InDebt}}1{{end}}"></div>{{end}}
 </section>
 
 </fieldset>
@@ -255,6 +256,8 @@
 <script src="/static/hangarlist.js" defer></script>
 <script src="/static/unitsearch.js" defer></script>
 <script src="/static/purchase.js" defer></script>
+{{if .MarketJSON}}<script src="/static/market.js" defer></script>
+{{end}}
 <script src="/static/portraitpicker.js" defer></script>
 <script src="/static/allocator.js" defer></script>
 <script src="/static/pilotnames.js" data-names="{{.Campaign.NamesJSON}}" defer></script>

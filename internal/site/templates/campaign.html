@@ -21,7 +21,7 @@
 {{if not .Campaign.HotSpots}}{{template "keywords" .}}{{end}}
 <p class="downloads"><a class="button" href="{{.Campaign.Base}}manage/">Manage force</a>{{if and .Campaign.HotSpots (not .InlineStarMap)}} <a class="button button-outline" id="starmap-link" href="{{.StarMapURL}}">Star map</a>{{end}}</p>
 </section>
-{{with .InlineStarMap}}<section class="starmap-block" aria-labelledby="starmap-inline-title"><div class="starmap-block-head"><h2 id="starmap-inline-title">{{if .ToLabel}}En route to {{.ToLabel}}{{else}}Location: {{.HereLabel}}{{end}}</h2><a class="button button-outline" id="starmap-link" href="{{.Full}}">Open star map</a></div>
+{{with .InlineStarMap}}<section class="starmap-block" aria-labelledby="starmap-inline-title"><div class="starmap-block-head"><h2 id="starmap-inline-title">{{if .ToLabel}}En route to {{.ToLabel}}{{else}}Location: {{.HereLabel}}{{end}}</h2>{{if $.MarketJSON}}<button type="button" class="button button-outline" id="market-open" data-market-open>View market</button>{{else}}<a class="button button-outline" id="starmap-link" href="{{.Full}}">Open star map</a>{{end}}</div>
 <div class="starmap starmap-inline" id="starmap" data-inline="1" data-src="{{.DataURL}}" data-era="{{.Era}}" data-here="{{.Here}}" data-force="{{.Force}}" data-full="{{.Full}}" data-emblems="{{.Emblems}}"{{with .To}} data-to="{{.}}"{{end}}>
   <canvas id="starmap-canvas" role="img" aria-label="{{.Force}} at {{.HereLabel}} on the star map{{with .ToLabel}}, en route to {{.}}{{end}}"></canvas>
   <div class="target-frame" aria-hidden="true"></div>
@@ -40,9 +40,11 @@
 <script src="/static/starmap.js" defer></script>
 {{end}}{{with .ContractsJSON}}<section class="contracts" id="hotspots-contract" aria-labelledby="contract-title" data-campaign="{{$.Campaign.Key}}" data-contracts="{{.}}"><h2 id="contract-title">Contract</h2><p class="muted">Loading the contract&hellip;</p></section>
 <script src="/static/contracts.js" defer></script>
-{{end}}<script src="/static/mechrow.js" defer></script>
+{{end}}{{with .MarketJSON}}<div id="market-data" hidden data-market="{{.}}" data-campaign="{{$.Campaign.Key}}" data-warchest="{{$.Run.Warchest}}" data-debt="{{if $.Run.InDebt}}1{{end}}"></div>{{end}}<script src="/static/mechrow.js" defer></script>
 <script src="/static/unitcard.js" defer></script>
 <script src="/static/forcesummary.js" defer></script>
+{{if .MarketJSON}}<script src="/static/market.js" defer></script>
+{{end}}
 <script src="/static/force.js" defer></script>
 <script src="/static/abilitycard.js" defer></script>
 <script src="/static/pilotcard.js" defer></script>

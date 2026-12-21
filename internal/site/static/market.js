@@ -1,0 +1,92 @@
+// A Hot Spots command's market this month (market.go): the 'Mechs for sale where it is, each bought once at its base BV. Opened by any button with
+// data-market-open (the force page's View market, beside its star map; Manage's Purchase New Units), on a page whose #market-data holds the market's JSON and
+// data-campaign, data-warchest and data-debt. Buying one asks first, then posts its offer to /api/hangar/purchase and reloads the page. Names go in as text.
+(function () {
+  var host = document.getElementById('market-data');
+  if (!host || typeof MechRow === 'undefined' || typeof Confirm === 'undefined') return;
+  var data;
+  try { data = JSON.parse(host.dataset.market); } catch (e) { return; }
+  var el = Dom.el, commas = Dom.commas;
+  var warchest = parseInt(host.dataset.warchest, 10) || 0;
+  var inDebt = host.dataset.debt === '1';
+
+  function rollText() {
+    if (!data.rolls || !data.rolls.length) return data.offers.length === 1 ? 'One ’Mech for sale each month.' : data.offers.length + ' ’Mechs for sale each month.';
+    var steps = data.rolls.map(function (t, i) { return t + '+ ' + ['one', 'two', 'three', 'four'][i]; }).join(', ');
+    return 'Rolled ' + data.roll + ' on 2D6 (' + steps + ').';
+  }
+
+  function buy(o) {
+    var name = o.unit.name + (o.unit.model ? ' ' + o.unit.model : '');
+    Confirm.ask({
+      title: 'Buy the ' + name + '?',
+      message: 'It joins the hangar undamaged, with full ammunition.',
+      items: [{ label: 'Price', value: '−' + commas(o.unit.bv) + ' SP' }, { label: 'Warchest', value: commas(warchest) + ' → ' + commas(warchest - o.unit.bv) + ' SP' }],
+      confirmLabel: 'Buy', busyLabel: 'Buying',
+      action: function () {
+        return fetch('/api/hangar/purchase', {
+          method: 'POST', credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: 'campaign=' + encodeURIComponent(host.dataset.campaign) + '&offer=' + o.offer
+        }).then(function (res) {
+          if (res.ok) { window.location.reload(); return ''; }
+          return res.text().then(function (t) { return t.trim() || 'Could not buy it.'; });
+        });
+      }
+    });
+  }
+
+  function open() {
+    var dlg = el('dialog', 'wizard market-dialog');
+    dlg.setAttribute('aria-labelledby', 'market-title');
+    var f = el('form');
+    f.method = 'dialog';
+    var head = el('header', 'market-head');
+    var title = el('h2', null, 'Market');
+    title.id = 'market-title';
+    head.appendChild(title);
+    head.appendChild(el('span', 'market-month', data.month));
+    f.appendChild(head);
+    var body = el('div', 'market-body');
+    if (data.place) {
+      var where = el('p', 'market-where');
+      where.appendChild(el('b', null, data.place));
+      where.appendChild(document.createTextNode(' · ' + data.table));
+      body.appendChild(where);
+      body.appendChild(el('p', 'muted market-roll', rollText() + ' ' + data.source + '.'));
+    }
+    if (data.none) body.appendChild(el('p', 'form-note market-none', data.none));
+    if (inDebt && data.offers.length) body.appendChild(el('p', 'form-note', 'The command is in Warchest Debt: it can’t buy until the debt is paid.'));
+    var list = el('div', 'mech-list market-list');
+    list.id = 'market-list';
+    data.offers.forEach(function (o) {
+      var row = MechRow.withoutPilot(o.unit);
+      var short = o.unit.bv > warchest;
+      if (o.bought) row.badge = 'Bought';
+      else row.actions = [{ label: 'Buy', title: inDebt ? 'Not while in Warchest Debt' : short ? 'The warchest can’t cover it' : 'Buy for ' + commas(o.unit.bv) + ' SP',
+        disabled: inDebt || short, onClick: function () { buy(o); } }];
+      var built = MechRow.build(row);
+      built.dataset.offer = o.offer;
+      if (o.bought) built.classList.add('market-bought');
+      list.appendChild(built);
+    });
+    body.appendChild(list);
+    body.appendChild(el('p', 'muted market-warchest', 'Warchest ' + commas(warchest) + ' SP. What is for sale changes each month, and where the command is.'));
+    f.appendChild(body);
+    var acts = el('div', 'wizard-actions');
+    var close = el('button', 'button', 'Close');
+    close.type = 'button';
+    close.addEventListener('click', function () { dlg.close(); });
+    acts.appendChild(close);
+    f.appendChild(acts);
+    dlg.appendChild(f);
+    dlg.addEventListener('close', function () { dlg.remove(); });
+    document.body.appendChild(dlg);
+    dlg.showModal();
+    dlg.focus();
+  }
+
+  document.querySelectorAll('[data-market-open]').forEach(function (b) {
+    b.addEventListener('click', function (e) { e.preventDefault(); open(); });
+  });
+})();

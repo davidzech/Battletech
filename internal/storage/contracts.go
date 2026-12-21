@@ -58,6 +58,7 @@ type HotSpotsState struct {
 	PaidMonth int
 	Trip      *Trip                  // the command's journey between contracts, nil when it isn't travelling
 	Hall      hotspots.HallAllowance // its reduced maintenance at the hiring halls
+	Market    MarketState            // what it bought from its monthly market
 }
 
 // Trip is a Hot Spots command's journey between contracts (campaign_runs.trip, JSON; ” for none): the trip back to a hiring hall a random contract
@@ -151,11 +152,12 @@ type queryer interface {
 
 func (s *Store) hotSpotsState(ctx context.Context, q queryer, playthroughID, campaign string) (HotSpotsState, error) {
 	var st HotSpotsState
-	var trip string
-	if err := q.QueryRowContext(ctx, s.q(`SELECT paid_month, trip, hall_used, hall_standard FROM campaign_runs WHERE playthrough_id = ? AND campaign = ?`), playthroughID, campaign).
-		Scan(&st.PaidMonth, &trip, &st.Hall.Used, &st.Hall.Standard); err != nil {
+	var trip, market string
+	if err := q.QueryRowContext(ctx, s.q(`SELECT paid_month, trip, hall_used, hall_standard, market FROM campaign_runs WHERE playthrough_id = ? AND campaign = ?`), playthroughID, campaign).
+		Scan(&st.PaidMonth, &trip, &st.Hall.Used, &st.Hall.Standard, &market); err != nil {
 		return st, err
 	}
+	st.Market = parseMarket(market)
 	st.Trip = parseTrip(trip)
 	rows, err := q.QueryContext(ctx, s.q(`SELECT `+contractColumns+` FROM hotspots_contracts WHERE playthrough_id = ? AND campaign = ? ORDER BY seq DESC`), playthroughID, campaign)
 	if err != nil {

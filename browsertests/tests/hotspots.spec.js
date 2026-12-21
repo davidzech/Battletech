@@ -427,3 +427,38 @@ test('travels between contracts', async ({ page }) => {
   await expect(page.locator('#starmap-inline-title')).toHaveText('Location: Almotacen (Stonarboi)');
   await expect(page.locator('h1')).toContainText('Hinterlands'); // now in the other region
 });
+
+// A Hot Spots command buys from its market: View market beside its star map (and Manage's Purchase New Units) lists what is for sale where it is this month;
+// buying one asks first, and it is then marked Bought.
+test('buys from the month\'s market', async ({ page }) => {
+  await newAccount(page, 'Arthur');
+  const start = await page.request.post('/api/campaign/start', { form: {
+    campaign: 'hotspots', force_name: 'Henshin Tigers', command: 'veteran', region: 'Draconis Reach', system: 'Tybalt', faction: 'Mercenary', unit: 'BMKoshi_E', players: '1',
+    pilot0_name: 'Aiko', pilot0_gunnery: '1000', pilot1_name: 'Damon', pilot1_gunnery: '1000', pilot2_name: 'Kenji', pilot2_gunnery: '1000', pilot3_name: 'Mira', pilot3_gunnery: '1000',
+  } });
+  expect(start.ok()).toBeTruthy();
+  await page.goto('/classic/hotspots/1/');
+  await expect(page.locator('#starmap-link')).toHaveCount(0); // View market takes Open star map's place
+  await page.locator('#market-open').click();
+  const dlg = page.locator('dialog.market-dialog');
+  await expect(dlg.locator('#market-title')).toHaveText('Market');
+  await expect(dlg.locator('.market-month')).toHaveText('April 3151');
+  await expect(dlg.locator('.market-where')).toHaveText('Tybalt hiring hall · Clan Sea Fox Purchase Options');
+  await expect(dlg.locator('.market-roll')).toContainText(/^Rolled \d+ on 2D6 \(2\+ one, 7\+ two, 10\+ three\)\. Hot Spots: Draconis Reach, p\. 176\.$/);
+  const first = dlg.locator('#market-list .mech-row').first();
+  await expect(first).toBeVisible();
+  await first.getByRole('button', { name: 'Buy' }).click();
+  const confirm = page.locator('dialog.confirm-dialog');
+  await expect(confirm.locator('#confirm-title')).toHaveText(/^Buy the .+\?$/);
+  await confirm.getByRole('button', { name: 'Buy' }).click();
+  await page.waitForLoadState('load');
+  await page.locator('#market-open').click();
+  await expect(page.locator('dialog.market-dialog #market-list .mech-row').first()).toContainText('Bought');
+  await expect(page.locator('dialog.market-dialog #market-list .mech-row').first().getByRole('button', { name: 'Buy' })).toHaveCount(0);
+  await page.locator('dialog.market-dialog').getByRole('button', { name: 'Close' }).click();
+  // Manage's Purchase New Units opens the same market.
+  await page.goto('/classic/hotspots/1/manage/');
+  await page.locator('#market-open').click();
+  await expect(page.locator('dialog.market-dialog .market-where')).toHaveText('Tybalt hiring hall · Clan Sea Fox Purchase Options');
+  await expect(page.locator('#purchase-dialog')).toBeHidden(); // the free search isn't a Hot Spots command's
+});
