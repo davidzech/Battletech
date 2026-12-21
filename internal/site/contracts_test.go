@@ -31,6 +31,7 @@ var testOffers = map[string]map[string]string{
 	"145202A":    {"base_pay": "7", "command": "11", "salvage": "13", "support": "1", "transport": "5"}, // Family Jewels (Pascagoula)
 	"0000015A":   {"base_pay": "0", "command": "11", "salvage": "13", "support": "1", "transport": "5"}, // Act of Piracy
 	"GW-TybaltA": {"base_pay": "0", "command": "11", "salvage": "1", "support": "1", "transport": "5"},  // Duels at Tybalt
+	"35559812":   {"base_pay": "5", "command": "8", "salvage": "3", "support": "15", "transport": "9"},  // Mogyorod Escort (Hinterlands)
 }
 
 // contractForm signs a contract on offer at a Scale, with the terms agreed as offered but for those given.

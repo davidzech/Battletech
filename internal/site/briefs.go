@@ -159,9 +159,16 @@ func piracyEnd(playthroughID string, c *content.Campaign, ct storage.Contract, a
 	row, _ := systemRow(h, ct.Destination)
 	seed := hotspots.Seed(playthroughID, c.Key, ct.Offer, strconv.Itoa(ct.Seq), "piracy")
 	p := hotspots.PiracyPayment(seed, ct.Scale, components, row.Bonus)
+	if h.Brief.NoGoods { // Hinterlands' piracy: the components only
+		p.GoodsRoll, p.Goods = 0, 0
+	}
 	rep := hotspots.PiracyReputation(seed, p.Total(), victory)
 	text = fmt.Sprintf(" Piracy payment: goods rolled %d, %s SP; %d components at %s SP (rolled %d), %s SP.", p.GoodsRoll, format.Commas(p.Goods), components,
 		format.Commas(p.PerComponent), p.ComponentRoll, format.Commas(p.Components))
+	if h.Brief.NoGoods {
+		text = fmt.Sprintf(" Piracy payment: %d components at %s SP (rolled %d), %s SP.", components, format.Commas(p.PerComponent), p.ComponentRoll,
+			format.Commas(p.Components))
+	}
 	if rep.Loss > 0 {
 		text += fmt.Sprintf(" Word got out (rolled %d against %d+): Reputation −%d.", rep.Roll, rep.Target, rep.Loss)
 	} else {

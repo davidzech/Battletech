@@ -46,6 +46,8 @@ type Brief struct {
 	// VII's Easter Ice Fights, 0.5).
 	MaxReputation int     `yaml:"max_reputation"`
 	DuelBonus     float64 `yaml:"duel_bonus"`
+	// NoGoods is a piracy paid for its components only, with no Piracy Goods roll (Hinterlands').
+	NoGoods bool `yaml:"no_goods"`
 }
 
 // BriefTrack is one of a brief's tracks, or one alternative of it.
@@ -63,12 +65,16 @@ type BriefTrack struct {
 	// Carry says no repairs or rearming since the track before it: its damage and ammunition carry over (Pascagoula).
 	Carry bool   `yaml:"carry"`
 	Note  string `yaml:"note"` // a short note in our words: what is different about it
+	// Rolls are the faces of a 1D6 that choose this alternative (Alyina's Raid Table): the die is rolled once per track number, seeded by the contract.
+	Rolls []int `yaml:"rolls"`
 	when  *Expr
 }
 
 // BriefRoll is a brief's tracks rolled: in each of its months, per_month rolls of 1D6 on its rows; with unique a row rolled again gives no track. A row's
 // counts is how many tracks it counts as (Lucerne's Pursuit and Assault, 2); max ends the tracks at that many, and last is the track that is always the
-// last of max (Lucerne's sixth, Bio-Gen Raid).
+// last of max (Lucerne's sixth, Bio-Gen Raid). first is the first track, never rolled (Toland's Objective Raid). mods add to each roll by the tracks
+// fought before it (Toland, Wotan: +1 or -1 by who won the last); with them the rows are 8, for results 0 to 7, and a track is known only once the
+// tracks before it are fought.
 type BriefRoll struct {
 	Months   []int          `yaml:"months"`
 	PerMonth int            `yaml:"per_month"`
@@ -76,6 +82,15 @@ type BriefRoll struct {
 	Rows     []BriefRollRow `yaml:"rows"`
 	Max      int            `yaml:"max"`
 	Last     *BriefRollRow  `yaml:"last"`
+	First    *BriefRollRow  `yaml:"first"`
+	Mods     []BriefMod     `yaml:"mods"`
+}
+
+// BriefMod is a modifier to a rolled track's die: add when the condition holds over the tracks fought before it.
+type BriefMod struct {
+	When string `yaml:"when"`
+	Add  int    `yaml:"add"`
+	when *Expr
 }
 
 // BriefRollRow is one row of a brief's track table: its track, who attacks, and how many tracks it counts as (1 when 0); a row with no track is no track.
@@ -104,7 +119,10 @@ type BriefVictory struct {
 	Tie    string            `yaml:"tie"`
 	Sides  map[string]string `yaml:"sides"`
 	Note   string            `yaml:"note"`
-	sides  map[string]*Expr
+	// Bonus is SP the victor is paid at End contract, an expression over the tracks (Toland: 100 SP per component beyond 8; Mogyorod: 300 SP for all three).
+	Bonus string `yaml:"bonus"`
+	sides map[string]*Expr
+	bonus *Expr
 }
 
 // BriefCounter is a count the players keep over the contract, entered when each track is completed (from track `from` on; every track when 0): its
@@ -257,6 +275,11 @@ func (b *Brief) check(sides []string) []string {
 			bad = append(bad, what+": needs n, month and track")
 		}
 		side(t.Attacker, what)
+		for _, f := range t.Rolls {
+			if f < 1 || f > 6 {
+				bad = append(bad, what+": rolls are faces of a 1D6")
+			}
+		}
 		if t.When != "" {
 			e, err := CompileCondition(t.When, env)
 			if err != nil {
@@ -266,8 +289,22 @@ func (b *Brief) check(sides []string) []string {
 		}
 	}
 	if r := b.Roll; r != nil {
-		if len(b.Tracks) > 0 || len(r.Rows) != 6 || len(r.Months) == 0 || r.PerMonth < 1 {
-			bad = append(bad, "brief roll: needs 6 rows, months and per_month, and no tracks")
+		rows := 6
+		if len(r.Mods) > 0 {
+			rows = 8
+		}
+		if len(b.Tracks) > 0 || len(r.Rows) != rows || len(r.Months) == 0 || r.PerMonth < 1 {
+			bad = append(bad, fmt.Sprintf("brief roll: needs %d rows, months and per_month, and no tracks", rows))
+		}
+		for i := range r.Mods {
+			e, err := CompileCondition(r.Mods[i].When, env)
+			if err != nil {
+				bad = append(bad, fmt.Sprintf("brief roll mod %d: %v", i+1, err))
+			}
+			r.Mods[i].when = e
+		}
+		if r.First != nil {
+			side(r.First.Attacker, "brief roll first")
 		}
 		for i, row := range r.Rows {
 			if row.Track != "" {
@@ -287,10 +324,12 @@ func (b *Brief) check(sides []string) []string {
 		}
 	case "expr":
 		v.sides = map[string]*Expr{}
-		for _, s := range sides {
+		for _, s := range []string{"A", "B"} { // the other side's too: a hot spot of one contract still says when the OpFor wins
 			src, ok := v.Sides[s]
 			if !ok {
-				bad = append(bad, "brief victory: no condition for side "+s)
+				if slices.Contains(sides, s) {
+					bad = append(bad, "brief victory: no condition for side "+s)
+				}
 				continue
 			}
 			e, err := CompileCondition(src, env)
@@ -301,6 +340,13 @@ func (b *Brief) check(sides []string) []string {
 		}
 	default:
 		bad = append(bad, fmt.Sprintf("brief victory rule %q is not any, all, most, final, wins or expr", v.Rule))
+	}
+	if v.Bonus != "" {
+		e, err := CompileAmount(v.Bonus, env)
+		if err != nil {
+			bad = append(bad, fmt.Sprintf("brief victory bonus: %v", err))
+		}
+		v.bonus = e
 	}
 	if v.Tie != "" && v.Tie != "both" {
 		bad = append(bad, "brief victory tie is only both")
@@ -390,8 +436,12 @@ func role(attacker, side string, results []BriefResult) string {
 func (b *Brief) Schedule(side string, results []BriefResult, scale int, seed uint64) []Scheduled {
 	var out []Scheduled
 	if b.Roll != nil {
-		for i, row := range b.rolled(seed) {
+		rows, pending := b.rolled(seed, results, scale)
+		for i, row := range rows {
 			out = append(out, Scheduled{N: i + 1, Month: row.month, Track: row.Track, Role: role(row.Attacker, side, results), Note: row.Note})
+		}
+		for _, m := range pending {
+			out = append(out, Scheduled{Month: m, Pending: true})
 		}
 	} else {
 		ns := []int{}
@@ -415,11 +465,15 @@ func (b *Brief) Schedule(side string, results []BriefResult, scale int, seed uin
 					decided = false
 				}
 			}
-			if !decided && (len(alts) > 1 || alts[0].when != nil || strings.Contains(alts[0].Attacker, ":")) {
+			if !decided && (len(alts) > 1 && alts[0].Rolls == nil || alts[0].when != nil || strings.Contains(alts[0].Attacker, ":")) {
 				out = append(out, Scheduled{N: n, Month: alts[0].Month, Pending: true, Optional: alts[0].Optional})
 				continue
 			}
+			face := trackDie(seed, n)
 			for _, t := range alts {
+				if len(t.Rolls) > 0 && !slices.Contains(t.Rolls, face) {
+					continue
+				}
 				if t.when != nil {
 					if ok, _ := t.when.Holds(vars); !ok {
 						continue
@@ -450,34 +504,64 @@ type rolledRow struct {
 	month int
 }
 
-// rolled is a rolled brief's tracks for a seed.
-func (b *Brief) rolled(seed uint64) []rolledRow {
+// trackDie is the 1D6 that chooses among a fixed track's rolled alternatives, the same for the contract every time.
+func trackDie(seed uint64, n int) int {
+	return rand.New(rand.NewPCG(seed^uint64(n)*0x9e3779b97f4a7c15, seed)).IntN(6) + 1
+}
+
+// rolled is a rolled brief's tracks for a seed, after the tracks fought; with mods, the tracks after the next one to fight can't be known yet: pending are
+// the months of those still to come (one each).
+func (b *Brief) rolled(seed uint64, results []BriefResult, scale int) (out []rolledRow, pending []int) {
 	r := b.Roll
 	d := rand.New(rand.NewPCG(seed, seed^0x9b05688c2b3e6c1f))
-	var out []rolledRow
 	used := map[int]bool{}
 	count := 0
+	first := r.First
 	for _, m := range r.Months {
 		for range r.PerMonth {
-			i := d.IntN(6)
+			if r.Max > 0 && count >= r.Max {
+				return out, pending
+			}
+			if first != nil {
+				out = append(out, rolledRow{*first, m})
+				count++
+				first = nil
+				continue
+			}
+			die := d.IntN(6) + 1
+			i := die - 1
+			if len(r.Mods) > 0 {
+				if len(out) > len(results) { // the tracks before it aren't all fought
+					pending = append(pending, m)
+					count++
+					continue
+				}
+				vars := b.vars(results[:len(out)], scale)
+				for _, mod := range r.Mods {
+					if ok, _ := mod.when.Holds(vars); ok {
+						die += mod.Add
+					}
+				}
+				i = min(max(die, 0), 7)
+			}
 			if r.Unique && used[i] {
 				continue
 			}
 			used[i] = true
 			row := r.Rows[i]
-			if row.Track == "" || (r.Max > 0 && count >= r.Max) {
+			if row.Track == "" {
 				continue
 			}
 			if r.Last != nil && r.Max > 0 && (count+1 == r.Max || count+max(row.Counts, 1) > r.Max) { // the track that is always the last
 				row = *r.Last
 				out = append(out, rolledRow{row, m})
-				return out
+				return out, pending
 			}
 			count += max(row.Counts, 1)
 			out = append(out, rolledRow{row, m})
 		}
 	}
-	return out
+	return out, pending
 }
 
 // endedEarly reports whether a side has won already in a way that stops the tracks: a streak, or wins that end it.
@@ -548,6 +632,18 @@ func (b *Brief) Victorious(side string, results []BriefResult, scale int) bool {
 		}
 	}
 	return false
+}
+
+// VictoryBonus is the SP the brief pays the victor at End contract, after the tracks fought (0 when it pays none).
+func (b *Brief) VictoryBonus(results []BriefResult, scale int) int {
+	if b.Victory.bonus == nil {
+		return 0
+	}
+	n, err := b.Victory.bonus.Number(b.vars(results, scale))
+	if err != nil {
+		return 0
+	}
+	return max(roundInt(n), 0)
 }
 
 // Allies are the units a side brings to track n (counted from 1) besides its own, after the tracks fought before it, at a track Scale; provided reports

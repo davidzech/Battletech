@@ -34,8 +34,13 @@ type HotSpot struct {
 	Repeat bool `yaml:"repeat" json:"repeat,omitempty"`
 }
 
-// Letter is a contract's side letter in its hot spot's brief: the letter its id ends in.
-func (c HotSpotContract) Letter() string { return c.ID[len(c.ID)-1:] }
+// Letter is a contract's side letter in its hot spot's brief: its brief_side, else the letter its id ends in.
+func (c HotSpotContract) Letter() string {
+	if c.BriefSide != "" {
+		return c.BriefSide
+	}
+	return c.ID[len(c.ID)-1:]
+}
 
 // HotSpotComplications is a hot spot's complications roll: its dice and the modifiers its Command rights add, or none at all, and a short note of who rolls
 // when that isn't each player (our words, never the book's).
@@ -93,6 +98,8 @@ type HotSpotContract struct {
 	MinBV    int            `yaml:"min_bv" json:"minBV,omitempty"` // the BV of units the command must start it with
 	// CombatPay multiplies its combat pay (Sun Prairie's Raid, 2); 0 is 1.
 	CombatPay float64 `yaml:"combat_pay" json:"combatPay,omitempty"`
+	// BriefSide is its side in the brief (A or B) when its id doesn't end in that letter (Hinterlands' Toland, Mogyorod, Wotan).
+	BriefSide string `yaml:"brief_side" json:"-"`
 }
 
 // Limits are the contract's nonnegotiable terms and floors.
@@ -190,7 +197,7 @@ func (c *Campaign) loadHotSpots(dir string) {
 			var sides []string
 			for _, ct := range h.Contracts {
 				if s := ct.Letter(); s != "A" && s != "B" {
-					bad("contract %s: a hot spot with a brief names its sides by ids ending in A or B", ct.ID)
+					bad("contract %s: a hot spot with a brief names its sides by ids ending in A or B, or brief_side", ct.ID)
 					ok = false
 				} else {
 					sides = append(sides, s)

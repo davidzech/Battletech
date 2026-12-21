@@ -130,7 +130,7 @@ func TestHotSpotsTrack(t *testing.T) {
 	grizzly := rep.OpFor[0].Value
 
 	before := warchest()
-	form := url.Values{"track": {"track-1-1"}, "result": {hotspots.TrackSuccessful}, "bonus": {"50"}}
+	form := url.Values{"track": {"track-1-1"}, "result": {hotspots.TrackSuccessful}, "bonus": {"50"}, "counter_components": {"4"}} // Toland's brief counts them
 	if code, msg := send("/api/hotspots/track/complete", form); code != http.StatusBadRequest || !strings.Contains(msg, "MVP") {
 		t.Errorf("no MVP: %d %q", code, msg)
 	}

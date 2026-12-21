@@ -103,6 +103,7 @@ markets:
   - {hot_spot: game_world_tybalt, table: sea_fox, rolls: [2, 7, 10]} # the Tybalt hiring hall's
   # The Hinterlands' hot spots.
   - {hot_spot: esteros, table: esteros, rolls: [6, 10]}
+  - {contract: "H0000015A", table: sea_fox_rat, rolls: [7, 11]} # Act of Piracy, the pirates
   - {hot_spot: evciler, table: sea_fox_rat, rolls: [7, 11]}
   - {hot_spot: krievci, table: lyran, count: 1}
   - {hot_spot: mississauga, table: mississauga, rolls: [7, 11]}

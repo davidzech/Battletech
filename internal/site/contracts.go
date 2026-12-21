@@ -577,6 +577,11 @@ func (s *Server) endContract(w http.ResponseWriter, r *http.Request) {
 				special = fmt.Sprintf(" The tournament trophy: %s SP.", format.Commas(trophy)) + settle(e, e.Month, 0, trophy)
 			}
 		}
+		if h, side, ok := contractBrief(c, ended); ok && outcome == storage.ContractVictory {
+			if bonus := h.Brief.VictoryBonus(briefResults(side, ended, state.Tracks), ended.Scale); bonus > 0 {
+				special += fmt.Sprintf(" The brief's victory bonus: %s SP.", format.Commas(bonus)) + settle(e, e.Month, 0, bonus)
+			}
+		}
 		specialSP = e.Warchest - warchestWas
 		return nil
 	})

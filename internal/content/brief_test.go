@@ -48,10 +48,10 @@ func tracksOf(s []Scheduled) string {
 	return strings.Join(parts, ", ")
 }
 
-// Every Draconis Reach hot spot but Mallory's World has a brief, and each schedules its tracks.
+// Every hot spot of both books but Mallory's World has a brief, and each schedules its tracks.
 func TestBriefsOfDraconisReach(t *testing.T) {
 	c, _ := Library{Root: "../../campaigns"}.Campaign("hotspots")
-	for _, h := range c.HotSpotsIn("Draconis Reach") {
+	for _, h := range append(c.HotSpotsIn("Draconis Reach"), c.HotSpotsIn("Hinterlands")...) {
 		if h.Brief == nil {
 			t.Errorf("%s has no brief", h.Name)
 			continue
@@ -186,5 +186,102 @@ func TestBriefAltaVistaAndPascagoula(t *testing.T) {
 	}
 	if pg.Victorious("A", res(nil, "A", "B"), 1) || !pg.Victorious("A", res(nil, "A", "A"), 1) {
 		t.Error("both tracks win")
+	}
+}
+
+// Alyina's first track is the Raid Table's roll, the same every time for a contract; its second follows who completed it.
+func TestBriefAlyina(t *testing.T) {
+	b := hotSpot(t, "alyina").Brief
+	kinds := map[string]bool{}
+	for seed := uint64(1); seed < 40; seed++ {
+		s := b.Schedule("A", nil, 1, seed)
+		if len(s) != 2 || !s[1].Pending || s[0].Month != 3 {
+			t.Fatalf("seed %d: %+v", seed, s)
+		}
+		if again := b.Schedule("A", nil, 1, seed); again[0].Track != s[0].Track {
+			t.Fatal("the raid table's roll changes")
+		}
+		kinds[s[0].Track] = true
+	}
+	if len(kinds) != 3 {
+		t.Errorf("the raid table's rows: %v", kinds)
+	}
+	for _, tc := range []struct{ done, want string }{{"B", "Breakthrough/Defender"}, {"A", "Objective Raid/Defender"}} {
+		s := b.Schedule("A", res([]string{"Strike"}, tc.done), 1, 1)
+		if got := tracksOf(s[1:]); got != tc.want {
+			t.Errorf("after %q completed track 1: %s", tc.done, got)
+		}
+	}
+}
+
+// Benfled: Tamar (B) wins by a Meeting Engagement; after a failed one and a completed Recon, the Meeting Engagement again, Vasilii with it.
+func TestBriefBenfled(t *testing.T) {
+	b := hotSpot(t, "benfled").Brief
+	if got := tracksOf(b.Schedule("B", res([]string{"Meeting Engagement"}, "B"), 1, 1)); got != "Meeting Engagement/Attacker, Pursuit/Defender, ?/, ?/" { // tracks 3 and 4 hang on track 2
+		t.Errorf("after winning track 1: %s", got)
+	}
+	r := res([]string{"Meeting Engagement", "Recon"}, "A", "B")
+	if got := tracksOf(b.Schedule("B", r, 1, 1)); got != "Meeting Engagement/Attacker, Recon/Attacker, Meeting Engagement/Attacker, ?/" {
+		t.Errorf("after a completed Recon: %s", got)
+	}
+	if units, _ := b.Allies("A", 3, r, 1, 1); len(units) != 1 || units[0].Unit != "BMThor_Q" || units[0].Gunnery != 1 {
+		t.Errorf("Vasilii in track 3: %+v", units)
+	}
+	r = append(r, res([]string{"Meeting Engagement"}, "")...)
+	if got := tracksOf(b.Schedule("B", r, 1, 1)); !strings.HasSuffix(got, "Pursuit/Defender") {
+		t.Errorf("after the second Meeting Engagement failed: %s", got)
+	}
+	if b.Victorious("B", r, 1) {
+		t.Error("Tamar won no Meeting Engagement")
+	}
+	if !b.Victorious("A", append(r, res([]string{"Pursuit"}, "A")...), 1) {
+		t.Error("the Hell's Horses completed the Pursuit")
+	}
+}
+
+// Toland: track 1 is an Objective Raid; each later track is rolled with the modifiers of the one before, so it is known only once that one is fought.
+// 8 components win, with 100 SP for each beyond.
+func TestBriefToland(t *testing.T) {
+	b := hotSpot(t, "toland").Brief
+	s := b.Schedule("A", nil, 1, 7)
+	if got := tracksOf(s); got != "Objective Raid/Attacker, ?/, ?/" {
+		t.Fatalf("before any track: %s", got)
+	}
+	r := res([]string{"Objective Raid"}, "A")
+	r[0].Counters = map[string]int{"components": 6}
+	s = b.Schedule("A", r, 1, 7)
+	if len(s) != 3 || s[1].Pending || s[1].Track == "" || !s[2].Pending {
+		t.Fatalf("after track 1: %+v", s)
+	}
+	r2 := append(r, BriefResult{Track: "Breakthrough", Done: map[string]bool{"A": true}, Counters: map[string]int{"components": 3}})
+	if !b.Victorious("A", r2, 1) || b.VictoryBonus(r2, 1) != 100 {
+		t.Errorf("9 components: victory %v, bonus %d", b.Victorious("A", r2, 1), b.VictoryBonus(r2, 1))
+	}
+	if b.Victorious("B", r2, 1) {
+		t.Error("the Hell's Horses win only once the tracks are over")
+	}
+}
+
+// Wotan's rolls move with who won the last track, and two in a row end it.
+func TestBriefWotan(t *testing.T) {
+	b := hotSpot(t, "wotan").Brief
+	for seed := uint64(1); seed < 30; seed++ {
+		if s := b.Schedule("A", nil, 1, seed); len(s) != 4 || s[0].Pending || !s[1].Pending {
+			t.Fatalf("seed %d: %s", seed, tracksOf(s))
+		}
+	}
+	r := res([]string{"Pursuit", "Retreat"}, "A", "A")
+	if s := b.Schedule("A", r, 1, 1); len(s) != 2 || !b.Victorious("A", r, 1) {
+		t.Errorf("two in a row: %s", tracksOf(s))
+	}
+}
+
+// Mogyorod: two tracks win, and all three pay 300 SP more.
+func TestBriefMogyorod(t *testing.T) {
+	b := hotSpot(t, "mogyorod").Brief
+	two := res([]string{"Breakthrough", "Pursuit", "Meeting Engagement"}, "A", "A", "B")
+	three := res([]string{"Breakthrough", "Pursuit", "Meeting Engagement"}, "A", "A", "A")
+	if !b.Victorious("A", two, 1) || b.VictoryBonus(two, 1) != 0 || b.VictoryBonus(three, 1) != 300 {
+		t.Errorf("bonus %d, %d", b.VictoryBonus(two, 1), b.VictoryBonus(three, 1))
 	}
 }

@@ -300,3 +300,25 @@ func TestHotSpotsDuels(t *testing.T) {
 		t.Errorf("the trophy: %d", after.Warchest-run.Warchest)
 	}
 }
+
+// A brief's victory bonus is paid at End contract: Mogyorod's 300 SP for completing all three tracks.
+func TestHotSpotsBriefVictoryBonus(t *testing.T) {
+	const seed = "demonduckhunters42"
+	_, _, _, send, store, _ := briefCommand(t, seed, 3)
+	ctx := context.Background()
+	pt := playthroughID(seed)
+	if _, err := store.DB().ExecContext(ctx, `UPDATE campaign_runs SET location = 'Hinterlands', star_system = 'Mogyorod'`); err != nil {
+		t.Fatal(err)
+	}
+	if code, msg := send("/api/hotspots/contract/sign", contractForm("35559812", "1", nil)); code != http.StatusNoContent {
+		t.Fatalf("sign: %d %q", code, msg)
+	}
+	foughtTracks(t, store, pt, 1, "successful", "successful", "successful")
+	run, _, _ := store.Run(ctx, pt, "hotspots")
+	if code, msg := send("/api/hotspots/contract/end", url.Values{"outcome": {"victory"}}); code != http.StatusNoContent {
+		t.Fatalf("end: %d %q", code, msg)
+	}
+	if after, _, _ := store.Run(ctx, pt, "hotspots"); after.Warchest-run.Warchest != 300 {
+		t.Errorf("the victory bonus: %d", after.Warchest-run.Warchest)
+	}
+}

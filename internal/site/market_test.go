@@ -146,8 +146,12 @@ func TestHotSpotsContractMarkets(t *testing.T) {
 	if code, msg := send("/api/hangar/purchase", url.Values{"offer": {"0"}}); code != http.StatusConflict || !strings.Contains(msg, "as many as it may") {
 		t.Errorf("a second on signing: %d %q", code, msg)
 	}
-	// The next month, nothing (no monthly market) until it is completed.
-	send("/api/hotspots/month/next", url.Values{})
+	// The next month (its first track fought), nothing (no monthly market) until it is completed.
+	st, _ := store.HotSpots(ctx, playthroughID(seed), "hotspots")
+	foughtTracks(t, store, playthroughID(seed), st.Contracts[0].Seq, "successful")
+	if code, msg := send("/api/hotspots/month/next", url.Values{}); code != http.StatusNoContent {
+		t.Fatalf("Toland's second month: %d %q", code, msg)
+	}
 	if v := market(); len(v.Offers) != 0 || !strings.Contains(v.None, "once it completes the contract") {
 		t.Errorf("Toland's second month: %+v", v)
 	}
