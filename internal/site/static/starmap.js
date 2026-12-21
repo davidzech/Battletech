@@ -453,7 +453,7 @@
         ripple = document.createElement('div');
         ripple.className = 'starmap-ripple';
         ripple.setAttribute('aria-hidden', 'true');
-        ripple.innerHTML = '<span></span><span></span><span></span>';
+        ripple.innerHTML = '<span></span><span></span>';
         canvas.insertAdjacentElement('afterend', ripple);
       }
       var x = sx(X[here]), y = sy(Y[here]);
