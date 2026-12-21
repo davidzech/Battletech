@@ -258,3 +258,24 @@ func TestMarkDestroyed(t *testing.T) {
 		t.Errorf("version 2: %d %+v", n, v2Units(v2)[0])
 	}
 }
+
+// A unit of another force joins the hangar with its damage and an unnamed crew, under an ID of its own, as a salvaged unit does.
+func TestAddSalvage(t *testing.T) {
+	hangar := hangarWith(unitMap("a1", "BMOrion_Prime", nil))
+	opfor := hangarWith(unitMap("a1", "BMGrizzly", map[string]any{"locations": map[string]any{"CT": map[string]any{"internal": float64(4)}}, "crew": []any{map[string]any{"name": "Raider", "hits": float64(2)}}}))
+	units := ForceUnits(opfor, "opfor")
+	id, err := AddSalvage(hangar, units["a1"], time.Now())
+	if err != nil || id == "" || id == "a1" {
+		t.Fatalf("salvage: %q %v", id, err)
+	}
+	got := stateOf(hangar, id)
+	if got == nil || got["locations"] == nil || !crewIsUnnamed(got) {
+		t.Errorf("the Grizzly's damage, with an unnamed crew: %+v", got)
+	}
+	if ids := forceUnitIDs(hangar); !ids["a1"] || len(ids) != 2 {
+		t.Errorf("the Orion and the Grizzly: %v", ids)
+	}
+	if _, err := AddSalvage(hangar, unitMap("x", "BMNoSuchMech", nil), time.Now()); err == nil {
+		t.Error("a design not in the catalog")
+	}
+}

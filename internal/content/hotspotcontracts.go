@@ -25,6 +25,50 @@ type HotSpot struct {
 	Terrain   string            `yaml:"terrain" json:"terrain"`
 	Tracks    string            `yaml:"tracks" json:"tracks"`
 	Contracts []HotSpotContract `yaml:"contracts" json:"contracts"`
+	// Complications is how each player rolls on its Command Complications table before a track: by default 1D6, +1 with Liaison command, +2 House, +3
+	// Integrated, as most of the books' hot spots say; a hot spot that says otherwise sets its own (or none).
+	Complications *HotSpotComplications `yaml:"complications" json:"-"`
+}
+
+// HotSpotComplications is a hot spot's complications roll: its dice and the modifiers its Command rights add, or none at all, and a short note of who rolls
+// when that isn't each player (our words, never the book's).
+type HotSpotComplications struct {
+	None       bool   `yaml:"none"`
+	Dice       string `yaml:"dice"`
+	Liaison    *int   `yaml:"liaison"`
+	House      *int   `yaml:"house"`
+	Integrated *int   `yaml:"integrated"`
+	Note       string `yaml:"note"`
+}
+
+// ComplicationsFor is the hot spot's complications roll for a contract with these Command rights (the step's label), its note, and false when it has none.
+func (h HotSpot) ComplicationsFor(command string) (hotspots.Complications, string, bool) {
+	c := HotSpotComplications{}
+	if h.Complications != nil {
+		c = *h.Complications
+	}
+	if c.None {
+		return hotspots.Complications{}, c.Note, false
+	}
+	mod := func(p *int, def int) int {
+		if p != nil {
+			return *p
+		}
+		return def
+	}
+	out := hotspots.Complications{Dice: "1D6"}
+	if c.Dice != "" {
+		out.Dice = strings.ToUpper(c.Dice)
+	}
+	switch command {
+	case "Liaison":
+		out.Modifier = mod(c.Liaison, 1)
+	case "House":
+		out.Modifier = mod(c.House, 2)
+	case "Integrated":
+		out.Modifier = mod(c.Integrated, 3)
+	}
+	return out, c.Note, true
 }
 
 // HotSpotContract is one of a hot spot's contracts, as the book offers it.

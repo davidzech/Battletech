@@ -46,6 +46,24 @@ func pristineUnit(um map[string]any, now time.Time) {
 	um["updatedTs"] = now.UnixMilli()
 }
 
+// CopyForce copies a saved force (the decoded JSON of its `data`) as a new force with this instance ID, exactly as it is: its units, their crews and skills,
+// and whatever state they were saved in. A Hot Spots track's OpFor is the player's own force read from a link, copied so the battle never writes to it.
+func CopyForce(data map[string]any, instance string, now time.Time) (map[string]any, error) {
+	force, err := deepCopy(data)
+	if err != nil {
+		return nil, err
+	}
+	force["instanceId"] = instance
+	delete(force, "owned")
+	if ForceVersion(force) == 2 {
+		force["timestamp"] = now.UnixMilli()
+		dropForceHistory(force)
+	} else {
+		force["timestamp"] = FormatTime(now)
+	}
+	return force, nil
+}
+
 // CleanForce copies a saved force (the decoded JSON of its `data`) as a new force with this instance ID, with every unit made pristine (pristineUnit). The groups,
 // the units and their IDs are kept as they are, so the arrangement the player made in MekBay survives; only what the server fills in for readers ("owned") is
 // dropped.

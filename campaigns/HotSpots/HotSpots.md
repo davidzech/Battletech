@@ -39,6 +39,7 @@ hot_spots:
     system: "Alta Vista"
     terrain: "Urban"
     tracks: "1-4"
+    complications: {liaison: 0, house: 0, integrated: 0, note: "Meeting Engagements only, and only the Escobar side rolls: once with Liaison command, twice with House, three times with Integrated."}
     contracts:
       - id: "565634A"
         name: "Holding Down the Fort"
@@ -74,6 +75,7 @@ hot_spots:
     planet: "Dahar IV"
     terrain: "Desert"
     tracks: "1-6"
+    complications: {integrated: 2}
     contracts:
       - id: "105112A"
         name: "Dahar Garrison"
@@ -207,6 +209,7 @@ hot_spots:
     system: "New Ivaarsen"
     terrain: "Light Urban"
     tracks: "3"
+    complications: {note: "Each side rolls on its own table."}
     contracts:
       - id: "421145A"
         name: "Asset Recovery"
@@ -239,6 +242,7 @@ hot_spots:
     system: "Pascagoula"
     terrain: "Mountains"
     tracks: "2"
+    complications: {liaison: 0, house: 0, integrated: 0}
     contracts:
       - id: "145202A"
         name: "Family Jewels"
@@ -337,6 +341,7 @@ hot_spots:
     system: "Tigress"
     terrain: "Grasslands"
     tracks: "2"
+    complications: {liaison: 0, house: 0, integrated: 0}
     contracts:
       - id: "312332A"
         name: "Tigress Trainers"
@@ -402,6 +407,7 @@ hot_spots:
     system: "Alyina"
     terrain: "Wooded-Jungle"
     tracks: "2"
+    complications: {none: true}
     contracts:
       - id: "454987A"
         name: "Lone Wolf Retainer"
@@ -520,6 +526,7 @@ hot_spots:
     system: "Esteros"
     terrain: "Desert"
     tracks: "1-6"
+    complications: {house: 0, integrated: 0}
     contracts:
       - id: "104691A"
         name: "Esteros Reclamation"
@@ -668,6 +675,7 @@ hot_spots:
     system: "Mogyorod"
     terrain: "Alien"
     tracks: "3"
+    complications: {liaison: 0, house: 0, integrated: 0}
     contracts:
       - id: "35559812"
         name: "Mogyorod Escort"

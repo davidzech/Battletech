@@ -211,6 +211,24 @@ func (s *Store) schemaStatements() []string {
 	outcome         TEXT NOT NULL DEFAULT '',
 	PRIMARY KEY (playthrough_id, campaign, seq)
 )`,
+		// A Hot Spots command's tracks (tracks.go): one row each, by contract and number, planned (its OpFor read from a link) and then completed.
+		`CREATE TABLE IF NOT EXISTS hotspots_tracks (
+	playthrough_id TEXT NOT NULL,
+	campaign       TEXT NOT NULL,
+	contract_seq   INTEGER NOT NULL,
+	num            INTEGER NOT NULL,
+	month          INTEGER NOT NULL DEFAULT 0,
+	name           TEXT NOT NULL DEFAULT '',
+	kind           TEXT NOT NULL DEFAULT '',
+	role           TEXT NOT NULL DEFAULT '',
+	scale          INTEGER NOT NULL DEFAULT 1,
+	opfor          TEXT NOT NULL DEFAULT '',
+	opfor_name     TEXT NOT NULL DEFAULT '',
+	opfor_bv       INTEGER NOT NULL DEFAULT 0,
+	status         TEXT NOT NULL DEFAULT 'planned',
+	result         TEXT NOT NULL DEFAULT '',
+	PRIMARY KEY (playthrough_id, campaign, contract_seq, num)
+)`,
 	}
 }
 
@@ -368,7 +386,9 @@ func (s *Store) init() error {
 		// its journey between contracts (JSON, '' for none) and its reduced maintenance at the hiring halls: months used, standard months paid in a row since
 		{"campaign_runs", "trip", "TEXT NOT NULL DEFAULT ''"}, {"campaign_runs", "hall_used", "INTEGER NOT NULL DEFAULT 0"},
 		{"campaign_runs", "hall_standard", "INTEGER NOT NULL DEFAULT 0"},
-		{"campaign_runs", "market", "TEXT NOT NULL DEFAULT ''"}} { // what it bought from its monthly market (MarketState, JSON)
+		{"campaign_runs", "market", "TEXT NOT NULL DEFAULT ''"}, // what it bought from its monthly market (MarketState, JSON)
+		// Exchange salvage's SP, to be spent on repairs in the month it was paid in or lost (tracks.go)
+		{"campaign_runs", "repair_credit", "INTEGER NOT NULL DEFAULT 0"}, {"campaign_runs", "repair_credit_month", "INTEGER NOT NULL DEFAULT 0"}} {
 		if err := s.ensureColumn(c[0], c[1], c[2]); err != nil {
 			return err
 		}
@@ -871,7 +891,7 @@ func (s *Store) DeleteRun(ctx context.Context, playthroughID, campaign string) (
 		playthroughID, campaign); err != nil {
 		return false, err
 	}
-	for _, table := range []string{"named_pilots", "mekbay_operations", "mekbay_links", "scenario_completions", "campaign_keywords", "hotspots_contracts", "campaign_checkpoints", "campaign_history"} {
+	for _, table := range []string{"named_pilots", "mekbay_operations", "mekbay_links", "scenario_completions", "campaign_keywords", "hotspots_contracts", "hotspots_tracks", "campaign_checkpoints", "campaign_history"} {
 		if _, err := tx.ExecContext(ctx, s.q("DELETE FROM "+table+" WHERE playthrough_id = ? AND campaign = ?"), playthroughID, campaign); err != nil {
 			return false, err
 		}
