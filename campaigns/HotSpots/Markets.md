@@ -97,6 +97,10 @@ markets:
   - {contract: "145202B", table: federated_suns, count: 1} # Pascagoula, the Ranger Raiders
   - {contract: "312332A", table: laurels_legion, count: 1} # Tigress, the Legion Trainers
   - {contract: "312332B", table: sea_fox, count: 1} # Tigress, the Roughriders Recon
+  - {contract: "0000015A", table: sea_fox, rolls: [7, 11]} # Act of Piracy, the pirates
+  - {hot_spot: game_world_carcassonne, table: federated_suns, rolls: [5, 11]}
+  - {hot_spot: game_world_xhosa, table: federated_suns, rolls: [5, 11]}
+  - {hot_spot: game_world_tybalt, table: sea_fox, rolls: [2, 7, 10]} # the Tybalt hiring hall's
   # The Hinterlands' hot spots.
   - {hot_spot: esteros, table: esteros, rolls: [6, 10]}
   - {hot_spot: evciler, table: sea_fox_rat, rolls: [7, 11]}

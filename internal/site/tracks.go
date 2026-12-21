@@ -59,7 +59,16 @@ func (s *Server) scenarioFor(ctx context.Context, playthroughID string, c *conte
 	if !ok || t.Status != storage.TrackPlanned {
 		return nil, false
 	}
-	return trackScenario(c, t), true
+	sc := trackScenario(c, t)
+	st, err := s.store.HotSpots(ctx, playthroughID, c.Key)
+	if err != nil {
+		log.Printf("load the contracts for %s: %v", id, err)
+		return nil, false
+	}
+	if ct, ok := contractOf(st, t.Seq); ok {
+		briefScenario(sc, playthroughID, c, ct, st.Tracks, t.Scale)
+	}
+	return sc, true
 }
 
 // trackOpFor is a planned track's OpFor, as read from the players' link, for Start battle to copy.
@@ -130,6 +139,21 @@ func (s *Server) planTrack(w http.ResponseWriter, r *http.Request) {
 	if err != nil || scale < 1 || scale > ct.Scale {
 		http.Error(w, fmt.Sprintf("The track Scale is 1 to the Contract Scale, %d.", ct.Scale), http.StatusBadRequest)
 		return
+	}
+	if sched, ok := contractSchedule(pt.ID, c, ct, st.Tracks); ok { // a hot spot's brief: its next track, at its Scale
+		next, has := nextScheduled(sched)
+		if !has {
+			http.Error(w, ct.Name+"'s tracks are over: end the contract.", http.StatusConflict)
+			return
+		}
+		if next.Month > ct.MonthsPaid-ct.Travel {
+			http.Error(w, fmt.Sprintf("%s's next track is in month %d of the contract.", ct.Name, next.Month), http.StatusConflict)
+			return
+		}
+		if h, _, _ := contractBrief(c, ct); h.Brief.Special == content.SpecialDuels && scale != 1 || next.Scale > 0 && scale != next.Scale {
+			http.Error(w, fmt.Sprintf("This track is fought at Scale %d.", max(next.Scale, 1)), http.StatusBadRequest)
+			return
+		}
 	}
 	name := clip(strings.TrimSpace(r.PostFormValue("name")), 60)
 	kind := clip(strings.TrimSpace(r.PostFormValue("kind")), 40)
@@ -265,6 +289,10 @@ type trackReport struct {
 	Support   hotspots.SupportRights `json:"support"`
 	Warchest  int                    `json:"warchest"`
 	Debt      int                    `json:"debt"`
+	// A hot spot's brief (briefs.go): the counts this track records, and for the Game Worlds' duels the rate its VP are paid at (its pay instead of the
+	// outcome's).
+	Counters []counterView `json:"counters,omitempty"`
+	DuelRate float64       `json:"duelRate,omitempty"`
 }
 
 // trackBattle is a planned track's battle as read from MekBay, for its report and its completion.
@@ -337,8 +365,21 @@ func (s *Server) readTrackBattle(w http.ResponseWriter, r *http.Request, pt stor
 	rep := trackReport{Track: id, Label: trackLabel(c, t), Kind: t.Kind, Role: t.Role, Scale: t.Scale, Cadre: isCadre(ct), Pay: map[string]int{},
 		PilotPool: hotspots.PilotPayPerScale * t.Scale, PilotMax: hotspots.PilotPayMax, MVPSP: c.MVPSP, Pilots: []trackPilotView{}, Ours: []trackUnit{},
 		OpFor: []trackUnit{}, OpForName: t.OpForName, Salvage: salvage, CanBuy: salvage.CanBuy(), Support: support, Warchest: run.Warchest, Debt: run.Debt}
+	mult := 1.0
+	if _, hc, ok := c.HotSpotContractByID(ct.Offer); ok && hc.CombatPay > 0 { // Sun Prairie's Raid pays double
+		mult = hc.CombatPay
+	}
 	for _, res := range hotspots.TrackResults {
-		rep.Pay[res] = hotspots.CombatPay(res, t.Scale, rep.Cadre)
+		rep.Pay[res] = int(float64(hotspots.CombatPay(res, t.Scale, rep.Cadre)) * mult)
+	}
+	if h, _, ok := contractBrief(c, ct); ok {
+		_, done := contractTracks(ct, st.Tracks)
+		for _, cn := range h.Brief.CountersFor(len(done) + 1) {
+			rep.Counters = append(rep.Counters, counterView{ID: cn.ID, Name: cn.Name, Max: cn.Max})
+		}
+		if h.Brief.Special == content.SpecialDuels {
+			rep.DuelRate = float64(duelPay(h.Brief, 1000, run.Reputation)) / 1000
+		}
 	}
 	unitOf := func(v hangarUnitView) trackUnit {
 		cond := v.Condition
@@ -435,6 +476,8 @@ type trackResult struct {
 	Support    int                `json:"support"`        // Battle/X% for units truly destroyed
 	Bonus      int                `json:"bonus"`
 	Warchest   int                `json:"warchest"` // what the command took in, all told
+	// Counters are the hot spot brief's counts the track recorded (components pirated, defectors lost, a duel's VP and class), by id.
+	Counters map[string]int `json:"counters,omitempty"`
 }
 
 type trackPilotResult struct {
@@ -481,6 +524,21 @@ func (s *Server) completeTrack(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res := trackResult{Result: result, OpForWon: opforWon, Pay: rep.Pay[result], Bonus: bonus, Pilots: []trackPilotResult{}, Bought: []trackUnit{}}
+	for _, cn := range rep.Counters { // the brief's counts, each a whole number from 0 (to its most)
+		v, err := strconv.Atoi(strings.TrimSpace(r.PostFormValue("counter_" + cn.ID)))
+		if err != nil || v < 0 || (cn.Max > 0 && v > cn.Max) || v > 10000 {
+			http.Error(w, fmt.Sprintf("%s: a whole number from 0%s.", cn.Name, map[bool]string{true: fmt.Sprintf(" to %d", cn.Max), false: ""}[cn.Max > 0]), http.StatusBadRequest)
+			return
+		}
+		if res.Counters == nil {
+			res.Counters = map[string]int{}
+		}
+		res.Counters[cn.ID] = v
+	}
+	if rep.DuelRate > 0 { // a duel pays its VP, at the world's rate
+		h, _, _ := contractBrief(c, tb.ct)
+		res.Pay = duelPay(h.Brief, res.Counters["vp"], run.Reputation)
+	}
 	// The pilots: the combat pay's pilot pool shared by those who took part, the MVP's bonus to one who survived.
 	mvp := r.PostFormValue("mvp")
 	eligible := false
@@ -573,10 +631,15 @@ func (s *Server) completeTrack(w http.ResponseWriter, r *http.Request) {
 			}
 			mekbay.MarkDestroyed(hangar, missingIDs)
 		}
+		var lost []trackLostUnit // only the hangar's: a unit a hot spot's brief provided for the track was never the command's
 		for i, lid := range lostIDs {
-			res.Lost[i].Row = unitRow(hangar, lid)
-			mekbay.RemoveUnitFromForce(hangar, lid)
+			if row := unitRow(hangar, lid); row != nil {
+				res.Lost[i].Row = row
+				lost = append(lost, res.Lost[i])
+				mekbay.RemoveUnitFromForce(hangar, lid)
+			}
 		}
+		res.Lost = lost
 		for _, u := range res.Bought {
 			if _, err := mekbay.AddSalvage(hangar, tb.opfor[u.ID], now); err != nil {
 				return 0, fmt.Errorf("salvage %s: %w", u.Name, err)
@@ -710,6 +773,10 @@ type trackPageView struct {
 	Result            *trackResult
 	ResultLabel       string
 	Cadre             bool
+	// A hot spot's brief: the track's note, and the units it adds on the command's side (Provided: in place of the hangar) and on the OpFor's.
+	Note         string
+	Provided     bool
+	Ours, Theirs []string
 }
 
 // trackPage serves a track's page (/classic/<campaign>/<force>/track-<seq>-<num>/).
@@ -733,8 +800,15 @@ func (s *Server) trackPage(w http.ResponseWriter, r *http.Request, c *content.Ca
 	}
 	ct, _ := contractOf(st, t.Seq)
 	sc := trackScenario(c, t)
+	if t.Status == storage.TrackPlanned {
+		briefScenario(sc, playthroughID(seed), c, ct, st.Tracks, t.Scale)
+	}
 	v := &trackPageView{Track: t, Contract: ct, BVLimit: sc.BVLimit, UnitLimit: sc.UnitLimit, MaxPilots: hotspots.MaxTrackPilots, Cadre: isCadre(ct),
-		Command: ct.Terms.Label(hotspots.Command)}
+		Command: ct.Terms.Label(hotspots.Command), Note: sc.TrackNote, Provided: sc.Provides(), Ours: briefUnitLines(sc.TrackAllies), Theirs: briefUnitLines(sc.TrackOpFor)}
+	if sc.Provides() && t.Status == storage.TrackPlanned { // the provided units are named by the brief, not the allies
+		ours, _, _ := briefUnits(c, ct, st.Tracks, t.Scale)
+		v.Ours = briefUnitLines(ours)
+	}
 	if h, _, ok := c.HotSpotContractByID(ct.Offer); ok {
 		if roll, note, has := h.ComplicationsFor(v.Command); has {
 			v.Complications, v.ComplicationsNote = roll.String(), note
@@ -852,7 +926,17 @@ func (s *Server) tracksDue(ctx context.Context, playthroughID string, c *content
 		}
 	}
 	ct, ok := activeContract(st)
-	if !monthEnd || !ok || !ct.TracksRolled || ct.Travelling() {
+	if !monthEnd || !ok || ct.Travelling() {
+		return "", nil
+	}
+	if sched, ok := contractSchedule(playthroughID, c, ct, st.Tracks); ok {
+		if due := briefDue(ct, sched); due > 0 {
+			return fmt.Sprintf("%s has %d track%s to fight by this month: fight %s first.", ct.Name, due, map[bool]string{true: "", false: "s"}[due == 1],
+				map[bool]string{true: "it", false: "them"}[due == 1]), nil
+		}
+		return "", nil
+	}
+	if !ct.TracksRolled {
 		return "", nil
 	}
 	due := 0

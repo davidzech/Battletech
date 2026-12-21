@@ -252,6 +252,7 @@
       if (o.jumps != null) where.push(o.jumps ? jumps(o.jumps) + ' away' : 'here');
       head.appendChild(el('p', 'muted contract-offer-where', where.join(' · ')));
       card.appendChild(head);
+      if (o.note) card.appendChild(el('p', 'muted contract-offer-note', o.note));
       if (o.done) card.appendChild(el('p', 'contract-offer-done', 'Taken: ' + o.done));
       var sides = el('div', 'contract-offer-sides');
       o.contracts.forEach(function (ct) {
@@ -357,7 +358,28 @@
     var wrap = el('div', 'contract-tracks');
     wrap.id = 'contract-tracks';
     wrap.appendChild(el('h4', null, 'Tracks'));
-    if (!a.tracksRolled) {
+    if (a.scheduled) { // a hot spot's brief: its tracks as they stand, those decided by tracks to come marked so
+      if (a.loot) wrap.appendChild(el('p', 'muted', 'Target: ' + a.destination + ', ' + a.opforFaction + ' defending; the loot is ' + a.loot.toLowerCase() + '.' + (a.lootNote ? ' ' + a.lootNote : '')));
+      if (!a.tracks || !a.tracks.length) wrap.appendChild(el('p', 'muted', 'None: the contract passes without a fight.'));
+      else {
+        var sl = el('ol', 'contract-track-list contract-schedule');
+        sl.id = 'contract-schedule';
+        a.tracks.forEach(function (t) {
+          var li = el('li', t.done ? 'past done' : t.next ? 'now' : null);
+          li.appendChild(el('span', 'contract-track-month', t.month));
+          li.appendChild(el('b', null, t.pending ? 'Track ' + t.n + ': decided by the tracks before it' : t.type));
+          if (!t.pending) li.appendChild(el('span', 'contract-track-role role-' + (t.role || 'choice').toLowerCase(), t.role || 'Your choice'));
+          if (t.optional) li.appendChild(el('span', 'contract-track-tag', 'May be declined'));
+          if (t.scale) li.appendChild(el('span', 'contract-track-tag', 'Scale ' + t.scale));
+          if (t.carry) li.appendChild(el('span', 'contract-track-tag', 'No repairs before it'));
+          if (t.next) li.appendChild(el('span', 'contract-track-now', 'Next'));
+          if (t.note && !t.done) li.appendChild(el('p', 'muted contract-track-note', t.note));
+          sl.appendChild(li);
+        });
+        wrap.appendChild(sl);
+      }
+      if (a.victoryNote) wrap.appendChild(el('p', 'muted contract-victory-rule', a.victoryNote + (a === data.active ? ' So far: ' + (a.victory ? 'a victory.' : 'no victory.') : '')));
+    } else if (!a.tracksRolled) {
       wrap.appendChild(el('p', 'muted', a.brief ? (a.briefTracks ? a.briefTracks + (a.briefTracks === '1' ? ' track' : ' tracks') + ', as' : 'As') + ' the mission brief sets them (' + a.brief + ').' : 'As the contract sets them.'));
     } else if (!a.tracks || !a.tracks.length) {
       wrap.appendChild(el('p', 'muted', 'None: the contract passes without a fight.'));
@@ -411,16 +433,16 @@
   // OpFor's MekBay link, which the site reads and copies. It opens the track's page.
   function prepareTrack(a) {
     var m = modal('Prepare track', 'track-prepare-dialog');
-    var now = (a.tracks || []).filter(function (t) { return t.now; })[0];
+    var now = (a.tracks || []).filter(function (t) { return a.scheduled ? t.next : t.now; })[0];
     var name = document.createElement('input');
     name.type = 'text'; name.maxLength = 60; name.id = 'track-name'; name.placeholder = now ? now.type : 'The book’s track name';
     var kind = document.createElement('input');
     kind.type = 'text'; kind.maxLength = 40; kind.id = 'track-kind'; kind.value = now ? now.type : '';
     var role = select([{ value: 'Attacker', label: 'Attacker' }, { value: 'Defender', label: 'Defender' }, { value: '', label: 'Neither' }], now ? now.role : 'Attacker');
     role.id = 'track-role';
-    var scales = [];
-    for (var i = 1; i <= a.scale; i++) scales.push({ value: i, label: 'Scale ' + i + ' · ' + commas(3640 * i) + ' BV, ' + 3 * i + ' units' });
-    var scale = select(scales, a.scale);
+    var scales = [], only = a.special === 'duels' ? 1 : now && now.scale;
+    for (var i = 1; i <= a.scale; i++) if (!only || i === only) scales.push({ value: i, label: 'Scale ' + i + ' · ' + commas(3640 * i) + ' BV, ' + 3 * i + ' units' });
+    var scale = select(scales, only || a.scale);
     scale.id = 'track-scale';
     var link = document.createElement('input');
     link.type = 'url'; link.id = 'track-opfor'; link.placeholder = 'https://mekbay.com/?instance=…';
@@ -584,7 +606,13 @@
     var m = modal('End ' + a.name + '?');
     var left = a.travel + a.months - a.monthsPaid;
     if (left > 0) m.body.appendChild(el('p', 'form-note', a.name + ' still has ' + months(left) + ' to run. End it now only if its tracks are done.'));
-    m.body.appendChild(el('p', 'muted', 'Whether the contract was a victory is the mission briefing’s to say. A victory raises the Reputation by 1.'));
+    if (a.scheduled) { // a hot spot's brief says who won: proposed, the players may still say otherwise
+      m.body.appendChild(el('p', 'muted', (a.victoryNote ? a.victoryNote + ' ' : '') + 'By the tracks fought, the contract is ' + (a.victory ? 'a victory' : 'not a victory') + '. A victory raises the Reputation by 1.'));
+    } else {
+      m.body.appendChild(el('p', 'muted', 'Whether the contract was a victory is the mission briefing’s to say. A victory raises the Reputation by 1.'));
+    }
+    if (a.special === 'piracy') m.body.appendChild(el('p', 'muted', 'The pirates are paid for their goods and components now, and roll whether word of the piracy costs them Reputation.'));
+    if (a.special === 'duels' && a.victory) m.body.appendChild(el('p', 'muted', 'A victory wins the tournament trophy: the standard combat pay times the class of the duels won.'));
     var group = el('div', 'contract-outcomes');
     group.setAttribute('role', 'radiogroup');
     var chosen = '';
@@ -597,6 +625,7 @@
       l.appendChild(document.createTextNode(' ' + o.label + ' '));
       l.appendChild(el('span', 'muted', '(' + o.note + ')'));
       group.appendChild(l);
+      if (a.scheduled && (o.v === 'victory') === !!a.victory) { r.checked = true; chosen = o.v; }
     });
     m.body.appendChild(group);
     var back = null;
@@ -610,7 +639,7 @@
       m.body.appendChild(bl);
     }
     var save = button('End contract', 'button');
-    save.disabled = true;
+    save.disabled = !chosen;
     save.addEventListener('click', function () { run(save, 'Ending', '/api/hotspots/contract/end', form({ outcome: chosen, 'return': back && back.checked ? '1' : '' }), m); });
     m.actions.appendChild(save);
     m.actions.appendChild(button('Cancel', '', function () { m.close(); }));
@@ -737,6 +766,8 @@
     list.appendChild(head);
     data.terms.forEach(function (t) {
       offered[t.key] = agreed[t.key] = ct.offered[t.key];
+      // Base Pay's step 0 (none) is only a contract's that offers no Base Pay (Act of Piracy, the Game Worlds), never a step to give it up to.
+      t = Object.assign({}, t, { steps: t.steps.filter(function (s) { return s.step > 0 || ct.offered[t.key] === 0; }) });
       var first = t.steps[0].step, last = t.steps[t.steps.length - 1].step;
       var offer = el('span', 'contract-offered');
       offer.appendChild(stepValue(stepOf(t, offered[t.key]).label, offered[t.key]));

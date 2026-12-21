@@ -459,3 +459,21 @@ func TestMain(m *testing.M) {
 
 // withoutSeedLimit turns the seed limiter off (seedlimit.go), for a test server that tries more seeds than one client may.
 func withoutSeedLimit(s *Server) { s.seeds = nil }
+
+// foughtTracks records a contract's tracks as fought, each with a result ("successful", "unsuccessful" ...; opfor marks the OpFor's success with a trailing
+// "+opfor"), after any it has: for tests of a hot spot contract's months, whose brief has tracks due.
+func foughtTracks(t *testing.T, store *storage.Store, playthroughID string, seq int, results ...string) {
+	t.Helper()
+	var n int
+	if err := store.DB().QueryRow(`SELECT COUNT(*) FROM hotspots_tracks WHERE playthrough_id = ? AND contract_seq = ?`, playthroughID, seq).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	for i, r := range results {
+		res, opfor := strings.CutSuffix(r, "+opfor")
+		b, _ := json.Marshal(map[string]any{"result": res, "opforWon": opfor})
+		if _, err := store.DB().Exec(`INSERT INTO hotspots_tracks (playthrough_id, campaign, contract_seq, num, kind, status, result) VALUES (?, 'hotspots', ?, ?, '', 'completed', ?)`,
+			playthroughID, seq, n+i+1, string(b)); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

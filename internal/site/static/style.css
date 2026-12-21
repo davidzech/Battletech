@@ -2505,6 +2505,10 @@ a.button.button-outline.discord-button { background: transparent; color: #aab1ff
 .contract-track-role.role-attacker { color: #e5534b; }
 .contract-track-role.role-defender { color: #5aa0e0; }
 .contract-track-now { font: 700 0.72rem var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+.contract-track-tag { font: 700 0.68rem var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--line); padding: 0 0.35rem; }
+.contract-track-list .contract-track-note { flex-basis: 100%; font-size: 0.88rem; }
+.contract-tracks .contract-victory-rule { margin-top: 0.4rem; font-size: 0.9rem; }
+.contract-offer-note { margin: 0.3rem 0 0; font-size: 0.88rem; }
 /* Sign contract beside a star map of the jump route there: [negotiation | map], the map held in view while the terms scroll; stacked, map first, when narrow. */
 dialog.wizard.contract-sign.with-map { width: min(84rem, calc(100vw - 2rem)); }
 .contract-sign-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.85fr); gap: 1.2rem; align-items: start; }
@@ -2725,3 +2729,6 @@ main.full { max-width: none; padding: 0; }
 .track-review dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 700; }
 .track-review .track-review-total dd { color: var(--accent); }
 .track-review .bad dd { color: var(--alert); }
+.track-complications .track-note { margin: 0.5rem 0 0; }
+.track-complications .track-units-head { margin: 0.6rem 0 0.2rem; }
+.track-brief-units { margin: 0; padding-left: 1.2rem; }

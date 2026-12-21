@@ -21,7 +21,7 @@ func TestStepsTable(t *testing.T) {
 			}
 		}
 	}
-	counts := map[string]int{BasePay: 17, Command: 4, Salvage: 12, Support: 15, Transport: 5}
+	counts := map[string]int{BasePay: 18, Command: 4, Salvage: 12, Support: 15, Transport: 5}
 	for _, term := range Terms {
 		if len(term.Steps) != counts[term.Key] {
 			t.Errorf("%s has %d steps, want %d", term.Name, len(term.Steps), counts[term.Key])

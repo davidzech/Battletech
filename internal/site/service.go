@@ -39,6 +39,12 @@ func (s *Server) serviceUnit(w http.ResponseWriter, r *http.Request) {
 		}
 		if ct, ok := activeContract(st); ok && !ct.Travelling() {
 			support = hotspots.SupportOf(ct.Terms.Get(hotspots.Support))
+			if sched, ok := contractSchedule(pt.ID, c, ct, st.Tracks); ok { // a brief's track that carries the last one's damage and ammunition over
+				if next, ok := nextScheduled(sched); ok && next.Carry && next.N > 1 {
+					http.Error(w, fmt.Sprintf("No repairs or rearming before %s's track %d: the last track's damage and ammunition carry over.", ct.Name, next.N), http.StatusConflict)
+					return
+				}
+			}
 		}
 		if kind == "repair" {
 			if credit, err = s.store.RepairCredit(r.Context(), pt.ID, c.Key, run.Month); err != nil {

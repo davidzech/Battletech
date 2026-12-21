@@ -86,6 +86,11 @@ type Scenario struct {
 	// Track marks a Hot Spots track standing in for a scenario (the site's tracks.go makes it from the planned track): its battle is deployed and fought as a
 	// scenario's, its OpFor the force the players' link points at rather than .mul files.
 	Track bool
+	// A track's hot spot brief (brief.go): the units it adds on the players' side (built as allies, unless they are ProvidedUnits) and on the OpFor's
+	// (named for the players to put in the OpFor's force), and the track's note.
+	TrackAllies []BriefUnit
+	TrackOpFor  []BriefUnit
+	TrackNote   string
 }
 
 // ReadoutRow is one line of the technical readout drawn over a scenario's image.

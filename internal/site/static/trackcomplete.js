@@ -53,11 +53,13 @@
     all: 'Every objective (with only one, it and the other side none).'
   };
   var rep = null, step = 0;
-  var state = { result: '', opforWon: false, bonus: 0, mvp: '', buy: {} };
+  var state = { result: '', opforWon: false, bonus: 0, mvp: '', buy: {}, counters: {} };
 
   function sp(n) { return commas(n) + ' SP'; }
   function won() { return state.result === 'successful' || state.result === 'all'; }
-  function pay() { return rep ? rep.pay[state.result] || 0 : 0; }
+  // A duel (the Game Worlds) pays its VP at the world's rate, whatever the outcome; another track its outcome's pay.
+  function pay() { return !rep ? 0 : rep.duelRate ? Math.floor((parseInt(state.counters.vp, 10) || 0) * rep.duelRate) : rep.pay[state.result] || 0; }
+  function counterOK(c) { var v = state.counters[c.id]; return v !== undefined && /^\d+$/.test(v) && (!c.max || +v <= c.max); }
   function share() {
     var n = rep.pilots.length;
     return n ? Math.min(Math.floor(Math.min(pay(), rep.pilotPool) / n), rep.pilotMax) : 0;
@@ -87,7 +89,7 @@
   }
   function needsMVP() { return rep.mvpSp > 0 && survivors().length > 0; }
   function ready(name) {
-    if (name === 'outcome') return !!state.result;
+    if (name === 'outcome') return !!state.result && (rep.counters || []).every(counterOK);
     if (name === 'pilots') return !needsMVP() || !!state.mvp;
     return true;
   }
@@ -118,7 +120,7 @@
       box.addEventListener('change', function () { state.result = r; if (won()) state.opforWon = false; render(); });
       lab.appendChild(box);
       lab.appendChild(el('b', null, LABELS[r]));
-      lab.appendChild(el('span', 'track-result-pay', sp(rep.pay[r])));
+      if (!rep.duelRate) lab.appendChild(el('span', 'track-result-pay', sp(rep.pay[r])));
       lab.appendChild(el('span', 'muted outcome-help', HELP[r]));
       group.appendChild(lab);
     });
@@ -132,6 +134,19 @@
       lab.appendChild(el('span', null, 'The OpFor succeeded: it salvages your destroyed and crippled units.'));
       body.appendChild(lab);
     }
+    // The hot spot's counts (components pirated, defectors lost, a duel's VP and class), kept over the contract.
+    (rep.counters || []).forEach(function (c) {
+      var f = el('label', 'outcome-field track-counter');
+      f.appendChild(el('span', 'outcome-label', c.name));
+      var n = document.createElement('input');
+      n.type = 'number'; n.min = 0; n.step = 1; n.inputMode = 'numeric'; n.name = 'counter_' + c.id;
+      if (c.max) n.max = c.max;
+      if (state.counters[c.id] !== undefined) n.value = state.counters[c.id];
+      n.addEventListener('input', function () { state.counters[c.id] = n.value.trim(); renderFooter(); });
+      f.appendChild(n);
+      if (c.id === 'vp' && rep.duelRate) f.appendChild(el('span', 'muted outcome-help', 'Paid as combat pay at ' + Math.round(rep.duelRate * 100) + '% (the Reputation bonus' + (rep.duelRate > 1 ? ' and the world’s own' : '') + ').'));
+      body.appendChild(f);
+    });
     var bonus = el('label', 'outcome-field track-bonus');
     bonus.appendChild(el('span', 'outcome-label', 'Bonus pay'));
     var input = document.createElement('input');
@@ -274,6 +289,7 @@
       go.disabled = true;
       var form = new URLSearchParams({ campaign: dialog.dataset.campaign, track: dialog.dataset.track, result: state.result, opfor_won: state.opforWon ? '1' : '', mvp: state.mvp, bonus: String(state.bonus || 0) });
       if (won()) Object.keys(state.buy).forEach(function (id) { form.append('buy', id); });
+      (rep.counters || []).forEach(function (c) { form.append('counter_' + c.id, state.counters[c.id]); });
       fetch('/api/hotspots/track/complete', { method: 'POST', body: form, credentials: 'same-origin' }).then(function (res) {
         if (res.ok) { location.href = location.pathname; return; }
         go.disabled = false;

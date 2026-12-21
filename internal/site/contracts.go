@@ -528,6 +528,13 @@ func (s *Server) endContract(w http.ResponseWriter, r *http.Request) {
 	}
 	goBack := r.PostFormValue("return") == "1"
 	tracking := c.TrackingJumps() && run.TrackingJumps
+	state, err := s.store.HotSpots(r.Context(), pt.ID, c.Key)
+	if err != nil {
+		http.Error(w, "could not read the contracts", http.StatusInternalServerError)
+		return
+	}
+	var special string // Act of Piracy's payment and Reputation roll, or the Game Worlds' trophy, for the history line
+	var specialSP, warchestWas int
 	var ended storage.Contract
 	var returned string
 	var homeward *storage.Trip
@@ -558,6 +565,19 @@ func (s *Server) endContract(w http.ResponseWriter, r *http.Request) {
 		e.Active.Outcome, e.Active.EndedMonth = outcome, e.Month
 		e.Reputation += delta
 		ended = *e.Active
+		warchestWas = e.Warchest
+		if outcome != storage.ContractBroken {
+			if pay, rep, text := piracyEnd(pt.ID, c, ended, state.Tracks, outcome == storage.ContractVictory); text != "" {
+				special = text + settle(e, e.Month, 0, pay)
+				e.Reputation += rep
+			}
+		}
+		if h, _, ok := contractBrief(c, ended); ok && h.Brief.Special == content.SpecialDuels && outcome == storage.ContractVictory {
+			if trophy := duelTrophy(ended, state.Tracks); trophy > 0 {
+				special = fmt.Sprintf(" The tournament trophy: %s SP.", format.Commas(trophy)) + settle(e, e.Month, 0, trophy)
+			}
+		}
+		specialSP = e.Warchest - warchestWas
 		return nil
 	})
 	if !ok {
@@ -580,7 +600,7 @@ func (s *Server) endContract(w http.ResponseWriter, r *http.Request) {
 	case returned != "":
 		line += " Returned to " + c.SystemLabel(returned) + "."
 	}
-	s.logHistory(r, pt.ID, c.Key, storage.HistoryContract, 0, line)
+	s.logHistory(r, pt.ID, c.Key, storage.HistoryContract, specialSP, line+special)
 	s.recordCheckpoint(r.Context(), pt.ID, c.Key, "Ended "+ended.Name)
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -627,6 +647,15 @@ type contractView struct {
 	// Played are its tracks prepared and fought (tracks.go), oldest first; Complications the roll before each, by its Command rights ("" for none).
 	Played        []playedTrack `json:"played"`
 	Complications string        `json:"complications,omitempty"`
+	// A hot spot with a brief (briefs.go): its tracks are scheduled; whether its side wins so far, and the rule; its special rules; a roving one's system's
+	// loot and conditions.
+	Scheduled    bool   `json:"scheduled,omitempty"`
+	Victory      bool   `json:"victory,omitempty"`
+	VictoryNote  string `json:"victoryNote,omitempty"`
+	Special      string `json:"special,omitempty"`
+	Loot         string `json:"loot,omitempty"`
+	LootNote     string `json:"lootNote,omitempty"`
+	OpForFaction string `json:"opforFaction,omitempty"`
 }
 
 // trackView is a track of a contract: its month, type, the command's role, and whether it is this month's or one gone by.
@@ -636,6 +665,16 @@ type trackView struct {
 	Role  string `json:"role"`
 	Now   bool   `json:"now"`
 	Past  bool   `json:"past"`
+	// A hot spot's tracks, by its brief (briefs.go): their number, whether they wait on earlier tracks, may be declined, are fought, are the next to
+	// prepare, their fixed Scale, no repairs since the last, and a note.
+	N        int    `json:"n,omitempty"`
+	Pending  bool   `json:"pending,omitempty"`
+	Optional bool   `json:"optional,omitempty"`
+	Done     bool   `json:"done,omitempty"`
+	Next     bool   `json:"next,omitempty"`
+	Scale    int    `json:"scale,omitempty"`
+	Carry    bool   `json:"carry,omitempty"`
+	Note     string `json:"note,omitempty"`
 }
 
 type termView struct {
@@ -738,10 +777,12 @@ func (p Page) ContractsJSON() string {
 		if ct.Active() {
 			cv := viewContract(p.Campaign, ct, v.System)
 			cv.Played, cv.Complications = playedTracks(p.Campaign, ct, p.Contracts.Tracks), contractComplications(p.Campaign, ct)
+			briefView(&cv, p.Play.ID, p.Campaign, ct, p.Contracts.Tracks)
 			v.Active = &cv
 		} else {
 			pv := viewContract(p.Campaign, ct, v.System)
 			pv.Played = playedTracks(p.Campaign, ct, p.Contracts.Tracks)
+			briefView(&pv, p.Play.ID, p.Campaign, ct, p.Contracts.Tracks)
 			v.Past = append(v.Past, pv)
 		}
 	}
