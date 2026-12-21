@@ -1,6 +1,7 @@
 ---
 title: Hot Spots Mercenaries Campaign
 kind: hot_spots
+image: images/banner.jpg   # the 3:1 banner at the top of the campaign page (a crop of the same art)
 icon: images/icon.jpg   # the campaign's emblem on the home page (a crop of the BattleTech: Mercenaries cover art)
 # A Chaos Campaign mercenary command, by the rules of Hot Spots: Draconis Reach (pp. 13-40), which supersede Hot Spots: Hinterlands'. A command starts as the
 # book's standard command (pp. 15-18): Scale 1, 3,000 BV of one or two 'Mechs, a 3,000 SP warchest, Reputation 1 and two named pilots with 150 SP each; or as a
