@@ -865,6 +865,51 @@
     return area;
   }
 
+  // A random OpFor's crews are lowered by the players' handicap (Hot Spots p. 35), worked out by the server from the pilots fielded: the review shows the OpFor as
+  // it will be fought, when anything changes. The server answers {} for everything else.
+  var previewToken = 0;
+  function loadOpForPreview() {
+    if (aces) return;
+    var token = ++previewToken;
+    fetch('/api/battle/opfor', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: planBody(), credentials: 'same-origin' })
+      .then(function (res) { return res.ok ? res.json() : {}; }, function () { return {}; })
+      .then(function (d) {
+        if (token !== previewToken || !isReview() || !d || !d.units || !d.units.length || typeof ForceList === 'undefined') return;
+        var old = review.querySelector('.deploy-opfor');
+        if (old) old.remove();
+        var sec = el('section', 'deploy-review-player deploy-opfor');
+        var h = el('h3', null, 'OpFor');
+        h.appendChild(el('span', null, 'your pilots\u2019 handicap ' + d.handicap + ' lowers its crews\u2019 skills'));
+        sec.appendChild(h);
+        sec.appendChild(ForceList.build(d.units));
+        var area = review.querySelector('.deploy-scroll') || review;
+        area.appendChild(sec);
+      });
+  }
+
+  // The plan as the form Start battle posts (and the review's OpFor preview).
+  function planBody() {
+    var body = query + '&players=' + playerCount;
+    for (var i = 0; i < playerCount; i++) {
+      var pre = '&p' + (i + 1) + '_';
+      units.forEach(function (u) {
+        if (!plan(i).selected[u.id]) return;
+        body += pre + 'units=' + encodeURIComponent(u.id);
+      });
+      units.forEach(function (u) {
+        if (!plan(i).selected[u.id]) return;
+        var want = plan(i).crew[u.id] || '', was = original[u.id] || '';
+        if (want || want !== was) body += pre + 'assign_unit=' + encodeURIComponent(u.id) + pre + 'assign_pilot=' + encodeURIComponent(want);
+        if (variants[u.id]) body += '&variant_unit=' + encodeURIComponent(u.id) + '&variant_to=' + encodeURIComponent(variants[u.id]);
+      });
+    }
+    var cmd = effectiveCommander();
+    if (cmd) body += '&commander=' + encodeURIComponent(cmd);
+    if (aces) body += '&sortie_number=' + encodeURIComponent(sortie.number) + '&sortie_name=' + encodeURIComponent(sortie.name) + '&book_pv=' + encodeURIComponent(sortie.bookPV) + '&recon=' + encodeURIComponent(sortie.recon || '0');
+    if (aces && reconOptions) (reconOptions).forEach(function (o) { if (reconPicks[o.i] > 0) body += '&recon_pick=' + encodeURIComponent(o.i + ':' + reconPicks[o.i]); });
+    return body;
+  }
+
   // The plan as the review and the result show it. data = [{ player, units: [{ id, ... }], crew: { unitId: pilot name }, bv, hasAccount }].
   function renderSummary(data, notes) {
     review.textContent = '';
@@ -1429,6 +1474,7 @@
       meter.hidden = true; // the review ends with the force total
       var cmd = effectiveCommander();
       renderSummary(planFromState(), cmd ? [el('p', 'deploy-commander-note', 'Commander: ' + cmd)] : []);
+      loadOpForPreview();
     } else {
       list.hidden = false;
       if (playerCount > 1) {
@@ -1635,24 +1681,7 @@
     busy = true;
     renderFooter();
     error.textContent = '';
-    var body = query + '&players=' + playerCount;
-    for (var i = 0; i < playerCount; i++) {
-      var pre = '&p' + (i + 1) + '_';
-      units.forEach(function (u) {
-        if (!plan(i).selected[u.id]) return;
-        body += pre + 'units=' + encodeURIComponent(u.id);
-      });
-      units.forEach(function (u) {
-        if (!plan(i).selected[u.id]) return;
-        var want = plan(i).crew[u.id] || '', was = original[u.id] || '';
-        if (want || want !== was) body += pre + 'assign_unit=' + encodeURIComponent(u.id) + pre + 'assign_pilot=' + encodeURIComponent(want);
-        if (variants[u.id]) body += '&variant_unit=' + encodeURIComponent(u.id) + '&variant_to=' + encodeURIComponent(variants[u.id]);
-      });
-    }
-    var cmd = effectiveCommander();
-    if (cmd) body += '&commander=' + encodeURIComponent(cmd);
-    if (aces) body += '&sortie_number=' + encodeURIComponent(sortie.number) + '&sortie_name=' + encodeURIComponent(sortie.name) + '&book_pv=' + encodeURIComponent(sortie.bookPV) + '&recon=' + encodeURIComponent(sortie.recon || '0');
-    if (aces && reconOptions) (reconOptions).forEach(function (o) { if (reconPicks[o.i] > 0) body += '&recon_pick=' + encodeURIComponent(o.i + ':' + reconPicks[o.i]); });
+    var body = planBody();
     fetch(startUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },

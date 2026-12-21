@@ -223,7 +223,7 @@ func (s *Server) planTrack(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t, err := s.store.PlanTrack(ctx, pt.ID, c.Key, storage.Track{Seq: ct.Seq, Month: run.Month, Name: name, Kind: kind, Role: role, Scale: scale,
-		OpFor: string(data), OpForName: h.Name, OpForBV: bv, Hires: hireIDs, Complications: complications})
+		OpFor: string(data), OpForName: h.Name, OpForBV: bv, OpForRandom: r.PostFormValue("random") == "1", Hires: hireIDs, Complications: complications})
 	switch {
 	case errors.Is(err, storage.ErrTrackPlanned):
 		http.Error(w, "Another track is prepared: fight or cancel it first.", http.StatusConflict)

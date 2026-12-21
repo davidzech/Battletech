@@ -317,6 +317,7 @@ func NewHandler(contentRoot string, store *storage.Store, opts ...Option) http.H
 	mux.HandleFunc("POST /api/hangar/swap", s.swapUnit)
 	mux.HandleFunc("POST /api/deploy/plan", s.deployPlan)
 	mux.HandleFunc("POST /api/battle/start", s.startBattle)
+	mux.HandleFunc("POST /api/battle/opfor", s.previewOpFor)
 	mux.HandleFunc("GET /api/battle/status", s.battleStatus)
 	mux.HandleFunc("POST /api/battle/abort", s.abortBattle)
 	mux.HandleFunc("GET /api/units/search", s.searchUnitsHandler)

@@ -266,3 +266,49 @@ func pickWeighted(r *rand.Rand, us []catalog.Unit, weights map[string]int) catal
 	}
 	return us[len(us)-1]
 }
+
+// Crew is one unit's crew for Lower.
+type Crew struct {
+	ID        string
+	Unit      catalog.Unit
+	Gunnery   int
+	Piloting  int
+	Commander bool
+}
+
+// Lower applies the book's rule for the players' named pilots' handicap (Hot Spots: Draconis Reach, the opposing forces' step 6): the OpFor gets no extra
+// points, but for every full 20 of the handicap one crew's Gunnery is lowered by 1, and when the remainder is 5 or more one Piloting too. The improvements
+// go to the commander first, then the dearest units, a gunnery and a piloting together on one unit; no crew goes below 2/2 or past 2 apart, and a unit that
+// can't improve passes its turn to the next. It answers the new skills of the crews it changed, by ID.
+func Lower(crews []Crew, handicap int) map[string][2]int {
+	gun, pil := handicap/20, 0
+	if gun > 0 && handicap%20 >= 5 { // the remainder counts only past a full 20: handicap 15 changes nothing
+		pil = 1
+	}
+	order := slices.Clone(crews)
+	slices.SortStableFunc(order, func(a, b Crew) int {
+		if a.Commander != b.Commander {
+			if a.Commander {
+				return -1
+			}
+			return 1
+		}
+		return b.Unit.BV - a.Unit.BV
+	})
+	out := map[string][2]int{}
+	for _, c := range order {
+		if gun == 0 && pil == 0 {
+			break
+		}
+		ok := func(g, p int) bool { return g >= 2 && p >= 2 && g-p <= 2 && p-g <= 2 }
+		for _, try := range [][2]int{{min(gun, 1), min(pil, 1)}, {min(gun, 1), 0}, {0, min(pil, 1)}} {
+			if try == [2]int{} || !ok(c.Gunnery-try[0], c.Piloting-try[1]) {
+				continue
+			}
+			out[c.ID] = [2]int{c.Gunnery - try[0], c.Piloting - try[1]}
+			gun, pil = gun-try[0], pil-try[1]
+			break
+		}
+	}
+	return out
+}

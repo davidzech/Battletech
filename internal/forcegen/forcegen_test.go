@@ -107,3 +107,25 @@ func TestCommanderRidesAMechFirst(t *testing.T) {
 		t.Errorf("the mech commands: %+v", us)
 	}
 }
+
+// The players' handicap lowers the dearest crews' skills, the commander's first, never past 2/2 or 2 apart.
+func TestLower(t *testing.T) {
+	atlas, _ := catalog.ByName("BMAtlas_AS7K")
+	loc, _ := catalog.ByName("BMLocust_LCT3M")
+	crews := []Crew{{ID: "a", Unit: loc, Gunnery: 4, Piloting: 5}, {ID: "b", Unit: atlas, Gunnery: 4, Piloting: 5}, {ID: "c", Unit: loc, Gunnery: 3, Piloting: 5, Commander: true}}
+	if got := Lower(crews, 15); len(got) != 0 {
+		t.Errorf("15 changes nothing: %v", got)
+	}
+	got := Lower(crews, 26) // one Gunnery and one Piloting, on the commander
+	if len(got) != 1 || got["c"] != [2]int{2, 4} {
+		t.Errorf("26: %v", got)
+	}
+	got = Lower(crews, 40) // two Gunnery: the commander can't (2/5 is too far apart), so the dearest two
+	if _, ok := got["c"]; ok || got["b"] != [2]int{3, 5} || got["a"] != [2]int{3, 5} {
+		t.Errorf("40: %v", got)
+	}
+	best := []Crew{{ID: "x", Unit: atlas, Gunnery: 2, Piloting: 2}}
+	if got := Lower(best, 100); len(got) != 0 {
+		t.Errorf("nothing goes below 2/2: %v", got)
+	}
+}

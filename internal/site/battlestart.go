@@ -154,6 +154,9 @@ func (s *Server) startBattle(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "could not read the track's OpFor", http.StatusInternalServerError)
 			return
 		}
+		if low := s.opforLowering(ctx, bp, opfor.Copy); low != nil { // the handicap rule: the random OpFor's crews are better by it
+			mekbay.SetSkills(opfor.Copy, low.Skills)
+		}
 	} else {
 		draft, err := opForDraft(bp.c, bp.sc)
 		if err != nil {
