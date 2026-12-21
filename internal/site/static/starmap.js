@@ -442,6 +442,23 @@
         ring(here, 10, '#f2b800', 2.5);
         ring(here, 16, 'rgba(242,184,0,0.4)', 1.5);
       }
+      placeRipple();
+    }
+    // The command's marker ripples: rings spreading out and fading, on an element over the canvas animated by the stylesheet (redrawing the whole map each
+    // frame for it would be slow), moved with the marker on each draw.
+    var ripple = null;
+    function placeRipple() {
+      if (here < 0) return;
+      if (!ripple) {
+        ripple = document.createElement('div');
+        ripple.className = 'starmap-ripple';
+        ripple.setAttribute('aria-hidden', 'true');
+        ripple.innerHTML = '<span></span><span></span><span></span>';
+        canvas.insertAdjacentElement('afterend', ripple);
+      }
+      var x = sx(X[here]), y = sy(Y[here]);
+      ripple.hidden = x < -60 || y < -60 || x > W + 60 || y > H + 60;
+      ripple.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)';
     }
     function ring(i, r, color, w) {
       ctx.strokeStyle = color; ctx.lineWidth = w;
