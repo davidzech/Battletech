@@ -131,8 +131,8 @@ test('starts a Hot Spots Veteran Command in a region', async ({ page }) => {
 
   await expect(page).toHaveURL(/\/classic\/hotspots\/1\/$/);
   await expect(page.locator('#force-overview h2')).toHaveText('Henshin Tigers');
-  await expect(page.locator('#overview-standing')).toHaveText('Scale 3 · Reputation 5 · April 3151 · at Kandersteg (Matahari)'); // the region is the title's and the banner's
-  await expect(page.locator('#overview-system')).toHaveAttribute('href', '/starmap/?era=3151&sys=Matahari');
+  await expect(page.locator('#overview-standing')).toHaveText('Scale 3 · Reputation 5 · April 3151'); // the region is the title's and the banner's, the system the map's
+  await expect(page.locator('#starmap-inline-title')).toHaveText('Location: Kandersteg (Matahari)');
   // Between the force and its contract, a star map centred on Kandersteg; a plain wheel scrolls the page, and a click on a system selects it in place, with a card that opens the full map there.
   const map = page.locator('#starmap');
   await expect(map).toHaveAttribute('data-ready', '1');

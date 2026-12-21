@@ -140,9 +140,9 @@ func TestHotSpotsStartSystem(t *testing.T) {
 		t.Errorf("the start's line: %q", hist[0].Text)
 	}
 	page := body(t, srv, "/classic/hotspots/1/", cookie)
-	if !strings.Contains(page, `at <a id="overview-system" href="/starmap/?era=3151&amp;sys=Matahari">Kandersteg (Matahari)</a>`) ||
-		!strings.Contains(page, `id="starmap-link" href="/starmap/?era=3151&amp;sys=Matahari"`) {
-		t.Error("the command's page says where it is and opens the star map there")
+	// The map's heading says where it is, not the overview's standing too.
+	if strings.Contains(page, `id="overview-system"`) || !strings.Contains(page, `id="starmap-link" href="/starmap/?era=3151&amp;sys=Matahari"`) {
+		t.Error("the command's page says where it is once, and opens the star map there")
 	}
 	// Between the force and the contract, a star map centred on it.
 	if !strings.Contains(page, `<h2 id="starmap-inline-title">Location: Kandersteg (Matahari)</h2>`) || !strings.Contains(page, `<p class="starmap-date" id="starmap-date"><span>Date</span> <b>April 3151</b></p>`) || !strings.Contains(page, `data-inline="1"`) || !strings.Contains(page, `data-here="Matahari" data-force="Henshin Tigers"`) ||
