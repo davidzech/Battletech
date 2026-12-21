@@ -94,6 +94,20 @@ func (h HotSpot) Rolls(command, kind string) (ComplicationRolls, bool) {
 	return out, true
 }
 
+// OtherSide is the hot spot's contract opposed to the one with this ID, when it has exactly one other side (the OpFor's: its terms are the OpFor's).
+func (h HotSpot) OtherSide(id string) (HotSpotContract, bool) {
+	var other []HotSpotContract
+	for _, ct := range h.Contracts {
+		if ct.ID != id {
+			other = append(other, ct)
+		}
+	}
+	if len(other) != 1 {
+		return HotSpotContract{}, false
+	}
+	return other[0], true
+}
+
 // RandomRolls are a random contract's complications: each side rolls once, by the Command rights.
 func RandomRolls(command string) ComplicationRolls {
 	c := hotspots.RandomComplications(command)

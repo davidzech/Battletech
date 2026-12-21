@@ -52,7 +52,12 @@ type contractGuide struct {
 // guideComplications are a track's complications and the OpFor's rolls already made (each the dice's total, before the modifier).
 type guideComplications struct {
 	content.ComplicationRolls
-	OpForRolls []int `json:"opforRolls,omitempty"`
+	// The OpFor's rolls: its dice and modifier come from the Command rights of its terms (the hot spot's other side's, else the standard terms'), each roll
+	// the dice's total, before the modifier.
+	OpForCommand  string `json:"opforCommand,omitempty"`
+	OpForDice     string `json:"opforDice,omitempty"`
+	OpForModifier int    `json:"opforModifier,omitempty"`
+	OpForRolls    []int  `json:"opforRolls,omitempty"`
 }
 
 // complicationsFor is a track's complications for a contract: its hot spot's, else the random contracts'.
@@ -68,10 +73,27 @@ func complicationsFor(playthroughID string, c *content.Campaign, ct storage.Cont
 		rolls = content.RandomRolls(command)
 	}
 	g := &guideComplications{ComplicationRolls: rolls}
+	// The OpFor rolls under its own Command rights: the other side's terms of the hot spot, else the standard terms' (House).
+	g.OpForCommand = "House"
+	op := content.RandomRolls("House")
+	if h, _, ok := c.HotSpotContractByID(ct.Offer); ok {
+		if other, has := h.OtherSide(ct.Offer); has {
+			g.OpForCommand = other.Terms.Label(hotspots.Command)
+		}
+		if op, ok = h.Rolls(g.OpForCommand, kind); !ok {
+			op = content.ComplicationRolls{}
+		}
+	}
+	if op.Dice == "" {
+		g.OpForRolls = nil
+		g.OpFor = 0
+		return g, true
+	}
+	g.OpForDice, g.OpForModifier = op.Dice, op.Modifier
 	seed := hotspots.Seed(playthroughID, c.Key, ct.Offer, strconv.Itoa(ct.Seq), strconv.Itoa(num), "opfor-complications")
 	d := rand.New(rand.NewPCG(seed, seed^0x9e3779b97f4a7c15))
 	faces := 1
-	if rolls.Dice == "2D6" {
+	if op.Dice == "2D6" {
 		faces = 2
 	}
 	for range rolls.OpFor {
@@ -163,7 +185,10 @@ type trackComplications struct {
 	Dice     string `json:"dice"`
 	Modifier int    `json:"modifier"`
 	You      []int  `json:"you"`
-	OpFor    []int  `json:"opfor,omitempty"`
+	// The OpFor's own dice and modifier (its Command rights are the other side's), and its rolls.
+	OpForDice     string `json:"opforDice,omitempty"`
+	OpForModifier int    `json:"opforModifier,omitempty"`
+	OpFor         []int  `json:"opfor,omitempty"`
 }
 
 // readComplications reads a track's stored complications; nil when it has none.
@@ -180,20 +205,20 @@ func readComplications(stored string) *trackComplications {
 
 // Text is the rolls as a line for the page and the History: "You 4 (6 with +2), OpFor 3 (5)".
 func (tc trackComplications) Text() string {
-	with := func(rolls []int) string {
+	with := func(rolls []int, mod int) string {
 		var parts []string
 		for _, n := range rolls {
 			p := strconv.Itoa(n)
-			if tc.Modifier != 0 {
-				p += fmt.Sprintf(" (%d with %+d)", n+tc.Modifier, tc.Modifier)
+			if mod != 0 {
+				p += fmt.Sprintf(" (%d with %+d)", n+mod, mod)
 			}
 			parts = append(parts, p)
 		}
 		return strings.Join(parts, ", ")
 	}
-	out := "you rolled " + with(tc.You)
+	out := "you rolled " + with(tc.You, tc.Modifier)
 	if len(tc.OpFor) > 0 {
-		out += "; the OpFor " + with(tc.OpFor)
+		out += "; the OpFor " + with(tc.OpFor, tc.OpForModifier)
 	}
 	return out
 }
@@ -213,7 +238,7 @@ func planComplications(playthroughID string, c *content.Campaign, ct storage.Con
 	if want.Dice == "2D6" {
 		lo, hi = 2, 12
 	}
-	tc := trackComplications{Dice: want.Dice, Modifier: want.Modifier, OpFor: want.OpForRolls}
+	tc := trackComplications{Dice: want.Dice, Modifier: want.Modifier, OpForDice: want.OpForDice, OpForModifier: want.OpForModifier, OpFor: want.OpForRolls}
 	for _, v := range you {
 		n, err := strconv.Atoi(strings.TrimSpace(v))
 		if err != nil || n < lo || n > hi {

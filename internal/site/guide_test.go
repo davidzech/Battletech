@@ -9,6 +9,7 @@ import (
 
 	"github.com/davidzech/Battletech/internal/content"
 	"github.com/davidzech/Battletech/internal/mekbay"
+	"github.com/davidzech/Battletech/internal/storage"
 )
 
 // Prepare track rolls the Command Complications: Alta Vista's Meeting Engagement is rolled by the Escobar side only (the OpFor makes none), and the rolls
@@ -87,5 +88,28 @@ func TestComplicationsFor(t *testing.T) {
 		if _, ok := h.Rolls("Liaison", "Extraction"); ok {
 			t.Error("an Extraction rolls no complications")
 		}
+	}
+}
+
+// The OpFor rolls under its own Command rights: the hot spot's other side's terms (Le Blanc's Federated Suns side has Integrated command, +3), and the
+// standard terms' House for a random contract.
+func TestOpForComplications(t *testing.T) {
+	c, _ := content.Library{Root: "../../campaigns"}.Campaign("hotspots")
+	c.Key = "hotspots"
+	_, side, ok := c.HotSpotContractByID("124704A") // the Draconis Combine side: Liaison command
+	if !ok {
+		t.Fatal("no Le Blanc")
+	}
+	ct := storage.Contract{Seq: 1, Offer: "124704A", Terms: side.Terms}
+	g, ok := complicationsFor("pt", c, ct, "Strike", 1)
+	if !ok || g.Dice != "1D6" || g.Modifier != 1 || g.OpForCommand != "Integrated" || g.OpForDice != "1D6" || g.OpForModifier != 3 || len(g.OpForRolls) != 1 || g.OpForRolls[0] < 1 || g.OpForRolls[0] > 6 {
+		t.Errorf("Le Blanc: %+v", g)
+	}
+	if again, _ := complicationsFor("pt", c, ct, "Strike", 1); again.OpForRolls[0] != g.OpForRolls[0] {
+		t.Error("the OpFor's roll changes between looks")
+	}
+	random := storage.Contract{Seq: 2, Offer: "random:Tybalt:1", Terms: side.Terms}
+	if g, ok := complicationsFor("pt", c, random, "Raid", 1); !ok || g.OpForCommand != "House" || g.OpForDice != "2D6" || g.OpForModifier != 1 || len(g.OpForRolls) != 1 || g.OpForRolls[0] < 2 {
+		t.Errorf("a random contract: %+v", g)
 	}
 }

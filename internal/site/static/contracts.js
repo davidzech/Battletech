@@ -571,17 +571,18 @@
     }, ready: function () { return !!guided || !!kind.value.trim() || 'Name the track’s type.'; } });
 
     if (comp) {
+      function modText(mod) { return mod ? (mod > 0 ? '+' : '−') + Math.abs(mod) : ''; }
       steps.push({ title: 'Complications', render: function (body) {
-        var mod = comp.modifier ? (comp.modifier > 0 ? '+' : '−') + Math.abs(comp.modifier) : '';
-        body.appendChild(el('p', 'muted', 'Roll ' + comp.dice + (mod ? mod : '') + ' on the contract’s Command Complications table before the track, then look the result up in the book.' + (comp.note ? ' ' + comp.note : '')));
-        var two = comp.dice === '2D6';
-        function row(label, key, total, locked) {
+        body.appendChild(el('p', 'muted', 'Roll ' + comp.dice + modText(comp.modifier) + ' on the contract’s Command Complications table before the track, then look the result up in the book.' + (comp.note ? ' ' + comp.note : '')));
+        if (comp.opforRolls && comp.opforRolls.length) body.appendChild(el('p', 'muted', 'The OpFor rolls ' + comp.opforDice + modText(comp.opforModifier) + ', as ' + comp.opforCommand + ' command rights: the other side’s terms, or the standard terms. The site makes its roll.'));
+        function row(label, key, total, dice, mod, locked) {
+          var two = dice === '2D6';
           var r = el('div', 'complication-roll');
           r.appendChild(el('span', 'complication-who', label));
           r.appendChild(Dice.check({
-            label: 'Roll', name: label, count: two ? 2 : 1, title: 'Roll ' + comp.dice,
+            label: 'Roll', name: label, count: two ? 2 : 1, title: 'Roll ' + dice + modText(mod),
             dice: total ? (two ? [Math.max(1, total - 6), total - Math.max(1, total - 6)] : [total]) : null, fixed: false,
-            result: function (sum) { return { label: comp.modifier ? 'Result ' + (sum + comp.modifier) + ' (' + sum + mod + ')' : 'Result ' + sum, kind: 'warn' }; },
+            result: function (sum) { return { label: mod ? 'Result ' + (sum + mod) + ' (' + sum + modText(mod) + ')' : 'Result ' + sum, kind: 'warn' }; },
             onResult: function (d, sum) { rolled[key] = sum; updateNext(); }
           }));
           if (locked) r.appendChild(el('span', 'muted complication-auto', 'rolled by the site'));
@@ -589,8 +590,8 @@
         }
         var wrap = el('div', 'complication-rolls');
         wrap.id = 'track-complications';
-        for (var k = 0; k < comp.you; k++) wrap.appendChild(row(comp.you > 1 ? 'You, roll ' + (k + 1) : 'You', k, rolled[k] || 0, false));
-        (comp.opforRolls || []).forEach(function (t, k) { wrap.appendChild(row((comp.opforRolls.length > 1 ? 'OpFor, roll ' + (k + 1) : 'OpFor'), 'o' + k, t, true)); });
+        for (var k = 0; k < comp.you; k++) wrap.appendChild(row(comp.you > 1 ? 'You, roll ' + (k + 1) : 'You', k, rolled[k] || 0, comp.dice, comp.modifier, false));
+        (comp.opforRolls || []).forEach(function (t, k) { wrap.appendChild(row((comp.opforRolls.length > 1 ? 'OpFor, roll ' + (k + 1) : 'OpFor'), 'o' + k, t, comp.opforDice, comp.opforModifier, true)); });
         body.appendChild(wrap);
       }, ready: function () {
         for (var k = 0; k < comp.you; k++) if (!rolled[k]) return 'Roll the Command Complications.';
@@ -610,7 +611,7 @@
       if (hired.length) line('Temporary hires', hired.join(', '));
       if (comp) {
         var txt = rolled.slice(0, comp.you).map(function (n) { return n + (comp.modifier ? ' (' + (n + comp.modifier) + ')' : ''); }).join(', ');
-        line('Complications', 'you ' + txt + (comp.opforRolls && comp.opforRolls.length ? '; OpFor ' + comp.opforRolls.map(function (n) { return n + (comp.modifier ? ' (' + (n + comp.modifier) + ')' : ''); }).join(', ') : ''));
+        line('Complications', 'you ' + txt + (comp.opforRolls && comp.opforRolls.length ? '; OpFor ' + comp.opforRolls.map(function (n) { return n + (comp.opforModifier ? ' (' + (n + comp.opforModifier) + ')' : ''); }).join(', ') : ''));
       }
       body.appendChild(ul);
     } });
