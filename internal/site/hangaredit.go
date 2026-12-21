@@ -268,6 +268,8 @@ func (s *Server) changeHangarBuying(w http.ResponseWriter, r *http.Request, pt s
 		http.Error(w, inDebtMessage, http.StatusConflict)
 	case errors.Is(err, storage.ErrSold):
 		http.Error(w, "The command has already bought that 'Mech this month.", http.StatusConflict)
+	case errors.Is(err, storage.ErrMarketLimit):
+		http.Error(w, "The command has bought as many as it may here.", http.StatusConflict)
 	case errors.Is(err, storage.ErrInsufficientFunds):
 		http.Error(w, fmt.Sprintf("Not enough in the warchest: that costs %d SP and you have %d.", -sp, warchest), http.StatusConflict)
 	case errors.Is(err, storage.ErrNoHangar):

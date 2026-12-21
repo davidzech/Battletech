@@ -100,3 +100,84 @@ func TestHotSpotsMarket(t *testing.T) {
 		t.Errorf("Le Blanc's market: %+v", v)
 	}
 }
+
+// Toland sells one unit from its list the month its contract is signed and one the month it is completed; Benfled one per Scale once completed, nothing
+// during it; neither after the month it ended in, nor after a broken contract.
+func TestHotSpotsContractMarkets(t *testing.T) {
+	srv, store := newTestServer(t)
+	ctx := context.Background()
+	const seed = "henshintigers2033"
+	cookie := post(t, srv, "/api/seed", url.Values{"seed": {seed}}, nil, "").Cookies()[0]
+	post(t, srv, "/api/account", url.Values{"account": {"Arthur"}}, cookie, srv.URL)
+	if r := post(t, srv, "/api/campaign/start", startCommand("standard", "Hinterlands", "BMKoshi_E"), cookie, srv.URL); r.StatusCode != http.StatusNoContent {
+		t.Fatalf("start: %d", r.StatusCode)
+	}
+	if _, err := store.DB().ExecContext(ctx, `UPDATE campaign_runs SET warchest = 50000`); err != nil {
+		t.Fatal(err)
+	}
+	send := func(path string, v url.Values) (int, string) {
+		t.Helper()
+		v.Set("campaign", "hotspots")
+		res := post(t, srv, path, v, cookie, srv.URL)
+		b, _ := io.ReadAll(res.Body)
+		return res.StatusCode, strings.TrimSpace(string(b))
+	}
+	market := func() marketView {
+		t.Helper()
+		m := regexp.MustCompile(`id="market-data" hidden data-market="([^"]*)"`).FindStringSubmatch(body(t, srv, "/classic/hotspots/1/", cookie))
+		if m == nil {
+			t.Fatal("no market")
+		}
+		var v marketView
+		if err := json.Unmarshal([]byte(html.UnescapeString(m[1])), &v); err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	if code, msg := send("/api/hotspots/contract/sign", contractForm("112233321", "1", nil)); code != http.StatusNoContent {
+		t.Fatalf("sign Toland: %d %q", code, msg)
+	}
+	if v := market(); v.Place != "Toland Raid, on signing" || v.Pick != 1 || len(v.Offers) != 6 || v.Table != "New Oberon Confederation Purchase Table" {
+		t.Fatalf("Toland on signing: %+v", v)
+	}
+	if code, msg := send("/api/hangar/purchase", url.Values{"offer": {"5"}}); code != http.StatusOK {
+		t.Fatalf("buy the Archer: %d %q", code, msg)
+	}
+	if code, msg := send("/api/hangar/purchase", url.Values{"offer": {"0"}}); code != http.StatusConflict || !strings.Contains(msg, "as many as it may") {
+		t.Errorf("a second on signing: %d %q", code, msg)
+	}
+	// The next month, nothing (no monthly market) until it is completed.
+	send("/api/hotspots/month/next", url.Values{})
+	if v := market(); len(v.Offers) != 0 || !strings.Contains(v.None, "once it completes the contract") {
+		t.Errorf("Toland's second month: %+v", v)
+	}
+	if code, msg := send("/api/hotspots/contract/end", url.Values{"outcome": {"victory"}}); code != http.StatusNoContent {
+		t.Fatalf("end: %d %q", code, msg)
+	}
+	if v := market(); v.Place != "Toland Raid, completed" || v.Pick != 1 || v.Offers[5].Bought {
+		t.Fatalf("Toland completed: %+v", v)
+	}
+	if code, msg := send("/api/hangar/purchase", url.Values{"offer": {"5"}}); code != http.StatusOK {
+		t.Fatalf("buy another Archer: %d %q", code, msg)
+	}
+	if run, _, _ := store.Run(ctx, playthroughID(seed), "hotspots"); run.Warchest > 50000-2*1477 {
+		t.Errorf("two Archers bought: %d SP left", run.Warchest)
+	}
+	// Benfled at Scale 2: nothing during it, two once completed; broken, nothing.
+	if code, msg := send("/api/hotspots/contract/sign", contractForm("204055B", "2", nil)); code != http.StatusNoContent {
+		t.Fatalf("sign Benfled: %d %q", code, msg)
+	}
+	if v := market(); len(v.Offers) != 0 {
+		t.Errorf("Benfled during the contract: %+v", v)
+	}
+	if code, msg := send("/api/hotspots/contract/end", url.Values{"outcome": {"completed"}}); code != http.StatusNoContent {
+		t.Fatalf("end Benfled: %d %q", code, msg)
+	}
+	if v := market(); v.Place != "Eliminate Koniz Falcons, completed" || v.Pick != 2 || len(v.Offers) != 11 {
+		t.Fatalf("Benfled completed: %+v", v)
+	}
+	send("/api/hotspots/month/next", url.Values{})
+	if v := market(); len(v.Offers) != 0 {
+		t.Errorf("Benfled's market the month after: %+v", v)
+	}
+}

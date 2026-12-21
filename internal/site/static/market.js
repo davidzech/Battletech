@@ -10,7 +10,14 @@
   var warchest = parseInt(host.dataset.warchest, 10) || 0;
   var inDebt = host.dataset.debt === '1';
 
+  var bought = data.offers.filter(function (o) { return o.bought; }).length;
+  var full = data.pick > 0 && bought >= data.pick; // a list to choose from, chosen
+
   function rollText() {
+    if (data.pick) {
+      var n = data.pick === 1 ? 'one' : String(data.pick);
+      return 'Choose ' + n + ' of them' + (bought ? ' (' + bought + ' bought)' : '') + '.';
+    }
     if (!data.rolls || !data.rolls.length) return data.offers.length === 1 ? 'One ’Mech for sale each month.' : data.offers.length + ' ’Mechs for sale each month.';
     var steps = data.rolls.map(function (t, i) { return t + '+ ' + ['one', 'two', 'three', 'four'][i]; }).join(', ');
     return 'Rolled ' + data.roll + ' on 2D6 (' + steps + ').';
@@ -63,8 +70,8 @@
       var row = MechRow.withoutPilot(o.unit);
       var short = o.unit.bv > warchest;
       if (o.bought) row.badge = 'Bought';
-      else row.actions = [{ label: 'Buy', title: inDebt ? 'Not while in Warchest Debt' : short ? 'The warchest can’t cover it' : 'Buy for ' + commas(o.unit.bv) + ' SP',
-        disabled: inDebt || short, onClick: function () { buy(o); } }];
+      else row.actions = [{ label: 'Buy', title: inDebt ? 'Not while in Warchest Debt' : full ? 'The command has bought as many as it may here' : short ? 'The warchest can’t cover it' : 'Buy for ' + commas(o.unit.bv) + ' SP',
+        disabled: inDebt || short || full, onClick: function () { buy(o); } }];
       var built = MechRow.build(row);
       built.dataset.offer = o.offer;
       if (o.bought) built.classList.add('market-bought');

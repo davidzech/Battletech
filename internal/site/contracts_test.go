@@ -20,12 +20,14 @@ import (
 // Straight/100% support, 100% transport), on Tikonov, agreed as offered but for the changes given (term → step).
 // testOffers are the offered terms of the books' contracts the tests sign (campaigns/HotSpots/HotSpots.md).
 var testOffers = map[string]map[string]string{
-	"124704A": {"base_pay": "7", "command": "8", "salvage": "3", "support": "9", "transport": "7"},  // Le Blanc: Operation Sundown
-	"124704B": {"base_pay": "7", "command": "3", "salvage": "7", "support": "8", "transport": "7"},  // Le Blanc Garrison
-	"105112A": {"base_pay": "7", "command": "8", "salvage": "5", "support": "11", "transport": "7"}, // Dahar Garrison: Command not negotiable
-	"565634A": {"base_pay": "7", "command": "8", "salvage": "8", "support": "1", "transport": "9"},  // Holding Down the Fort: Command at least Liaison
-	"867530A": {"base_pay": "9", "command": "11", "salvage": "1", "support": "1", "transport": "9"}, // Cattle Rustling: Scale 2
-	"454987A": {"base_pay": "7", "command": "8", "salvage": "13", "support": "1", "transport": "5"}, // Lone Wolf Retainer (Hinterlands)
+	"124704A":   {"base_pay": "7", "command": "8", "salvage": "3", "support": "9", "transport": "7"},   // Le Blanc: Operation Sundown
+	"124704B":   {"base_pay": "7", "command": "3", "salvage": "7", "support": "8", "transport": "7"},   // Le Blanc Garrison
+	"105112A":   {"base_pay": "7", "command": "8", "salvage": "5", "support": "11", "transport": "7"},  // Dahar Garrison: Command not negotiable
+	"565634A":   {"base_pay": "7", "command": "8", "salvage": "8", "support": "1", "transport": "9"},   // Holding Down the Fort: Command at least Liaison
+	"867530A":   {"base_pay": "9", "command": "11", "salvage": "1", "support": "1", "transport": "9"},  // Cattle Rustling: Scale 2
+	"454987A":   {"base_pay": "7", "command": "8", "salvage": "13", "support": "1", "transport": "5"},  // Lone Wolf Retainer (Hinterlands)
+	"112233321": {"base_pay": "1", "command": "11", "salvage": "11", "support": "4", "transport": "7"}, // Toland Raid (Hinterlands)
+	"204055B":   {"base_pay": "6", "command": "8", "salvage": "10", "support": "9", "transport": "9"},  // Eliminate Koniz Falcons (Hinterlands, Benfled)
 }
 
 // contractForm signs a contract on offer at a Scale, with the terms agreed as offered but for those given.

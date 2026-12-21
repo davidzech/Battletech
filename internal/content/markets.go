@@ -25,6 +25,9 @@ type MarketTable struct {
 // Market is where a table is rolled each month: at a hiring hall's system between contracts (at, from its month on), on a hot spot's contracts (hot_spot), or
 // on one side's contract (contract, before its hot spot's). Rolls are the 2D6 thresholds for one, two, three 'Mechs for sale; count a fixed number instead.
 type Market struct {
+	// When is when it is open: "" every month; MarketSigned the month a contract is signed, MarketEnded the month it ends (End contract, not Break), the
+	// command still on its system.
+	When     string `yaml:"when"`
 	At       string `yaml:"at"`
 	From     string `yaml:"from"`
 	HotSpot  string `yaml:"hot_spot"`
@@ -32,9 +35,17 @@ type Market struct {
 	Table    string `yaml:"table"`
 	Rolls    []int  `yaml:"rolls"`
 	Count    int    `yaml:"count"`
+	// PerScale multiplies count by the contract's Scale (Benfled: one unit per Scale).
+	PerScale bool `yaml:"per_scale"`
 	// FromMonth is From as a campaign month (0: always).
 	FromMonth int `yaml:"-"`
 }
+
+// A market's When.
+const (
+	MarketSigned = "signed"
+	MarketEnded  = "ended"
+)
 
 type marketsMeta struct {
 	Tables  []MarketTable `yaml:"tables"`
@@ -64,9 +75,12 @@ func (c *Campaign) loadMarkets(dir string) {
 			bad("table id %q is empty or not unique", t.ID)
 			continue
 		case rows == 0:
-			bad("table %s: dice %q is not %s, %s, %s or %s", t.ID, t.Dice, hotspots.DiceSubtables, hotspots.Dice1D6, hotspots.Dice2D6, hotspots.Dice3D6)
+			bad("table %s: dice %q is not %s, %s, %s, %s or %s", t.ID, t.Dice, hotspots.DiceSubtables, hotspots.Dice1D6, hotspots.Dice2D6, hotspots.Dice3D6, hotspots.DiceList)
 			continue
-		case len(t.Units) != rows:
+		case rows < 0 && len(t.Units) == 0:
+			bad("table %s: lists no units", t.ID)
+			continue
+		case rows > 0 && len(t.Units) != rows:
 			bad("table %s: %d units, its dice roll %d rows", t.ID, len(t.Units), rows)
 			continue
 		}
@@ -93,6 +107,18 @@ func (c *Campaign) loadMarkets(dir string) {
 			continue
 		case (len(mk.Rolls) > 0) == (mk.Count > 0):
 			bad("market %s: give rolls or a count", where)
+			continue
+		case mk.When != "" && mk.When != MarketSigned && mk.When != MarketEnded:
+			bad("market %s: when %q is not %s or %s", where, mk.When, MarketSigned, MarketEnded)
+			continue
+		case mk.When != "" && mk.At != "":
+			bad("market %s: only a contract's market is open when it is %s", where, mk.When)
+			continue
+		case c.MarketTables[mk.Table].Dice == hotspots.DiceList && len(mk.Rolls) > 0:
+			bad("market %s: table %s is a list to choose from: give a count, not rolls", where, mk.Table)
+			continue
+		case mk.PerScale && mk.At != "":
+			bad("market %s: per_scale is for a contract's market", where)
 			continue
 		case !slices.IsSorted(mk.Rolls) || (len(mk.Rolls) > 0 && (mk.Rolls[0] < 2 || mk.Rolls[len(mk.Rolls)-1] > 12)):
 			bad("market %s: rolls %v are not rising thresholds of 2 to 12", where, mk.Rolls)
@@ -139,15 +165,16 @@ func (c *Campaign) MarketAt(system string, month int) (Market, bool) {
 	return Market{}, false
 }
 
-// MarketOn is the market of a hot spot contract: its own side's, else its hot spot's, if either has one.
-func (c *Campaign) MarketOn(contractID string) (Market, bool) {
+// MarketOn is the market of a hot spot contract open when (Market.When: "" monthly, MarketSigned, MarketEnded): its own side's, else its hot spot's, if
+// either has one.
+func (c *Campaign) MarketOn(contractID, when string) (Market, bool) {
 	h, _, ok := c.HotSpotContractByID(contractID)
 	if !ok {
 		return Market{}, false
 	}
 	for _, want := range []func(Market) bool{func(mk Market) bool { return mk.Contract == contractID }, func(mk Market) bool { return mk.HotSpot == h.ID }} {
 		for _, mk := range c.Markets {
-			if want(mk) {
+			if mk.When == when && want(mk) {
 				return mk, true
 			}
 		}

@@ -81,6 +81,7 @@ type MarketBuy struct {
 	Month  int
 	Place  string
 	Offers []int
+	Limit  int // how many of the place's offers may be bought in all (a list to choose from); 0 for each once
 }
 
 // MarketState is what a command has bought from its market (campaign_runs.market, JSON; ” for nothing): the offers of a month at a place.
@@ -97,6 +98,9 @@ func (m MarketState) Has(month int, place string, offer int) bool {
 
 // ErrSold is a purchase from the market refused because an offer was bought already (each is for sale once).
 var ErrSold = errors.New("already bought")
+
+// ErrMarketLimit is a purchase from a list to choose from beyond how many may be bought.
+var ErrMarketLimit = errors.New("bought as many as may be")
 
 // EditHangarMarket is EditHangarGuarded for a purchase from the monthly market: in the same transaction it refuses offers already bought and records them.
 func (s *Store) EditHangarMarket(ctx context.Context, playthroughID, campaign string, guard BattleGuard, buy MarketBuy, edit HangarEdit) (warchest int, err error) {
@@ -148,6 +152,9 @@ func (s *Store) editHangar(ctx context.Context, playthroughID, campaign string, 
 				return warchest, ErrSold
 			}
 			m.Bought = append(m.Bought, o)
+		}
+		if buy.Limit > 0 && len(m.Bought) > buy.Limit {
+			return warchest, ErrMarketLimit
 		}
 		b, _ := json.Marshal(m)
 		if _, err := tx.ExecContext(ctx, s.q(`UPDATE campaign_runs SET market = ? WHERE playthrough_id = ? AND campaign = ?`), string(b), playthroughID, campaign); err != nil {

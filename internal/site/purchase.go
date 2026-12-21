@@ -78,7 +78,7 @@ func (s *Server) marketPurchase(w http.ResponseWriter, r *http.Request, pt stora
 		month = c.StartMonth
 	}
 	place, v, units := marketOffers(c, pt.ID, commandSystem(c, run.System, run.Location), month, st)
-	buy := &storage.MarketBuy{Month: month, Place: place}
+	buy := &storage.MarketBuy{Month: month, Place: place, Limit: v.Pick}
 	var ids []string
 	for _, f := range r.PostForm["offer"] {
 		i, err := strconv.Atoi(f)

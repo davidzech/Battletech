@@ -12,11 +12,14 @@ const (
 	Dice1D6       = "1d6"       // 6 rows
 	Dice2D6       = "2d6"       // 11 rows, 2 to 12
 	Dice3D6       = "3d6"       // 16 rows, 3 to 18
+	// DiceList is a list to choose from, not rolled (Benfled's and Toland's purchase tables): all of it is for sale, a market's count saying how many may be
+	// bought. Its rows are as many as it lists (TableRows answers -1).
+	DiceList = "list"
 )
 
 // TableRows is how many rows a table rolled with dice has; 0 for unknown dice.
 func TableRows(dice string) int {
-	return map[string]int{DiceSubtables: 18, Dice1D6: 6, Dice2D6: 11, Dice3D6: 16}[dice]
+	return map[string]int{DiceSubtables: 18, Dice1D6: 6, Dice2D6: 11, Dice3D6: 16, DiceList: -1}[dice]
 }
 
 // RollMarket rolls a month's market from a seed: the 2D6 roll for how many 'Mechs are for sale against rolls (ascending thresholds), or count of them when

@@ -4,11 +4,15 @@
 # are for sale (one at the first threshold, two at the second, three at the third), or `count` are; each is rolled on the `table`. A command buys only those,
 # each once, at its base BV (MekBay's: the Federated Suns table's Hatchetman HCT-6D is printed at 585 BV, the Sea Fox Mad Cat Mk IV Prime at 2,781).
 #
-# Tables list MekBay unit IDs by row: `subtables` (1D6 for subtable A, B or C, then 1D6: A's six, B's, C's), `1d6`, `2d6` (rows 2 to 12) or `3d6` (3 to 18).
+# Tables list MekBay unit IDs by row: `subtables` (1D6 for subtable A, B or C, then 1D6: A's six, B's, C's), `1d6`, `2d6` (rows 2 to 12) or `3d6` (3 to 18);
+# or `list`, a list to choose from, all of it for sale, `count` saying how many may be bought (`per_scale`: so many per Contract Scale).
+#
+# A contract's market may be open only `when` it is `signed` (the month it is signed in) or `ended` (the month it is completed with End contract, not broken,
+# the command still on its system) instead of every month.
 #
 # Left out for now: markets rolled after each track (Achernar, Apostica, Chahar, Melcher's black market, New Ivaarsen, Xhosa VII), those that aren't a monthly
-# roll (Alta Vista's Ravens' limited list, Alyina's factory 'Mech and Sea Fox merchant with no table, Benfled, Mkuranga's vehicles, Summit, Toland, Wotan's
-# scrappers), the Scrapyard, and vehicles and battle armor (not yet units of a force). A random contract has no market of its own in the books.
+# roll (Alta Vista's Ravens' limited list, Alyina's factory 'Mech and Sea Fox merchant with no table, Mkuranga's vehicles, Summit, Wotan's scrappers), Melcher's
+# Cattle Rustling replacements (one roll per 'Mech lost, after the contract), the Scrapyard, and vehicles and battle armor (not yet units of a force). A random contract has no market of its own in the books.
 tables:
   - id: sea_fox
     name: Clan Sea Fox Purchase Options
@@ -63,6 +67,18 @@ tables:
     source: "Hot Spots: Hinterlands, Mississauga"
     dice: 1d6
     units: [BMWolfhound_WLF6S, BMHatchetman_HCT8S, BMBushwacker_BSWX4, BMAxman_AXM3S, BMFlashman_FLS10E, BMZeus_ZEU11S]
+  - id: tamar_pact
+    name: Tamar Pact Purchase Table
+    source: "Hot Spots: Hinterlands, p. 86"
+    dice: list
+    # The book's BattleMaster C is printed at 2,532 BV: the C 3's (MekBay's C is 3,025).
+    units: [BMRiflemanIIC_5, BMRifleman_C2, BMOnager, BMOnager_2, BMHunchbackIIC_5, BMCrossbow_Prime, BMCrossbow_T, BMCrossbow_B, BMCrossbow_J, BMCrossbow_A,
+      BMBattleMaster_C3]
+  - id: new_oberon
+    name: New Oberon Confederation Purchase Table
+    source: "Hot Spots: Hinterlands, Toland"
+    dice: list
+    units: [BMFlea_FLE21, BMBrigand_LDTX4, BMHermitCrab_HMC13, BMPanther_PNT10K, BMMerlin_MLN1A, BMArcher_ARC2R]
 markets:
   # The hiring halls, between contracts.
   - {at: Tybalt, table: sea_fox, rolls: [2, 7, 10]}
@@ -87,6 +103,9 @@ markets:
   - {hot_spot: krievci, table: lyran, count: 1}
   - {hot_spot: mississauga, table: mississauga, rolls: [7, 11]}
   - {hot_spot: mogyorod, table: lyran, rolls: [9, 12]}
+  - {hot_spot: benfled, when: ended, table: tamar_pact, count: 1, per_scale: true} # one unit per Scale, after completing it
+  - {hot_spot: toland, when: signed, table: new_oberon, count: 1} # one on accepting it
+  - {hot_spot: toland, when: ended, table: new_oberon, count: 1} # and one on completing it
 ---
 
 The tables are the books' purchase tables, unit for unit; the markets are each place's Purchase Options. Neither holds the books' text.
