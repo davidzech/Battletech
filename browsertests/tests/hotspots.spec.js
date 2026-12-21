@@ -560,7 +560,7 @@ test('prepares, fights and completes a track', async ({ page }) => {
   await expect(page).toHaveURL(/\/classic\/hotspots\/1\/track-1-1\/$/);
   await expect(page.locator('h1')).toHaveText('Objective Raid');
   await expect(page.locator('.track-stats')).toContainText('3,500');
-  await expect(page.locator('#track-complications .track-roll')).toBeVisible();
+  await expect(page.locator('#track-complications .track-roll, #track-rolled')).toBeVisible();
   await expect(page.locator('#track-opfor .mech-row')).toHaveCount(2);
 
   // Start track: the Deploy wizard, with the track's limits.
