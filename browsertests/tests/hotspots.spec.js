@@ -261,6 +261,7 @@ test('signs a contract, moves on a month and ends it in victory', async ({ page 
 
   await expect(box.locator('#contract-active .contract-name')).toHaveText('Operation Sundown');
   await expect(box.locator('#contract-active')).toContainText('Month 1 of 3');
+  await expect(box.locator('#contract-active .contract-idle-stamp b')).toHaveText('Under contract');
   await expect(box.locator('#contract-tracks')).toContainText('2 tracks, as the mission brief sets them (Hot Spots: Draconis Reach, pp. 86-89).'); // a hot spot's
   await expect(box.locator('#contract-active .contract-terms')).toContainText('110% (offered 100%)');
   await expect(box.locator('#contract-active .contract-trip')).toHaveText('On Le Blanc (from Tybalt)');

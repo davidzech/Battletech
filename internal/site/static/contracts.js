@@ -121,7 +121,8 @@
     var a = data.active;
     var acts = el('p', 'contract-actions');
     if (a) {
-      box.appendChild(activeCard(a));
+      var card = activeCard(a);
+      box.appendChild(card);
       var under = data.trip && data.trip.length; // under way: the button is the whole trip
       var next = button(under ? 'Travel' : 'Next month', 'button', under ? travelAll : nextMonth);
       next.id = 'contract-next';
@@ -133,7 +134,7 @@
       var brk = button('Break contract', 'button button-outline danger', function () { breakContract(a); });
       brk.id = 'contract-break';
       acts.appendChild(brk);
-      box.appendChild(acts);
+      card.appendChild(acts); // inside its panel, as Not under contract's
     } else if (data.journey) {
       // On a journey between contracts: the same panel, saying where to, and Travel the only action.
       var j = data.journey;
@@ -319,8 +320,13 @@
   }
 
   function activeCard(a) {
-    var card = el('div', 'panel contract-card');
+    var card = el('div', 'panel contract-card contract-under');
     card.id = 'contract-active';
+    // Under contract: the Not under contract panel's counterpart, stamped the same, framed solid rather than striped.
+    var stamp = el('div', 'contract-idle-stamp');
+    stamp.appendChild(el('span', 'contract-idle-label', 'Status'));
+    stamp.appendChild(el('b', null, 'Under contract'));
+    card.appendChild(stamp);
     var title = el('div', 'contract-card-head');
     title.appendChild(el('b', 'contract-name', a.name));
     title.appendChild(el('span', 'muted', (a.employer ? 'for ' + a.employer + ' · ' : '') + a.kind + ' · Scale ' + a.scale));

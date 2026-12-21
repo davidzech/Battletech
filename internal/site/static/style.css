@@ -2424,6 +2424,12 @@ a.button.button-outline.discord-button { background: transparent; color: #aab1ff
 .contract-money-head + .contract-money-line { margin-top: 0; }
 .contract-money-total + .contract-money-head { margin-top: 0.9rem; }
 .contract-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 1rem; }
+/* Under contract: the same frame and stamp as Not under contract, its panel solid. */
+.contract-under {
+  position: relative; margin: 0.6rem 0 0; padding: 1.1rem 1.4rem 1.2rem; border: 1px solid var(--line); border-left: 4px solid var(--accent); background: var(--panel);
+  clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%);
+}
+.contract-under .contract-card-head { margin-top: 0.8rem; }
 /* Not under contract: a hazard-striped panel, stamped with the status, what waiting costs and the actions. */
 .contract-idle {
   position: relative; display: grid; gap: 0.4rem; margin: 0.6rem 0 0; padding: 1.1rem 1.4rem 1.2rem;
