@@ -16,7 +16,7 @@ import (
 type Params struct {
 	Faction  string // the faction whose units in Era are drawn from ("" for every unit of the era)
 	Era      string
-	MaxBV    int // base BV: no more than this in all
+	MaxBV    int // BV with the crews' skills (catalog.AdjustedBV): no more than this in all
 	MinBV    int // and no less than this when it can be helped
 	MaxUnits int
 	// Gunnery and Piloting are the crews' skill ranges (inclusive) and MaxDelta the most they may differ by (a 1/5 pilot has a delta of 4).
@@ -45,7 +45,7 @@ type Unit struct {
 // Force is a generated OpFor.
 type Force struct {
 	Units []Unit
-	BV    int // base BV, as the limit counts it
+	BV    int // BV with the crews' skills, as the limit counts it
 }
 
 // Eligible reports whether a unit may be in a generated force: a BattleMech, a combat vehicle (tank or VTOL) or battle armor.
@@ -150,12 +150,10 @@ func Generate(p Params) (Force, error) {
 	minUnits := max(1, p.MaxUnits*2/3)
 	for minBV := p.MinBV; minBV >= p.MaxBV/2; minBV -= p.MaxBV / 20 {
 		for range 300 {
-			if picked, ok := draw(r, catalog.Weights(p.Faction, p.Era), pool, p.MaxBV, minBV, p.MaxUnits, minUnits, p.cap); ok {
-				f := Force{}
+			if picked, ok := p.draw(r, catalog.Weights(p.Faction, p.Era), pool, minBV, minUnits); ok {
+				f := Force{Units: picked}
 				for _, u := range picked {
-					g, pi := p.skills(r)
-					f.Units = append(f.Units, Unit{Unit: u, Gunnery: g, Piloting: pi})
-					f.BV += u.BV
+					f.BV += u.BV()
 				}
 				Commander(f.Units)
 				return f, nil
@@ -165,22 +163,26 @@ func Generate(p Params) (Force, error) {
 	return Force{}, errors.New("No force of those units fits the track's BV. Paste an OpFor's MekBay link instead.")
 }
 
-func draw(r *rand.Rand, weights map[string]int, pool []catalog.Unit, maxBV, minBV, maxUnits, minUnits int, capOf func(catalog.Unit) (string, int)) ([]catalog.Unit, bool) {
-	var picked []catalog.Unit
+// draw picks units one at a time, each with its crew rolled first so that its BV is the crew's (catalog.AdjustedBV): a unit fits when that BV keeps the force
+// within the maximum and leaves the minimum reachable in the units left.
+func (p Params) draw(r *rand.Rand, weights map[string]int, pool []catalog.Unit, minBV, minUnits int) ([]Unit, bool) {
+	var picked []Unit
 	chassis := map[string]int{}
 	total := 0
-	for len(picked) < maxUnits {
-		if total >= minBV && len(picked) >= minUnits && (len(picked) == maxUnits || r.IntN(3) == 0) {
+	for len(picked) < p.MaxUnits {
+		if total >= minBV && len(picked) >= minUnits && (len(picked) == p.MaxUnits || r.IntN(3) == 0) {
 			break
 		}
-		left := maxUnits - len(picked)
+		left := p.MaxUnits - len(picked)
 		lo := 0
 		if need := minBV - total; need > 0 {
 			lo = (need + left - 1) / left // each unit left must average this to reach the minimum
 		}
+		g, pi := p.skills(r)
 		var fits []catalog.Unit
 		for _, u := range pool {
-			if key, n := capOf(u); u.BV >= lo && total+u.BV <= maxBV && chassis[key] < n {
+			bv := catalog.AdjustedBV(u.BV, g, pi)
+			if key, n := p.cap(u); bv >= lo && total+bv <= p.MaxBV && chassis[key] < n {
 				fits = append(fits, u)
 			}
 		}
@@ -188,10 +190,10 @@ func draw(r *rand.Rand, weights map[string]int, pool []catalog.Unit, maxBV, minB
 			break
 		}
 		u := pickWeighted(r, fits, weights)
-		picked = append(picked, u)
-		key, _ := capOf(u)
+		picked = append(picked, Unit{Unit: u, Gunnery: g, Piloting: pi})
+		key, _ := p.cap(u)
 		chassis[key]++
-		total += u.BV
+		total += catalog.AdjustedBV(u.BV, g, pi)
 	}
 	return picked, total >= minBV && len(picked) >= minUnits
 }
@@ -312,3 +314,6 @@ func Lower(crews []Crew, handicap int) map[string][2]int {
 	}
 	return out
 }
+
+// BV is the unit's BV with its crew's skills (catalog.AdjustedBV), which the track's limit counts for an OpFor.
+func (u Unit) BV() int { return catalog.AdjustedBV(u.Unit.BV, u.Gunnery, u.Piloting) }

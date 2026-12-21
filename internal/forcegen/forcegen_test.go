@@ -21,8 +21,9 @@ func TestGenerateFitsTheTrack(t *testing.T) {
 			if f.BV > p.MaxBV || f.BV < p.MinBV || len(f.Units) > p.MaxUnits || len(f.Units) == 0 {
 				t.Errorf("scale %d seed %d: %d BV in %d units (%d to %d, at most %d)", scale, seed, f.BV, len(f.Units), p.MinBV, p.MaxBV, p.MaxUnits)
 			}
-			cmd := 0
+			cmd, sum := 0, 0
 			for _, u := range f.Units {
+				sum += catalog.AdjustedBV(u.Unit.BV, u.Gunnery, u.Piloting)
 				if !Eligible(u.Unit) {
 					t.Errorf("%s may not be in an OpFor", u.Unit.Name)
 				}
@@ -38,6 +39,9 @@ func TestGenerateFitsTheTrack(t *testing.T) {
 			}
 			if cmd != 1 {
 				t.Errorf("%d commanders", cmd)
+			}
+			if sum != f.BV {
+				t.Errorf("the force's BV counts the crews' skills: %d, not %d", f.BV, sum)
 			}
 		}
 	}
