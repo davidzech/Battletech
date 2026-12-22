@@ -2422,9 +2422,11 @@ a.button.button-outline.discord-button { background: transparent; color: #aab1ff
 .contract-month b { color: var(--text); }
 .contract-card-head { display: flex; flex-direction: column; gap: 0.15rem; margin-top: 1rem; }
 .contract-card-head .contract-name { font-size: 1.35rem; }
-.contract-months { display: flex; gap: 3px; margin-top: 0.8rem; max-width: 24rem; }
-.contract-months span { flex: 1; height: 0.4rem; background: var(--line); }
-.contract-months span.done { background: var(--accent); }
+.contract-months { display: flex; gap: 3px; margin: 0.3rem 0 -0.2rem; max-width: 24rem; }
+/* Each segment is a taller hover target (the padding) with a drawn tip: a native title is slow, tiny to hit here, and missing in Safari. */
+.contract-months span { position: relative; flex: 1; height: 0.4rem; padding: 0.5rem 0; box-sizing: content-box; background: var(--line); background-clip: content-box; outline: none; }
+.contract-months span.done { background: var(--accent); background-clip: content-box; }
+.contract-months span:hover::after, .contract-months span:focus-visible::after { content: attr(data-tip); position: absolute; bottom: calc(100% - 0.3rem); left: 50%; transform: translateX(-50%); white-space: nowrap; z-index: 5; padding: 0.25rem 0.5rem; background: var(--bg); border: 1px solid var(--accent); color: var(--text); font: 600 0.75rem var(--display); letter-spacing: 0.04em; pointer-events: none; }
 .contract-progress .contract-signed { display: block; font-size: 0.85rem; margin-top: 0.15rem; }
 .contract-name { font: 700 1.25rem var(--display); letter-spacing: 0.03em; }
 .contract-progress { margin: 0.5rem 0 0.8rem; }

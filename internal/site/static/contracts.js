@@ -393,11 +393,12 @@
     // One segment a month of what the line below counts: the trip while travelling, else the contract's own months.
     var travelling = a.monthsPaid <= a.travel, total = travelling ? a.travel : a.months, paid = travelling ? a.monthsPaid : a.monthsPaid - a.travel;
     var bar = el('div', 'contract-months');
-    bar.setAttribute('role', 'img');
+    bar.setAttribute('role', 'group');
     bar.setAttribute('aria-label', paid + ' of ' + total + ' months' + (travelling ? ' of travel' : ''));
     for (var mi = 1; mi <= total; mi++) {
       var seg = el('span', mi <= paid ? 'done' : '');
-      seg.title = (travelling ? 'Travel, month ' : 'Month ') + mi + ' of ' + total + (mi <= paid ? ' (paid)' : '');
+      seg.tabIndex = 0;
+      seg.dataset.tip = (travelling ? 'Travel, month ' : 'Month ') + mi + ' of ' + total + (mi <= paid ? ' (paid)' : '');
       bar.appendChild(seg);
     }
     card.appendChild(bar);
