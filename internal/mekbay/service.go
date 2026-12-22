@@ -147,7 +147,7 @@ func repairState(state map[string]any, crits []any, unit any, level string, tons
 	}
 	// A unit counts as destroyed by its cockpit's loss even without MekBay's flag (IsDestroyed). A repair below the destroyed level leaves it destroyed, so the
 	// flag is set before the damage that shows it (the head, the cockpit slot) is cleared: only the destroyed level makes it whole, whichever way it was destroyed.
-	if level != RepairDestroyed && unitView(state, unit).IsDestroyed() {
+	if level != RepairDestroyed && unitView(state, unit).IsDestroyedAt(tons) {
 		state["destroyed"] = true
 	}
 	locs, _ := state["locations"].(map[string]any)

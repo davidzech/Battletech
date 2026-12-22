@@ -79,6 +79,7 @@ func hangarViews(h mekbay.HangarForce) []hangarUnitView {
 		v := hangarUnitView{MekBayURL: catalog.PageURL(hu.Unit), ID: hu.ID, Pilot: hu.Pilot, PilotDead: hu.CrewDead, Gunnery: hu.Gunnery, Piloting: hu.Piloting, Damaged: hu.Damaged, Destroyed: hu.IsDestroyed(), InDeployed: mekbay.SameGroupName(hu.Group, deployedGroup)}
 		u, known := catalog.ByName(hu.Unit)
 		if known {
+			v.Destroyed = hu.IsDestroyedAt(u.Tons)
 			v.Name, v.Model = catalog.Names(u)
 			v.Class, v.Role, v.Tons, v.Icon = u.Class, catalog.RoleLabel(u), u.Tons, catalog.IconURL(u)
 			v.BV = u.BV // base BV: this campaign ignores pilot skills, so skill can never be a way to game the BV cap

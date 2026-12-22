@@ -290,7 +290,7 @@ func TestWreckUnit(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			row, err := WreckUnit("BMAtlas_AS7K", destroyed)
+			row, err := WreckUnit("BMAtlas_AS7D", destroyed)
 			if err != nil {
 				t.Fatal(err)
 			}

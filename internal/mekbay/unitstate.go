@@ -29,7 +29,7 @@ func settleBattleState(state map[string]any, unit any, now time.Time) {
 	// MekBay's evaluateDestroyed (mek-rules.ts) sets the flag when three engine slots are gone or every crew cockpit is. The flag is only ever set here, never
 	// cleared: a unit MekBay marked destroyed stays so until the destroyed-level repair. IsDestroyed reads the same rule, so the stored flag and what the site
 	// shows agree.
-	if hu := unitView(state, unit); hu.EngineHits >= engineDestructionHits || hu.CockpitGone {
+	if hu := unitView(state, unit); hu.IsDestroyedAt(tons) {
 		state["destroyed"] = true
 	}
 }
