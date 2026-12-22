@@ -2588,6 +2588,7 @@ dialog.wizard.contract-offers-dialog, dialog.wizard.contract-sign { padding-bott
 .contract-offer-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 0.5rem 1.2rem; margin-top: 0.5rem; }
 .contract-offer-side { display: flex; flex-direction: column; align-items: flex-start; gap: 0.15rem; padding-top: 0.5rem; border-top: 1px solid var(--line); }
 .contract-offer-side .contract-name { font-size: 1.05rem; }
+.contract-number { display: block; font-size: 0.75rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); }
 .contract-offer-who { font-size: 0.9rem; color: var(--muted); }
 .contract-offer-who .contract-offer-employer { color: var(--text); }
 .contract-offer-terms { font-size: 0.85rem; color: var(--muted); }

@@ -312,6 +312,7 @@
       o.contracts.forEach(function (ct) {
         var side = el('div', 'contract-offer-side');
         side.appendChild(el('b', 'contract-name', ct.name));
+        if (o.kind !== 'random') side.appendChild(el('span', 'contract-number', 'Contract #' + ct.id));
         var who = el('span', 'contract-offer-who');
         who.appendChild(el('span', 'contract-offer-employer', ct.employer));
         who.appendChild(document.createTextNode(' · ' + ct.type + ' · ' + months(ct.months) + (ct.side ? ' · as ' + ct.side : '')));
@@ -385,6 +386,7 @@
     var title = el('div', 'contract-card-head');
     title.appendChild(el('b', 'contract-name', a.name));
     title.appendChild(el('span', 'muted', (a.employer ? 'for ' + a.employer + ' · ' : '') + a.kind + ' · Scale ' + a.scale));
+    if (a.number) title.appendChild(el('span', 'contract-number', 'Contract #' + a.number));
     card.appendChild(title);
     var left = a.travel + a.months - a.monthsPaid;
     if (a.monthsPaid <= a.travel) card.appendChild(el('p', 'contract-progress contract-travelling', 'Travelling: month ' + a.monthsPaid + ' of ' + a.travel + ' (signed ' + a.signed + ') · then ' + months(a.months) + ' of contract'));

@@ -748,6 +748,7 @@ type contractView struct {
 	// Its tracks as rolled (a random contract's), or for a hot spot's the book's mission brief that sets them (Brief, with its intensity, BriefTracks).
 	Tracks       []trackView `json:"tracks,omitempty"`
 	TracksRolled bool        `json:"tracksRolled"`
+	Number       string      `json:"number,omitempty"` // the book's contract number of a hot spot's contract ("565634A")
 	Brief        string      `json:"brief,omitempty"`
 	BriefTracks  string      `json:"briefTracks,omitempty"`
 	// Played are its tracks prepared and fought (tracks.go), oldest first; Complications the roll before each, by its Command rights ("" for none).
@@ -863,7 +864,7 @@ func viewContract(c *content.Campaign, ct storage.Contract, at string) contractV
 			Now: ct.Active() && t.Month == ct.MonthsPaid-ct.Travel, Past: t.Month < ct.MonthsPaid-ct.Travel})
 	}
 	if h, _, ok := c.HotSpotContractByID(ct.Offer); ok {
-		v.Brief, v.BriefTracks = h.Book()+", pp. "+h.Pages, h.Tracks
+		v.Brief, v.BriefTracks, v.Number = h.Book()+", pp. "+h.Pages, h.Tracks, ct.Offer
 	}
 	for _, t := range hotspots.Terms {
 		v.Terms = append(v.Terms, termView{Name: t.Name, Label: ct.Terms.Label(t.Key), Offered: ct.Offered.Label(t.Key), Step: ct.Terms.Get(t.Key)})
