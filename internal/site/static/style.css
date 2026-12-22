@@ -2778,3 +2778,13 @@ ul.track-hires { list-style: none; padding: 0; }
 .track-opfor-modes { max-height: none; overflow: visible; }
 .track-opfor-head { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; margin: 0.8rem 0 0.4rem; }
 .track-opfor-head .track-opfor-sum { margin: 0; }
+
+/* The account dialog (seed.js): rows like the wizards' option rows; Discord's is a link. */
+dialog a.option-row { display: flex; align-items: center; gap: 0.8rem; width: 100%; min-height: 3.4rem; padding: 0.45rem 0.7rem; box-sizing: border-box; text-decoration: none; color: var(--text); background: var(--bg); border: 1px solid var(--line); }
+dialog a.option-row:hover, dialog a.option-row:focus-visible { border-color: var(--accent); }
+.account-list { list-style: none; margin: 0.6rem 0; padding: 0; display: flex; flex-direction: column; gap: 0.35rem; }
+.account-item { display: flex; gap: 0.35rem; align-items: stretch; }
+.account-item .option-row { flex: 1; min-width: 0; }
+.option-go { margin-left: auto; font: 700 0.75rem var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); }
+#seed-dialog .wiz-option-list { max-height: none; overflow: visible; }
+#seed-shown { flex: 1 1 12rem; min-width: 0; }

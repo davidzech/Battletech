@@ -385,14 +385,16 @@ func (s *Server) setSeed(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, msg, http.StatusBadRequest)
 		return
 	}
-	// A seed linked to Discord changed for another: the link follows, so signing in with Discord opens the account now in use (unless another Discord
-	// user has that seed).
-	if old := currentSeed(r); old != "" && old != seed {
+	// Adding an account keeps the one in use, and its Discord link. Changing the seed replaces it: a seed linked to Discord changed for another, so the link
+	// follows (unless another Discord user has that seed) and the old one is forgotten.
+	if old := currentSeed(r); old != "" && old != seed && r.PostFormValue("add") == "" {
 		if _, err := s.store.MoveDiscordLink(r.Context(), old, seed); err != nil {
 			log.Printf("move the Discord link: %v", err)
 		}
+		setSeeds(w, r, seed, nil, []string{old})
+	} else {
+		setSeedCookie(w, r, seed)
 	}
-	setSeedCookie(w, r, seed)
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]bool{"configured": pt.Configured()})
 }

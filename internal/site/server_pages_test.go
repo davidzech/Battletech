@@ -308,7 +308,7 @@ func TestWizardsMarkTheirNextAndBackButtons(t *testing.T) {
 	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"wolfpack2026xxxx"}}, nil, "").Cookies()[0]
 	post(t, srv, "/api/account", url.Values{"account": {"Wolf Pack"}}, cookie, srv.URL)
 	start := body(t, srv, "/classic/refusalwar/", cookie)
-	for _, want := range []string{`<script src="/static/wizardkeys.js" defer></script>`, `id="wiz-back" data-wizard-back>`, `id="wiz-next" data-wizard-next>`, `id="setup-back" data-wizard-back>`} {
+	for _, want := range []string{`<script src="/static/wizardkeys.js" defer></script>`, `id="wiz-back" data-wizard-back>`, `id="wiz-next" data-wizard-next>`, `data-go="add" data-wizard-back>Back</button>`} {
 		if !strings.Contains(start, want) {
 			t.Errorf("the start wizard's page is missing %q", want)
 		}

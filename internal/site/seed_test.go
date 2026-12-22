@@ -125,7 +125,7 @@ func TestSeedAndCampaignFlow(t *testing.T) {
 
 	// First visit: no seed, so the page asks for one.
 	home := body(t, srv, "/", nil)
-	if !strings.Contains(home, `id="seed-dialog"`) || !strings.Contains(home, `data-seed=""`) || !strings.Contains(home, "Set seed") {
+	if !strings.Contains(home, `id="seed-dialog"`) || !strings.Contains(home, `data-seed=""`) || !strings.Contains(home, "Sign in") {
 		t.Fatal("first visit should offer the seed dialog")
 	}
 
@@ -400,8 +400,8 @@ func TestSeedCookieSecure(t *testing.T) {
 			w := httptest.NewRecorder()
 			setSeedCookie(w, r, "abcd1234")
 			cookies := w.Result().Cookies()
-			if len(cookies) != 1 || cookies[0].Secure != tc.want {
-				t.Fatalf("cookies %+v, want one with Secure=%v", cookies, tc.want)
+			if len(cookies) != 2 || cookies[0].Secure != tc.want || cookies[1].Secure != tc.want { // the seed and the saved seeds
+				t.Fatalf("cookies %+v, want two with Secure=%v", cookies, tc.want)
 			}
 		})
 	}

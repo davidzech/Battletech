@@ -10,15 +10,16 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/davidzech/Battletech/internal/mekbayproxy"
 )
 
-// Discord sign-in (OAuth2, scope identify): another way to the account a seed is. A Discord user is linked to one seed (storage.LinkDiscord); signing in
+// Discord sign-in (OAuth2, scope identify): another way to the account a seed is. A Discord user is linked to one or more seeds (storage.LinkDiscord); signing in
 // gives the browser that seed's cookie, as typing it in the seed dialog does.
-//   - Already linked: the linked seed.
+//   - Already linked: the linked seeds, all saved in this browser's account menu (the one it is on, else the first).
 //   - Not linked, with a seed in this browser: that seed is linked (Account details' Link Discord asks for this whatever the user is linked to).
 //   - Not linked, no seed: a new random seed and an account named after the Discord user.
 //
@@ -138,16 +139,23 @@ func (s *Server) discordCallback(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	current := currentSeed(r)
 	seed := ""
-	link, linked, err := s.store.DiscordLinkByID(ctx, user.ID)
+	links, err := s.store.DiscordLinksByID(ctx, user.ID)
 	if err != nil {
 		http.Error(w, "could not load the Discord link", http.StatusInternalServerError)
 		return
 	}
+	var all []string // every account the Discord user has: this browser gets them all to switch between
+	for _, l := range links {
+		all = append(all, l.Seed)
+	}
 	switch {
-	case mode == "link" && current != "", !linked && current != "":
-		seed = current // link the account this browser is on
-	case linked:
-		seed = link.Seed
+	case mode == "link" && current != "", len(links) == 0 && current != "":
+		seed = current // link the account this browser is on, besides any the user already has
+	case len(links) > 0:
+		seed = links[0].Seed // the one linked first, unless this browser is already on one of them
+		if slices.Contains(all, current) {
+			seed = current
+		}
 	default:
 		if seed, err = newRandomSeed(); err != nil {
 			http.Error(w, "could not make a seed", http.StatusInternalServerError)
@@ -170,7 +178,7 @@ func (s *Server) discordCallback(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	setSeedCookie(w, r, seed)
+	setSeeds(w, r, seed, all, nil)
 	http.Redirect(w, r, back, http.StatusFound)
 }
 
