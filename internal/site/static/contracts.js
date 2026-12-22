@@ -403,7 +403,7 @@
     card.appendChild(bar);
     var along = el('p', 'contract-progress' + (a.monthsPaid <= a.travel ? ' contract-travelling' : ''));
     if (a.monthsPaid <= a.travel) along.appendChild(document.createTextNode('Travelling: month ' + a.monthsPaid + ' of ' + a.travel + ' · then ' + months(a.months) + ' of contract'));
-    else along.appendChild(document.createTextNode('Month ' + Math.min(a.monthsPaid - a.travel, a.months) + ' of ' + a.months + (left > 0 ? ' · ' + months(left) + ' left' : ' · its months are over')));
+    else along.appendChild(document.createTextNode('Month ' + Math.min(a.monthsPaid - a.travel, a.months) + ' of ' + a.months + (left > 0 ? ' · ' + months(left) + ' left' : ' · final month')));
     along.appendChild(el('span', 'muted contract-signed', 'Signed ' + a.signed + (a.travel ? ', after ' + months(a.travel) + ' of travel' : '')));
     card.appendChild(along);
     if (a.defers) card.appendChild(el('p', 'form-note contract-deferred', 'Maintenance deferred until the contract ends: ' + commas(a.deferred || 0) + ' SP so far, paid after the piracy payment.'));
