@@ -2074,6 +2074,9 @@ dialog button.deploy-more.over { color: var(--accent); }
 }
 /* A pilot card's MVP and Status boxes, side by side under the portrait (manage.html, aces.js), each a small label over its value. */
 .pilot-card > .pilot-main > .pilot-badges { grid-column: 1; align-self: start; justify-self: stretch; display: grid; grid-template-columns: auto 1fr; gap: 0.35rem; margin-top: 0.4rem; }
+/* With the Handicap rule on there are three boxes: one equal row, MVP, Handicap and Status. */
+.pilot-card > .pilot-main > .pilot-badges.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pilot-badges.three .pilot-status-value { font-size: 0.7rem; letter-spacing: 0.02em; }
 .pilot-badges > .pilot-badge { width: auto; height: auto; min-height: 2.5rem; margin: 0; padding: 0.25rem 0.5rem; box-sizing: border-box; display: grid; align-content: center; justify-items: center; gap: 0.1rem; background: var(--bg); border: 1px solid var(--line); }
 .pilot-badges .pilot-mvp-label { font-size: 0.6rem; }
 .pilot-badges .pilot-mvp-value { font-size: 1.15rem; }
@@ -2083,6 +2086,7 @@ dialog button.deploy-more.over { color: var(--accent); }
 /* On a phone the portrait's column is too narrow for both: MVP and Status take a row of their own under the card's top, the buttons the row under that. */
 @media (max-width: 40rem) {
   .pilot-card > .pilot-main > .pilot-badges { grid-column: 1 / -1; grid-template-columns: 1fr 2fr; }
+  .pilot-card > .pilot-main > .pilot-badges.three { grid-template-columns: repeat(3, 1fr); }
   .pilot-card > .pilot-main > .pilot-badges ~ .pilot-actions { grid-column: 1 / -1; }
 }
 /* A pilot card's Abilities row (Edge abilities): always there and one line high (None, the abilities, or a small Choose button), so the cards keep one layout. */
