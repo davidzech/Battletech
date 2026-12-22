@@ -85,7 +85,7 @@ func ConditionOf(hu HangarUnit, tons float64, engine string) (Condition, string)
 	if InternalGone(hu, "CT", tons) {
 		return CondTruly, "Truly destroyed: center torso structure eliminated, so it cannot be repaired"
 	}
-	if hu.IsDestroyed() {
+	if hu.IsDestroyedAt(tons) {
 		return CondDestroyed, "Destroyed"
 	}
 	if why := crippledBecause(hu, tons, engine); why != "" {
@@ -131,7 +131,7 @@ func ConditionOf(hu HangarUnit, tons float64, engine string) (Condition, string)
 // Fusion or Compact) or MekBay's stored torso check, made for that torso, failed. A location blown off or flooded counts as destroyed. Returns the
 // reason, or "".
 func crippledBecause(hu HangarUnit, tons float64, engine string) string {
-	if hu.EngineHits >= 2 {
+	if hu.EngineLost(tons) >= 2 {
 		return "two engine hits"
 	}
 	limbs, legs := 0, 0

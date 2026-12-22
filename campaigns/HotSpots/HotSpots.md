@@ -116,6 +116,13 @@ hot_spots:
     planet: "Dahar IV"
     terrain: "Desert"
     tracks: "1-6"
+    mapsheets:
+      - {roll: "1", name: "Mine #1"}
+      - {roll: "2", name: "Mine #2"}
+      - {roll: "3", name: "Badlands #1"}
+      - {roll: "4", name: "Badlands #2"}
+      - {roll: "5", name: "Washout #1"}
+      - {roll: "6", name: "Sand Drift #2"}
     complications: {integrated: 2}
     brief:
       roll:
@@ -163,6 +170,11 @@ hot_spots:
     system: "Le Blanc"
     terrain: "Desert"
     tracks: "2"
+    mapsheets:
+      - {roll: "1-2", name: "Corporate Campus"}
+      - {roll: "3-4", name: "Business District"}
+      - {roll: "5", name: "Family Quarters"}
+      - {roll: "6", name: "Shopping District"}
     brief:
       tracks:
         - {n: 1, month: 3, track: Objective Raid, attacker: A, note: "Modified: the Attacker wrecks medium buildings rather than grabbing the stuff."}
@@ -350,7 +362,7 @@ hot_spots:
     complications: {liaison: 0, house: 0, integrated: 0}
     brief:
       tracks:
-        - {n: 1, month: 2, track: Objective Raid, attacker: B, note: "Modified: the Jewel Thieves field the Fifth Ghost escorts, not their own units, guarding the four Ryu transports."}
+        - {n: 1, month: 2, track: Objective Raid, attacker: B, note: "Modified: the Jewel Thieves field the Fifth Ghost escorts, not their own units, guarding the four Ryu transports.", sheets: ["Mines #1 (MP: Deserts)", "Mines #2 (MP: Deserts)"]}
         - {n: 2, month: 2, track: Pursuit, attacker: A, carry: true, when: 'winner[1] == "A"', note: "No repairs or reloading since track 1. The Thieves bring their own force and the surviving escorts."}
         - {n: 2, month: 2, track: Pursuit, attacker: B, carry: true, when: 'winner[1] != "A"', note: "No repairs or reloading since track 1. The Raiders load the captured Ryus onto their Mule DropShip."}
       counters:
@@ -393,6 +405,13 @@ hot_spots:
     system: "Protection"
     terrain: "Wetlands"
     tracks: "4"
+    mapsheets:
+      - {roll: "1", name: "Hilltops #1 (CI)"}
+      - {roll: "2", name: "Desert #3 (AGOAC)"}
+      - {roll: "3", name: "Rolling Hills #1 (MP: Grasslands)"}
+      - {roll: "4", name: "Rolling Hills #2 (MP: Grasslands, CI)"}
+      - {roll: "5", name: "Rolling Hills #3 (MP: Grasslands)"}
+      - {roll: "6", name: "Sand Drifts #1 (MP: Deserts)"}
     brief:
       tracks:
         - {n: 1, month: 2, track: Recon, attacker: A}
@@ -436,6 +455,12 @@ hot_spots:
     system: "Sun Prairie"
     terrain: "Grasslands"
     tracks: "0-5"
+    mapsheets:
+      - {roll: "1", name: "Open Terrain #2 (MP: Grasslands)"}
+      - {roll: "2", name: "Open Terrain #3 (MP: Grasslands)"}
+      - {roll: "3-4", name: "Rolling Hills #3 (MP: Grasslands)"}
+      - {roll: "5", name: "Lakes (MP: Grasslands)"}
+      - {roll: "6", name: "Forward Base (MP: Grasslands)"}
     brief:
       roll:
         months: [1, 2, 3]
@@ -487,8 +512,8 @@ hot_spots:
     complications: {liaison: 0, house: 0, integrated: 0}
     brief:
       tracks:
-        - {n: 1, month: 2, track: Recon, attacker: B, note: "A training exercise: a Meeting Engagement of the Trainers against their trainees until the Roughriders arrive, then a Recon."}
-        - {n: 2, month: 2, track: Meeting Engagement, attacker: choice, note: "Armor repaired and ammunition reloaded, but internal damage and critical hits from track 1 remain."}
+        - {n: 1, month: 2, track: Recon, attacker: B, note: "A training exercise: a Meeting Engagement of the Trainers against their trainees until the Roughriders arrive, then a Recon.", terrain: Wooded}
+        - {n: 2, month: 2, track: Meeting Engagement, attacker: choice, note: "Armor repaired and ammunition reloaded, but internal damage and critical hits from track 1 remain.", terrain: Hills}
       counters:
         - {id: trainees_lost, name: "Legion trainees destroyed", from: 1}
       units:
@@ -531,6 +556,11 @@ hot_spots:
     planet: "Xhosa VII"
     terrain: "Woods"
     tracks: "3"
+    mapsheets:
+      - {roll: "1-2", name: "Woodland (MP: Grasslands)"}
+      - {roll: "3-4", name: "Scattered Woods (MP: Grasslands)"}
+      - {roll: "5", name: "Desert #3 (AGOAC)"}
+      - {roll: "6", name: "Badlands #1 (MP: Deserts)"}
     brief:
       tracks:
         - {n: 1, month: 1, track: Recon, attacker: A}
@@ -623,6 +653,9 @@ hot_spots:
     system: "Carcassonne"
     terrain: "Fungal"
     tracks: "1-3"
+    mapsheets:
+      - {roll: "1-3", name: "Fungal Crevasse, Left Half (MP: Alien Worlds)"}
+      - {roll: "4-6", name: "Fungal Crevasse, Right Half (MP: Alien Worlds)"}
     repeat: true
     complications: {none: true}
     brief:
@@ -657,6 +690,11 @@ hot_spots:
     system: "Xhosa"
     terrain: "Woods"
     tracks: "1-3"
+    mapsheets:
+      - {roll: "1-2", name: "Woodland (MP: Grasslands)"}
+      - {roll: "3-4", name: "Scattered Woods (MP: Grasslands)"}
+      - {roll: "5", name: "Desert #3 (AGOAC)"}
+      - {roll: "6", name: "Badlands #1 (MP: Deserts)"}
     repeat: true
     complications: {none: true}
     brief:
@@ -692,6 +730,10 @@ hot_spots:
     system: "Tybalt"
     terrain: "Urban"
     tracks: "1-3"
+    mapsheets:
+      - {roll: "1-3", name: "City Central Park (MP: City)"}
+      - {roll: "4", name: "City Observatory Hill (MP: City)"}
+      - {roll: "5-6", name: "City Park District (MP: City)"}
     repeat: true
     complications: {none: true}
     brief:
@@ -729,11 +771,11 @@ hot_spots:
     complications: {none: true}
     brief:
       tracks:
-        - {n: 1, month: 3, track: Objective Raid, attacker: B, rolls: [1, 2], note: "Alyina Raid Table 1-2: the Factory Zone's parts supplier, urban terrain."}
+        - {n: 1, month: 3, track: Objective Raid, attacker: B, rolls: [1, 2], note: "Alyina Raid Table 1-2: the Factory Zone's parts supplier, urban terrain.", terrain: Urban}
         - {n: 1, month: 3, track: Defend, attacker: A, rolls: [3, 4], note: "Alyina Raid Table 3-4: the Night Owls hold a road crossing for 8 turns."}
         - {n: 1, month: 3, track: Strike, attacker: B, rolls: [5, 6], note: "Alyina Raid Table 5-6: the Night Owls strike, then withdraw."}
         - {n: 2, month: 3, track: Breakthrough, attacker: B, when: 'winner[1] == "B"', note: "Only rearming and armor repair since track 1."}
-        - {n: 2, month: 3, track: Objective Raid, attacker: B, when: 'winner[1] != "B"', note: "Urban terrain. Only rearming and armor repair since track 1."}
+        - {n: 2, month: 3, track: Objective Raid, attacker: B, when: 'winner[1] != "B"', note: "Urban terrain. Only rearming and armor repair since track 1.", terrain: Urban}
       victory: {rule: any, note: "Each side completing a track may claim victory; both can."}
     hires:
       - {id: chege, name: Chege Muthoni, unit: BMTrebuchet_TBT9N, gunnery: 3, piloting: 4, edge: 4, pay: 50, internal: 50, side: A}
@@ -772,13 +814,21 @@ hot_spots:
     system: "Apostica"
     terrain: "Desert"
     tracks: "5"
+    mapsheet_unique: true
+    mapsheets:
+      - {roll: "1", name: "Badlands #1 (MP: Deserts)"}
+      - {roll: "2", name: "Sand Drift #1 (MP: Deserts)"}
+      - {roll: "3", name: "Washout #1 (MP: Deserts)"}
+      - {roll: "4", name: "Mines #2 (MP: Deserts)"}
+      - {roll: "5", name: "Washout #2 (MP: Deserts)"}
+      - {roll: "6", name: "Badlands #2 (MP: Deserts)"}
     brief:
       tracks:
         - {n: 1, month: 1, track: Recon, attacker: A}
         - {n: 2, month: 1, track: Meeting Engagement, attacker: A}
-        - {n: 3, month: 2, track: Objective Raid, attacker: B, note: "Oasis must be one of the mapsheets."}
+        - {n: 3, month: 2, track: Objective Raid, attacker: B, note: "Oasis must be one of the mapsheets.", sheets: ["Oasis (MP: Deserts)"]}
         - {n: 4, month: 2, track: Pursuit, attacker: "loser:3"}
-        - {n: 5, month: 3, track: Defend, attacker: "loser:2", note: "AeroBase #1 must be one of the mapsheets; each side guards three unarmed civilian groups."}
+        - {n: 5, month: 3, track: Defend, attacker: "loser:2", note: "AeroBase #1 must be one of the mapsheets; each side guards three unarmed civilian groups.", sheets: ["AeroBase #1 (MP: Deserts)"]}
       victory: {rule: most, note: "The side completing more of the five tracks wins."}
     hires:
       - {id: sand_wyrm, name: Sand Wyrm, unit: BMHatamotoChi_HTM27T, gunnery: 4, piloting: 3, edge: 3, pay: 50, per_kill: 50}
@@ -814,6 +864,13 @@ hot_spots:
     system: "Benfled"
     terrain: "Grasslands"
     tracks: "6"
+    mapsheets:
+      - {roll: "1", name: "Grasslands #1 (BB)"}
+      - {roll: "2", name: "Grasslands #2 (AGOAC)"}
+      - {roll: "3", name: "Grasslands #3 (AGOAC)"}
+      - {roll: "4", name: "Hilltops #1 (CI)"}
+      - {roll: "5", name: "Open Terrain #2 (MP: Grasslands)"}
+      - {roll: "6", name: "Open Terrain #3 (MP: Grasslands)"}
     brief:
       tracks:
         - {n: 1, month: 2, track: Meeting Engagement, attacker: B, note: "The Hell's Horses field Star Captain Vasilii in place of one 'Mech."}
@@ -853,6 +910,18 @@ hot_spots:
     system: "Chahar"
     terrain: "Urban"
     tracks: "6"
+    mapsheet_dice: "2D6"
+    mapsheet_unique: true
+    mapsheets:
+      - {roll: "2-3", name: "Corporate Campus (MP: City)"}
+      - {roll: "4", name: "Family Quarters (MP: City)"}
+      - {roll: "5", name: "HPG Heliport (MP: City)"}
+      - {roll: "6", name: "Business District (MP: City)"}
+      - {roll: "7", name: "Shopping District (MP: City)"}
+      - {roll: "8", name: "Central Park (MP: City)"}
+      - {roll: "9", name: "Park District (MP: City)"}
+      - {roll: "10", name: "HPG Offices (MP: City)"}
+      - {roll: "11-12", name: "Roundabout (MP: City)"}
     brief:
       roll:
         months: [1, 2, 3, 4, 5, 6]
@@ -902,6 +971,13 @@ hot_spots:
     system: "Esteros"
     terrain: "Desert"
     tracks: "1-6"
+    mapsheets:
+      - {roll: "1", name: "Mines #1 (MP: Deserts)"}
+      - {roll: "2", name: "Mines #2 (MP: Deserts)"}
+      - {roll: "3", name: "Oasis (MP: Deserts)"}
+      - {roll: "4", name: "Badlands #1 (MP: Deserts)"}
+      - {roll: "5", name: "Badlands #2 (MP: Deserts)"}
+      - {roll: "6", name: "Washout #1 (MP: Deserts)"}
     complications: {house: 0, integrated: 0}
     brief:
       roll:
@@ -950,6 +1026,13 @@ hot_spots:
     system: "Evciler"
     terrain: "Mountains"
     tracks: "2-3"
+    mapsheets:
+      - {roll: "1", name: "Lakes (MP: Grasslands)"}
+      - {roll: "2", name: "Badlands #2 (MP: Deserts)"}
+      - {roll: "3", name: "Rolling Hills #1 (MP: Grasslands)"}
+      - {roll: "4", name: "Hilltops #1 (CI)"}
+      - {roll: "5", name: "Rolling Hills #2 (CI)"}
+      - {roll: "6", name: "Deserts #3 (AGoAC)"}
     brief:
       tracks:
         - {n: 1, month: 2, track: Objective Raid, attacker: A, note: "Horse Pen: capture the Third Horde's mascot in a 6-hex pen."}
@@ -1121,12 +1204,20 @@ hot_spots:
     system: "Mogyorod"
     terrain: "Alien"
     tracks: "3"
+    mapsheet_unique: true
+    mapsheets:
+      - {roll: "1", name: "Sand Drift #2 (MP: Deserts)"}
+      - {roll: "2", name: "Washout #1 (MP: Deserts)"}
+      - {roll: "3", name: "Badlands #2 (MP: Deserts)"}
+      - {roll: "4", name: "Badlands #1 (MP: Deserts)"}
+      - {roll: "5", name: "Washout #2 (MP: Deserts)"}
+      - {roll: "6", name: "Sand Drift #1 (MP: Deserts)"}
     complications: {liaison: 0, house: 0, integrated: 0}
     brief:
       tracks:
-        - {n: 1, month: 2, track: Breakthrough, attacker: B, note: "Crystalline Canyon. All three tracks fall in one month, in any order. Night fight."}
-        - {n: 2, month: 2, track: Pursuit, attacker: A, note: "Four mapsheets end to end. Night fight."}
-        - {n: 3, month: 2, track: Meeting Engagement, attacker: A, note: "Fungal Crevasse; the Hell's Horses are veterans. Night fight."}
+        - {n: 1, month: 2, track: Breakthrough, attacker: B, note: "Crystalline Canyon. All three tracks fall in one month, in any order. Night fight.", sheets: ["Crystalline Canyon (MP: Alien Worlds)"], sheets_only: true}
+        - {n: 2, month: 2, track: Pursuit, attacker: A, note: "Four mapsheets end to end. Night fight.", sheet_count: 4}
+        - {n: 3, month: 2, track: Meeting Engagement, attacker: A, note: "Fungal Crevasse; the Hell's Horses are veterans. Night fight.", sheets: ["Fungal Crevasse (MP: Alien Worlds)"], sheets_only: true}
       victory: {rule: wins, wins: 2, bonus: 'won("A") == 3 ? 300 : 0', note: "Completing two tracks wins; all three pays a 300 SP bonus."}
     hires:
       - {id: master_blaster, name: Gilgamesh, unit: BMBattleMaster_C2, gunnery: 4, piloting: 5, edge: 1, pay: 100, note: "Its command console needs one of the command's MechWarriors at the controls; Gilgamesh takes them only if that pilot is out."}
@@ -1151,6 +1242,13 @@ hot_spots:
     system: "Summit"
     terrain: "Mountains"
     tracks: "2"
+    mapsheets:
+      - {roll: "1", name: "Mines #1 (MP: Deserts)"}
+      - {roll: "2", name: "Mines #2 (MP: Deserts)"}
+      - {roll: "3", name: "Desert #2 (AGoAC)"}
+      - {roll: "4", name: "Desert #3 (AGoAC)"}
+      - {roll: "5", name: "Barren Lands #1 (CI)"}
+      - {roll: "6", name: "Barren Lands #2 (CI)"}
     brief:
       tracks:
         - {n: 1, month: 2, track: Objective Raid, attacker: A, note: "Once, the Gold Thieves may make the Summit Guards lose Initiative."}
@@ -1188,6 +1286,13 @@ hot_spots:
     system: "Toland"
     terrain: "Mountains"
     tracks: "3"
+    mapsheets:
+      - {roll: "1", name: "Rolling Hills #3 (MP: Grasslands)"}
+      - {roll: "2", name: "Rolling Hills #4 (MP: Grasslands)"}
+      - {roll: "3", name: "Rolling Hills #1 (MP: Grasslands)"}
+      - {roll: "4", name: "Foothills #2 (MP: Grasslands)"}
+      - {roll: "5", name: "Foothills #1 (MP: Grasslands)"}
+      - {roll: "6", name: "Grasslands #3 (AGoAC)"}
     brief:
       roll:
         months: [1, 2, 3]
@@ -1237,6 +1342,13 @@ hot_spots:
     system: "Wotan"
     terrain: "Savannah"
     tracks: "4"
+    mapsheets:
+      - {roll: "1", name: "Mines #1 (MP: Deserts)"}
+      - {roll: "2", name: "Mines #2 (MP: Deserts)"}
+      - {roll: "3", name: "Badlands #1 (MP: Deserts)"}
+      - {roll: "4", name: "Badlands #2 (MP: Deserts)"}
+      - {roll: "5", name: "Washout #1 (MP: Deserts)"}
+      - {roll: "6", name: "Crystalline Canyon (MP: Alien Worlds)"}
     brief:
       roll:
         months: [1, 2, 3, 4, 5, 6]

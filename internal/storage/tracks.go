@@ -36,6 +36,8 @@ type Track struct {
 	Hires            []string // the hot spot's temporary hires it takes, by id
 	// Complications are the Command Complications rolled when it was prepared (JSON, the site's trackComplications); '' when none were rolled.
 	Complications string
+	// Terrain is the terrain and mapsheets rolled when it was prepared (JSON, hotspots.TrackTerrain); '' when none were rolled.
+	Terrain string
 }
 
 // TrackID is the ID a track's battle is recorded under in place of a scenario's: "track-<contract>-<num>".
@@ -53,12 +55,12 @@ var ErrTrackPlanned = errors.New("another track is planned")
 // ErrNoTrack is a track that isn't there (or isn't planned any more).
 var ErrNoTrack = errors.New("no such track")
 
-const trackColumns = `contract_seq, num, month, name, kind, role, scale, opfor, opfor_name, opfor_bv, opfor_random, status, result, hires, complications`
+const trackColumns = `contract_seq, num, month, name, kind, role, scale, opfor, opfor_name, opfor_bv, opfor_random, status, result, hires, complications, terrain`
 
 func scanTrack(r interface{ Scan(...any) error }) (Track, error) {
 	var t Track
 	var hires string
-	if err := r.Scan(&t.Seq, &t.Num, &t.Month, &t.Name, &t.Kind, &t.Role, &t.Scale, &t.OpFor, &t.OpForName, &t.OpForBV, (*intFlag)(&t.OpForRandom), &t.Status, &t.Result, &hires, &t.Complications); err != nil {
+	if err := r.Scan(&t.Seq, &t.Num, &t.Month, &t.Name, &t.Kind, &t.Role, &t.Scale, &t.OpFor, &t.OpForName, &t.OpForBV, (*intFlag)(&t.OpForRandom), &t.Status, &t.Result, &hires, &t.Complications, &t.Terrain); err != nil {
 		return t, err
 	}
 	if hires != "" {
@@ -130,8 +132,8 @@ func (s *Store) PlanTrack(ctx context.Context, playthroughID, campaign string, t
 		return t, err
 	}
 	t.Status, t.Result = TrackPlanned, ""
-	if _, err := tx.ExecContext(ctx, s.q(`INSERT INTO hotspots_tracks (playthrough_id, campaign, `+trackColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
-		playthroughID, campaign, t.Seq, t.Num, t.Month, t.Name, t.Kind, t.Role, t.Scale, t.OpFor, t.OpForName, t.OpForBV, boolInt(t.OpForRandom), t.Status, t.Result, hiresJSON(t.Hires), t.Complications); err != nil {
+	if _, err := tx.ExecContext(ctx, s.q(`INSERT INTO hotspots_tracks (playthrough_id, campaign, `+trackColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+		playthroughID, campaign, t.Seq, t.Num, t.Month, t.Name, t.Kind, t.Role, t.Scale, t.OpFor, t.OpForName, t.OpForBV, boolInt(t.OpForRandom), t.Status, t.Result, hiresJSON(t.Hires), t.Complications, t.Terrain); err != nil {
 		return t, err
 	}
 	return t, tx.Commit()

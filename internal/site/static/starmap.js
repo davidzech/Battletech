@@ -12,7 +12,7 @@
 // Inline (data-inline, a Hot Spots command's page): no search, year or route panel; it opens centred on the command's system (data-here), marked with a glow,
 // rings and a tag of the force's name (data-force), a jump's reach around it; a click selects a system in place with a small card (its owner and region,
 // Sarna, the full map at it: no route, since where a command goes is up to its contracts), and the wheel zooms only with Ctrl (or a trackpad's pinch), so
-// the page still scrolls under it. With data-to (the Sign contract dialog's map, mounted by StarMap.mount on a root whose parts are marked data-sm) it shows
+// the page still scrolls under it (a trackpad's two-finger drag scrolls the page there; on the full map it pans). With data-to (the Sign contract dialog's map, mounted by StarMap.mount on a root whose parts are marked data-sm) it shows
 // the jump route from the command's system to that one instead, framed to fit, and takes no clicks; mount's routeTo moves its destination.
 (function () {
   'use strict';
@@ -661,9 +661,19 @@
         var a = Array.from(pointers.values());
         return { x: (a[0].x + a[1].x) / 2, y: (a[0].y + a[1].y) / 2, d: Math.max(1, Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y)) };
       }
+      // A mouse wheel turns in notches (lines, or whole multiples of 120 with no sideways movement); a trackpad sends small, often fractional or two-axis steps.
+      function wheelNotch(ev) {
+        return ev.deltaMode !== 0 || (ev.deltaX === 0 && Number.isInteger(ev.deltaY) && ev.wheelDeltaY !== undefined && ev.wheelDeltaY % 120 === 0);
+      }
       canvas.addEventListener('wheel', function (ev) {
         if (inline && !ev.ctrlKey && !ev.metaKey) return; // the page scrolls; Ctrl (or a pinch) zooms
         ev.preventDefault();
+        if (!ev.ctrlKey && !ev.metaKey && !wheelNotch(ev)) { // a trackpad's two-finger drag: pan, as dragging the map does
+          cancelAnimationFrame(flight);
+          view.cx += ev.deltaX / view.scale; view.cy -= ev.deltaY / view.scale;
+          redraw();
+          return;
+        }
         var dy = ev.deltaY * (ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? H : 1);
         zoomAt(ev.offsetX, ev.offsetY, Math.exp(-dy * (ev.ctrlKey ? 0.01 : 0.0018))); // ctrlKey: a trackpad's pinch
       }, { passive: false });

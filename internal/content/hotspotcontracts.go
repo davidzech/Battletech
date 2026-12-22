@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/davidzech/Battletech/internal/hotspots"
@@ -35,6 +36,35 @@ type HotSpot struct {
 	Repeat bool `yaml:"repeat" json:"repeat,omitempty"`
 	// Hires are its temporary hires (hires.go).
 	Hires []Hire `yaml:"hires" json:"-"`
+	// Mapsheets is the brief's own Mapsheet Table (1D6), standing in for the generic one of its terrain; empty when the brief uses the generic tables.
+	Mapsheets []MapsheetRow `yaml:"mapsheets" json:"-"`
+	// MapsheetDice is its dice when not 1D6 (Chahar's 2D6); MapsheetUnique says a sheet rolled twice is ignored.
+	MapsheetDice   string `yaml:"mapsheet_dice" json:"-"`
+	MapsheetUnique bool   `yaml:"mapsheet_unique" json:"-"`
+}
+
+// MapsheetRow is a line of a hot spot's Mapsheet Table: the rolls it covers ("5", "1-2") and the sheet.
+type MapsheetRow struct {
+	Roll string `yaml:"roll"`
+	Name string `yaml:"name"`
+}
+
+// TerrainRows are the hot spot's Mapsheet Table as the rules engine reads it; false for a row that isn't a roll (loading reports it).
+func (h HotSpot) TerrainRows() ([]hotspots.TerrainRow, bool) {
+	var out []hotspots.TerrainRow
+	for _, r := range h.Mapsheets {
+		m := complicationRoll.FindStringSubmatch(strings.TrimSpace(r.Roll))
+		if m == nil || m[2] != "" || strings.TrimSpace(r.Name) == "" {
+			return nil, false
+		}
+		from, _ := strconv.Atoi(m[1])
+		to := from
+		if m[3] != "" {
+			to, _ = strconv.Atoi(m[3])
+		}
+		out = append(out, hotspots.TerrainRow{From: from, To: to, Name: r.Name})
+	}
+	return out, true
 }
 
 // Letter is a contract's side letter in its hot spot's brief: its brief_side, else the letter its id ends in.
@@ -204,6 +234,23 @@ func (c *Campaign) loadHotSpots(dir string) {
 			continue
 		}
 		seen["h:"+h.ID] = true
+		if _, ok := h.TerrainRows(); !ok {
+			bad("mapsheets has a row that isn't a roll like 5 or 1-2 with a sheet")
+			continue
+		}
+		if h.MapsheetDice != "" && h.MapsheetDice != "1D6" && h.MapsheetDice != "2D6" {
+			bad("mapsheet_dice is 1D6 or 2D6")
+			continue
+		}
+		if h.Brief != nil {
+			for _, t := range h.Brief.Tracks {
+				if t.Terrain != "" {
+					if got, _ := hotspots.ContractTerrain(t.Terrain); got == "" {
+						bad("track %d: terrain %q is not one the Mapsheet Tables have", t.N, t.Terrain)
+					}
+				}
+			}
+		}
 		region, ok := c.StartRegion(h.Region)
 		if !ok {
 			bad("region %q is not one of start_regions", h.Region)

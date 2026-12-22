@@ -325,9 +325,25 @@ func v2UnitView(um map[string]any, group string) (HangarUnit, error) {
 			hu.Crits = append(hu.Crits, CritDamage{Loc: loc, Engine: engine})
 			if n := max(hits, 1); engine {
 				hu.EngineHits += n
+				if hu.EngineHitsAt == nil {
+					hu.EngineHitsAt = map[string]int{}
+				}
+				hu.EngineHitsAt[loc] += n
 			}
 			if slot.System == "Cockpit" {
 				hu.CockpitGone = true
+			}
+		}
+	}
+	if layout != nil { // the engine's slots by location, which go with a destroyed location
+		for loc, slots := range layout.Slots {
+			for _, sl := range slots {
+				if sl.System == "Engine" {
+					if hu.EngineSlots == nil {
+						hu.EngineSlots = map[string]int{}
+					}
+					hu.EngineSlots[loc]++
+				}
 			}
 		}
 	}

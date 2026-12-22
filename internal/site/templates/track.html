@@ -26,10 +26,16 @@
 <div class="aces-stat"><span class="aces-stat-label">Units</span><b class="aces-stat-value">Up to {{.UnitLimit}}</b></div>
 <div class="aces-stat"><span class="aces-stat-label">Named pilots</span><b class="aces-stat-value">Up to {{.MaxPilots}}</b></div>
 </div>
-{{if ne $.ScenarioState "completed"}}<section class="track-complications" id="track-complications" aria-label="Command complications">
+{{if ne $.ScenarioState "completed"}}{{if .Rules}}<section class="briefing track-rules intro-collapsible" id="track-rules" aria-label="Track rules">
+<p class="briefing-tag">Track rules: {{.Track.Kind}}</p>
+<div class="briefing-text" id="track-rules-text">{{range $i, $r := .Rules}}{{if $i}}<h2 class="track-rule-head">{{$r.Name}}</h2>{{end}}{{$r.HTML}}<p class="muted track-rule-source">{{$r.Source}}</p>{{end}}</div>
+<button type="button" class="intro-more" aria-expanded="false" aria-controls="track-rules-text" hidden>Show more</button>
+</section>
+<script src="/static/introfold.js" defer></script>{{end}}<section class="track-complications" id="track-complications" aria-label="Command complications">
 <p class="briefing-tag">Before the track</p>
 {{if .Results}}<div id="track-rolled" class="complication-results"><p class="muted">Command Complications</p>{{range .Results}}<p class="complication-text{{if .None}} none{{end}}"><b>{{.Who}} ({{.Total}})</b> {{.Text}}</p>{{end}}</div>{{else}}{{if .Complications}}<p>Each player rolls <b class="track-roll">{{.Complications}}</b> on the contract&rsquo;s Command Complications table{{if .Contract.Offer}} ({{.Command}} command rights){{end}}, as the book says.{{if .Cadre}} Cadre Duty: the combat pay is a quarter, and the battle&rsquo;s damage doesn&rsquo;t stay.{{end}}</p>{{else}}<p>This contract rolls no Command Complications.</p>{{end}}
 {{with .ComplicationsNote}}<p class="muted">{{.}}</p>{{end}}{{end}}
+{{with .Terrain}}<div id="track-terrain" class="terrain-results"><p class="muted">Terrain</p><h3 class="terrain-head">{{.Terrain}}{{with .Note}} ({{.}}){{end}}</h3><ol class="terrain-sheets">{{range .SheetList}}<li class="terrain-sheet"><b>{{.Name}}</b>{{with .Pack}} <span class="muted">{{.}}</span>{{end}}</li>{{end}}</ol></div>{{end}}
 {{with .Note}}<p class="track-note" id="track-note">{{.}}</p>{{end}}
 {{if .Ours}}<p class="track-units-head">{{if .Provided}}Your side fields these instead of your own units; Start {{$.Term}} gives them to you:{{else}}Start {{$.Term}} adds these to your side:{{end}}</p>
 <ul class="track-brief-units" id="track-allies">{{range .Ours}}<li>{{.}}</li>{{end}}</ul>{{end}}

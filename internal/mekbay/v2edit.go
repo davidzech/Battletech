@@ -438,7 +438,7 @@ func v2Repair(um, state map[string]any, level string, tons float64, crippled boo
 		return err
 	}
 	// As in version 1: a unit destroyed without MekBay's flag (its cockpit lost) gets the flag first, so only the destroyed level makes it whole.
-	if level != RepairDestroyed && view.IsDestroyed() {
+	if level != RepairDestroyed && view.IsDestroyedAt(tons) {
 		um["destroyed"] = true
 	}
 	if level == RepairCrippled || level == RepairDestroyed || (level == RepairStructure && !crippled) {

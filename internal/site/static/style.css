@@ -829,6 +829,16 @@ dialog label.check { display: flex; align-items: center; gap: 0.5rem; text-trans
   mask-image: linear-gradient(to bottom, #000 55%, transparent);
 }
 .js .intro-collapsible.fits .briefing-text { max-height: none; }
+.track-rules .briefing-text h3 { margin: 1.1rem 0 0.4rem; font-size: 0.95rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); }
+.track-rules .briefing-text h4 { margin: 1rem 0 0.4rem; font-size: 0.9rem; }
+.track-rules .briefing-text p { font-size: 0.98rem; line-height: 1.6; margin: 0.4rem 0; }
+.track-rules .briefing-text > p:first-child { font-size: 1.1rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+.track-rules .briefing-text li { line-height: 1.55; }
+.track-rules .briefing-text ul { margin: 0.4rem 0 0.8rem 1.2rem; padding: 0; }
+.track-rules .briefing-text table { border-collapse: collapse; margin: 0.5rem 0; }
+.track-rules .briefing-text th, .track-rules .briefing-text td { padding: 0.25rem 0.7rem; border-bottom: 1px solid var(--line); text-align: left; }
+.track-rules .track-rule-head { margin: 1.6rem 0 0.4rem; font-size: 1.05rem; color: var(--accent); }
+.track-rule-source { margin: 0.9rem 0 0; font-size: 0.8rem; }
 .intro-more {
   display: flex;
   align-items: center;
@@ -2064,6 +2074,9 @@ dialog button.deploy-more.over { color: var(--accent); }
 }
 /* A pilot card's MVP and Status boxes, side by side under the portrait (manage.html, aces.js), each a small label over its value. */
 .pilot-card > .pilot-main > .pilot-badges { grid-column: 1; align-self: start; justify-self: stretch; display: grid; grid-template-columns: auto 1fr; gap: 0.35rem; margin-top: 0.4rem; }
+/* With the Handicap rule on there are three boxes: one equal row, MVP, Handicap and Status. */
+.pilot-card > .pilot-main > .pilot-badges.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pilot-badges.three .pilot-status-value { font-size: 0.7rem; letter-spacing: 0.02em; }
 .pilot-badges > .pilot-badge { width: auto; height: auto; min-height: 2.5rem; margin: 0; padding: 0.25rem 0.5rem; box-sizing: border-box; display: grid; align-content: center; justify-items: center; gap: 0.1rem; background: var(--bg); border: 1px solid var(--line); }
 .pilot-badges .pilot-mvp-label { font-size: 0.6rem; }
 .pilot-badges .pilot-mvp-value { font-size: 1.15rem; }
@@ -2073,6 +2086,7 @@ dialog button.deploy-more.over { color: var(--accent); }
 /* On a phone the portrait's column is too narrow for both: MVP and Status take a row of their own under the card's top, the buttons the row under that. */
 @media (max-width: 40rem) {
   .pilot-card > .pilot-main > .pilot-badges { grid-column: 1 / -1; grid-template-columns: 1fr 2fr; }
+  .pilot-card > .pilot-main > .pilot-badges.three { grid-template-columns: repeat(3, 1fr); }
   .pilot-card > .pilot-main > .pilot-badges ~ .pilot-actions { grid-column: 1 / -1; }
 }
 /* A pilot card's Abilities row (Edge abilities): always there and one line high (None, the abilities, or a small Choose button), so the cards keep one layout. */
@@ -2406,9 +2420,16 @@ a.button.button-outline.discord-button { background: transparent; color: #aab1ff
 .contracts { margin-top: 2.5rem; }
 .contract-month { margin: 0.4rem 0 1rem; color: var(--muted); }
 .contract-month b { color: var(--text); }
-.contract-card-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.8rem; margin-top: 1rem; }
+.contract-card-head { display: flex; flex-direction: column; gap: 0.15rem; margin-top: 1rem; }
+.contract-card-head .contract-name { font-size: 1.35rem; }
+.contract-months { display: flex; gap: 3px; margin: 0.3rem 0 -0.2rem; max-width: 24rem; }
+/* Each segment is a taller hover target (the padding) with a drawn tip: a native title is slow, tiny to hit here, and missing in Safari. */
+.contract-months span { position: relative; flex: 1; height: 0.4rem; padding: 0.5rem 0; box-sizing: content-box; background: var(--line); background-clip: content-box; outline: none; }
+.contract-months span.done { background: var(--accent); background-clip: content-box; }
+.contract-months span:hover::after, .contract-months span:focus-visible::after { content: attr(data-tip); position: absolute; bottom: calc(100% - 0.3rem); left: 50%; transform: translateX(-50%); white-space: nowrap; z-index: 5; padding: 0.25rem 0.5rem; background: var(--bg); border: 1px solid var(--accent); color: var(--text); font: 600 0.75rem var(--display); letter-spacing: 0.04em; pointer-events: none; }
+.contract-progress .contract-signed { display: block; font-size: 0.85rem; margin-top: 0.15rem; }
 .contract-name { font: 700 1.25rem var(--display); letter-spacing: 0.03em; }
-.contract-progress { margin: 0.4rem 0 0.8rem; }
+.contract-progress { margin: 0.5rem 0 0.8rem; }
 .contract-terms { display: grid; grid-template-columns: max-content 1fr; gap: 0.3rem 1rem; margin: 0.6rem 0; }
 .contract-terms dt { color: var(--muted); }
 .contract-terms dd { margin: 0; }
@@ -2578,6 +2599,7 @@ dialog.wizard.contract-offers-dialog, dialog.wizard.contract-sign { padding-bott
 .contract-offer-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 0.5rem 1.2rem; margin-top: 0.5rem; }
 .contract-offer-side { display: flex; flex-direction: column; align-items: flex-start; gap: 0.15rem; padding-top: 0.5rem; border-top: 1px solid var(--line); }
 .contract-offer-side .contract-name { font-size: 1.05rem; }
+.contract-number { display: block; font-size: 0.75rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); }
 .contract-offer-who { font-size: 0.9rem; color: var(--muted); }
 .contract-offer-who .contract-offer-employer { color: var(--text); }
 .contract-offer-terms { font-size: 0.85rem; color: var(--muted); }
@@ -2628,7 +2650,11 @@ main.full { max-width: none; padding: 0; }
 .starmap .swatch { display: inline-block; width: 0.7rem; height: 0.7rem; border: 1px solid rgba(255, 255, 255, 0.25); flex: none; }
 .starmap-era { display: flex; align-items: center; gap: 0.4rem; margin: 0; padding: 0 0 0 0.7rem; background: rgba(13, 14, 15, 0.94); border: 1px solid var(--line); }
 .starmap-era span { font: 700 0.75rem var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); }
-.starmap-era select { margin: 0; padding: 0.5rem 0.6rem; border: 0; max-width: 17rem; font: 0.95rem var(--body); color: var(--text); background: transparent; }
+.starmap-era select { margin: 0; padding: 0.5rem 2.2rem 0.5rem 0.6rem; border: 0; border-radius: 0; max-width: 17rem; font: 700 0.95rem var(--display); letter-spacing: 0.05em; color: var(--text); cursor: pointer; -webkit-appearance: none; appearance: none;
+  /* the site's square select with a drawn accent chevron, not the browser's rounded control with its own arrows */
+  background-color: transparent; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%23f2b800' stroke-width='2'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 0.8rem center; background-size: 0.75rem; }
+.starmap-era select:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
 .starmap-era select option { background: var(--panel); }
 .starmap-panel { position: absolute; top: 0.75rem; right: 0.75rem; width: 21rem; max-height: calc(100% - 4rem); overflow-y: auto; display: grid; gap: 0.75rem; }
 .starmap-panel > div { padding: 0.75rem 0.9rem; background: rgba(22, 24, 26, 0.94); border: 1px solid var(--line); border-left: 4px solid var(--accent); }
@@ -2763,6 +2789,19 @@ ul.track-hires { list-style: none; padding: 0; }
 .complication-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
 .complication-roll { flex-direction: column; align-items: stretch; gap: 0.4rem; }
 .complication-text { margin: 0; padding: 0.5rem 0.7rem; background: var(--bg); border-left: 3px solid var(--accent); line-height: 1.45; }
+.terrain-head { margin: 0 0 0.6rem; font-size: 1.15rem; color: var(--accent); }
+.terrain-head[hidden] { display: none; }
+.terrain-rolls { display: flex; flex-direction: column; gap: 0.45rem; }
+.terrain-sheet, .terrain-pick { display: flex; align-items: center; gap: 0.85rem; padding: 0.55rem 0.8rem; background: var(--bg); border-left: 3px solid var(--accent); }
+.terrain-pick { border-left-color: var(--line); color: var(--muted); }
+.terrain-sheet-text { display: flex; flex-direction: column; flex: 1; line-height: 1.3; }
+.terrain-sheet-text b { font-size: 1.05rem; }
+.terrain-sheet-label { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; }
+.terrain-roll { display: inline-flex; align-items: center; justify-content: center; min-width: 1.9rem; height: 1.9rem; border: 1px solid var(--line); font-weight: 700; font-size: 0.95rem; }
+.terrain-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; padding: 0.4rem 0; }
+.terrain-ask-label { font-weight: 700; }
+.terrain-results .terrain-sheets { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; }
+.terrain-results .terrain-sheet { gap: 0.6rem; }
 .complication-text.none { border-left-color: var(--line); color: var(--muted); }
 .complication-text[hidden] { display: none; }
 

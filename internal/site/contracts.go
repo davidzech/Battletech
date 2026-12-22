@@ -723,16 +723,20 @@ func returnHall(ct storage.Contract, at string) string {
 
 // contractView is a contract as the force page's script shows it.
 type contractView struct {
-	Seq            int            `json:"seq"`
-	Name           string         `json:"name"`
-	Employer       string         `json:"employer"`
-	Kind           string         `json:"kind"`
-	Months         int            `json:"months"`
-	MonthsPaid     int            `json:"monthsPaid"`
-	Scale          int            `json:"scale"`
-	Terms          []termView     `json:"terms"`
-	ReputationUsed int            `json:"reputationUsed"`
-	Signed         string         `json:"signed"` // its first month, "April 3151"
+	Seq            int        `json:"seq"`
+	Name           string     `json:"name"`
+	Employer       string     `json:"employer"`
+	Kind           string     `json:"kind"`
+	Months         int        `json:"months"`
+	MonthsPaid     int        `json:"monthsPaid"`
+	Scale          int        `json:"scale"`
+	Terms          []termView `json:"terms"`
+	ReputationUsed int        `json:"reputationUsed"`
+	Signed         string     `json:"signed"` // its first month, "April 3151"
+	// TravelMonths and ContractMonths name each month of the trip and of the contract itself ("April 3151"), for the progress bar's segments: the contract's
+	// first month follows the travel months (as tracksText counts them).
+	TravelMonths   []string       `json:"travelMonths,omitempty"`
+	ContractMonths []string       `json:"contractMonths"`
 	Ended          string         `json:"ended,omitempty"`
 	Outcome        string         `json:"outcome,omitempty"`
 	BasePay        int            `json:"basePay"` // a month's
@@ -748,6 +752,7 @@ type contractView struct {
 	// Its tracks as rolled (a random contract's), or for a hot spot's the book's mission brief that sets them (Brief, with its intensity, BriefTracks).
 	Tracks       []trackView `json:"tracks,omitempty"`
 	TracksRolled bool        `json:"tracksRolled"`
+	Number       string      `json:"number,omitempty"` // the book's contract number of a hot spot's contract ("565634A")
 	Brief        string      `json:"brief,omitempty"`
 	BriefTracks  string      `json:"briefTracks,omitempty"`
 	// Played are its tracks prepared and fought (tracks.go), oldest first; Complications the roll before each, by its Command rights ("" for none).
@@ -762,13 +767,15 @@ type contractView struct {
 	// Hires are the hot spot's temporary hires its side may take (hires.go).
 	Hires []hireView `json:"hires,omitempty"`
 	// Guide is the contract's next step, when its tracks are known (guide.go): the card then offers only that step.
-	Guide        *contractGuide `json:"guide,omitempty"`
-	Victory      bool           `json:"victory,omitempty"`
-	VictoryNote  string         `json:"victoryNote,omitempty"`
-	Special      string         `json:"special,omitempty"`
-	Loot         string         `json:"loot,omitempty"`
-	LootNote     string         `json:"lootNote,omitempty"`
-	OpForFaction string         `json:"opforFaction,omitempty"`
+	Guide *contractGuide `json:"guide,omitempty"`
+	// Terrain is what its tracks' terrain rolls start from (terrain.go).
+	Terrain      *hotspots.TerrainPlan `json:"terrain,omitempty"`
+	Victory      bool                  `json:"victory,omitempty"`
+	VictoryNote  string                `json:"victoryNote,omitempty"`
+	Special      string                `json:"special,omitempty"`
+	Loot         string                `json:"loot,omitempty"`
+	LootNote     string                `json:"lootNote,omitempty"`
+	OpForFaction string                `json:"opforFaction,omitempty"`
 }
 
 // trackView is a track of a contract: its month, type, the command's role, and whether it is this month's or one gone by.
@@ -839,7 +846,7 @@ type hotSpotsView struct {
 
 func viewContract(c *content.Campaign, ct storage.Contract, at string) contractView {
 	v := contractView{Seq: ct.Seq, Name: ct.Name, Employer: ct.Employer, Kind: ct.Kind, Months: ct.Months, MonthsPaid: ct.MonthsPaid, Scale: ct.Scale,
-		ReputationUsed: ct.ReputationUsed, Signed: content.MonthLabel(ct.SignedMonth), Outcome: ct.Outcome, BasePay: ct.Terms.MonthlyBasePay(ct.Scale), Steps: ct.Terms,
+		ReputationUsed: ct.ReputationUsed, Signed: content.MonthLabel(ct.SignedMonth), TravelMonths: monthLabels(ct.SignedMonth, ct.Travel), ContractMonths: monthLabels(ct.SignedMonth+ct.Travel, ct.Months), Outcome: ct.Outcome, BasePay: ct.Terms.MonthlyBasePay(ct.Scale), Steps: ct.Terms,
 		Jumps: ct.Jumps, Travel: ct.Travel, TravelPaid: hotspots.TravelPaidMonths(ct.Travel, ct.Months), TravelPay: ct.Terms.TravelBasePay(ct.Scale)}
 	if ct.Origin != "" {
 		v.Origin = c.SystemLabel(ct.Origin)
@@ -861,7 +868,7 @@ func viewContract(c *content.Campaign, ct storage.Contract, at string) contractV
 			Now: ct.Active() && t.Month == ct.MonthsPaid-ct.Travel, Past: t.Month < ct.MonthsPaid-ct.Travel})
 	}
 	if h, _, ok := c.HotSpotContractByID(ct.Offer); ok {
-		v.Brief, v.BriefTracks = h.Book()+", pp. "+h.Pages, h.Tracks
+		v.Brief, v.BriefTracks, v.Number = h.Book()+", pp. "+h.Pages, h.Tracks, ct.Offer
 	}
 	for _, t := range hotspots.Terms {
 		v.Terms = append(v.Terms, termView{Name: t.Name, Label: ct.Terms.Label(t.Key), Offered: ct.Offered.Label(t.Key), Step: ct.Terms.Get(t.Key)})
@@ -892,6 +899,8 @@ func (p Page) ContractsJSON() string {
 		if ct.Active() {
 			cv := viewContract(p.Campaign, ct, v.System)
 			cv.Played, cv.Complications = playedTracks(p.Campaign, ct, p.Contracts.Tracks), contractComplications(p.Campaign, ct)
+			plan := terrainPlanFor(p.Play.ID, p.Campaign, ct, p.Contracts.Tracks)
+			cv.Terrain = &plan
 			briefView(&cv, p.Play.ID, p.Campaign, ct, p.Contracts.Tracks)
 			cv.Defers, cv.Deferred = defersMaintenance(p.Campaign, ct), ct.Deferred
 			for _, h := range contractHires(p.Campaign, ct) {
@@ -967,6 +976,15 @@ func tripMonths(c *content.Campaign, ct storage.Contract, month int) []tripMonth
 		at := travelPosition(ct)
 		out = append(out, tripMonth{Month: content.MonthLabel(month + len(out) + 1), At: c.SystemLabel(at), Pay: ct.Terms.ContractMonthPay(i, ct.Travel, ct.Months, ct.Scale),
 			Maintenance: hotspots.Maintenance(max(ct.Scale, 1))})
+	}
+	return out
+}
+
+// monthLabels names n consecutive months from the month index first ("April 3151", "May 3151" ...).
+func monthLabels(first, n int) []string {
+	out := make([]string, 0, max(n, 0))
+	for i := 0; i < n; i++ {
+		out = append(out, content.MonthLabel(first+i))
 	}
 	return out
 }

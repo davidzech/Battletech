@@ -105,6 +105,9 @@ type HangarUnit struct {
 	AmmoUsed2  []AmmoUse               // the ammo bins with some used, for the rearm breakdown
 	Crits      []CritDamage            // critical slots hit or destroyed, and destroyed inventory items (spent ammo is not damage), to know what a repair fixes
 	EngineHits int                     // destroyed engine slots
+	// EngineSlots are the design's engine slots by location, and EngineHitsAt the destroyed ones by location: an engine slot also goes with its location's loss
+	// (EngineLost). Empty where the layout is unknown.
+	EngineSlots, EngineHitsAt map[string]int
 	// TorsoCheckFailed is MekBay's stored result of the torso crippling check (rule check core.torso-crippling), and TorsoCheckTrigger the torso it was
 	// made for: it only counts while that torso is the one destroyed (mek-rules.ts).
 	TorsoCheckFailed  bool
@@ -319,6 +322,11 @@ func (st unitState) view(id, unit, group string) HangarUnit {
 		}
 		if engine {
 			hu.EngineHits += n
+			if hu.EngineHitsAt == nil {
+				hu.EngineHitsAt, hu.EngineSlots = map[string]int{}, map[string]int{}
+			}
+			hu.EngineHitsAt[c.Loc] += n
+			hu.EngineSlots[c.Loc]++
 		}
 		// The cockpit is gone when its slot is destroyed, or (below) when the location that holds it is destroyed.
 		if name := strings.ToLower(c.Name); gone && strings.Contains(name, "cockpit") && !strings.Contains(name, "command") {
@@ -410,6 +418,41 @@ func (u HangarUnit) PilotKilled() bool { return u.CrewDead || u.CockpitGone }
 // otherwise. Either way only the destroyed-level repair brings the unit back (see ServiceUnitState). Only the crew's cockpit counts, never CrewDead: a hangar's
 // crew is reset after every battle. Where the catalog doesn't know a design, its cockpit is taken to be in the head.
 func (u HangarUnit) IsDestroyed() bool { return u.Destroyed || u.CockpitGone }
+
+// EngineLost is how many engine slots are unavailable: those hit, and every engine slot of a location that is destroyed (MekBay counts a slot lost with its
+// location, committed location and parent loss in mek-destruction-state-v2.ts: a Fire Moth that has lost both side torsos has lost its XL engine's slots
+// there). tons is the design's, for each location's structure (0 if unknown).
+func (u HangarUnit) EngineLost(tons float64) int {
+	n := 0
+	locs := map[string]bool{}
+	for loc := range u.EngineSlots {
+		locs[loc] = true
+	}
+	for loc := range u.EngineHitsAt {
+		locs[loc] = true
+	}
+	for loc := range locs {
+		if InternalGone(u, loc, tons) && u.EngineSlots[loc] > 0 {
+			n += u.EngineSlots[loc]
+		} else {
+			n += u.EngineHitsAt[loc]
+		}
+	}
+	return n + max(u.EngineHits-sumInts(u.EngineHitsAt), 0) // hits with no location known still count
+}
+
+func sumInts(m map[string]int) int {
+	t := 0
+	for _, v := range m {
+		t += v
+	}
+	return t
+}
+
+// IsDestroyedAt is IsDestroyed, or three engine slots unavailable (EngineLost): MekBay's evaluateDestroyed, for a battle still going on.
+func (u HangarUnit) IsDestroyedAt(tons float64) bool {
+	return u.IsDestroyed() || u.EngineLost(tons) >= engineDestructionHits
+}
 
 // isEngineSlot reports whether a critical slot with this name belongs to the engine.
 func isEngineSlot(name string) bool { return strings.Contains(strings.ToLower(name), "engine") }

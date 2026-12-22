@@ -199,6 +199,8 @@ type Campaign struct {
 	HotSpotList []HotSpot
 	// ComplicationTables are the Command Complications tables (Complications.md; complications.go).
 	ComplicationTables []ComplicationTable
+	// TrackRules are the books' track rules (Tracks/; trackrules.go).
+	TrackRules []TrackRule
 	// MarketTables and Markets are the books' purchase tables and where each is rolled each month (Markets.md; markets.go).
 	MarketTables map[string]MarketTable
 	Markets      []Market
@@ -685,6 +687,7 @@ func (l Library) load(name string) (*Campaign, bool) {
 	c.loadHotSpots(dir)
 	c.loadMarkets(dir)
 	c.loadComplications(dir)
+	c.loadTrackRules(dir)
 	c.checkGrants()
 	c.checkPromotions()
 	c.checkScenarios()

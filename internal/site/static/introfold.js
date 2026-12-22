@@ -1,8 +1,8 @@
 // The started campaign's intro is folded to a fixed height (style.css, .intro-collapsible) that fades out; this shows the Show more button when the text is
 // taller than that, and opens and closes it with an animated height. An intro short enough to fit is marked .fits and shown whole, with no button.
 (function () {
-  const section = document.getElementById('campaign-intro');
-  const text = document.getElementById('campaign-intro-text');
+  const section = document.querySelector('.intro-collapsible');
+  const text = section && section.querySelector('.briefing-text');
   const button = section && section.querySelector('.intro-more');
   if (!section || !text || !button) return;
   const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
