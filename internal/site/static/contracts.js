@@ -815,7 +815,7 @@
           r.appendChild(Dice.check({
             label: 'Roll', name: s.next.what, count: s.next.dice === '2D6' ? 2 : 1, title: 'Roll ' + s.next.dice,
             dice: null, fixed: false, result: function (sum) { return { label: 'Result ' + sum, kind: 'warn' }; },
-            onResult: function (d, sum) { terr.rolls.push(sum); persist(); refresh(); }
+            onResult: function (d, sum) { if (busy) return; busy = true; terr.rolls.push(sum); persist(); refresh(); } // a second click before the rules answer would send a roll they don't expect yet
           }));
           wrap.appendChild(r);
         } else {
@@ -825,6 +825,7 @@
         else head.hidden = true;
         updateNext();
       }
+      var busy = false; // a roll is with the server
       function refresh() {
         fetch('/api/hotspots/track/terrain', {
           method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, credentials: 'same-origin',
@@ -834,7 +835,7 @@
           return res.text().then(function (t) { throw new Error(t.trim() || 'Could not read the terrain rules.'); });
         }).then(function (j) { terr.state = j; terr.error = ''; }, function (e) {
           terr.state = null; terr.rolls = []; terr.error = e.message === 'Failed to fetch' ? 'Could not reach the server.' : e.message;
-        }).then(draw);
+        }).then(function () { busy = false; draw(); });
       }
       if (terr.state) draw(); else refresh();
     }, ready: function () { return !!(terr.state && !terr.state.next) || 'Roll the track’s terrain.'; } });
