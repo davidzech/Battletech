@@ -44,6 +44,7 @@ func (s *Server) editHotSpots(w http.ResponseWriter, r *http.Request, c *content
 		return edit(e)
 	})
 	var p contractProblem
+	var battle storage.BattleInProgressError
 	switch {
 	case errors.As(err, &p):
 		http.Error(w, p.msg, p.status)
@@ -51,10 +52,17 @@ func (s *Server) editHotSpots(w http.ResponseWriter, r *http.Request, c *content
 	case errors.Is(err, storage.ErrUnderContract):
 		http.Error(w, "The command is already under contract.", http.StatusConflict)
 		return e, false
+	case errors.As(err, &battle):
+		http.Error(w, battleRefusal(c, battle), http.StatusConflict)
+		return e, false
+	case errors.Is(err, storage.ErrNoHangar):
+		http.Error(w, noHangarMessage, http.StatusConflict)
+		return e, false
 	case errors.Is(err, sql.ErrNoRows):
 		http.Error(w, "This campaign hasn't been started.", http.StatusNotFound)
 		return e, false
 	case err != nil:
+		log.Printf("edit a Hot Spots command: %v", err)
 		http.Error(w, "could not save the contract", http.StatusInternalServerError)
 		return e, false
 	}
@@ -511,7 +519,8 @@ func advanceMonth(c *content.Campaign, e *storage.HotSpotsEdit) (string, int) {
 
 // endContract is POST /api/hotspots/contract/end: outcome victory (+1 Reputation), completed (no victory) or broken (−3 Reputation; escape=1 for the escape
 // clause, −1). A contract may end before its months are up (its tracks are done). return=1 takes the command back to the hiring hall it signed the contract
-// at, free: a contract taken at a hiring hall includes the trip back (p. 26); not a broken one.
+// at, free: a contract taken at a hiring hall includes the trip back (p. 26); not a broken one. ransom (repeated) names the units the other side salvaged that
+// the command buys back (ransom.go), broken or not.
 func (s *Server) endContract(w http.ResponseWriter, r *http.Request) {
 	pt, c, run, ok := s.hotSpotsRequest(w, r)
 	if !ok {
@@ -549,7 +558,7 @@ func (s *Server) endContract(w http.ResponseWriter, r *http.Request) {
 
 // completeContract is POST /api/hotspots/contract/complete: a guided contract whose tracks are over (or whose next track the command declines) ends: the
 // months it has left are paid, then it ends in victory or not as its brief says (a random contract's victory, the books' silence, as victory=1 says);
-// return=1 as End contract's.
+// return=1 and ransom as End contract's.
 func (s *Server) completeContract(w http.ResponseWriter, r *http.Request) {
 	pt, c, run, ok := s.hotSpotsRequest(w, r)
 	if !ok {
@@ -615,6 +624,8 @@ func (s *Server) finishContract(w http.ResponseWriter, r *http.Request, pt stora
 		http.Error(w, "could not read the contracts", http.StatusInternalServerError)
 		return
 	}
+	var ransomCost int
+	var ransomLine string
 	var special string // Act of Piracy's payment and Reputation roll, or the Game Worlds' trophy, for the history line
 	var specialSP, warchestWas int
 	var ended storage.Contract
@@ -674,6 +685,14 @@ func (s *Server) finishContract(w http.ResponseWriter, r *http.Request, pt stora
 			special += fmt.Sprintf(" Deferred maintenance −%s SP.", format.Commas(ended.Deferred)) + settle(e, e.Month, ended.Deferred, 0)
 		}
 		specialSP = e.Warchest - warchestWas
+		if keys := r.PostForm["ransom"]; len(keys) > 0 { // last, from what the warchest holds once the contract is settled
+			units, err := chosenRansoms(ransomable(c, ended, state.Tracks), keys)
+			if err != nil {
+				return err
+			}
+			ransomCost, ransomLine, err = payRansom(e, hangarGuard(c, ""), ended.Name, units)
+			return err
+		}
 		return nil
 	})
 	if !ok {
@@ -707,6 +726,9 @@ func (s *Server) finishContract(w http.ResponseWriter, r *http.Request, pt stora
 		line += " Returned to " + c.SystemLabel(returned) + "."
 	}
 	s.logHistory(r, pt.ID, c.Key, storage.HistoryContract, specialSP, line+special)
+	if ransomLine != "" {
+		s.logHistory(r, pt.ID, c.Key, storage.HistoryHangar, -ransomCost, ransomLine)
+	}
 	s.recordCheckpoint(r.Context(), pt.ID, c.Key, "Ended "+ended.Name)
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -766,6 +788,8 @@ type contractView struct {
 	Deferred int  `json:"deferred,omitempty"`
 	// Hires are the hot spot's temporary hires its side may take (hires.go).
 	Hires []hireView `json:"hires,omitempty"`
+	// Ransom are the units the other side salvaged on its tracks, which the command may buy back as it ends (ransom.go).
+	Ransom []ransomView `json:"ransom,omitempty"`
 	// Guide is the contract's next step, when its tracks are known (guide.go): the card then offers only that step.
 	Guide *contractGuide `json:"guide,omitempty"`
 	// Terrain is what its tracks' terrain rolls start from (terrain.go).
@@ -906,6 +930,7 @@ func (p Page) ContractsJSON() string {
 			for _, h := range contractHires(p.Campaign, ct) {
 				cv.Hires = append(cv.Hires, viewHire(h))
 			}
+			cv.Ransom = ransomable(p.Campaign, ct, p.Contracts.Tracks)
 			if g, ok := guideFor(p.Play.ID, p.Campaign, ct, p.Contracts.Tracks); ok {
 				cv.Guide = &g
 			}

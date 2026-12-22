@@ -2763,6 +2763,9 @@ ul.track-hires { list-style: none; padding: 0; }
 .track-hire-row .outcome-field { margin-top: 0.4rem; }
 .contract-keep { margin: 0.6rem 0; }
 .contract-keep-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin: 0.3rem 0; }
+/* The units the other side salvaged, to ransom as the contract ends (ransom.go). */
+.contract-ransom { display: grid; gap: 0.4rem; }
+.contract-ransom > * { margin: 0; }
 .market-tracks { margin-top: 1rem; border-top: 1px solid var(--line); padding-top: 0.75rem; }
 .market-tracks-head { margin: 0 0 0.5rem; }
 .market-track { margin-bottom: 0.75rem; }

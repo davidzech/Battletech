@@ -202,6 +202,11 @@ type HotSpotsEdit struct {
 	// new contract in force (its Seq is given on saving); only when Active is nil.
 	Active *Contract
 	Sign   *Contract
+	// Hangar, when set, edits the command's hangar in the same transaction, once the function is done (ErrNoHangar if it has none): the units ransomed as a
+	// contract ends. Their price is the function's to take from Warchest.
+	Hangar func(hangar map[string]any) error
+	// HangarGuard is the battle lock for that edit, as any other change to the hangar has it: a battle in progress refuses the edit (BattleInProgressError).
+	HangarGuard BattleGuard
 }
 
 // ErrUnderContract is EditHotSpots refusing to sign a contract while another is in force.
@@ -239,6 +244,25 @@ func (s *Store) EditHotSpots(ctx context.Context, playthroughID, campaign string
 	if _, err := tx.ExecContext(ctx, s.q(`UPDATE campaign_runs SET warchest = ?, scale = ?, reputation = ?, month = ?, paid_month = ?, star_system = ?, debt = ?, debt_since = ?, location = ?, trip = ?, hall_used = ?, hall_standard = ? WHERE playthrough_id = ? AND campaign = ?`),
 		e.Warchest, e.Scale, e.Reputation, e.Month, e.PaidMonth, e.System, e.Debt, e.DebtSince, e.Location, tripJSON(e.Trip), e.Hall.Used, e.Hall.Standard, playthroughID, campaign); err != nil {
 		return HotSpotsEdit{}, err
+	}
+	if e.Hangar != nil {
+		if err := s.checkBattleGuard(ctx, tx, playthroughID, campaign, e.HangarGuard); err != nil {
+			return HotSpotsEdit{}, err
+		}
+		var data string
+		if err := tx.QueryRowContext(ctx, s.q(`SELECT hangar FROM campaign_runs WHERE playthrough_id = ? AND campaign = ?`), playthroughID, campaign).Scan(&data); err != nil {
+			return HotSpotsEdit{}, err
+		}
+		hangar, err := decodeHangar(data)
+		if err != nil {
+			return HotSpotsEdit{}, err
+		}
+		if err := e.Hangar(hangar); err != nil {
+			return HotSpotsEdit{}, err
+		}
+		if err := s.saveHangar(ctx, tx, playthroughID, campaign, hangar, 0); err != nil {
+			return HotSpotsEdit{}, err
+		}
 	}
 	if e.Active != nil {
 		if _, err := tx.ExecContext(ctx, s.q(`UPDATE hotspots_contracts SET months_paid = ?, ended_month = ?, outcome = ?, deferred = ? WHERE playthrough_id = ? AND campaign = ? AND seq = ?`),

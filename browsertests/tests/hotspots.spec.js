@@ -893,3 +893,47 @@ test('fields and keeps a temporary hire', async ({ page }) => {
   await page.locator('dialog.confirm-dialog').getByRole('button', { name: 'Hire' }).click();
   await expect(box.locator('#contract-keep')).toHaveCount(0);
 });
+
+// Ransom: a unit the other side salvaged is listed in the contract's last dialog at half its BV, and ticked it comes back to the hangar as the contract ends.
+test('ransoms a salvaged unit as the contract ends', async ({ page }) => {
+  await newAccount(page, 'Arthur');
+  const send = async (path, form) => {
+    const res = await page.request.post(path, { form: Object.assign({ campaign: 'hotspots' }, form) });
+    expect(res.ok(), path + ': ' + (await res.text())).toBeTruthy();
+    return res;
+  };
+  await send('/api/campaign/start', {
+    force_name: 'Henshin Tigers', command: 'standard', region: 'Draconis Reach', system: 'Tybalt', faction: 'Mercenary', unit: 'BMKoshi_E', players: '1',
+    pilot0_name: 'Aiko', pilot0_gunnery: '90', pilot0_edge_tokens: '60', pilot1_name: 'Damon', pilot1_gunnery: '90', pilot1_edge_tokens: '60',
+  });
+  await setHangar(page, [unit('k1', 'BMKoshi_E'), unit('k2', 'BMLoki_Prime')], 'hotspots');
+  await send('/api/hotspots/contract/sign', { contract: '124704A', scale: '1', agreed_base_pay: '7', agreed_command: '8', agreed_salvage: '3', agreed_support: '9', agreed_transport: '7' });
+  for (let i = 0; i < 2; i++) await send('/api/hotspots/month/next', {});
+  // Its first track is lost, the Mist Lynx destroyed on the field.
+  await setHangar(page, [unit('o1', 'BMGrizzly')]);
+  await send('/api/hotspots/track/plan', { kind: 'Objective Raid', scale: '1', roll_you: '4', opfor: 'https://mekbay.com/?instance=0b7c1f3e-6d2a-4c11-9a3e-5f1d2c3b4a59' });
+  await send('/api/battle/start', { scenario: 'track-1-1', players: '1', p1_units: 'k1', p1_assign_unit: 'k1', p1_assign_pilot: 'Aiko' });
+  await setBattle(page, { Forces: [{ InstanceID: 'p1', Alignment: 'friendly', Force: { Name: 'Player 1', Units: [unit('k1', 'BMKoshi_E', { Pilot: 'Aiko', Destroyed: true })] } }] });
+  const rep = await (await send('/api/hotspots/track/report', { track: 'track-1-1' })).json();
+  const counters = {};
+  (rep.counters || []).forEach((c) => { counters['counter_' + c.id] = '0'; });
+  await send('/api/hotspots/track/complete', Object.assign({ track: 'track-1-1', result: 'unsuccessful', opfor_won: '1', mvp: rep.pilots[0].id }, counters));
+  expect((await page.request.post('/__test/fought', { data: { results: ['unsuccessful', 'unsuccessful'] } })).ok()).toBeTruthy();
+
+  await page.goto('/classic/hotspots/1/');
+  await expect(page.locator('#force .mech-row, .hangar-list .mech-row').filter({ hasText: 'Mist Lynx' })).toHaveCount(0);
+  await page.locator('#contract-complete').click();
+  const ransom = page.locator('#contract-ransom');
+  await expect(ransom.locator('.mech-row')).toHaveCount(1);
+  await expect(ransom.locator('.mech-row')).toContainText('Mist Lynx');
+  await expect(ransom.locator('.mech-row')).toContainText('Destroyed');
+  const price = Math.floor(rep.ours[0].bv / 2).toLocaleString('en-US') + ' SP';
+  await expect(ransom.locator('.track-unit-value')).toHaveText(price);
+  await expect(ransom.locator('.contract-ransom-total')).toContainText('Ransom: 0 SP');
+  await ransom.locator('input[data-ransom]').check();
+  await expect(ransom.locator('.contract-ransom-total')).toContainText('Ransom: ' + price);
+  await page.locator('#contract-complete-go').click();
+  await expect(page.locator('#contract-active')).toHaveCount(0);
+  const force = await (await page.request.get('/api/campaign/force?campaign=hotspots')).text();
+  expect(force).toContain('Mist Lynx');
+});

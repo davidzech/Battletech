@@ -1063,6 +1063,43 @@
   }
 
   // --- Complete, end and break ---
+  // The units the other side salvaged on the contract's tracks, to ransom as it ends (ransom.go): a box each with its price, and their total. The money is
+  // checked by the server, against the warchest once the contract's last payments are in. query() is the chosen units' part of the form.
+  function ransomList(m, a) {
+    var chosen = {};
+    if (a.ransom && a.ransom.length) {
+      var part = el('div', 'contract-ransom');
+      part.id = 'contract-ransom';
+      part.appendChild(el('p', 'track-units-head', 'Salvaged by the other side. Buy any of them back at half their BV; they return as damaged as they were lost.'));
+      var list = el('ul', 'track-units');
+      var total = el('p', 'muted contract-ransom-total');
+      var count = function () {
+        var cost = 0;
+        a.ransom.forEach(function (u) { if (chosen[u.key]) cost += u.value; });
+        total.textContent = 'Ransom: ' + commas(cost) + ' SP, paid from the warchest (' + commas(data.warchest) + ' SP now) after the contract’s last payments.' + (data.debt ? ' It can’t be paid while in Warchest Debt.' : '');
+      };
+      a.ransom.forEach(function (u) {
+        var li = el('li', 'track-unit');
+        li.appendChild(MechRow.build({ name: u.name, model: u.model, icon: u.icon, bv: u.bv, condition: u.condition, conditionNote: u.note, destroyed: u.condition === 'destroyed' }));
+        li.appendChild(el('span', 'track-unit-value', commas(u.value) + ' SP'));
+        var lab = el('label', 'check themed-check');
+        var cb = document.createElement('input');
+        cb.type = 'checkbox'; cb.className = 'themed-box'; cb.dataset.ransom = u.key;
+        cb.setAttribute('aria-label', 'Ransom ' + (u.name + ' ' + u.model).trim());
+        cb.addEventListener('change', function () { chosen[u.key] = cb.checked; count(); });
+        lab.appendChild(cb);
+        lab.appendChild(el('span', null, 'Ransom'));
+        li.appendChild(lab);
+        list.appendChild(li);
+      });
+      count();
+      part.appendChild(list);
+      part.appendChild(total);
+      m.body.appendChild(part);
+    }
+    return { query: function () { return Object.keys(chosen).filter(function (k) { return chosen[k]; }).map(function (k) { return '&' + form({ ransom: k }); }).join(''); } };
+  }
+
   // Complete contract: a guided contract's tracks are over, so it ends: the months it has left are paid, and it is a victory as its brief says.
   function completeContract(a) {
     var left = a.travel + a.months - a.monthsPaid, pay = 0, items = [];
@@ -1105,9 +1142,10 @@
       bl.appendChild(el('span', 'muted', '(free: the contract includes the trip back to the hiring hall)'));
       m.body.appendChild(bl);
     }
+    var ransom = ransomList(m, a);
     var save = button('Complete contract', 'button');
     save.id = 'contract-complete-go';
-    save.addEventListener('click', function () { run(save, 'Completing', '/api/hotspots/contract/complete', form({ victory: yes && yes.checked ? '1' : '', 'return': back && back.checked ? '1' : '' }), m); });
+    save.addEventListener('click', function () { run(save, 'Completing', '/api/hotspots/contract/complete', form({ victory: yes && yes.checked ? '1' : '', 'return': back && back.checked ? '1' : '' }) + ransom.query(), m); });
     m.actions.appendChild(save);
     m.actions.appendChild(button('Cancel', '', function () { m.close(); }));
     m.open();
@@ -1150,9 +1188,10 @@
       bl.appendChild(el('span', 'muted', '(free: the contract includes the trip back to the hiring hall)'));
       m.body.appendChild(bl);
     }
+    var ransom = ransomList(m, a);
     var save = button('End contract', 'button');
     save.disabled = !chosen;
-    save.addEventListener('click', function () { run(save, 'Ending', '/api/hotspots/contract/end', form({ outcome: chosen, 'return': back && back.checked ? '1' : '' }), m); });
+    save.addEventListener('click', function () { run(save, 'Ending', '/api/hotspots/contract/end', form({ outcome: chosen, 'return': back && back.checked ? '1' : '' }) + ransom.query(), m); });
     m.actions.appendChild(save);
     m.actions.appendChild(button('Cancel', '', function () { m.close(); }));
     m.open();
@@ -1167,8 +1206,9 @@
     l.appendChild(cb);
     l.appendChild(document.createTextNode(' Escape clause: the command can field less than two-thirds of its Scale’s BV, so it costs only 1 Reputation'));
     m.body.appendChild(l);
+    var ransom = ransomList(m, a);
     var save = button('Break contract', 'button danger');
-    save.addEventListener('click', function () { run(save, 'Breaking', '/api/hotspots/contract/end', form({ outcome: 'broken', escape: cb.checked ? '1' : '' }), m); });
+    save.addEventListener('click', function () { run(save, 'Breaking', '/api/hotspots/contract/end', form({ outcome: 'broken', escape: cb.checked ? '1' : '' }) + ransom.query(), m); });
     m.actions.appendChild(save);
     m.actions.appendChild(button('Cancel', '', function () { m.close(); }));
     m.open();
