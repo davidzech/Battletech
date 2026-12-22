@@ -37,14 +37,9 @@ func (s *Server) setStanding(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Only a Hot Spots command has a Scale and a Reputation.", http.StatusBadRequest)
 		return
 	}
-	scale, err := strconv.Atoi(strings.TrimSpace(r.PostFormValue("scale")))
-	if err != nil || scale < 1 || scale > c.MaxScale {
-		http.Error(w, fmt.Sprintf("The Scale must be a whole number from 1 to %d.", c.MaxScale), http.StatusBadRequest)
-		return
-	}
-	rep, err := strconv.Atoi(strings.TrimSpace(r.PostFormValue("reputation")))
-	if err != nil || rep < minReputation || rep > maxReputation {
-		http.Error(w, fmt.Sprintf("The Reputation must be a whole number from %d to %d.", minReputation, maxReputation), http.StatusBadRequest)
+	scale, rep, err := parseScaleReputation(r, c)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 	location, ok := c.StartRegion(r.PostFormValue("location"))
@@ -145,6 +140,19 @@ func (s *Server) setStanding(w http.ResponseWriter, r *http.Request) {
 		s.logHistory(r, pt.ID, c.Key, storage.HistoryCorrections, 0, "Set "+joinNames(changes)+" (Advanced Management).")
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// parseScaleReputation reads a command's Scale and Reputation as the player sets them (Advanced Management, and an import).
+func parseScaleReputation(r *http.Request, c *content.Campaign) (scale, rep int, err error) {
+	scale, err = strconv.Atoi(strings.TrimSpace(r.PostFormValue("scale")))
+	if err != nil || scale < 1 || scale > c.MaxScale {
+		return 0, 0, fmt.Errorf("The Scale must be a whole number from 1 to %d.", c.MaxScale)
+	}
+	rep, err = strconv.Atoi(strings.TrimSpace(r.PostFormValue("reputation")))
+	if err != nil || rep < minReputation || rep > maxReputation {
+		return 0, 0, fmt.Errorf("The Reputation must be a whole number from %d to %d.", minReputation, maxReputation)
+	}
+	return scale, rep, nil
 }
 
 // parseFaction reads the faction a Hot Spots command chose: one of the campaign's factions (its own spelling), or "" for Custom; false for anything else.

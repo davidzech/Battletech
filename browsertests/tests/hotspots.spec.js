@@ -63,7 +63,7 @@ test('starts a Hot Spots Veteran Command in a region', async ({ page }) => {
   // The kind of command: nothing chosen until the player picks; each row says what it starts with.
   await expect(wiz.locator('#wiz-title')).toHaveText('What kind of command?');
   await expect(next).toBeDisabled();
-  await expect(wiz.locator('#wiz-command .option-row b')).toHaveText(['New command', 'Veteran Command']);
+  await expect(wiz.locator('#wiz-command .option-row b')).toHaveText(['New command', 'Veteran Command', 'Existing force']);
   // 'Mech Commander is the default: 3,500 BV to start; Battlefield Support Points, opted into, 500 less.
   await expect(wiz.locator('#wiz-command .option-row').first()).toContainText('Scale 1 · up to 3,500 BV of 1–2 ’Mechs · 3,000 SP · Reputation 1 · 2 named pilots with 150 SP each');
   await wiz.locator('#wiz-bsp').check();
@@ -170,6 +170,94 @@ test('starts a Hot Spots Veteran Command in a region', async ({ page }) => {
   await page.goto('/classic/hotspots/1/manage/');
   await expect(page.locator('#overview-handicap .aces-stat-value')).toHaveText('29');
   await expect(page.locator('.pilot-handicap .pilot-mvp-value')).toHaveText(['48', '28', '28', '12']);
+});
+
+// An existing force is imported: where it stands, the hot spots it has done, any number of named pilots with any SP, and any number of units.
+test('imports an existing force into Hot Spots', async ({ page }) => {
+  await newAccount(page, 'Arthur');
+  await page.goto('/classic/hotspots/');
+  await page.locator('#wizard-open').click();
+  const wiz = page.locator('#start-wizard');
+  const next = wiz.locator('#wiz-next');
+  const row = (name) => wiz.locator('.option-row', { hasText: name });
+  await wiz.locator('#wiz-force').fill('Henshin Tigers');
+  await next.click();
+  await row('Hot Spots: Draconis Reach').click();
+  await row('Tybalt').click();
+  await next.click();
+  await row('Mercenary').click();
+  await next.click();
+  await row('Existing force').click();
+  await expect(wiz.locator('#wiz-count')).toHaveText('Step 4 of 10'); // two more steps, and the two pilots it begins with
+  await next.click();
+  await next.click(); // how many players
+
+  await expect(wiz.locator('#wiz-title')).toHaveText('Where does your command stand?');
+  await wiz.getByLabel('Scale').fill('4');
+  await expect(wiz.locator('#wiz-hint')).toHaveText('The Scale is a whole number from 1 to 3.');
+  await expect(next).toBeDisabled();
+  await wiz.getByLabel('Scale').fill('2');
+  await wiz.getByLabel('Reputation').fill('-3');
+  await wiz.getByLabel('Warchest').fill('12345');
+  await expect(wiz.getByLabel('Month')).toHaveValue('3151-04');
+  await wiz.getByLabel('Month').fill('3151-09');
+  await wiz.getByLabel('Named pilots').fill('5');
+  await expect(wiz.locator('#wiz-count')).toHaveText('Step 6 of 13');
+  await next.click();
+
+  // The hot spots done, the command's own region first; those that can be played again aren't asked.
+  await expect(wiz.locator('.wiz-done legend')).toHaveText(['Draconis Reach', 'Hinterlands']);
+  await expect(wiz.locator('.wiz-done', { hasText: 'Act of Piracy' })).toHaveCount(0);
+  await wiz.getByLabel('Achernar').check();
+  await wiz.getByLabel('Le Blanc').check();
+  await next.click();
+
+  // The first pilot, past any starting budget, with SP still to allocate and the abilities the allocation earns.
+  await wiz.locator('#wiz-name').fill('Aiko');
+  await wiz.getByRole('spinbutton', { name: 'Gunnery' }).fill('1000');
+  await wiz.getByRole('spinbutton', { name: 'Edge abilities' }).fill('60');
+  await wiz.getByLabel('Unallocated SP').fill('70');
+  await expect(wiz.locator('.alloc-remaining')).toHaveText('1,130 SP in all, 1,060 of it allocated');
+  await expect(next).toBeDisabled();
+  await wiz.locator('#wiz-ability-0').selectOption({ index: 1 });
+  await next.click();
+  for (const name of ['Damon', 'Kenji', 'Mira']) {
+    await wiz.locator('#wiz-name').fill(name);
+    await next.click();
+  }
+  // A reload keeps it all.
+  await page.reload();
+  await expect(wiz.locator('#wiz-title')).toHaveText('Named pilot 5 of 5');
+  for (let i = 0; i < 4; i++) await wiz.locator('#wiz-back').click();
+  await expect(wiz.locator('.alloc-remaining')).toHaveText('1,130 SP in all, 1,060 of it allocated');
+  await wiz.locator('#wiz-back').click();
+  await expect(wiz.getByLabel('Achernar')).toBeChecked();
+  await expect(wiz.getByLabel('Lucerne')).not.toBeChecked();
+  for (let i = 0; i < 5; i++) await next.click();
+  await wiz.locator('#wiz-name').fill('Ren');
+  await next.click();
+
+  // Any units, any number of them: no BV limit greys the search.
+  await expect(wiz.locator('#wiz-title')).toHaveText('Build your force');
+  await wiz.getByText(/^Only units Mercenary fields/).click();
+  await wiz.locator('#wiz-units-search').fill('Mad Cat Prime');
+  const madCat = wiz.locator('.purchase-found .mech-row').first();
+  for (let i = 0; i < 5; i++) await madCat.click();
+  await wiz.locator('#wiz-units-search').fill('Drillson');
+  await wiz.locator('.purchase-found .mech-row', { hasText: 'Drillson' }).first().click();
+  await expect(wiz.locator('.hc-summary')).toContainText('6 units');
+  await next.click();
+
+  await expect(page).toHaveURL(/\/classic\/hotspots\/1\/$/);
+  await expect(page.locator('#overview-standing')).toHaveText('Scale 2 · Reputation -3 · September 3151');
+  await expect(page.locator('.overview-warchest').last()).toContainText('12,345 SP');
+  await expect(page.locator('#contract-past li')).toHaveCount(2);
+  await expect(page.locator('#contract-past li', { hasText: 'Le Blanc' })).toContainText('Before import');
+  // They are done in the list of contracts, with nothing to negotiate.
+  await page.getByRole('button', { name: 'Find a contract' }).click();
+  const spot = page.locator('.contract-offer-hotspot', { hasText: 'Achernar' }).first();
+  await expect(spot.locator('.contract-offer-done')).toHaveText('Taken: before the command was imported');
+  await expect(spot.getByRole('button', { name: 'Negotiate' })).toHaveCount(0);
 });
 
 // Rolls the Terrain step's dice one after another (each roll says which comes next) until Next opens.

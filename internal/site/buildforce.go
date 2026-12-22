@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/davidzech/Battletech/internal/catalog"
+	"github.com/davidzech/Battletech/internal/content"
 	"github.com/davidzech/Battletech/internal/mekbay"
 )
 
@@ -17,6 +18,9 @@ import (
 // maxStartingUnits is the most mechs a starting force may be built from (a typo guard; the campaign's starting BV is the real limit).
 const maxStartingUnits = 40
 
+// maxImportedUnits is the same guard for an imported Hot Spots command, which may bring any number of units.
+const maxImportedUnits = 200
+
 // parseStartingUnits reads the mechs picked for the starting force: the repeated `unit` fields, MekBay unit IDs (e.g. BMMadCat_H); a design may be picked more
 // than once. Nil when none were sent (the player linked a hangar instead).
 func parseStartingUnits(r *http.Request) ([]string, error) {
@@ -24,7 +28,11 @@ func parseStartingUnits(r *http.Request) ([]string, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	if len(ids) > maxStartingUnits {
+	if r.Form.Get("command") == content.StartImport {
+		if len(ids) > maxImportedUnits {
+			return nil, fmt.Errorf("An imported force can hold at most %d units.", maxImportedUnits)
+		}
+	} else if len(ids) > maxStartingUnits {
 		return nil, fmt.Errorf("A starting force can hold at most %d mechs.", maxStartingUnits)
 	}
 	for _, id := range ids {

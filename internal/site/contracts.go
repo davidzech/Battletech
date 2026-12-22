@@ -754,7 +754,8 @@ type contractView struct {
 	Scale          int        `json:"scale"`
 	Terms          []termView `json:"terms"`
 	ReputationUsed int        `json:"reputationUsed"`
-	Signed         string     `json:"signed"` // its first month, "April 3151"
+	Imported       bool       `json:"imported,omitempty"` // a hot spot done before the command was imported: only its name and system are known
+	Signed         string     `json:"signed"`             // its first month, "April 3151"
 	// TravelMonths and ContractMonths name each month of the trip and of the contract itself ("April 3151"), for the progress bar's segments: the contract's
 	// first month follows the travel months (as tracksText counts them).
 	TravelMonths   []string       `json:"travelMonths,omitempty"`
@@ -872,6 +873,7 @@ func viewContract(c *content.Campaign, ct storage.Contract, at string) contractV
 	v := contractView{Seq: ct.Seq, Name: ct.Name, Employer: ct.Employer, Kind: ct.Kind, Months: ct.Months, MonthsPaid: ct.MonthsPaid, Scale: ct.Scale,
 		ReputationUsed: ct.ReputationUsed, Signed: content.MonthLabel(ct.SignedMonth), TravelMonths: monthLabels(ct.SignedMonth, ct.Travel), ContractMonths: monthLabels(ct.SignedMonth+ct.Travel, ct.Months), Outcome: ct.Outcome, BasePay: ct.Terms.MonthlyBasePay(ct.Scale), Steps: ct.Terms,
 		Jumps: ct.Jumps, Travel: ct.Travel, TravelPaid: hotspots.TravelPaidMonths(ct.Travel, ct.Months), TravelPay: ct.Terms.TravelBasePay(ct.Scale)}
+	v.Imported = ct.Imported()
 	if ct.Origin != "" {
 		v.Origin = c.SystemLabel(ct.Origin)
 	}

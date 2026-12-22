@@ -115,6 +115,11 @@ type SPAllocation struct {
 // Total is all the SP in the allocation.
 func (a SPAllocation) Total() int { return a.Gunnery + a.Piloting + a.EdgeTokens + a.EdgeAbilities }
 
+// WithinLadders says no column holds more SP than its ladder's top takes (an imported pilot's, which has no starting budget).
+func (a SPAllocation) WithinLadders() bool {
+	return a.Gunnery <= gunneryLadder.top() && a.Piloting <= pilotingLadder.top() && a.EdgeTokens <= edgeTokensLadder.top() && a.EdgeAbilities <= EdgeAbilitiesLadder.top()
+}
+
 // NamedPilot is one of a command's named pilots: the SP they have earned in all (TotalSP) and how much of it is
 // allocated to each of the four columns (SP); the rest is unallocated.
 type NamedPilot struct {
@@ -258,6 +263,8 @@ type NewPilot struct {
 	Name     string
 	Portrait string
 	SP       SPAllocation
+	// Unallocated is SP the pilot has earned but not allocated (an imported pilot's; any other new pilot allocates everything).
+	Unallocated int
 	// Abilities are the Edge abilities the pilot starts with: exactly as many as their Edge abilities level (see edgeAbilitiesLadder).
 	Abilities []string
 }

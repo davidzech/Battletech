@@ -102,7 +102,16 @@
   var bsp = false;
   // A Hot Spots command may play with the miniatures it owns: a link to its shared MekBay tag (the server checks it when the command starts).
   var collection = '';
-  var maxPilots = Math.max(basePilots, veteran ? veteran.namedPilots : 0);
+  // ...or as an existing command, imported (data-hot-spots: the hot spots it may have done, [{id, name, region, system}]): any units and any number of named
+  // pilots with any SP, some of it unallocated if need be, from the Scale, Reputation, warchest and month it stands at.
+  var hotSpots = JSON.parse(wiz.dataset.hotSpots || 'null');
+  var MAX_IMPORTED_PILOTS = 20;
+  function importing() { return command === 'import'; }
+  // Where it stands, as its boxes' text, and the ids of the hot spots done.
+  var standing = { scale: wiz.dataset.scale, reputation: wiz.dataset.reputation, warchest: wiz.dataset.warchest, month: wiz.dataset.month, pilots: String(pilotCount) };
+  var doneSpots = [];
+  if (hotSpots) asksCommand = true;
+  var maxPilots = Math.max(basePilots, veteran ? veteran.namedPilots : 0, hotSpots ? MAX_IMPORTED_PILOTS : 0);
   // ...and in one of the campaign's regions (data-regions), asked for when there are several.
   var regions = JSON.parse(wiz.dataset.regions || 'null') || [];
   // ...and, on that step, starts at one of the region's hiring halls (data-start-systems: [{system, name, region, note}]; the star map's name is what is
@@ -121,7 +130,9 @@
   var commandStep = asksCommand ? 1 + (asksRegion ? 1 : 0) + (asksFaction ? 1 : 0) : -1;
   var playersStep = asksPlayers ? 1 + (asksRegion ? 1 : 0) + (asksFaction ? 1 : 0) + (asksCommand ? 1 : 0) : -1;
   // Steps before the pilots: the force's name, then the region, the faction, the kind of command and the player count when they are asked.
-  var lead = 1 + (asksRegion ? 1 : 0) + (asksFaction ? 1 : 0) + (asksCommand ? 1 : 0) + (asksPlayers ? 1 : 0);
+  // An import adds two: where the command stands and the hot spots it has done.
+  var baseLead = 1 + (asksRegion ? 1 : 0) + (asksFaction ? 1 : 0) + (asksCommand ? 1 : 0) + (asksPlayers ? 1 : 0);
+  var lead = baseLead, standingStep = -1, doneStep = -1; // applyCommand's
   // The unit search's filter: the chosen faction in its era, Custom the era alone, or the campaign's own.
   function searchFilter() {
     if (!asksFaction) return { faction: wiz.dataset.faction, era: wiz.dataset.era };
@@ -155,7 +166,7 @@
   for (var i = 0; i < maxPilots; i++) {
     var sp = {};
     ladders.forEach(function (l) { sp[l.key] = 0; });
-    pilots.push({ name: '', sp: sp, portrait: '', abilities: [], share: 0 });
+    pilots.push({ name: '', sp: sp, portrait: '', abilities: [], share: 0, spare: 0 });
   }
   // The pilots this command starts with: the first pilotCount of them.
   function startingPilots() { return pilots.slice(0, pilotCount); }
@@ -201,16 +212,31 @@
   }
   // The starting limits, pilots and steps of the kind of command chosen (a campaign without kinds keeps its own).
   function applyCommand() {
-    var vet = command === 'veteran';
-    maxBV = startBV(vet);
-    maxMechs = vet ? veteran.maxUnits : baseMaxMechs;
-    minMechs = vet ? 1 : baseMinMechs;
-    pilotCount = vet ? veteran.namedPilots : basePilots;
+    var vet = command === 'veteran', imp = importing();
+    maxBV = imp ? 0 : startBV(vet);
+    maxMechs = imp ? 0 : vet ? veteran.maxUnits : baseMaxMechs;
+    minMechs = imp ? 0 : vet ? 1 : baseMinMechs;
+    pilotCount = imp ? importedPilots() : vet ? veteran.namedPilots : basePilots;
+    standingStep = imp ? baseLead : -1;
+    doneStep = imp ? baseLead + 1 : -1;
+    lead = baseLead + (imp ? 2 : 0);
     total = lead + pilotCount + 1;
     if (vet) for (var i = 0; i < pilotCount - 1; i++) if (!pilots[i].share) pilots[i].share = Math.floor(veteran.pilotSP / pilotCount / STEP) * STEP;
     // A pilot whose allocation no longer fits their SP starts over.
-    for (var j = 0; j < pilotCount; j++) if (spentOf(pilots[j]) > budgetOf(j)) { ladders.forEach(function (l) { pilots[j].sp[l.key] = 0; }); pilots[j].abilities = []; }
+    if (!imp) for (var j = 0; j < pilotCount; j++) if (spentOf(pilots[j]) > budgetOf(j)) { ladders.forEach(function (l) { pilots[j].sp[l.key] = 0; }); pilots[j].abilities = []; }
     vetCheck = { key: '', result: null };
+    // Pilots added may have a portrait picked for another since: each keeps its own unless one before it has it.
+    startingPilots().forEach(function (p, i) {
+      if (!pilots.slice(0, i).some(function (o) { return o.portrait === p.portrait; })) return;
+      var free = portraits.filter(function (q) { return !startingPilots().some(function (o) { return o.portrait === q.file; }); });
+      if (free.length) p.portrait = free[Math.floor(Math.random() * free.length)].file;
+    });
+  }
+  // A whole number in a box's text, or NaN.
+  function whole(text) { return /^\s*-?\d+\s*$/.test(text) ? Number(text) : NaN; }
+  function importedPilots() {
+    var n = whole(standing.pilots);
+    return n >= 0 ? Math.min(MAX_IMPORTED_PILOTS, n) : 0;
   }
   var unitSearch = null, picksBox = null, pickSummary = null;
   var search = { query: '', all: false }; // the unit search's query and faction box, kept across its redraws (Back and forward, a reload)
@@ -223,7 +249,7 @@
   function reach(l, spent) { return SPAllocator.reach(l, spent); }
   function spentOf(p) { return SPAllocator.spentOf(p, ladders); }
   function allocatorRow(p, l, refresh, budget) {
-    return SPAllocator.row(p, l, { ladders: ladders, budget: budget, step: STEP, refresh: refresh, onEdit: function () { error.textContent = ''; } });
+    return SPAllocator.row(p, l, { ladders: ladders, budget: budget, step: STEP, free: importing(), refresh: refresh, onEdit: function () { error.textContent = ''; } });
   }
   function statBox(l) { return SPAllocator.statBox(l); }
 
@@ -362,10 +388,16 @@
     body.textContent = '';
     body.appendChild(el('p', 'muted', 'A new mercenary command starts small and grows contract by contract. A Veteran Command is the book\u2019s optional start for going straight to the bigger contracts, such as Mallory\u2019s World.'));
     var sc = parseInt(wiz.dataset.scale, 10) || 1, rep = parseInt(wiz.dataset.reputation, 10) || 0;
-    optionRows('wiz-command', 'Kind of command', [
-      { name: 'standard', label: 'New command', sub: 'Scale ' + sc + ' \u00b7 up to ' + number(startBV(false)) + ' BV of ' + baseMinMechs + '\u2013' + baseMaxMechs + ' \u2019Mechs \u00b7 ' + number(baseWarchest) + ' SP \u00b7 Reputation ' + rep + ' \u00b7 ' + basePilots + ' named pilots with ' + baseBudget + ' SP each' },
+    var kinds = [
+      { name: 'standard', label: 'New command', sub: 'Scale ' + sc + ' \u00b7 up to ' + number(startBV(false)) + ' BV of ' + baseMinMechs + '\u2013' + baseMaxMechs + ' \u2019Mechs \u00b7 ' + number(baseWarchest) + ' SP \u00b7 Reputation ' + rep + ' \u00b7 ' + basePilots + ' named pilots with ' + baseBudget + ' SP each' }
+    ];
+    if (veteran) kinds.push(
       { name: 'veteran', label: 'Veteran Command', sub: 'Scale ' + veteran.scale + ' \u00b7 up to ' + number(startBV(true)) + ' BV of at most ' + veteran.maxUnits + ' units, ' + veteran.openUnits + ' of them from outside your faction\u2019s and no more than ' + veteran.mostOfADesign + ' of a design \u00b7 ' + number(veteran.warchest) + ' SP \u00b7 Reputation ' + veteran.reputation + ' \u00b7 ' + veteran.namedPilots + ' named pilots sharing ' + number(veteran.pilotSP) + ' SP, ' + number(veteran.pilotSPMin) + ' to ' + number(veteran.pilotSPMax) + ' each' }
-    ], command, function (name) {
+    );
+    if (hotSpots) kinds.push(
+      { name: 'import', label: 'Existing force', sub: 'Import a command you already play: any number of units, named pilots with any SP, its Scale, Reputation and warchest, and the hot spots it has done' }
+    );
+    optionRows('wiz-command', 'Kind of command', kinds, command, function (name) {
       if (command === name) return;
       command = name; applyCommand();
       check = { link: '', state: 'idle', message: '', result: null }; // a linked hangar is checked again, for the new command
@@ -404,12 +436,85 @@
     }
   }
 
+  // An imported command: where it stands now, and how many named pilots it has (a step each follows).
+  function renderStandingStep() {
+    title.textContent = 'Where does your command stand?';
+    body.textContent = '';
+    body.appendChild(el('p', 'muted', 'Copy these from your command\u2019s record. The month is the one it is in now, already paid for. Import it between contracts: one in force can\u2019t be brought along.'));
+    var grid = el('div', 'wiz-standing');
+    function box(key, label, attrs) {
+      var l = el('label', null, label);
+      var input = document.createElement('input');
+      input.type = 'number'; input.step = 1; input.inputMode = 'numeric';
+      Object.keys(attrs).forEach(function (a) { input[a] = attrs[a]; });
+      input.id = 'wiz-standing-' + key;
+      input.value = standing[key];
+      input.addEventListener('input', function () {
+        standing[key] = input.value; error.textContent = '';
+        if (key === 'pilots') { applyCommand(); showCount(); }
+        updateNext();
+      });
+      l.appendChild(input);
+      grid.appendChild(l);
+      return input;
+    }
+    var first = box('scale', 'Scale', { min: 1, max: maxScale() });
+    box('reputation', 'Reputation', { min: -20, max: 100, inputMode: 'text' });
+    box('warchest', 'Warchest (SP)', { min: 0, max: 100000000 });
+    box('month', 'Month', { type: 'month', inputMode: '', placeholder: 'YYYY-MM' });
+    box('pilots', 'Named pilots', { min: 0, max: MAX_IMPORTED_PILOTS });
+    body.appendChild(grid);
+    first.focus();
+  }
+  function maxScale() { return parseInt(wiz.dataset.maxScale, 10) || 1; }
+  function standingProblem() {
+    var n = whole(standing.scale);
+    if (!(n >= 1 && n <= maxScale())) return 'The Scale is a whole number from 1 to ' + maxScale() + '.';
+    n = whole(standing.reputation);
+    if (!(n >= -20 && n <= 100)) return 'The Reputation is a whole number from \u221220 to 100.';
+    n = whole(standing.warchest);
+    if (!(n >= 0 && n <= 100000000)) return 'The warchest is a whole number of SP, 0 or more.';
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(standing.month)) return 'Choose the month the command is in (YYYY-MM).';
+    n = whole(standing.pilots);
+    if (!(n >= 0 && n <= MAX_IMPORTED_PILOTS)) return 'A command may bring from 0 to ' + MAX_IMPORTED_PILOTS + ' named pilots.';
+    return '';
+  }
+
+  // The hot spots an imported command has done, ticked by region (its own first): their contracts are not offered to it again.
+  function renderDoneStep() {
+    title.textContent = 'Which hot spots are done?';
+    body.textContent = '';
+    body.appendChild(el('p', 'muted', 'Tick every hot spot your command has already taken a contract at: it won\u2019t be offered again. The ones that can be played again and again (Act of Piracy and the Game Worlds) aren\u2019t listed.'));
+    var order = regions.slice().sort(function (a, b) { return (b === region) - (a === region); });
+    order.forEach(function (name) {
+      var spots = hotSpots.filter(function (h) { return h.region === name; });
+      if (!spots.length) return;
+      var set = el('fieldset', 'wiz-done');
+      set.appendChild(el('legend', null, name));
+      spots.forEach(function (h) {
+        var row = el('label', 'check themed-check');
+        var tick = document.createElement('input');
+        tick.type = 'checkbox'; tick.className = 'themed-box'; tick.value = h.id; tick.checked = doneSpots.indexOf(h.id) >= 0;
+        tick.addEventListener('change', function () {
+          doneSpots = doneSpots.filter(function (id) { return id !== h.id; });
+          if (tick.checked) doneSpots.push(h.id);
+          updateNext();
+        });
+        row.appendChild(tick);
+        row.appendChild(el('span', null, h.name));
+        set.appendChild(row);
+      });
+      body.appendChild(set);
+    });
+  }
+
   function renderPilot(idx) {
     var p = pilots[idx];
     var budget = budgetOf(idx);
     title.textContent = 'Named pilot ' + (idx + 1) + ' of ' + pilotCount;
     body.textContent = '';
-    body.appendChild(el('p', 'muted', 'Only named pilots improve their skills, use Edge and earn abilities. Name this pilot, then allocate their ' + (command === 'veteran' ? '' : budget + ' ') + 'starting SP across the four columns. Every point has to go somewhere.'));
+    if (importing()) body.appendChild(el('p', 'muted', 'Copy this pilot from your record: the SP in each of the four columns, and any they have earned but not allocated yet.'));
+    else body.appendChild(el('p', 'muted', 'Only named pilots improve their skills, use Edge and earn abilities. Name this pilot, then allocate their ' + (command === 'veteran' ? '' : budget + ' ') + 'starting SP across the four columns. Every point has to go somewhere.'));
     // A Veteran's pilots share their SP: each but the last takes a share, the last what is left.
     if (command === 'veteran') {
       var shareRow = el('div', 'wiz-share');
@@ -453,7 +558,7 @@
       if (typeof PortraitPicker === 'undefined') return;
       PortraitPicker.open({
         portraits: portraits, selected: p.portrait,
-        taken: pilots.filter(function (o) { return o !== p; }).map(function (o) { return o.portrait; }),
+        taken: startingPilots().filter(function (o) { return o !== p; }).map(function (o) { return o.portrait; }),
         onPick: function (file) {
           p.portrait = file; portraitImg.src = '/portraits/' + file;
           saveState();
@@ -528,8 +633,9 @@
     }
     function refresh() {
       var left = budget - spentOf(p);
-      remaining.textContent = left + ' of ' + budget + ' SP left to allocate';
-      remaining.classList.toggle('done', left === 0);
+      if (importing()) remaining.textContent = number(spentOf(p) + p.spare) + ' SP in all, ' + number(spentOf(p)) + ' of it allocated';
+      else remaining.textContent = left + ' of ' + budget + ' SP left to allocate';
+      remaining.classList.toggle('done', importing() || left === 0);
       rows.forEach(function (r) { r.show(); });
       stats.forEach(function (b, i) { b.show(p.sp[ladders[i].key]); });
       renderAbilities();
@@ -538,6 +644,18 @@
     body.appendChild(el('h3', 'alloc-head', 'Allocate SP'));
     body.appendChild(remaining);
     rows.forEach(function (r) { body.appendChild(r); });
+    if (importing()) {
+      var spareRow = el('div', 'wiz-share');
+      var spareLabel = el('label', null, 'Unallocated SP');
+      spareLabel.setAttribute('for', 'wiz-spare');
+      var spare = document.createElement('input');
+      spare.type = 'number'; spare.id = 'wiz-spare'; spare.min = 0; spare.max = MAX_SPARE; spare.step = STEP; spare.inputMode = 'numeric'; spare.value = p.spare;
+      spare.addEventListener('input', function () { p.spare = Math.min(MAX_SPARE, posInt(spare.value)); error.textContent = ''; refresh(); });
+      spare.addEventListener('change', function () { spare.value = p.spare; });
+      spareRow.appendChild(spareLabel);
+      spareRow.appendChild(spare);
+      body.appendChild(spareRow);
+    }
     body.appendChild(abilityBox);
     refresh();
     nameInput.focus();
@@ -550,6 +668,7 @@
   var statusBox = null;
 
   var number = Dom.commas;
+  var MAX_SPARE = 10000; // the server's most SP in one amount (maxSPAward)
   // The campaign and how the command starts, as the hangar check and the start take them.
   function commandQuery() {
     var q = 'campaign=' + encodeURIComponent(wiz.dataset.campaign);
@@ -690,8 +809,9 @@
       var r = check.result;
       var summary = el('p', 'hc-summary');
       var mechs = el('span', r.minMechs && r.mechs < r.minMechs ? 'bad' : null);
-      mechs.appendChild(el('b', null, String(r.mechs)));
-      mechs.appendChild(document.createTextNode(r.mechs === 1 ? ' mech' : ' mechs'));
+      var n = importing() ? r.units.length : r.mechs; // an import counts its vehicles and battle armor too
+      mechs.appendChild(el('b', null, String(n)));
+      mechs.appendChild(document.createTextNode((importing() ? ' unit' : ' mech') + (n === 1 ? '' : 's')));
       summary.appendChild(mechs);
       var bv = el('span', r.maxBV && r.bv > r.maxBV ? 'bad' : null);
       bv.appendChild(el('b', null, number(r.bv)));
@@ -744,7 +864,9 @@
     body.appendChild(modes);
     if (hangarMode === 'build') { renderBuild(); return; }
     statusBox = null;
-    body.appendChild(el('p', 'muted', 'Paste the link to this campaign\u2019s MekBay hangar, the force holding all of your mechs. We read it to check it meets the starting conditions.'));
+    body.appendChild(el('p', 'muted', importing() ?
+      'Paste the link to your force in MekBay, the one holding all of your units. The site copies it, every unit fully repaired with an unnamed 4/5 crew.' :
+      'Paste the link to this campaign\u2019s MekBay hangar, the force holding all of your mechs. We read it to check it meets the starting conditions.'));
     var label = el('label', null, 'MekBay hangar link');
     label.setAttribute('for', 'wiz-hangar');
     var input = document.createElement('input');
@@ -782,9 +904,10 @@
   function picksBV() { return picks.reduce(function (n, u) { return n + (Number(u.bv) || 0); }, 0); }
   // Under 'Mech Commander a Hot Spots command may start with combat vehicles and battle armor too (the Tanker and Battle Armor options): each fills a place
   // as a 'Mech does, two battle armor units sharing one; the limits count places.
-  function mixed() { return bspOption && !bsp; }
+  // An imported command has units of any of those kinds, as many as it likes.
+  function mixed() { return importing() || bspOption && !bsp; }
   function places() {
-    if (!mixed()) return picks.length;
+    if (importing() || !mixed()) return picks.length;
     var halves = picks.reduce(function (n, u) { return n + (u.kind === 'battle armor' ? 1 : 2); }, 0);
     return Math.ceil(halves / 2);
   }
@@ -833,7 +956,7 @@
     var mechs = el('span', (minMechs && n < minMechs) || (maxMechs && n > maxMechs) ? 'bad' : null);
     mechs.appendChild(el('b', null, String(n)));
     var range = minMechs && maxMechs ? ' (' + minMechs + ' to ' + maxMechs + ')' : minMechs ? ' (at least ' + minMechs + ')' : maxMechs ? ' (at most ' + maxMechs + ')' : '';
-    mechs.appendChild(document.createTextNode((mixed() ? (n === 1 ? ' place' : ' places') : n === 1 ? ' mech' : ' mechs') + range));
+    mechs.appendChild(document.createTextNode((importing() ? (n === 1 ? ' unit' : ' units') : mixed() ? (n === 1 ? ' place' : ' places') : n === 1 ? ' mech' : ' mechs') + range));
     pickSummary.appendChild(mechs);
     var bv = el('span', maxBV && picksBV() > maxBV ? 'bad' : null);
     bv.appendChild(el('b', null, number(picksBV())));
@@ -848,7 +971,7 @@
     }
     if (checked) vetCheck.result.problems.forEach(function (t) { picksBox.appendChild(el('p', 'hc-problem', t)); });
     checkPicks();
-    if (!picks.length) picksBox.appendChild(el('p', 'muted purchase-empty', 'No mechs yet. Search above and click a mech to add it to your force.'));
+    if (!picks.length) picksBox.appendChild(el('p', 'muted purchase-empty', importing() ? 'No units yet. Search above and click a unit to add it to your force.' : 'No mechs yet. Search above and click a mech to add it to your force.'));
     picks.forEach(function (u, i) {
       var row = MechRow.withoutPilot(u);
       row.picked = true;
@@ -865,7 +988,7 @@
     else if (minMechs) limits.push('at least ' + minMechs + ' mechs');
     else if (maxMechs) limits.push('at most ' + maxMechs + ' mechs');
     if (maxBV) limits.push('up to ' + number(maxBV) + ' BV in all');
-    body.appendChild(el('p', 'muted', 'Pick the ' + (mixed() ? 'units' : 'mechs') + ' of your starting force' + (limits.length ? ': ' + limits.join(', ') : '') + '. Click a ' + (mixed() ? 'unit' : 'mech') + ' to add it, and again to add another of it; right-click it to take one off. Each starts fully repaired, with an unnamed 4/5 ' + (mixed() ? 'crew' : 'pilot') + '.'));
+    body.appendChild(el('p', 'muted', 'Pick the ' + (mixed() ? 'units' : 'mechs') + (importing() ? ' your force has, any number of them' : ' of your starting force') + (limits.length ? ': ' + limits.join(', ') : '') + '. Click a ' + (mixed() ? 'unit' : 'mech') + ' to add it, and again to add another of it; right-click it to take one off. Each starts fully repaired, with an unnamed 4/5 ' + (mixed() ? 'crew' : 'pilot') + '.'));
     unitSearch = UnitSearch.create({
       campaign: wiz.dataset.campaign, faction: searchFilter().faction, era: searchFilter().era, idPrefix: 'wiz-units', units: mixed(),
       onChange: function () { search = unitSearch.state(); saveState(); },
@@ -894,14 +1017,18 @@
 
   function render() {
     error.textContent = '';
-    if (step === 0) renderForceStep(); else if (step === regionStep) renderRegionStep(); else if (step === factionStep) renderFactionStep(); else if (step === commandStep) renderCommandStep(); else if (step === playersStep) renderPlayersStep(); else if (step - lead < pilotCount) renderPilot(step - lead); else renderHangar();
+    if (step === 0) renderForceStep(); else if (step === regionStep) renderRegionStep(); else if (step === factionStep) renderFactionStep(); else if (step === commandStep) renderCommandStep(); else if (step === playersStep) renderPlayersStep(); else if (step === standingStep) renderStandingStep(); else if (step === doneStep) renderDoneStep(); else if (step - lead < pilotCount) renderPilot(step - lead); else renderHangar();
+    showCount();
+    back.hidden = step === 0;
+    next.textContent = step === total - 1 ? 'Start campaign' : 'Next';
+    updateNext();
+  }
+
+  function showCount() {
     count.textContent = 'Step ' + (step + 1) + ' of ' + total;
     bar.style.width = ((step + 1) / total * 100) + '%';
     progress.setAttribute('aria-valuemax', total);
     progress.setAttribute('aria-valuenow', step + 1);
-    back.hidden = step === 0;
-    next.textContent = step === total - 1 ? 'Start campaign' : 'Next';
-    updateNext();
   }
 
   // Next stays disabled until everything this step needs has been decided, and the line beside it says what is
@@ -924,7 +1051,8 @@
     if (step === regionStep) return !region ? 'Choose where your command starts.' : startSystems.length && !system ? 'Choose the hiring hall your command starts at.' : '';
     if (step === factionStep) return faction && factionOffered() ? '' : 'Choose your faction, or Custom.';
     if (step === commandStep) return command ? '' : 'Choose the kind of command.';
-    if (step === playersStep) return '';
+    if (step === playersStep || step === doneStep) return '';
+    if (step === standingStep) return standingProblem();
     if (step >= lead + pilotCount && hangarMode === 'build') return buildProblem();
     if (step >= lead + pilotCount) {
       var bad = hangarProblem(hangar);
@@ -941,7 +1069,7 @@
     var share = shareProblem(step - lead);
     if (share) return share;
     var budget = budgetOf(step - lead), left = budget - spentOf(p);
-    if (left !== 0) return 'Allocate all ' + budget + ' SP before moving on (' + left + ' left).';
+    if (!importing() && left !== 0) return 'Allocate all ' + budget + ' SP before moving on (' + left + ' left).';
     var open = p.abilities.filter(function (a) { return !a; }).length;
     if (open) return 'Choose ' + (open === 1 ? 'your pilot’s Edge ability' : 'all ' + p.abilities.length + ' Edge abilities') + ' before moving on.';
     return '';
@@ -950,6 +1078,10 @@
   function submit() {
     var parts = ['campaign=' + encodeURIComponent(wiz.dataset.campaign), 'force_name=' + encodeURIComponent(forceName.trim()), 'players=' + players];
     if (asksCommand) parts.push('command=' + command);
+    if (importing()) {
+      ['scale', 'reputation', 'warchest', 'month', 'pilots'].forEach(function (k) { parts.push(k + '=' + encodeURIComponent(standing[k].trim())); });
+      doneSpots.forEach(function (id) { parts.push('done=' + encodeURIComponent(id)); });
+    }
     if (handicap) parts.push('handicap=1');
     if (bsp) parts.push('bsp=1');
     if (collection) parts.push('collection=' + encodeURIComponent(collection));
@@ -963,6 +1095,7 @@
       parts.push('pilot' + idx + '_name=' + encodeURIComponent(p.name.trim()));
       if (p.portrait) parts.push('pilot' + idx + '_portrait=' + encodeURIComponent(p.portrait));
       ladders.forEach(function (l) { parts.push('pilot' + idx + '_' + l.key + '=' + p.sp[l.key]); });
+      if (importing() && p.spare) parts.push('pilot' + idx + '_unallocated=' + p.spare);
       p.abilities.forEach(function (a) { parts.push('pilot' + idx + '_ability=' + encodeURIComponent(a)); });
     });
     busy = true;
@@ -994,7 +1127,8 @@
   document.addEventListener('visibilitychange', function () { if (!document.hidden) comingBack(); });
 
   // ---- The wizard in the URL (#start=...)
-  // { v: 1, s: step, f: force name, n: players, c: a Hot Spots command's kind ('standard' or 'veteran'), hc: 1 when it plays with the handicap rule, r: its region, tj: 1 when it tracks jumps, sy: the system it starts at, fa: its faction, ar: 1 when it offers both books' backgrounds, p: [{ n: name, i: portrait, a: [SP per ladder, in the ladders' order], e: [Edge abilities], h: a Veteran's pilot's share }], m: 'b' (build) or
+  // { v: 1, s: step, f: force name, n: players, c: a Hot Spots command's kind ('standard', 'veteran' or 'import'), st: an import's standing
+  // [Scale, Reputation, warchest, month, named pilots] and ds: the hot spots it has done, hc: 1 when it plays with the handicap rule, r: its region, tj: 1 when it tracks jumps, sy: the system it starts at, fa: its faction, ar: 1 when it offers both books' backgrounds, p: [{ n: name, i: portrait, a: [SP per ladder, in the ladders' order], e: [Edge abilities], h: a Veteran's pilot's share, x: an imported pilot's unallocated SP }], m: 'b' (build) or
   // 'l' (link), u: [[unit ID, how many], ...] (the picks in order, runs of one ID counted), l: the link, q: the search's query, all: 1 when the faction box is
   // unticked }.
   function encode(o) { return btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
@@ -1010,6 +1144,10 @@
   function snapshot() {
     var o = { v: 1, s: step, f: forceName, n: players };
     if (asksCommand && command) o.c = command;
+    if (importing()) {
+      o.st = [standing.scale, standing.reputation, standing.warchest, standing.month, standing.pilots];
+      if (doneSpots.length) o.ds = doneSpots;
+    }
     if (handicap) o.hc = 1;
     if (bsp) o.bs = 1;
     if (collection) o.co = collection;
@@ -1018,9 +1156,10 @@
     if (system) o.sy = system;
     if (asksFaction && faction) o.fa = faction;
     if (anyRegion) o.ar = 1;
-    o.p = pilots.map(function (p) {
+    o.p = pilots.slice(0, Math.max(pilotCount, basePilots, veteran ? veteran.namedPilots : 0)).map(function (p) {
       var o = { n: p.name, i: p.portrait, a: ladders.map(function (l) { return p.sp[l.key]; }), e: p.abilities };
       if (p.share) o.h = p.share;
+      if (p.spare) o.x = p.spare;
       return o;
     });
     o.m = hangarMode === 'build' ? 'b' : 'l';
@@ -1051,7 +1190,12 @@
   function restore(d) {
     forceName = str(d.f, 40);
     players = Math.max(minPlayers, Math.min(maxPlayers, parseInt(d.n, 10) || minPlayers));
-    if (asksCommand) command = d.c === 'standard' || d.c === 'veteran' ? d.c : '';
+    if (asksCommand) command = d.c === 'standard' || (d.c === 'veteran' && veteran) || (d.c === 'import' && hotSpots) ? d.c : '';
+    if (importing()) {
+      var st = Array.isArray(d.st) ? d.st : [];
+      ['scale', 'reputation', 'warchest', 'month', 'pilots'].forEach(function (k, i) { if (typeof st[i] === 'string') standing[k] = str(st[i], 12); });
+      doneSpots = hotSpots.map(function (h) { return h.id; }).filter(function (id) { return Array.isArray(d.ds) && d.ds.indexOf(id) >= 0; });
+    }
     handicap = handicapOption && !!d.hc;
     bsp = bspOption && !!d.bs;
     collection = asksCommand && typeof d.co === 'string' ? d.co : '';
@@ -1069,13 +1213,14 @@
       var file = str(s.i, 200);
       if (exists[file] && !claimed[file]) { p.portrait = file; claimed[file] = true; } else { p.portrait = ''; }
       p.share = posInt(s.h);
+      p.spare = Math.min(MAX_SPARE, posInt(s.x));
     });
     applyCommand(); // the command's pilots and their shares, before their allocations are taken within them
     pilots.forEach(function (p, i) {
       var s = saved[i] && typeof saved[i] === 'object' ? saved[i] : {};
       var a = Array.isArray(s.a) ? s.a : [], budget = i < pilotCount ? budgetOf(i) : baseBudget;
       ladders.forEach(function (l) { p.sp[l.key] = 0; });
-      ladders.forEach(function (l, j) { p.sp[l.key] = Math.min(posInt(a[j]), Math.max(0, budget - spentOf(p))); });
+      ladders.forEach(function (l, j) { p.sp[l.key] = Math.min(posInt(a[j]), importing() ? l.rows[l.rows.length - 1].sp : Math.max(0, budget - spentOf(p))); });
       var slots = abilitySlots(p), seen = {};
       p.abilities = (Array.isArray(s.e) ? s.e : []).filter(function (id) {
         if (typeof id !== 'string' || !abilityCatalog.some(function (c) { return c.id === id; }) || seen[id]) return false;
@@ -1099,9 +1244,10 @@
   }
 
   // The picks from the URL: each ID looked up once (twenty at a time, GET /api/units' limit), then put back in their order with their counts. A unit no
-  // longer known is left out, and no more than the server's 40 mechs are taken.
-  var MAX_PICKS = 40, LOOKUP = 20;
+  // longer known is left out, and no more than the server's 40 mechs (an import's 200 units) are taken.
+  var LOOKUP = 20;
   function restorePicks(runs) {
+    var MAX_PICKS = importing() ? 200 : 40;
     var wanted = [], ids = [], seen = {}, n = 0;
     (Array.isArray(runs) ? runs : []).forEach(function (r) {
       if (!Array.isArray(r) || typeof r[0] !== 'string' || !r[0] || n >= MAX_PICKS) return;

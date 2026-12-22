@@ -334,7 +334,9 @@ func (c *Campaign) AsVeteran() *Campaign {
 func (c *Campaign) WithBSP() *Campaign {
 	cp := *c
 	cp.MechCommander = false
-	cp.StartingBV -= hotspots.MechCommanderStartExtra(cp.StartingScale)
+	if !cp.IsImport { // an imported command has no starting BV
+		cp.StartingBV -= hotspots.MechCommanderStartExtra(cp.StartingScale)
+	}
 	return &cp
 }
 
@@ -352,9 +354,19 @@ func (c *Campaign) TrackBV(scale int) int { return hotspots.TrackBV(scale, c.Mec
 const (
 	StartStandard = "standard"
 	StartVeteran  = "veteran"
+	StartImport   = "import"
 )
 
-// ForStart is a Hot Spots campaign as a command starting as this kind sees it (StartStandard, or StartVeteran when the campaign has a Veteran Command);
+// AsImport is a Hot Spots campaign as an imported command starts it (one played before, on paper or elsewhere): any number of units and named pilots, with no
+// limit on their BV or SP. Its Scale, Reputation, warchest and month are the player's to say.
+func (c *Campaign) AsImport() *Campaign {
+	cp := *c
+	cp.IsImport = true
+	cp.StartingBV, cp.StartingMinMechs, cp.StartingMaxMechs = 0, 0, 0
+	return &cp
+}
+
+// ForStart is a Hot Spots campaign as a command starting as this kind sees it (StartStandard, StartImport, or StartVeteran when the campaign has a Veteran Command);
 // false for a kind it doesn't offer. Any other campaign is returned as it is for "".
 func (c *Campaign) ForStart(kind string) (*Campaign, bool) {
 	switch {
@@ -364,6 +376,8 @@ func (c *Campaign) ForStart(kind string) (*Campaign, bool) {
 		return c, true
 	case kind == StartVeteran && c.Veteran != nil:
 		return c.AsVeteran(), true
+	case kind == StartImport:
+		return c.AsImport(), true
 	}
 	return c, false
 }

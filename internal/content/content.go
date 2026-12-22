@@ -177,6 +177,8 @@ type Campaign struct {
 	Veteran *VeteranStart
 	// IsVeteran says the campaign is seen as a Veteran Command starts (AsVeteran): its starting figures are the Veteran's.
 	IsVeteran bool
+	// IsImport says the campaign is seen as an imported command starts (AsImport): one played before, with no starting limits.
+	IsImport bool
 	// PilotSPPool, when set, replaces StartingPilotSP: the starting pilots share this many SP, each taking from PilotSPMin to PilotSPMax (a Veteran
 	// Command's four pilots share 4,000 SP, 500 to 2,000 each).
 	PilotSPPool, PilotSPMin, PilotSPMax int
