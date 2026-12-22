@@ -54,7 +54,7 @@ func (c *Campaign) RulesFor(track string) []TrackRule {
 	var own, with []TrackRule
 	for _, r := range c.TrackRules {
 		switch {
-		case slices.Contains(r.With, track):
+		case slices.ContainsFunc(r.With, func(w string) bool { return strings.EqualFold(w, track) }):
 			with = append(with, r)
 		case strings.EqualFold(r.Name, track):
 			own = append(own, r)

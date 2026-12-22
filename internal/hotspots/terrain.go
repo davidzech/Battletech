@@ -157,6 +157,9 @@ func RollTerrain(p TerrainPlan, scale int, rolls []int) (TrackTerrain, error) {
 		set(t.Terrain)
 		return true, nil
 	}
+	if t.Terrain == "" && len(p.Custom) > 0 {
+		t.Terrain = p.Label // the hot spot's own table stands in for the terrain's: no Primary Terrain roll
+	}
 	if t.Terrain == "" {
 		if ok, err := primary("Primary Terrain Table"); !ok || err != nil {
 			return t, err
