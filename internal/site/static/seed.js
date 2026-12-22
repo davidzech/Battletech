@@ -1,14 +1,18 @@
-// Seed popup. Step 1: choose or randomly generate a seed (the server sets the cookie).
-// Step 2 (new accounts only): name the account.
-// Each campaign's hangar link is asked for on the campaign page, when the campaign is started.
+// The account dialog: the accounts this browser has used (switch, forget), adding one (new, by seed, or with Discord) and the one in use (name, seed,
+// Discord). The server sets the cookies; the page only ever has the seed in use. Each campaign's hangar link is asked for on the campaign page.
 (function () {
   var dialog = document.getElementById('seed-dialog');
   if (!dialog || typeof dialog.showModal !== 'function') return;
 
+  var views = {};
+  Array.prototype.forEach.call(dialog.querySelectorAll('[data-view]'), function (v) { views[v.dataset.view] = v; });
   var seedForm = document.getElementById('seed-form');
-  var setupForm = document.getElementById('setup-form');
+  var newForm = document.getElementById('new-form');
+  var setupForm = document.getElementById('setup-form'); // the account in use (absent without one)
   var input = document.getElementById('seed-input');
   var seedError = document.getElementById('seed-error');
+  var newName = document.getElementById('new-name');
+  var newError = document.getElementById('new-error');
   var accountInput = document.getElementById('account-input');
   var setupError = document.getElementById('setup-error');
 
@@ -68,22 +72,29 @@
     if (clean !== input.value) input.value = clean;
   }
 
-  function showStep(step) {
-    seedForm.hidden = step !== 'seed';
-    setupForm.hidden = step !== 'setup';
-    seedError.textContent = '';
-    setupError.textContent = '';
-    if (step === 'seed') { input.focus(); input.select(); } else { accountInput.focus(); }
+  function show(name) {
+    Object.keys(views).forEach(function (k) { views[k].hidden = k !== name; });
+    Array.prototype.forEach.call(dialog.querySelectorAll('.form-error'), function (e) { e.textContent = ''; });
+    dialog.setAttribute('aria-labelledby', views[name].querySelector('h2').id);
+    var f = views[name].querySelector('input:not([readonly])');
+    if (f) { f.focus(); f.select(); }
   }
 
-  function openDialog(step) {
+  // Where the dialog opens: the list of accounts; naming the one in use if it has no name; choosing one when there are none.
+  function homeView() {
+    if (!views.list) return 'add';
+    return hasSeed && !configured ? 'details' : 'list';
+  }
+
+  function openDialog(view) {
     if (!dialog.open) {
-      // Edits left when the dialog was closed are dropped: it opens on the seed in use and the account's saved name.
-      input.value = seed;
-      accountInput.value = accountInput.defaultValue;
+      // Edits left when the dialog was closed are dropped.
+      input.value = '';
+      newName.value = ''; // a seed already made for a new account (pending) is kept: the cookie is on it
+      if (accountInput) accountInput.value = accountInput.defaultValue;
       dialog.showModal();
     }
-    showStep(step);
+    show(view || homeView());
   }
 
   function close() {
@@ -99,30 +110,73 @@
       credentials: 'same-origin'
     });
   }
+  function failure(res, fallback) { return res.text().then(function (t) { return t.trim() || fallback; }); }
+  function reload() {
+    try { sessionStorage.removeItem('seedSkipped'); } catch (e) {} // the skip belonged to the account before
+    location.reload();
+  }
 
+  Array.prototype.forEach.call(dialog.querySelectorAll('[data-go]'), function (b) {
+    b.addEventListener('click', function () { show(b.dataset.go); });
+  });
+  Array.prototype.forEach.call(dialog.querySelectorAll('[data-close]'), function (b) { b.addEventListener('click', close); });
   input.addEventListener('input', function () { sanitize(); seedError.textContent = ''; });
-  accountInput.addEventListener('input', function () { setupError.textContent = ''; });
-
   document.getElementById('seed-random').addEventListener('click', function () {
     input.value = randomSeed();
     seedError.textContent = '';
     input.focus();
   });
+  newName.addEventListener('input', function () { newError.textContent = ''; });
+  if (accountInput) accountInput.addEventListener('input', function () { setupError.textContent = ''; });
 
-  document.getElementById('seed-copy').addEventListener('click', function () {
-    var btn = this;
-    function done(ok) {
-      btn.textContent = ok ? 'Copied' : 'Press Ctrl+C';
-      setTimeout(function () { btn.textContent = 'Copy'; }, 1500);
-    }
-    input.select();
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(input.value).then(function () { done(true); }, function () { done(false); });
-    } else {
-      done(false);
-    }
+  // The list: a click switches; the one in use opens its details; Forget drops one from this browser.
+  var current = dialog.querySelector('.account-current');
+  if (current) current.addEventListener('click', function () { show('details'); });
+  var listError = document.getElementById('list-error');
+  Array.prototype.forEach.call(dialog.querySelectorAll('.account-switch'), function (b) {
+    b.addEventListener('click', function () {
+      post('/api/seed/switch', 'id=' + encodeURIComponent(b.dataset.id)).then(function (res) {
+        if (res.ok) return reload();
+        return failure(res, 'Could not switch accounts.').then(function (t) { listError.textContent = t; });
+      }, function () { listError.textContent = 'Could not reach the server.'; });
+    });
+  });
+  Array.prototype.forEach.call(dialog.querySelectorAll('.account-forget'), function (b) {
+    b.addEventListener('click', function () {
+      Confirm.ask({
+        title: 'Forget ' + b.dataset.name + '?',
+        message: 'This browser stops listing the account. It is not deleted: you can come back with its seed' + (document.getElementById('discord-account') ? ' or Discord' : '') + ', so make sure you have it written down.',
+        confirmLabel: 'Forget account',
+        danger: true,
+        action: function () {
+          return post('/api/seed/forget', 'id=' + encodeURIComponent(b.dataset.id)).then(function (res) {
+            return res.ok ? '' : failure(res, 'Could not forget the account.');
+          }, function () { return 'Could not reach the server.'; });
+        }
+      }).then(function (ok) { if (ok) location.reload(); });
+    });
   });
 
+  // A new account: a random seed is made, then the account is named. A seed made but not named (the name was refused) is kept for the next try.
+  var pending = '';
+  newForm.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var name = newName.value.trim();
+    if (!name) { newError.textContent = 'Name your account.'; return; }
+    var made = pending ? Promise.resolve() : post('/api/seed', 'add=1&seed=' + encodeURIComponent(pending = randomSeed())).then(function (res) {
+      if (res.ok) return;
+      pending = '';
+      return failure(res, 'Could not make the account.').then(function (t) { throw new Error(t); });
+    });
+    made.then(function () {
+      return post('/api/account', 'account=' + encodeURIComponent(name)).then(function (res) {
+        if (res.ok) return reload();
+        return failure(res, 'Could not save the account.').then(function (t) { newError.textContent = t; });
+      });
+    }).catch(function (err) { newError.textContent = err instanceof TypeError ? 'Could not reach the server.' : err.message; });
+  });
+
+  // An account from its seed: added to the ones this browser has; the page then opens on it, asking its name if it has none.
   seedForm.addEventListener('submit', function (e) {
     e.preventDefault();
     sanitize();
@@ -130,35 +184,37 @@
       seedError.textContent = 'A seed is 8 to 32 lowercase letters and digits.';
       return;
     }
-    post('/api/seed', 'seed=' + encodeURIComponent(input.value)).then(function (res) {
-      if (!res.ok) return res.text().then(function (t) { seedError.textContent = t.trim() || 'Could not save the seed.'; });
-      return res.json().then(function (data) {
-        // A seed that replaces another one reloads even when its account is still unnamed: the page shows the old seed's campaign, and every request now runs as
-        // the new one. The setup step opens again after the reload (the skip belonged to the old seed).
-        if (data.configured || (seed && input.value !== seed)) {
-          try { sessionStorage.removeItem('seedSkipped'); } catch (e) {}
-          location.reload();
-          return;
-        }
-        seed = input.value;
-        hasSeed = true;
-        configured = false;
-        showStep('setup');
-      });
+    post('/api/seed', 'add=1&seed=' + encodeURIComponent(input.value)).then(function (res) {
+      if (res.ok) return reload();
+      return failure(res, 'Could not use the seed.').then(function (t) { seedError.textContent = t; });
     }, function () { seedError.textContent = 'Could not reach the server.'; });
   });
 
-  setupForm.addEventListener('submit', function (e) {
-    e.preventDefault();
-    var account = accountInput.value.trim();
-    if (!account) { setupError.textContent = 'Name your account.'; return; }
-    var body = 'account=' + encodeURIComponent(account);
-    post('/api/account', body)
-      .then(function (res) {
-        if (res.ok) { location.reload(); return; }
-        return res.text().then(function (t) { setupError.textContent = t.trim() || 'Could not save the account.'; });
+  if (setupForm) {
+    setupForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var account = accountInput.value.trim();
+      if (!account) { setupError.textContent = 'Name your account.'; return; }
+      post('/api/account', 'account=' + encodeURIComponent(account)).then(function (res) {
+        if (res.ok) return reload();
+        return failure(res, 'Could not save the account.').then(function (t) { setupError.textContent = t; });
       }, function () { setupError.textContent = 'Could not reach the server.'; });
-  });
+    });
+
+    document.getElementById('seed-copy').addEventListener('click', function () {
+      var btn = this, box = document.getElementById('seed-shown');
+      function done(ok) {
+        btn.textContent = ok ? 'Copied' : 'Press Ctrl+C';
+        setTimeout(function () { btn.textContent = 'Copy'; }, 1500);
+      }
+      box.select();
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(box.value).then(function () { done(true); }, function () { done(false); });
+      } else {
+        done(false);
+      }
+    });
+  }
 
   // Discord sign-in and linking come back to this page: the link carries where it is.
   Array.prototype.forEach.call(document.querySelectorAll('a[data-discord]'), function (a) {
@@ -177,26 +233,16 @@
       danger: true,
       action: function () {
         return post('/api/discord/unlink', '').then(function (res) {
-          if (res.ok) return '';
-          return res.text().then(function (t) { return t.trim() || 'Could not unlink Discord.'; });
+          return res.ok ? '' : failure(res, 'Could not unlink Discord.');
         }, function () { return 'Could not reach the server.'; });
       }
     }).then(function (ok) { if (ok) location.reload(); });
   });
 
-  document.getElementById('seed-cancel').addEventListener('click', close);
-  document.getElementById('setup-cancel').addEventListener('click', close);
-  document.getElementById('setup-back').addEventListener('click', function () { showStep('seed'); });
-  var openSetup = document.getElementById('open-setup');
-  if (openSetup) openSetup.addEventListener('click', function () { showStep('setup'); });
   dialog.addEventListener('cancel', function () { if (!hasSeed || !configured) remember(); }); // Esc key
-
-  document.getElementById('seed-btn').addEventListener('click', function () {
-    openDialog(hasSeed && !configured ? 'setup' : 'seed');
-  });
+  document.getElementById('seed-btn').addEventListener('click', function () { openDialog(); });
 
   if (!skipped() && !dialog.dataset.quiet) { // a page that needs no account (the star map) doesn't ask
-    if (!hasSeed) openDialog('seed');
-    else if (!configured) openDialog('setup');
+    if (!hasSeed || !configured) openDialog();
   }
 })();

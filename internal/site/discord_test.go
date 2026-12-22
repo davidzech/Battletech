@@ -142,8 +142,8 @@ func TestDiscordSignIn(t *testing.T) {
 	u, _ := url.Parse(srv.URL)
 	b2.Jar.SetCookies(u, []*http.Cookie{{Name: seedCookie, Value: oldSeed, Path: "/"}})
 	signIn(t, b2, srv.URL, "old", "")
-	if l, ok, _ := store.DiscordLinkByID(ctx, "200"); !ok || l.Seed != oldSeed {
-		t.Errorf("the existing seed linked: %+v", l)
+	if ls, _ := store.DiscordLinksByID(ctx, "200"); len(ls) != 1 || ls[0].Seed != oldSeed {
+		t.Errorf("the existing seed linked: %+v", ls)
 	}
 	if pt, _, _ := store.Playthrough(ctx, playthroughID(oldSeed)); pt.AccountName != "Old Wolves" {
 		t.Errorf("the account's name kept: %q", pt.AccountName)

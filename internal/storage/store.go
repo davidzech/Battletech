@@ -324,6 +324,9 @@ func (s *Store) init() error {
 	if err := s.migrateAces(); err != nil {
 		return fmt.Errorf("migrate the Aces tables: %w", err)
 	}
+	if err := s.migrateDiscordLinks(); err != nil {
+		return fmt.Errorf("migrate the Discord links: %w", err)
+	}
 	// Columns added after a table first shipped. CREATE TABLE IF NOT EXISTS leaves an existing table as it was, so they
 	// are added here (neither database has ADD COLUMN IF NOT EXISTS in common).
 	if err := s.ensureColumn("mekbay_operations", "status_json", "TEXT NOT NULL DEFAULT ''"); err != nil {

@@ -73,6 +73,7 @@ type Page struct {
 	NextSteps       template.HTML          // on a completed scenario page: its Next Steps text, while the choice it describes is still open
 	Images          []string               // URLs of the scenario's images
 	Seed            string                 // the visitor's seed ("" if none chosen yet)
+	Accounts        []accountChoice        // the accounts this browser has used (seed.go), for the account menu
 	Discord         bool                   // Discord sign-in is offered (discord.go)
 	DiscordName     string                 // the Discord user the visitor's seed is linked to, by name ("" if none)
 	Play            storage.Playthrough    // the visitor's playthrough (zero value if no seed)
@@ -287,6 +288,8 @@ func NewHandler(contentRoot string, store *storage.Store, opts ...Option) http.H
 	mux.HandleFunc("GET /auth/discord", s.discordStart)
 	mux.HandleFunc("GET /auth/discord/callback", s.discordCallback)
 	mux.HandleFunc("POST /api/discord/unlink", s.discordUnlink)
+	mux.HandleFunc("POST /api/seed/switch", s.switchAccount)
+	mux.HandleFunc("POST /api/seed/forget", s.forgetAccount)
 	mux.HandleFunc("POST /api/account", s.setAccount)
 	mux.HandleFunc("POST /api/campaign/start", s.startCampaign)
 	mux.HandleFunc("POST /api/campaign/delete", s.deleteCampaign)
@@ -400,6 +403,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name
 	p.Discord = s.discord != nil
 	if seed := currentSeed(r); seed != "" {
 		p.Seed = seed
+		p.Accounts = s.accountChoices(r)
 		if p.Discord {
 			if l, ok, err := s.store.DiscordLinkBySeed(r.Context(), seed); err == nil && ok {
 				p.DiscordName = l.Name

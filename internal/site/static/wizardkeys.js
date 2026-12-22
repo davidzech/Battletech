@@ -26,6 +26,13 @@
     return !!b && !b.disabled && !b.hidden && !b.closest('[hidden]') && b.getClientRects().length > 0;
   }
 
+  // The first such button that can be clicked: a wizard with several views (the account popup) marks a Back in each, and only the open view's shows.
+  function firstClickable(d, sel) {
+    var all = d.querySelectorAll(sel);
+    for (var i = 0; i < all.length; i++) if (clickable(all[i])) return all[i];
+    return all[0] || null;
+  }
+
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Enter' && e.key !== 'Backspace') return;
     if (e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
@@ -35,10 +42,10 @@
     var b;
     if (e.key === 'Enter') {
       if (t && t !== d && t.closest('button:not([data-wizard-enter]), a[href], summary, select, textarea, [contenteditable="true"]')) return;
-      b = d.querySelector('[data-wizard-next]');
+      b = firstClickable(d, '[data-wizard-next]');
     } else {
       if (takesText(t)) return;
-      b = d.querySelector('[data-wizard-back]');
+      b = firstClickable(d, '[data-wizard-back]');
     }
     if (!clickable(b)) return; // left alone: a form doesn't submit through a disabled default button either
     e.preventDefault();
