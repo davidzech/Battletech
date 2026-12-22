@@ -76,6 +76,7 @@ func checkStartingHangar(h mekbay.HangarForce, c *content.Campaign) startCheck {
 		case !c.HotSpots():
 		case cu.Mech:
 			halves += 2
+		case c.IsImport && (kind == "vehicle" || kind == "battle armor"): // an imported command has no places to fill
 		case c.MechCommander && kind == "vehicle":
 			halves += 2
 		case c.MechCommander && kind == "battle armor":
@@ -86,7 +87,7 @@ func checkStartingHangar(h mekbay.HangarForce, c *content.Campaign) startCheck {
 	}
 	if len(refused) > 0 {
 		what := "'Mechs"
-		if c.MechCommander {
+		if c.MechCommander || c.IsImport {
 			what = "'Mechs, combat vehicles and battle armor"
 		}
 		res.Problems = append(res.Problems, fmt.Sprintf("A command starts with %s only, not %s.", what, strings.Join(refused, ", ")))
@@ -144,6 +145,9 @@ func checkStartingHangar(h mekbay.HangarForce, c *content.Campaign) startCheck {
 	}
 	if res.MaxBV > 0 && res.BV > res.MaxBV {
 		res.Problems = append(res.Problems, fmt.Sprintf("Your hangar totals %s BV, over the %s BV starting limit.", format.Commas(res.BV), format.Commas(res.MaxBV)))
+	}
+	if c.IsImport && len(res.Units) == 0 {
+		res.Problems = append(res.Problems, "The force has no units.")
 	}
 	res.OK = len(res.Problems) == 0
 	return res

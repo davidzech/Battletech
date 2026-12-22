@@ -243,12 +243,13 @@
         li.appendChild(el('span', 'contract-outcome outcome-' + c.outcome, outcomes[c.outcome] || c.outcome));
         var what = el('span', 'contract-past-what');
         what.appendChild(el('b', null, c.name));
-        var where = c.kind + (c.destination ? ' on ' + c.destination : '');
+        // A hot spot done before the command was imported: only its name and system are known.
+        var where = c.imported ? c.destination : c.kind + (c.destination ? ' on ' + c.destination : '');
         var sub = [where === c.name ? '' : where, c.employer].filter(Boolean).join(' · '); // a random contract's name is its kind and system already
         if (sub) what.appendChild(el('span', 'contract-past-sub', sub));
         li.appendChild(what);
-        li.appendChild(el('span', 'contract-past-scale', 'Scale ' + c.scale));
-        li.appendChild(el('span', 'contract-past-when', c.signed + (c.ended && c.ended !== c.signed ? ' – ' + c.ended : '')));
+        li.appendChild(el('span', 'contract-past-scale', c.imported ? '' : 'Scale ' + c.scale));
+        li.appendChild(el('span', 'contract-past-when', c.imported ? 'Before import' : c.signed + (c.ended && c.ended !== c.signed ? ' – ' + c.ended : '')));
         ul.appendChild(li);
       });
       box.appendChild(ul);

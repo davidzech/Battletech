@@ -176,7 +176,8 @@ func (s *Server) pilotFallen(w http.ResponseWriter, r *http.Request) {
 
 // parseStartingPilots reads the pilots a campaign's start wizard submits (fields pilot0_name, pilot0_gunnery, ...):
 // exactly the campaign's number of starting pilots, each with a name of their own, and every one allocating all of
-// the campaign's starting SP, as the book has a pilot allocate SP the moment they earn it.
+// the campaign's starting SP, as the book has a pilot allocate SP the moment they earn it. An imported command's pilots (importStart
+// says how many) bring any SP, up to each ladder's top, and may have some unallocated (pilot0_unallocated).
 func parseStartingPilots(r *http.Request, c *content.Campaign) ([]pilot.NewPilot, error) {
 	var out []pilot.NewPilot
 	seen := map[string]bool{}
@@ -196,7 +197,15 @@ func parseStartingPilots(r *http.Request, c *content.Campaign) ([]pilot.NewPilot
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}
+		unallocated := 0
 		switch {
+		case c.IsImport:
+			if !a.WithinLadders() {
+				return nil, fmt.Errorf("%s has more SP in a column than its top level takes.", name)
+			}
+			if unallocated, err = parseSP(r.PostFormValue(prefix + "unallocated")); err != nil {
+				return nil, fmt.Errorf("%s: %w", name, err)
+			}
 		case c.PilotSPPool > 0: // pilots sharing SP (a Veteran Command's): each takes their share, within its bounds, and allocates all of it
 			if t := a.Total(); t < c.PilotSPMin || t > c.PilotSPMax {
 				return nil, fmt.Errorf("%s must have from %s to %s SP (%s allocated).", name, format.Commas(c.PilotSPMin), format.Commas(c.PilotSPMax), format.Commas(t))
@@ -230,7 +239,7 @@ func parseStartingPilots(r *http.Request, c *content.Campaign) ([]pilot.NewPilot
 			}
 			chosen[id] = true
 		}
-		out = append(out, pilot.NewPilot{Name: name, Portrait: portrait, SP: a, Abilities: abilities})
+		out = append(out, pilot.NewPilot{Name: name, Portrait: portrait, SP: a, Unallocated: unallocated, Abilities: abilities})
 	}
 	if c.PilotSPPool > 0 && shared != c.PilotSPPool {
 		return nil, fmt.Errorf("Your named pilots share %s SP: allocate all of it (%s allocated).", format.Commas(c.PilotSPPool), format.Commas(shared))
@@ -501,15 +510,24 @@ func (s *Server) setPilotMVPs(w http.ResponseWriter, r *http.Request) {
 // maxWarchest keeps a typo from setting an absurd amount of funds.
 const maxWarchest = 100000000
 
+// parseFunds reads a warchest as the player sets it.
+func parseFunds(raw string) (int, error) {
+	funds, err := strconv.Atoi(strings.TrimSpace(raw))
+	if err != nil || funds < 0 || funds > maxWarchest {
+		return 0, fmt.Errorf("The funds must be a whole number from 0 to %d.", maxWarchest)
+	}
+	return funds, nil
+}
+
 // setWarchest overrides the force's funds (Advanced Management).
 func (s *Server) setWarchest(w http.ResponseWriter, r *http.Request) {
 	pt, c, ok := s.pilotRequest(w, r)
 	if !ok {
 		return
 	}
-	funds, err := strconv.Atoi(strings.TrimSpace(r.PostFormValue("funds")))
-	if err != nil || funds < 0 || funds > maxWarchest {
-		http.Error(w, fmt.Sprintf("The funds must be a whole number from 0 to %d.", maxWarchest), http.StatusBadRequest)
+	funds, err := parseFunds(r.PostFormValue("funds"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 	before, _, err := s.store.Run(r.Context(), pt.ID, c.Key)

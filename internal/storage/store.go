@@ -869,6 +869,8 @@ type RunStart struct {
 	Warchest, Players int
 	ForceName         string
 	Standing          // a Hot Spots command's; zero for any other run
+	// Contracts are an imported Hot Spots command's hot spots done before (Contract.Imported), in the order given.
+	Contracts []Contract
 }
 
 // StartRunWith is StartRunWithPilots with everything a run can start with, a Hot Spots command's standing too.
@@ -903,13 +905,18 @@ func (s *Store) StartRunWith(ctx context.Context, playthroughID, campaign string
 		id := mekbay.NewID()
 		if _, err := tx.ExecContext(ctx,
 			s.q(`INSERT INTO named_pilots (id, playthrough_id, campaign, name, portrait, sp_gunnery, sp_piloting, sp_edge_tokens, sp_edge_abilities, sp_total) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
-			id, playthroughID, campaign, p.Name, p.Portrait, p.SP.Gunnery, p.SP.Piloting, p.SP.EdgeTokens, p.SP.EdgeAbilities, p.SP.Total()); err != nil {
+			id, playthroughID, campaign, p.Name, p.Portrait, p.SP.Gunnery, p.SP.Piloting, p.SP.EdgeTokens, p.SP.EdgeAbilities, p.SP.Total()+p.Unallocated); err != nil {
 			return err
 		}
 		for i, a := range p.Abilities {
 			if _, err := tx.ExecContext(ctx, s.q(`INSERT INTO pilot_abilities (pilot_id, ability, seq) VALUES (?, ?, ?)`), id, a, i+1); err != nil {
 				return err
 			}
+		}
+	}
+	for i := range start.Contracts {
+		if err := s.insertContract(ctx, tx, playthroughID, campaign, &start.Contracts[i]); err != nil {
+			return err
 		}
 	}
 	return tx.Commit()

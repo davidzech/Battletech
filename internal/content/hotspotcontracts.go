@@ -359,6 +359,17 @@ func (c *Campaign) HotSpotsIn(region string) []HotSpot {
 	return out
 }
 
+// OnceOnly are the hot spots a command takes a contract of only once, in the books' order: those an imported command may have done already.
+func (c *Campaign) OnceOnly() []HotSpot {
+	var out []HotSpot
+	for _, h := range c.HotSpotList {
+		if !h.Repeat {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
 // HotSpotContractByID finds a hot spot's contract by its id.
 func (c *Campaign) HotSpotContractByID(id string) (HotSpot, HotSpotContract, bool) {
 	for _, h := range c.HotSpotList {

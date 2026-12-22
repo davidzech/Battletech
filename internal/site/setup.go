@@ -140,6 +140,12 @@ func (s *Server) startCampaign(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		start.Reputation = c.StartingReputation
+		if c.IsImport {
+			if c, err = importStart(r, c, &start); err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+		}
 		// The collection of miniatures it plays with, a MekBay tag (optional): checked before anything is made.
 		if collection, err = s.collectionSource(r.Context(), r.PostFormValue("collection")); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
@@ -219,7 +225,22 @@ func (s *Server) startCampaign(w http.ResponseWriter, r *http.Request) {
 		if start.System != "" {
 			at = " at " + c.SystemLabel(start.System)
 		}
-		line = fmt.Sprintf("Started %s %s (%s)%s in the %s%s at Scale %d, Reputation %d, with the named pilots %s and a warchest of %s SP.", as, forceName, content.FactionLabel(start.Faction), at, start.Location, when, start.Scale, start.Reputation, joinNames(names), format.Commas(c.StartingWarchest))
+		crew := "" // an imported command may have no named pilots
+		if len(names) > 0 {
+			crew = "the named pilots " + joinNames(names) + " and "
+		}
+		verb := "Started"
+		if c.IsImport {
+			verb = "Imported"
+		}
+		line = fmt.Sprintf("%s %s %s (%s)%s in the %s%s at Scale %d, Reputation %d, with %sa warchest of %s SP.", verb, as, forceName, content.FactionLabel(start.Faction), at, start.Location, when, start.Scale, start.Reputation, crew, format.Commas(c.StartingWarchest))
+		if len(start.Contracts) > 0 {
+			var done []string
+			for _, ct := range start.Contracts {
+				done = append(done, ct.Name)
+			}
+			line += " Hot spots already done: " + joinNames(done) + "."
+		}
 		if !start.MechCommander {
 			line += " It plays with Battlefield Support Points, converted to BV."
 		}
@@ -257,13 +278,13 @@ func parseStartingPlayers(raw string, c *content.Campaign) (int, error) {
 	return n, nil
 }
 
-// hotSpotsStart reads how a Hot Spots command starts: as which kind of command (content.StartStandard or StartVeteran, `command`), in which region and of
+// hotSpotsStart reads how a Hot Spots command starts: as which kind of command (content.StartStandard, StartVeteran or StartImport, `command`), in which region and of
 // which faction, filling in its standing (Scale, region, faction and the campaign's start month). It answers the campaign as that command starts it: its
 // starting figures the kind's, its purchases its faction's (content.Campaign.ForFaction).
 func hotSpotsStart(r *http.Request, c *content.Campaign, st *storage.Standing) (*content.Campaign, error) {
 	c, ok := c.ForStart(r.FormValue("command"))
 	if !ok {
-		return nil, errors.New("Choose a standard command or a Veteran Command.")
+		return nil, errors.New("Choose a new command, a Veteran Command or an existing force to import.")
 	}
 	region := r.FormValue("region")
 	if len(c.StartRegions) == 1 && region == "" {

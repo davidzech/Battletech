@@ -97,12 +97,24 @@ func takenOf(contracts []storage.Contract, ids ...string) *storage.Contract {
 	return nil
 }
 
+// offersOf are the offers that mean a command took a hot spot: its contracts' ids, and its own from before an import.
+func offersOf(h content.HotSpot) []string {
+	ids := []string{storage.ImportedOffer(h.ID)}
+	for _, ct := range h.Contracts {
+		ids = append(ids, ct.ID)
+	}
+	return ids
+}
+
 func doneText(ct *storage.Contract) string {
 	if ct == nil {
 		return ""
 	}
 	if ct.Active() {
 		return ct.Name + ", in force"
+	}
+	if ct.Imported() {
+		return "before the command was imported"
 	}
 	how := map[string]string{storage.ContractVictory: "a victory", storage.ContractCompleted: "completed", storage.ContractBroken: "broken"}[ct.Outcome]
 	return fmt.Sprintf("%s, %s, %s", ct.Name, how, content.MonthLabel(ct.EndedMonth))
@@ -143,13 +155,11 @@ func contractOffers(c *content.Campaign, playthroughID string, run storage.Campa
 				v.Note += " " + row.Note
 			}
 		}
-		var ids []string
 		for _, ct := range h.Contracts {
 			v.Contracts = append(v.Contracts, hotSpotContractView(ct))
-			ids = append(ids, ct.ID)
 		}
 		if !h.Repeat {
-			v.Done = doneText(takenOf(contracts, ids...))
+			v.Done = doneText(takenOf(contracts, offersOf(h)...))
 		}
 		out = append(out, v)
 	}
@@ -177,11 +187,7 @@ func findOffer(c *content.Campaign, playthroughID string, run storage.CampaignRu
 	if !strings.EqualFold(h.Region, commandRegion(c, run.Location)) {
 		return offerFrom{}, contractProblem{http.StatusBadRequest, h.Name + " is in " + h.Region + ", not the command’s region."}
 	}
-	var ids []string
-	for _, x := range h.Contracts {
-		ids = append(ids, x.ID)
-	}
-	if !h.Repeat && takenOf(contracts, ids...) != nil {
+	if !h.Repeat && takenOf(contracts, offersOf(h)...) != nil {
 		return offerFrom{}, contractConflict("The command has already taken a contract at " + h.Name + ".")
 	}
 	to := h.System

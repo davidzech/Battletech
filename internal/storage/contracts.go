@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"strings"
 
 	"github.com/davidzech/Battletech/internal/hotspots"
 )
@@ -34,7 +35,8 @@ type Contract struct {
 	// systems); Jumps the jumps of the trip, under Tracking Jumps (0 without the rule).
 	Origin, Destination string
 	Jumps               int
-	// Offer is the offer it was signed from: a hot spot contract's id ("124704A") or a hall's random offer ("random:Tybalt:37812"); "" before offers.
+	// Offer is the offer it was signed from: a hot spot contract's id ("124704A") or a hall's random offer ("random:Tybalt:37812"); "" before offers. An
+	// imported command's hot spots done before the import have ImportedOffer(the hot spot's id).
 	Offer string
 	// Tracks are its tracks as rolled when it was signed (a random contract's); TracksRolled says they were (a hot spot's are its brief's, in the book).
 	Tracks       []hotspots.Track
@@ -45,6 +47,15 @@ type Contract struct {
 	// Warchest Debt.
 	Deferred int
 }
+
+// importedPrefix begins the Offer of a hot spot done before its command was imported.
+const importedPrefix = "hotspot:"
+
+// ImportedOffer is the Offer that records a hot spot (by its id) as done before the command was imported. Which side the command took, and when, isn't known.
+func ImportedOffer(hotSpot string) string { return importedPrefix + hotSpot }
+
+// Imported reports whether the contract stands for a hot spot done before the command was imported.
+func (c Contract) Imported() bool { return strings.HasPrefix(c.Offer, importedPrefix) }
 
 // Active reports whether the contract is in force.
 func (c Contract) Active() bool { return c.Outcome == "" }
@@ -274,16 +285,22 @@ func (s *Store) EditHotSpots(ctx context.Context, playthroughID, campaign string
 		if e.Active != nil && e.Active.Active() {
 			return HotSpotsEdit{}, ErrUnderContract
 		}
-		if err := tx.QueryRowContext(ctx, s.q(`SELECT COALESCE(MAX(seq), 0) + 1 FROM hotspots_contracts WHERE playthrough_id = ? AND campaign = ?`), playthroughID, campaign).Scan(&n.Seq); err != nil {
-			return HotSpotsEdit{}, err
-		}
-		offered, _ := json.Marshal(n.Offered)
-		terms, _ := json.Marshal(n.Terms)
-		if _, err := tx.ExecContext(ctx, s.q(`INSERT INTO hotspots_contracts (playthrough_id, campaign, `+contractColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
-			playthroughID, campaign, n.Seq, n.Name, n.Employer, n.Kind, n.Months, n.Scale, string(offered), string(terms), n.ReputationUsed, n.SignedMonth, n.MonthsPaid, n.EndedMonth, n.Outcome,
-			n.Origin, n.Destination, n.Jumps, n.Offer, tracksJSON(n), n.Travel, n.Deferred); err != nil {
+		if err := s.insertContract(ctx, tx, playthroughID, campaign, n); err != nil {
 			return HotSpotsEdit{}, err
 		}
 	}
 	return e, tx.Commit()
+}
+
+// insertContract adds a contract to a run under its next number (set in n.Seq).
+func (s *Store) insertContract(ctx context.Context, tx *sql.Tx, playthroughID, campaign string, n *Contract) error {
+	if err := tx.QueryRowContext(ctx, s.q(`SELECT COALESCE(MAX(seq), 0) + 1 FROM hotspots_contracts WHERE playthrough_id = ? AND campaign = ?`), playthroughID, campaign).Scan(&n.Seq); err != nil {
+		return err
+	}
+	offered, _ := json.Marshal(n.Offered)
+	terms, _ := json.Marshal(n.Terms)
+	_, err := tx.ExecContext(ctx, s.q(`INSERT INTO hotspots_contracts (playthrough_id, campaign, `+contractColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+		playthroughID, campaign, n.Seq, n.Name, n.Employer, n.Kind, n.Months, n.Scale, string(offered), string(terms), n.ReputationUsed, n.SignedMonth, n.MonthsPaid, n.EndedMonth, n.Outcome,
+		n.Origin, n.Destination, n.Jumps, n.Offer, tracksJSON(n), n.Travel, n.Deferred)
+	return err
 }

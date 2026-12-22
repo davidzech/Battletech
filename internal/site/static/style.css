@@ -1977,7 +1977,7 @@ fieldset.battle-lock-scope:disabled button:not(.button) { opacity: 0.45; cursor:
 .aces-field-label { display: block; }
 dialog .aces-field { margin-top: 0.9rem; }
 dialog .aces-field:first-child, .aces-edit-nums .aces-field, .aces-edit-top .aces-field { margin-top: 0; }
-dialog input[type="date"] { padding: 0.5rem 0.7rem; font: 1.05rem ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--text); background: var(--bg); border: 1px solid var(--line); color-scheme: dark; }
+dialog input[type="date"], dialog input[type="month"] { padding: 0.5rem 0.7rem; font: 1.05rem ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--text); background: var(--bg); border: 1px solid var(--line); color-scheme: dark; }
 dialog .aces-check { margin-top: 0; text-transform: none; letter-spacing: 0; font-family: inherit; font-size: 0.95rem; }
 .aces-tools { align-items: center; }
 .aces-field-label { color: var(--muted); font-size: 0.85rem; }
@@ -2830,3 +2830,11 @@ dialog a.option-row:hover, dialog a.option-row:focus-visible { border-color: var
 .option-go { margin-left: auto; font: 700 0.75rem var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); }
 #seed-dialog .wiz-option-list { max-height: none; overflow: visible; }
 #seed-shown { flex: 1 1 12rem; min-width: 0; }
+
+/* Importing an existing force into Hot Spots (campaign.js): where the command stands, and the hot spots it has done. */
+.wiz-standing { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 0.8rem 1rem; margin: 0.8rem 0; }
+.wiz-standing label { display: flex; flex-direction: column; gap: 0.3rem; margin: 0; }
+.wiz-standing input { width: 100%; box-sizing: border-box; }
+.wiz-done { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 0 1rem; margin: 0.9rem 0 0; padding: 0 0 0.6rem; border: 0; }
+.wiz-done legend { padding: 0; font: 700 1rem var(--display); letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); }
+.wiz-done .themed-check { margin-top: 0.6rem; }
