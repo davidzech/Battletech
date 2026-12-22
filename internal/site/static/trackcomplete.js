@@ -266,7 +266,7 @@
       }));
       return;
     }
-    body.appendChild(el('p', 'muted', 'The OpFor salvages your destroyed and crippled units: they leave the hangar.'));
+    body.appendChild(el('p', 'muted', 'The OpFor salvages your destroyed and crippled units: they leave the hangar. You may ransom them when the contract ends.'));
     body.appendChild(unitList(lostUnits()));
   }
 
