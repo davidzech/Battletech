@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -41,8 +42,10 @@ type fakeMekBay struct {
 	hangar mekbay.HangarForce // the force every ReadForce answers (unless forces has the instance)
 	err    error              // ReadForce fails with it
 	forces map[string][]byte  // forces by instance, as saved data (the import's tests)
-	gone   map[string]bool    // forces MekBay no longer has: ReadForce answers mekbay.ErrNoForce
-	reads  []string           // the instances ReadForce was asked for
+	// alliesInstance is the allies' force of the latest battle built with one.
+	alliesInstance string
+	gone           map[string]bool // forces MekBay no longer has: ReadForce answers mekbay.ErrNoForce
+	reads          []string        // the instances ReadForce was asked for
 	// battles records Start battle requests; battleErr makes them fail.
 	battles       []mekbay.BattleRequest
 	battleErr     error
@@ -51,6 +54,9 @@ type fakeMekBay struct {
 	statusOps     []string                  // the operations ReadBattle was asked for
 	battleUnits   map[string]map[string]any // what ReadBattleUnits answers: the battle's units by ID
 	unitsErr      error                     // ReadBattleUnits fails with it
+	tags          map[string]mekbay.TagList // the shared tags ReadPublicTag finds, by "publicId:name"
+	tagErr        error                     // ReadPublicTag fails with it
+	tagReads      int                       // how many times a tag was read
 	unitReads     []string                  // the operations ReadBattleUnits was asked for
 	unitSkips     [][]string                // and the forces it was told to skip
 	battleDeletes []string
@@ -90,8 +96,19 @@ func (f *fakeMekBay) StartBattle(_ context.Context, req mekbay.BattleRequest) (m
 	if res.OpForInstance == "" {
 		res.OpForInstance = mekbay.NewID()
 	}
+	if req.OpFor.Copy != nil { // a copied OpFor (a Hot Spots track's) reads back as it was copied
+		data, err := json.Marshal(req.OpFor.Copy)
+		if err != nil {
+			return mekbay.BattleResult{}, err
+		}
+		if f.forces == nil {
+			f.forces = map[string][]byte{}
+		}
+		f.forces[res.OpForInstance] = data
+	}
 	if len(req.Allies.Groups) > 0 {
 		res.AlliesInstance = mekbay.NewID()
+		f.alliesInstance = res.AlliesInstance
 	}
 	for range req.Players {
 		res.PlayerInstances = append(res.PlayerInstances, mekbay.NewID())
@@ -449,3 +466,59 @@ func TestMain(m *testing.M) {
 
 // withoutSeedLimit turns the seed limiter off (seedlimit.go), for a test server that tries more seeds than one client may.
 func withoutSeedLimit(s *Server) { s.seeds = nil }
+
+// foughtTracks records a contract's tracks as fought, each with a result ("successful", "unsuccessful" ...; opfor marks the OpFor's success with a trailing
+// "+opfor"), after any it has: for tests of a hot spot contract's months, whose brief has tracks due.
+func foughtTracks(t *testing.T, store *storage.Store, playthroughID string, seq int, results ...string) {
+	t.Helper()
+	var n int
+	if err := store.DB().QueryRow(`SELECT COUNT(*) FROM hotspots_tracks WHERE playthrough_id = ? AND contract_seq = ?`, playthroughID, seq).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	for i, r := range results {
+		res, opfor := strings.CutSuffix(r, "+opfor")
+		b, _ := json.Marshal(map[string]any{"result": res, "opforWon": opfor})
+		if _, err := store.DB().Exec(`INSERT INTO hotspots_tracks (playthrough_id, campaign, contract_seq, num, kind, status, result) VALUES (?, 'hotspots', ?, ?, '', 'completed', ?)`,
+			playthroughID, seq, n+i+1, string(b)); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// paidUp marks a command's contract as paid to its last month, so Complete contract pays no month left and a test's arithmetic stays the contract's own.
+func paidUp(t *testing.T, store *storage.Store, playthroughID string, seq int) {
+	t.Helper()
+	if _, err := store.DB().Exec(`UPDATE hotspots_contracts SET months_paid = months + travel_months WHERE playthrough_id = ? AND seq = ?`, playthroughID, seq); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// completeByTracks plays a guided contract out: each track due recorded as fought with result, Next month when none is, until Complete contract ends it.
+func completeByTracks(t *testing.T, send func(string, url.Values) (int, string), store *storage.Store, playthroughID string, seq int, result string) {
+	t.Helper()
+	for range 30 {
+		code, msg := send("/api/hotspots/contract/complete", url.Values{})
+		if code == http.StatusNoContent {
+			return
+		}
+		if code != http.StatusConflict || !strings.Contains(msg, "has tracks to fight") {
+			t.Fatalf("complete: %d %q", code, msg)
+		}
+		if code, _ := send("/api/hotspots/month/next", url.Values{}); code == http.StatusConflict { // a track is due this month
+			foughtTracks(t, store, playthroughID, seq, result)
+		}
+	}
+	t.Fatal("the contract never completed")
+}
+
+// ReadPublicTag answers the tag the test set in tags (by its "publicId:name"), found or not.
+func (f *fakeMekBay) ReadPublicTag(_ context.Context, ref mekbay.TagRef) (mekbay.TagList, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.tagErr != nil {
+		return mekbay.TagList{}, false, f.tagErr
+	}
+	f.tagReads++
+	l, ok := f.tags[ref.String()]
+	return l, ok, nil
+}

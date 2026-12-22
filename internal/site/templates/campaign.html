@@ -1,7 +1,7 @@
 {{define "content"}}<div class="page-head">{{template "crest" .}}<p class="kicker">{{.Campaign.KindLabel}}</p>
 <h1 class="bt-title">{{range $i, $l := .Campaign.TitleLines}}{{if $i}}<br>{{end}}{{$l}}{{end}}</h1></div>
 {{template "battlelock" .}}
-{{if .Campaign.ImageURL}}<figure class="scenario-art campaign-art"><div class="scenario-art-pic"><img src="{{.Campaign.ImageURL}}" alt=""></div></figure>
+{{if and .Campaign.ImageURL (not .Campaign.HotSpots)}}<figure class="scenario-art campaign-art"><div class="scenario-art-pic"><img src="{{.Campaign.ImageURL}}" alt=""></div></figure>
 {{end}}{{if .Campaign.Problems}}<section class="campaign-problems" role="alert"><h2>Problems in this campaign&rsquo;s files</h2><ul>{{range .Campaign.Problems}}<li><code>{{.}}</code></li>{{end}}</ul></section>{{end}}
 {{if .Campaign.IntroHTML}}<section class="briefing campaign-intro{{if .Run.Started}} intro-collapsible{{end}}" id="campaign-intro" aria-label="{{or .Campaign.IntroTag "Campaign briefing"}}">
 <p class="briefing-tag">{{or .Campaign.IntroTag "Campaign briefing"}}</p>
@@ -39,9 +39,11 @@
 <script src="/static/delaunator.min.js" defer></script>
 <script src="/static/starmap.js" defer></script>
 {{end}}{{with .ContractsJSON}}<section class="contracts" id="hotspots-contract" aria-labelledby="contract-title" data-campaign="{{$.Campaign.Key}}" data-contracts="{{.}}"><h2 id="contract-title">Contract</h2><p class="muted">Loading the contract&hellip;</p></section>
+<script src="/static/dice.js" defer></script>
 <script src="/static/contracts.js" defer></script>
 {{end}}{{with .MarketJSON}}<div id="market-data" hidden data-market="{{.}}" data-campaign="{{$.Campaign.Key}}" data-warchest="{{$.Run.Warchest}}" data-debt="{{if $.Run.InDebt}}1{{end}}"></div>{{end}}<script src="/static/mechrow.js" defer></script>
 <script src="/static/unitcard.js" defer></script>
+<script src="/static/forcelist.js" defer></script>
 <script src="/static/forcesummary.js" defer></script>
 {{if .MarketJSON}}<script src="/static/market.js" defer></script>
 {{end}}

@@ -128,6 +128,7 @@ func (s *Server) startCampaign(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// A Hot Spots command starts as the book's standard command or as a Veteran Command (content.Campaign.ForStart), in a region, of a faction.
+	collection := ""
 	start := storage.RunStart{Players: players, ForceName: forceName}
 	if c.HotSpots() {
 		if c, err = hotSpotsStart(r, c, &start.Standing); err != nil {
@@ -139,6 +140,11 @@ func (s *Server) startCampaign(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		start.Reputation = c.StartingReputation
+		// The collection of miniatures it plays with, a MekBay tag (optional): checked before anything is made.
+		if collection, err = s.collectionSource(r.Context(), r.PostFormValue("collection")); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
 	}
 	pilots, err := parseStartingPilots(r, c)
 	if err != nil {
@@ -159,7 +165,10 @@ func (s *Server) startCampaign(w http.ResponseWriter, r *http.Request) {
 		}
 	} else {
 		data, h, err := s.readLinkData(r.Context(), source)
-		if err != nil {
+		if err != nil && source.Units != "" {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		} else if err != nil {
 			log.Printf("read hangar to start %s: %v", c.Key, err)
 			http.Error(w, err.Error(), http.StatusBadGateway)
 			return
@@ -186,6 +195,11 @@ func (s *Server) startCampaign(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "could not start the campaign", http.StatusInternalServerError)
 		return
 	}
+	if collection != "" {
+		if err := s.store.SetCollection(r.Context(), id, c.Key, collection, 0, 0); err != nil {
+			log.Printf("keep the collection of %s: %v", c.Key, err)
+		}
+	}
 	// Logged before the starting checkpoint is recorded, so rolling back to it keeps this line.
 	names := make([]string, 0, len(pilots))
 	for _, p := range pilots {
@@ -206,11 +220,17 @@ func (s *Server) startCampaign(w http.ResponseWriter, r *http.Request) {
 			at = " at " + c.SystemLabel(start.System)
 		}
 		line = fmt.Sprintf("Started %s %s (%s)%s in the %s%s at Scale %d, Reputation %d, with the named pilots %s and a warchest of %s SP.", as, forceName, content.FactionLabel(start.Faction), at, start.Location, when, start.Scale, start.Reputation, joinNames(names), format.Commas(c.StartingWarchest))
+		if !start.MechCommander {
+			line += " It plays with Battlefield Support Points, converted to BV."
+		}
 		if start.Handicap {
 			line += " It plays with the handicap rule."
 		}
 		if start.TrackingJumps {
 			line += " It tracks jumps."
+		}
+		if collection != "" {
+			line += " It plays with its own miniatures: " + collectionName(collection) + "."
 		}
 	}
 	s.logHistory(r, id, c.Key, storage.HistoryCampaign, c.StartingWarchest, line)
@@ -263,7 +283,15 @@ func hotSpotsStart(r *http.Request, c *content.Campaign, st *storage.Standing) (
 	} else {
 		st.Handicap = on
 	}
-	return c.ForFaction(st.Faction), nil
+	// 'Mech Commander unless it opts into Battlefield Support Points (bsp=1), when the campaign offers it.
+	st.MechCommander = true
+	if r.FormValue("bsp") == "1" {
+		if !c.BSPOption {
+			return nil, errors.New("This campaign plays 'Mech Commander only.")
+		}
+		st.MechCommander, c = false, c.WithBSP()
+	}
+	return c.ForFaction(st.Faction).WithMechCommander(st.MechCommander), nil
 }
 
 // hotSpotsStartSystem reads where a Hot Spots command starts (after hotSpotsStart, which set its region): the hiring hall, one of its region's start systems
@@ -292,7 +320,13 @@ func joinNames(names []string) string {
 
 // readLinkData reads the force a MekBay hangar link points at, once: its saved data, and the hangar it reads as.
 func (s *Server) readLinkData(ctx context.Context, link mekbay.Hangar) (json.RawMessage, mekbay.HangarForce, error) {
-	data, err := s.mekbay.ReadForce(ctx, link.Instance)
+	var data json.RawMessage
+	var err error
+	if link.Units != "" { // a shared link: the force is in it, nothing to read from MekBay
+		data, err = mekbay.ForceFromUnits(link.Units, link.Name, time.Now())
+	} else {
+		data, err = s.mekbay.ReadForce(ctx, link.Instance)
+	}
 	if err != nil {
 		return nil, mekbay.HangarForce{}, err
 	}

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/davidzech/Battletech/internal/hotspots"
@@ -25,6 +26,122 @@ type HotSpot struct {
 	Terrain   string            `yaml:"terrain" json:"terrain"`
 	Tracks    string            `yaml:"tracks" json:"tracks"`
 	Contracts []HotSpotContract `yaml:"contracts" json:"contracts"`
+	// Complications is how each player rolls on its Command Complications table before a track: by default 1D6, +1 with Liaison command, +2 House, +3
+	// Integrated, as most of the books' hot spots say; a hot spot that says otherwise sets its own (or none).
+	Complications *HotSpotComplications `yaml:"complications" json:"-"`
+	// Brief is the part of its mission brief the site plays (brief.go): its tracks, who wins, counts kept and units added; nil leaves them to the book.
+	Brief *Brief `yaml:"brief" json:"-"`
+	// Repeat lets a command take its contracts again and again (Act of Piracy, the Game Worlds); a hot spot's contracts are otherwise taken once.
+	Repeat bool `yaml:"repeat" json:"repeat,omitempty"`
+	// Hires are its temporary hires (hires.go).
+	Hires []Hire `yaml:"hires" json:"-"`
+}
+
+// Letter is a contract's side letter in its hot spot's brief: its brief_side, else the letter its id ends in.
+func (c HotSpotContract) Letter() string {
+	if c.BriefSide != "" {
+		return c.BriefSide
+	}
+	return c.ID[len(c.ID)-1:]
+}
+
+// HotSpotComplications is a hot spot's complications roll: its dice and the modifiers its Command rights add, or none at all, and a short note of who rolls
+// when that isn't each player (our words, never the book's).
+type HotSpotComplications struct {
+	None       bool   `yaml:"none"`
+	Dice       string `yaml:"dice"`
+	Liaison    *int   `yaml:"liaison"`
+	House      *int   `yaml:"house"`
+	Integrated *int   `yaml:"integrated"`
+	Note       string `yaml:"note"`
+	// Kinds are the track types that roll (all when empty); YouOnly says only the command's side rolls (the OpFor's doesn't); Repeat that the command rolls
+	// once with Liaison command, twice with House and three times with Integrated, rather than once.
+	Kinds   []string `yaml:"kinds"`
+	YouOnly bool     `yaml:"you_only"`
+	Repeat  bool     `yaml:"repeat"`
+}
+
+// ComplicationRolls is what a track rolls on the Command Complications table: the dice and modifier of a roll, how many rolls the command makes and how many
+// the OpFor's side does (the site makes those itself), and the hot spot's note.
+type ComplicationRolls struct {
+	Dice     string `json:"dice"`
+	Modifier int    `json:"modifier"`
+	You      int    `json:"you"`
+	OpFor    int    `json:"opfor"`
+	Note     string `json:"note,omitempty"`
+}
+
+// Rolls are a contract's complications for a track of this type, by the contract's Command rights; false when the track has none. A random contract's
+// (no hot spot) are the random contract rules'.
+func (h HotSpot) Rolls(command, kind string) (ComplicationRolls, bool) {
+	roll, note, ok := h.ComplicationsFor(command)
+	if !ok {
+		return ComplicationRolls{}, false
+	}
+	out := ComplicationRolls{Dice: roll.Dice, Modifier: roll.Modifier, You: 1, OpFor: 1, Note: note}
+	if c := h.Complications; c != nil {
+		if len(c.Kinds) > 0 && !slices.Contains(c.Kinds, kind) {
+			return ComplicationRolls{}, false
+		}
+		if c.YouOnly {
+			out.OpFor = 0
+		}
+		if c.Repeat {
+			out.You = map[string]int{"House": 2, "Integrated": 3}[command]
+			out.You = max(out.You, 1)
+		}
+	}
+	return out, true
+}
+
+// OtherSide is the hot spot's contract opposed to the one with this ID, when it has exactly one other side (the OpFor's: its terms are the OpFor's).
+func (h HotSpot) OtherSide(id string) (HotSpotContract, bool) {
+	var other []HotSpotContract
+	for _, ct := range h.Contracts {
+		if ct.ID != id {
+			other = append(other, ct)
+		}
+	}
+	if len(other) != 1 {
+		return HotSpotContract{}, false
+	}
+	return other[0], true
+}
+
+// RandomRolls are a random contract's complications: each side rolls once, by the Command rights.
+func RandomRolls(command string) ComplicationRolls {
+	c := hotspots.RandomComplications(command)
+	return ComplicationRolls{Dice: c.Dice, Modifier: c.Modifier, You: 1, OpFor: 1}
+}
+
+// ComplicationsFor is the hot spot's complications roll for a contract with these Command rights (the step's label), its note, and false when it has none.
+func (h HotSpot) ComplicationsFor(command string) (hotspots.Complications, string, bool) {
+	c := HotSpotComplications{}
+	if h.Complications != nil {
+		c = *h.Complications
+	}
+	if c.None {
+		return hotspots.Complications{}, c.Note, false
+	}
+	mod := func(p *int, def int) int {
+		if p != nil {
+			return *p
+		}
+		return def
+	}
+	out := hotspots.Complications{Dice: "1D6"}
+	if c.Dice != "" {
+		out.Dice = strings.ToUpper(c.Dice)
+	}
+	switch command {
+	case "Liaison":
+		out.Modifier = mod(c.Liaison, 1)
+	case "House":
+		out.Modifier = mod(c.House, 2)
+	case "Integrated":
+		out.Modifier = mod(c.Integrated, 3)
+	}
+	return out, c.Note, true
 }
 
 // HotSpotContract is one of a hot spot's contracts, as the book offers it.
@@ -40,6 +157,10 @@ type HotSpotContract struct {
 	Floor    map[string]int `yaml:"floor" json:"floor,omitempty"`
 	Scale    int            `yaml:"scale" json:"scale,omitempty"`  // a Contract Scale it must be taken at
 	MinBV    int            `yaml:"min_bv" json:"minBV,omitempty"` // the BV of units the command must start it with
+	// CombatPay multiplies its combat pay (Sun Prairie's Raid, 2); 0 is 1.
+	CombatPay float64 `yaml:"combat_pay" json:"combatPay,omitempty"`
+	// BriefSide is its side in the brief (A or B) when its id doesn't end in that letter (Hinterlands' Toland, Mogyorod, Wotan).
+	BriefSide string `yaml:"brief_side" json:"-"`
 }
 
 // Limits are the contract's nonnegotiable terms and floors.
@@ -90,6 +211,17 @@ func (c *Campaign) loadHotSpots(dir string) {
 		}
 		h.Region = region
 		name, ok := m.SystemNamed(h.System)
+		if h.System == "" && h.Brief != nil && len(h.Brief.Systems) > 0 { // a roving hot spot: its system is rolled
+			ok = true
+			for i, s := range h.Brief.Systems {
+				if n, found := m.SystemNamed(s.System); found {
+					h.Brief.Systems[i].System = n
+				} else {
+					bad("%q is not a system on the star map", s.System)
+					ok = false
+				}
+			}
+		}
 		if !ok {
 			bad("%q is not a system on the star map", h.System)
 			continue
@@ -120,6 +252,25 @@ func (c *Campaign) loadHotSpots(dir string) {
 					continue
 				}
 			}
+			ok = false
+		}
+		if ok && h.Brief != nil {
+			var sides []string
+			for _, ct := range h.Contracts {
+				if s := ct.Letter(); s != "A" && s != "B" {
+					bad("contract %s: a hot spot with a brief names its sides by ids ending in A or B, or brief_side", ct.ID)
+					ok = false
+				} else {
+					sides = append(sides, s)
+				}
+			}
+			for _, p := range h.Brief.check(sides) {
+				bad("%s", p)
+				ok = false
+			}
+		}
+		for _, p := range h.checkHires() {
+			bad("%s", p)
 			ok = false
 		}
 		if ok {

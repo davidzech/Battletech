@@ -124,13 +124,42 @@
       var card = activeCard(a);
       box.appendChild(card);
       var under = data.trip && data.trip.length; // under way: the button is the whole trip
-      var next = button(under ? 'Travel' : 'Next month', 'button', under ? travelAll : nextMonth);
-      next.id = 'contract-next';
-      if (a.monthsPaid >= a.travel + a.months) { next.disabled = true; next.title = a.name + '’s ' + months(a.months) + ' are over: end the contract first.'; }
-      acts.appendChild(next);
-      var end = button('End contract', 'button button-outline', function () { endContract(a); });
-      end.id = 'contract-end';
-      acts.appendChild(end);
+      // A guided contract (its tracks are known: a hot spot's brief, or a random contract's rolled tracks) offers the one step that is relevant: Travel on the
+      // way, Prepare track when a track is to be fought this month, Next month only when none is, Complete contract once the tracks are over.
+      var g = a.guide;
+      if (under) {
+        var tr = button('Travel', 'button', travelAll);
+        tr.id = 'contract-next';
+        acts.appendChild(tr);
+      } else if (g && g.over) {
+        var done = button('Complete contract', 'button', function () { completeContract(a); });
+        done.id = 'contract-complete';
+        acts.appendChild(done);
+      } else if (g && g.now) {
+        // A track is to be fought this month: Prepare track (or Go to the one prepared) is the step; nothing else moves the contract on.
+        var open = (a.played || []).filter(function (t) { return !t.done; })[0];
+        if (open) {
+          var go = el('a', 'button', 'Go to Track ' + open.num);
+          go.href = open.url;
+          go.id = 'track-go';
+          acts.appendChild(go);
+        } else {
+          var prep = button('Prepare track', 'button', function () { prepareTrack(a); });
+          prep.id = 'track-prepare';
+          acts.appendChild(prep);
+        }
+      } else {
+        var next = button('Next month', 'button', nextMonth);
+        next.id = 'contract-next';
+        if (g && g.next) next.title = 'Track ' + g.next.n + ', ' + g.next.type + ', is in month ' + g.next.month + ' of the contract.';
+        if (!g && a.monthsPaid >= a.travel + a.months) { next.disabled = true; next.title = a.name + '’s ' + months(a.months) + ' are over: end the contract first.'; }
+        acts.appendChild(next);
+      }
+      if (!g) {
+        var end = button('End contract', 'button button-outline', function () { endContract(a); });
+        end.id = 'contract-end';
+        acts.appendChild(end);
+      }
       var brk = button('Break contract', 'button button-outline danger', function () { breakContract(a); });
       brk.id = 'contract-break';
       acts.appendChild(brk);
@@ -165,6 +194,31 @@
       cost.appendChild(document.createTextNode(' a month'));
       if (data.atHall) cost.appendChild(document.createTextNode(data.hallLeft ? ' (the hiring hall’s reduced rate: ' + months(data.hallLeft) + ' of it left)' : ' (the hiring hall’s reduced rate is used up for now)'));
       idle.appendChild(cost);
+      // The temporary hires the contract just ended may keep on: those who saw a successful track with the command (p. 32).
+      if (data.keep && data.keep.length) {
+        var keep = el('div', 'contract-keep');
+        keep.id = 'contract-keep';
+        keep.appendChild(el('p', 'track-units-head', 'Temporary hires who saw a successful track may join the command for good:'));
+        data.keep.forEach(function (k) {
+          var row = el('p', 'contract-keep-row');
+          row.dataset.hire = k.id;
+          row.appendChild(el('b', null, k.unitOnly ? k.unit : k.name));
+          row.appendChild(document.createTextNode(k.unitOnly ? ', its unit alone, ' : ', with their ' + k.unit + ', ' ));
+          row.appendChild(document.createTextNode(k.price ? commas(k.price) + ' SP ' : 'for nothing '));
+          var b = button(k.unitOnly ? 'Keep it' : 'Hire permanently', 'button button-outline', function () {
+            Confirm.ask({
+              title: k.unitOnly ? 'Keep the ' + k.unit + '?' : 'Hire ' + k.name + ' permanently?',
+              message: (k.unitOnly ? 'The ' + k.unit + ' joins the hangar.' : k.name + ' joins the named pilots with the SP their skills need, and the ' + k.unit + ' the hangar.') + (k.note ? ' ' + k.note : ''),
+              items: [{ label: 'Cost', value: k.price ? '−' + commas(k.price) + ' SP' : 'nothing' }],
+              confirmLabel: k.unitOnly ? 'Keep it' : 'Hire', busyLabel: 'Hiring',
+              action: function () { return post('/api/hotspots/hire/keep', form({ contract: k.seq, hire: k.id })).then(function (msg) { if (!msg) window.location.reload(); return msg; }); }
+            });
+          });
+          row.appendChild(b);
+          keep.appendChild(row);
+        });
+        idle.appendChild(keep);
+      }
       var find = button('Find a contract', 'button', offerList);
       find.id = 'contract-find';
       acts.appendChild(find);
@@ -252,6 +306,7 @@
       if (o.jumps != null) where.push(o.jumps ? jumps(o.jumps) + ' away' : 'here');
       head.appendChild(el('p', 'muted contract-offer-where', where.join(' · ')));
       card.appendChild(head);
+      if (o.note) card.appendChild(el('p', 'muted contract-offer-note', o.note));
       if (o.done) card.appendChild(el('p', 'contract-offer-done', 'Taken: ' + o.done));
       var sides = el('div', 'contract-offer-sides');
       o.contracts.forEach(function (ct) {
@@ -335,6 +390,7 @@
     if (a.monthsPaid <= a.travel) card.appendChild(el('p', 'contract-progress contract-travelling', 'Travelling: month ' + a.monthsPaid + ' of ' + a.travel + ' (signed ' + a.signed + ') · then ' + months(a.months) + ' of contract'));
     else card.appendChild(el('p', 'contract-progress', 'Month ' + Math.min(a.monthsPaid - a.travel, a.months) + ' of ' + a.months + ' (signed ' + a.signed + (a.travel ? ', after ' + months(a.travel) + ' of travel' : '') + ')' +
       (left > 0 ? ' · ' + months(left) + ' left' : ' · its months are over')));
+    if (a.defers) card.appendChild(el('p', 'form-note contract-deferred', 'Maintenance deferred until the contract ends: ' + commas(a.deferred || 0) + ' SP so far, paid after the piracy payment.'));
     var dl = el('dl', 'contract-terms');
     a.terms.forEach(function (t) {
       dl.appendChild(el('dt', null, t.name));
@@ -351,30 +407,429 @@
     return card;
   }
 
-  // A contract's tracks: a random contract's as rolled when it was signed, month by month, this month's marked; a hot spot's are its mission brief's.
+  // A contract's tracks: a random contract's as rolled when it was signed, month by month, this month's marked; a hot spot's are its mission brief's. Then the
+  // tracks prepared and fought (each links to its page), and Prepare track, with the Command Complications roll to make before each.
   function trackList(a) {
     var wrap = el('div', 'contract-tracks');
     wrap.id = 'contract-tracks';
     wrap.appendChild(el('h4', null, 'Tracks'));
-    if (!a.tracksRolled) {
+    if (a.scheduled) { // a hot spot's brief: its tracks as they stand, those decided by tracks to come marked so
+      if (a.loot) wrap.appendChild(el('p', 'muted', 'Target: ' + a.destination + ', ' + a.opforFaction + ' defending; the loot is ' + a.loot.toLowerCase() + '.' + (a.lootNote ? ' ' + a.lootNote : '')));
+      if (!a.tracks || !a.tracks.length) wrap.appendChild(el('p', 'muted', 'None: the contract passes without a fight.'));
+      else {
+        var sl = el('ol', 'contract-track-list contract-schedule');
+        sl.id = 'contract-schedule';
+        a.tracks.forEach(function (t) {
+          var li = el('li', t.done ? 'past done' : t.next ? 'now' : null);
+          li.appendChild(el('span', 'contract-track-month', t.month));
+          li.appendChild(el('b', null, t.pending ? 'Track ' + t.n + ': decided by the tracks before it' : t.type));
+          if (!t.pending) li.appendChild(el('span', 'contract-track-role role-' + (t.role || 'choice').toLowerCase(), t.role || 'Your choice'));
+          if (t.optional) li.appendChild(el('span', 'contract-track-tag', 'May be declined'));
+          if (t.scale) li.appendChild(el('span', 'contract-track-tag', 'Scale ' + t.scale));
+          if (t.carry) li.appendChild(el('span', 'contract-track-tag', 'No repairs before it'));
+          if (t.next) li.appendChild(el('span', 'contract-track-now', 'Next'));
+          if (t.note && !t.done) li.appendChild(el('p', 'muted contract-track-note', t.note));
+          sl.appendChild(li);
+        });
+        wrap.appendChild(sl);
+      }
+      if (a.victoryNote) wrap.appendChild(el('p', 'muted contract-victory-rule', a.victoryNote + (a === data.active ? ' So far: ' + (a.victory ? 'a victory.' : 'no victory.') : '')));
+    } else if (!a.tracksRolled) {
       wrap.appendChild(el('p', 'muted', a.brief ? (a.briefTracks ? a.briefTracks + (a.briefTracks === '1' ? ' track' : ' tracks') + ', as' : 'As') + ' the mission brief sets them (' + a.brief + ').' : 'As the contract sets them.'));
-      return wrap;
-    }
-    if (!a.tracks || !a.tracks.length) {
+    } else if (!a.tracks || !a.tracks.length) {
       wrap.appendChild(el('p', 'muted', 'None: the contract passes without a fight.'));
-      return wrap;
+    } else {
+      var ol = el('ol', 'contract-track-list');
+      a.tracks.forEach(function (t) {
+        var li = el('li', t.now ? 'now' : t.past ? 'past' : null);
+        li.appendChild(el('span', 'contract-track-month', t.month));
+        li.appendChild(el('b', null, t.type));
+        li.appendChild(el('span', 'contract-track-role role-' + t.role.toLowerCase(), t.role));
+        if (t.now) li.appendChild(el('span', 'contract-track-now', 'This month'));
+        ol.appendChild(li);
+      });
+      wrap.appendChild(ol);
     }
-    var ol = el('ol', 'contract-track-list');
-    a.tracks.forEach(function (t) {
-      var li = el('li', t.now ? 'now' : t.past ? 'past' : null);
-      li.appendChild(el('span', 'contract-track-month', t.month));
-      li.appendChild(el('b', null, t.type));
-      li.appendChild(el('span', 'contract-track-role role-' + t.role.toLowerCase(), t.role));
-      if (t.now) li.appendChild(el('span', 'contract-track-now', 'This month'));
-      ol.appendChild(li);
-    });
-    wrap.appendChild(ol);
+    var played = a.played || [];
+    if (played.length) {
+      var ul = el('ul', 'contract-played');
+      ul.id = 'contract-played';
+      played.forEach(function (t) {
+        var li = el('li', t.done ? 'done' : 'open');
+        var link = el('a', 'contract-played-name', 'Track ' + t.num + ': ' + t.name);
+        link.href = t.url;
+        li.appendChild(link);
+        li.appendChild(el('span', 'muted', t.kind + (t.role ? ' · ' + t.role : '') + ' · Scale ' + t.scale + ' · ' + t.month));
+        li.appendChild(el('span', 'contract-played-state' + (t.done ? '' : ' live'), t.done ? t.result + (t.warchest ? ', ' + sp(t.warchest) : '') : 'Prepared'));
+        ul.appendChild(li);
+      });
+      wrap.appendChild(ul);
+    }
+    if (a === data.active && a.monthsPaid > a.travel && !a.guide) { // a guided contract's step is in its action row
+      var open = played.filter(function (t) { return !t.done; })[0];
+      var p = el('p', 'contract-track-actions');
+      if (open) {
+        var go = el('a', 'button', 'Go to Track ' + open.num);
+        go.href = open.url;
+        go.id = 'track-go';
+        p.appendChild(go);
+      } else {
+        var prep = button('Prepare track', 'button', function () { prepareTrack(a); });
+        prep.id = 'track-prepare';
+        p.appendChild(prep);
+      }
+      wrap.appendChild(p);
+    }
     return wrap;
+  }
+
+  // Prepare track, a wizard: the OpFor (its MekBay link, which the site reads and copies), the track's special rules (a guided contract says which track it is
+  // and the command's role; the Scale and any temporary hires are chosen here), the Command Complications (the command's rolled with the dice, the OpFor's made
+  // by the site) and a review. It opens the track's page.
+  // Prepare track's state is kept in the tab's session storage while the wizard is open, so a reload reopens it where the players were (its rolled OpFor,
+  // pasted link, fields, hires and complications rolls). Cancel, closing it, and preparing the track forget it.
+  function prepKey(a) { var g = a.guide && a.guide.next; return 'bt-prepare-track:' + box.dataset.campaign + ':' + a.seq + ':' + (g ? g.n : '-'); }
+  function loadPrep(a) {
+    try { var v = JSON.parse(sessionStorage.getItem(prepKey(a)) || 'null'); return v && typeof v === 'object' ? v : null; } catch (e) { return null; }
+  }
+  // The rolled OpFor outlives the wizard: closing or cancelling it and opening Prepare track again shows the same force, and only Reroll (or a new Scale) rolls
+  // another. It is kept in the browser, by track, until the track is prepared.
+  function keptKey(a) { return prepKey(a).replace('bt-prepare-track:', 'bt-prepare-opfor:'); }
+  function loadKept(a) {
+    try {
+      var v = JSON.parse(localStorage.getItem(keptKey(a)) || 'null');
+      return v && typeof v === 'object' && v.gen && v.gen.units && v.gen.link ? v : null;
+    } catch (e) { return null; }
+  }
+  function prepareTrack(a, saved) {
+    var m = modal('Prepare track', 'track-prepare-dialog');
+    var title = m.dlg.querySelector('h2');
+    var now = (a.tracks || []).filter(function (t) { return a.scheduled ? t.next : t.now; })[0];
+    var g = a.guide, guided = g && g.next, gt = guided ? g.next : null, comp = guided && g.complications ? g.complications : null;
+    var name = document.createElement('input');
+    name.type = 'text'; name.maxLength = 60; name.id = 'track-name'; name.placeholder = now ? now.type : 'The book’s track name';
+    var kind = document.createElement('input');
+    kind.type = 'text'; kind.maxLength = 40; kind.id = 'track-kind'; kind.value = now ? now.type : '';
+    var role = select([{ value: 'Attacker', label: 'Attacker' }, { value: 'Defender', label: 'Defender' }, { value: '', label: 'Neither' }], now ? now.role : 'Attacker');
+    role.id = 'track-role';
+    var scales = [], only = guided ? gt.scale : a.special === 'duels' ? 1 : now && now.scale;
+    for (var i = 1; i <= a.scale; i++) if (!only || i === only) scales.push({ value: i, label: 'Scale ' + i + ' · ' + commas((data.trackBV || 3500) * i) + ' BV, ' + 3 * i + ' units' });
+    var scale = select(scales, only || a.scale);
+    scale.id = 'track-scale';
+    var link = document.createElement('input');
+    link.type = 'url'; link.className = 'wide'; link.id = 'track-opfor'; link.placeholder = 'https://mekbay.com/?instance=… or a Share link';
+    // The OpFor is a random one the site builds for the track (shown as unit rows, with Reroll), or a pasted MekBay link.
+    var op = { mode: 'random', gen: null, busy: false, error: '' };
+    saved = saved || null;
+    var keep = true; // false once the wizard is closed or the track prepared: nothing is saved after that
+    function persist() {
+      if (!keep) return;
+      try {
+        if (op.gen) localStorage.setItem(keptKey(a), JSON.stringify({ gen: op.gen, scale: scale.value })); else localStorage.removeItem(keptKey(a));
+        sessionStorage.setItem(prepKey(a), JSON.stringify({ at: at, mode: op.mode, gen: op.gen, link: link.value, scale: scale.value, name: name.value, kind: kind.value, role: role.value,
+          hires: hireBoxes.filter(function (cb) { return cb.checked; }).map(function (cb) { return cb.value; }), rolled: rolled }));
+      } catch (e) { /* storage full or off: the wizard just isn't kept */ }
+    }
+    function forget() { keep = false; try { sessionStorage.removeItem(prepKey(a)); } catch (e) { /* nothing kept */ } }
+    m.dlg.addEventListener('close', forget);
+    if (saved) {
+      op.mode = saved.mode === 'link' ? 'link' : 'random';
+      if (saved.gen && saved.gen.units && saved.gen.link) op.gen = saved.gen;
+      link.value = typeof saved.link === 'string' ? saved.link : '';
+      if (saved.scale && Array.prototype.some.call(scale.options, function (o) { return o.value === String(saved.scale); })) scale.value = String(saved.scale);
+      if (typeof saved.name === 'string') name.value = saved.name.slice(0, 60);
+      if (typeof saved.kind === 'string' && !guided) kind.value = saved.kind.slice(0, 40);
+      if (typeof saved.role === 'string' && Array.prototype.some.call(role.options, function (o) { return o.value === saved.role; })) role.value = saved.role;
+    }
+    if (!saved) { // opened afresh: the OpFor rolled last time for this track, if any, at its Scale
+      var kept = loadKept(a);
+      if (kept && Array.prototype.some.call(scale.options, function (o) { return o.value === String(kept.scale); })) { op.gen = kept.gen; scale.value = String(kept.scale); }
+    }
+    function opforValue() { return op.mode === 'random' ? (op.gen ? op.gen.link : '') : link.value.trim(); }
+    function rollOpFor(redraw) {
+      op.busy = true; op.error = '';
+      redraw();
+      updateNext();
+      fetch('/api/hotspots/track/opfor', {
+        method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, credentials: 'same-origin',
+        body: 'campaign=' + encodeURIComponent(box.dataset.campaign) + '&scale=' + encodeURIComponent(scale.value)
+      }).then(function (res) {
+        if (res.ok) return res.json();
+        return res.text().then(function (t) { throw new Error(t.trim() || 'Could not roll an OpFor.'); });
+      }).then(function (g) { op.gen = g; }, function (e) { op.gen = null; op.error = e.message === 'Failed to fetch' ? 'Could not reach the server.' : e.message; })
+        .then(function () { op.busy = false; redraw(); updateNext(); persist(); });
+    }
+    var hireBoxes = [];
+    var rolled = []; // the command's complications rolls, each the dice's total
+    if (saved && Array.isArray(saved.rolled)) saved.rolled.forEach(function (n, k) { n = parseInt(n, 10); if (n > 0 && n <= 12) rolled[k] = n; });
+    var typeText = guided ? gt.type : '';
+    var roleText = guided ? gt.role || '' : '';
+
+    // The OpFor as the review shows it: a Share link's name and units, else just that a MekBay link is set.
+    function opforText() {
+      if (op.mode === 'random') return op.gen ? op.gen.name + ' · ' + op.gen.units.length + ' units · ' + commas(op.gen.bv) + ' BV' : 'No OpFor yet';
+      var v = link.value.trim(), u;
+      try { u = new URL(v); } catch (e) { return v; }
+      var n = u.searchParams.get('name'), units = u.searchParams.get('units');
+      var count = units ? units.split(/[|,]/).filter(function (x) { return /^[0-9a-f-]{20,}/.test(x.replace(/^.*~/, '')); }).length : 0;
+      if (n || count) return (n || 'MekBay force') + (count ? ' · ' + count + ' units' : '');
+      return 'MekBay force, read when the track is prepared';
+    }
+
+    function leadLine() {
+      var lead = el('p', 'track-guided');
+      lead.appendChild(el('b', null, 'Track ' + gt.n + ': ' + gt.type));
+      lead.appendChild(document.createTextNode(' · ' + (gt.role || 'your choice of role') + (gt.scale ? ' · Scale ' + gt.scale : '')));
+      return lead;
+    }
+
+    var steps = [];
+    steps.push({ title: 'OpFor', render: function redrawStep(body) {
+      body = body || m.body;
+      body.textContent = '';
+      if (guided) body.appendChild(leadLine());
+      // The two ways to get an OpFor, as the start wizard's option rows.
+      var modes = el('div', 'wiz-option-list track-opfor-modes');
+      modes.setAttribute('role', 'radiogroup');
+      modes.setAttribute('aria-label', 'OpFor');
+      [['random', 'Random OpFor', 'The site rolls a force for the track: its BV, units and crews\u2019 skills are set by the track.'],
+       ['link', 'Paste a MekBay link', 'Build the force in MekBay yourself, or use its Share link.']].forEach(function (x) {
+        var on = op.mode === x[0];
+        var row = el('button', 'option-row' + (on ? ' active' : ''));
+        row.type = 'button';
+        row.setAttribute('role', 'radio');
+        row.setAttribute('aria-checked', on ? 'true' : 'false');
+        row.dataset.mode = x[0];
+        var text = el('span', 'option-text');
+        text.appendChild(el('b', null, x[1]));
+        text.appendChild(el('span', 'option-sub', x[2]));
+        row.appendChild(text);
+        row.addEventListener('click', function () {
+          if (op.mode === x[0]) return;
+          op.mode = x[0];
+          if (op.mode === 'random' && !op.gen && !op.busy) rollOpFor(redrawStep); else redrawStep();
+          updateNext();
+        });
+        modes.appendChild(row);
+      });
+      body.appendChild(modes);
+      if (scales.length > 1) {
+        scale.onchange = function () { if (op.mode !== 'random') return; op.gen = null; rollOpFor(redrawStep); updateNext(); };
+        body.appendChild(field('Track Scale', scale, 'Up to the Contract Scale, agreed by the players: ' + commas(data.trackBV || 3500) + ' BV and 3 units a Scale.'));
+      }
+      if (op.mode === 'random') {
+        if (op.busy) body.appendChild(el('p', 'muted', 'Rolling\u2026'));
+        else if (op.error) body.appendChild(el('p', 'form-error', op.error));
+        else if (op.gen) {
+          var head = el('div', 'track-opfor-head');
+          var sum = el('p', 'track-opfor-sum');
+          sum.appendChild(el('b', null, op.gen.name));
+          sum.appendChild(document.createTextNode(' \u00b7 ' + commas(op.gen.bv) + ' of ' + commas(op.gen.maxBV) + ' BV \u00b7 ' + op.gen.units.length + ' of ' + op.gen.maxUnits + ' units'));
+          head.appendChild(sum);
+          var again = el('button', 'op-icon op-refresh');
+          again.type = 'button'; again.id = 'track-opfor-reroll';
+          again.title = 'Reroll the OpFor'; again.setAttribute('aria-label', 'Reroll the OpFor');
+          again.innerHTML = Dom.REFRESH_ICON; // a constant, never data
+          again.addEventListener('click', function () { rollOpFor(redrawStep); updateNext(); });
+          head.appendChild(again);
+          body.appendChild(head);
+          body.appendChild(ForceList.build(op.gen.units));
+        }
+        if (!op.gen && !op.busy && !op.error) rollOpFor(redrawStep);
+      } else {
+        body.appendChild(el('p', 'muted', 'Build the OpFor ' + (guided ? 'this track sets' : 'the book\u2019s track sets') + ' in MekBay and paste its link, or the link its Share button gives: the site copies it into the battle, so later changes in MekBay don\u2019t reach it.'));
+        body.appendChild(field('OpFor link', link));
+        link.oninput = updateNext;
+        setTimeout(function () { link.focus(); }, 0);
+      }
+    }, ready: function () {
+      if (op.mode === 'random') return op.gen && !op.busy ? true : op.error || 'Rolling the OpFor.';
+      return !!link.value.trim() || 'Paste the OpFor\u2019s MekBay link.';
+    } });
+
+    steps.push({ title: 'Special rules', render: function (body) {
+      if (guided) body.appendChild(leadLine());
+      else {
+        body.appendChild(field('Name', name, 'As the book names the track (optional).'));
+        body.appendChild(field('Type', kind));
+        body.appendChild(field('Your role', role));
+      }
+      if (guided && gt.note) body.appendChild(el('p', 'track-line', gt.note));
+      if (guided && gt.optional) body.appendChild(el('p', 'track-line', 'The side may decline this track, which ends the contract’s tracks.'));
+      var carry = (a.tracks || []).filter(function (t) { return t.next && t.carry; })[0];
+      if (carry) body.appendChild(el('p', 'track-line', 'No repairs or rearming before this track.'));
+      body.appendChild(el('p', 'track-line', 'Scale ' + scale.value + ': up to ' + commas((data.trackBV || 3500) * scale.value) + ' BV and ' + 3 * scale.value + ' units, with at most 4 named pilots.'));
+      // The hot spot's temporary hires for this side: each a named pilot of the track's 4 with their own unit, its BV off the limit; a group (the Twins) is one box.
+      if (a.hires && a.hires.length) {
+        var hl = el('div', 'track-hires');
+        hl.id = 'track-hires-pick';
+        hl.appendChild(el('h3', 'track-hires-head', 'Temporary hires'));
+        hl.appendChild(el('p', 'track-line', 'Each takes one of the 4 named pilots’ places, and your own units must stay under ' + commas(2000) + ' BV a Scale, unless you hired in an earlier track of this contract.'));
+        var seen = {};
+        if (!hireBoxes.length) {
+          a.hires.forEach(function (h) {
+            if (h.group && seen[h.group]) return;
+            if (h.group) seen[h.group] = true;
+            var cb = document.createElement('input');
+            cb.type = 'checkbox'; cb.className = 'themed-box'; cb.value = h.id; cb.dataset.hire = h.id;
+            cb.checked = !!(saved && Array.isArray(saved.hires) && saved.hires.indexOf(h.id) >= 0);
+            cb.addEventListener('change', persist);
+            hireBoxes.push(cb);
+          });
+          seen = {};
+        }
+        var k = 0;
+        a.hires.forEach(function (h) {
+          if (h.group && seen[h.group]) return;
+          var members = h.group ? a.hires.filter(function (o) { return o.group === h.group; }) : [h];
+          if (h.group) seen[h.group] = true;
+          var l = el('label', 'check themed-check track-hire');
+          l.appendChild(hireBoxes[k++]);
+          var txt = el('span', 'track-hire-text');
+          txt.appendChild(el('b', null, members.map(function (o) { return o.name; }).join(' and ')));
+          txt.appendChild(el('span', 'track-hire-detail', members.map(function (o) { return o.unit + ' · ' + o.gunnery + '/' + o.piloting + ' · ' + commas(o.bv) + ' BV' + (o.abilities ? ' · ' + o.abilities.join(', ') : ''); }).join(' + ')));
+          txt.appendChild(el('span', 'track-hire-detail', h.pay + (h.note ? ' · ' + h.note : '')));
+          l.appendChild(txt);
+          hl.appendChild(l);
+        });
+        body.appendChild(hl);
+      }
+    }, ready: function () { return !!guided || !!kind.value.trim() || 'Name the track’s type.'; } });
+
+    if (comp) {
+      function modText(mod) { return mod ? (mod > 0 ? '+' : '−') + Math.abs(mod) : ''; }
+      steps.push({ title: 'Complications', render: function (body) {
+        body.appendChild(el('p', 'track-line', 'Roll ' + comp.dice + modText(comp.modifier) + ' before the track' + (comp.you > 1 ? ', ' + comp.you + ' times' : '') + '.' + (comp.note ? ' ' + comp.note : '')));
+        if (comp.opforRolls && comp.opforRolls.length) body.appendChild(el('p', 'track-line', 'The OpFor rolls ' + comp.opforDice + modText(comp.opforModifier) + ' (' + comp.opforCommand + ' command rights, the other side’s terms or the standard terms), and the site rolls for it.'));
+        function look(table, total) {
+          var found = null;
+          (table || []).forEach(function (r) { if (total >= r.from && (!r.to || total <= r.to)) found = r; });
+          if (!found && table && table.length) found = total < table[0].from ? table[0] : table[table.length - 1];
+          return found;
+        }
+        function row(label, key, total, dice, mod, table, locked) {
+          var two = dice === '2D6';
+          var r = el('div', 'complication-roll');
+          var head = el('div', 'complication-head');
+          var text = el('p', 'complication-text');
+          function show(sum) {
+            var f = look(table, sum + mod);
+            text.textContent = f ? f.text : '';
+            text.hidden = !f;
+            text.classList.toggle('none', !!f && /^No complication/.test(f.text));
+          }
+          head.appendChild(el('span', 'complication-who', label));
+          head.appendChild(Dice.check({
+            label: 'Roll', name: label, count: two ? 2 : 1, title: 'Roll ' + dice + modText(mod),
+            dice: total ? (two ? [Math.max(1, total - 6), total - Math.max(1, total - 6)] : [total]) : null, fixed: false,
+            result: function (sum) { return { label: mod ? 'Result ' + (sum + mod) + ' (' + sum + modText(mod) + ')' : 'Result ' + sum, kind: 'warn' }; },
+            onResult: function (d, sum) { rolled[key] = sum; show(sum); updateNext(); persist(); }
+          }));
+          if (locked) head.appendChild(el('span', 'muted complication-auto', 'rolled by the site'));
+          r.appendChild(head);
+          r.appendChild(text);
+          show(total || 0);
+          if (!total) text.hidden = true;
+          return r;
+        }
+        var wrap = el('div', 'complication-rolls');
+        wrap.id = 'track-complications';
+        for (var k = 0; k < comp.you; k++) wrap.appendChild(row(comp.you > 1 ? 'You, roll ' + (k + 1) : 'You', k, rolled[k] || 0, comp.dice, comp.modifier, comp.table, false));
+        (comp.opforRolls || []).forEach(function (t, k) { wrap.appendChild(row((comp.opforRolls.length > 1 ? 'OpFor, roll ' + (k + 1) : 'OpFor'), 'o' + k, t, comp.opforDice, comp.opforModifier, comp.opforTable, true)); });
+        body.appendChild(wrap);
+      }, ready: function () {
+        for (var k = 0; k < comp.you; k++) if (!rolled[k]) return 'Roll the Command Complications.';
+        return true;
+      } });
+    }
+
+    steps.push({ title: 'Review', render: function (body) {
+      var ul = el('dl', 'track-summary');
+      function line(label, value) { ul.appendChild(el('dt', null, label)); var dd = el('dd'); (Array.isArray(value) ? value : [value]).forEach(function (v) { dd.appendChild(typeof v === 'string' ? el('div', null, v) : v); }); ul.appendChild(dd); }
+      line('Track', guided ? 'Track ' + gt.n + ': ' + gt.type : (kind.value.trim() || '—'));
+      var rl = guided ? gt.role : role.value;
+      if (rl) line('Your role', rl);
+      line('Scale', 'Scale ' + scale.value + ' · up to ' + commas((data.trackBV || 3500) * scale.value) + ' BV, ' + 3 * scale.value + ' units');
+      line('OpFor', opforText());
+      var hired = hireBoxes.filter(function (cb) { return cb.checked; }).map(function (cb) { return a.hires.filter(function (h) { return h.id === cb.value; })[0].name; });
+      if (hired.length) line('Temporary hires', hired.join(', '));
+      if (comp) {
+        function lookup(table, total) {
+          var found = null;
+          (table || []).forEach(function (r) { if (total >= r.from && (!r.to || total <= r.to)) found = r; });
+          if (!found && table && table.length) found = total < table[0].from ? table[0] : table[table.length - 1];
+          return found ? found.text : '';
+        }
+        var items = [];
+        function item(who, total, table) { var d = el('div', 'track-compl'); d.appendChild(el('b', null, who + ' (' + total + ') ')); d.appendChild(document.createTextNode(lookup(table, total))); items.push(d); }
+        rolled.slice(0, comp.you).forEach(function (n) { item('You', n + comp.modifier, comp.table); });
+        (comp.opforRolls || []).forEach(function (n) { item('OpFor', n + comp.opforModifier, comp.opforTable); });
+        line('Complications', items);
+      }
+      body.appendChild(ul);
+    } });
+
+    var at = 0;
+    var back = button('Back', 'wizard-secondary', function () { go(at - 1); }); // a plain button, as the other wizards' Back is
+    var next = button('Next', 'button', function () {
+      var ok = steps[at].ready ? steps[at].ready() : true;
+      if (ok !== true) { m.error(ok); return; }
+      go(at + 1);
+    });
+    next.id = 'track-next';
+    var save = button('Prepare track', 'button');
+    save.id = 'track-prepare-go';
+    save.addEventListener('click', function () {
+      save.disabled = true; save.textContent = 'Reading the OpFor';
+      m.error('');
+      fetch('/api/hotspots/track/plan', {
+        method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, credentials: 'same-origin',
+        body: 'campaign=' + encodeURIComponent(box.dataset.campaign) + '&' + form({ name: name.value.trim(), kind: guided ? typeText : kind.value.trim(), role: guided ? roleText : role.value, scale: scale.value, opfor: opforValue(), random: op.mode === 'random' ? '1' : '0' }) +
+          hireBoxes.filter(function (cb) { return cb.checked; }).map(function (cb) { return '&hire=' + encodeURIComponent(cb.value); }).join('') +
+          (comp ? rolled.slice(0, comp.you).map(function (n) { return '&roll_you=' + n; }).join('') : '')
+      }).then(function (res) {
+        if (res.ok) return res.json().then(function (j) { forget(); try { localStorage.removeItem(keptKey(a)); } catch (e) { /* nothing kept */ } location.href = j.url; });
+        return res.text().then(function (t) { throw new Error(t.trim() || 'Could not prepare the track.'); });
+      }).catch(function (e) { save.disabled = false; save.textContent = 'Prepare track'; m.error(e.message === 'Failed to fetch' ? 'Could not reach the server.' : e.message); });
+    });
+    var cancel = button('Cancel', 'wizard-secondary', function () { forget(); m.close(); }); // forgotten at once: the dialog's close event comes a moment later
+    function updateNext() { var ok = steps[at].ready ? steps[at].ready() : true; next.disabled = ok !== true; }
+    function go(i) {
+      at = Math.max(0, Math.min(steps.length - 1, i));
+      m.error('');
+      m.body.textContent = '';
+      m.actions.textContent = '';
+      title.textContent = 'Prepare track · ' + steps[at].title;
+      steps[at].render(m.body);
+      // The progress bar and count the other wizards show above their buttons (the Deploy wizard's).
+      var prog = el('div', 'deploy-progress');
+      var track = el('div', 'wiz-progress');
+      track.setAttribute('role', 'progressbar');
+      track.setAttribute('aria-valuemin', '0'); track.setAttribute('aria-valuemax', String(steps.length)); track.setAttribute('aria-valuenow', String(at + 1));
+      var bar = el('span');
+      bar.style.width = Math.round(((at + 1) / steps.length) * 100) + '%';
+      track.appendChild(bar);
+      prog.appendChild(track);
+      var count = el('span', 'deploy-progress-count', 'Step ' + (at + 1) + ' of ' + steps.length);
+      count.id = 'track-step';
+      prog.appendChild(count);
+      m.body.appendChild(prog);
+      if (at > 0) m.actions.appendChild(back);
+      m.actions.appendChild(at === steps.length - 1 ? save : next);
+      m.actions.appendChild(cancel);
+      updateNext();
+      persist();
+    }
+    link.addEventListener('input', updateNext);
+    kind.addEventListener('input', updateNext);
+    [link, name, kind].forEach(function (x) { x.addEventListener('input', persist); });
+    [role, scale].forEach(function (x) { x.addEventListener('change', persist); });
+    // A restored wizard opens on its step, unless a step before it is no longer ready (then on that one, as its Next would have stopped there).
+    var to = saved ? Math.max(0, Math.min(steps.length - 1, parseInt(saved.at, 10) || 0)) : 0;
+    for (var st = 0; st < to; st++) { at = st; if (steps[st].ready && steps[st].ready() !== true) { to = st; break; } }
+    at = 0;
+    go(to);
+    m.open();
   }
 
   // --- Next month ---
@@ -494,8 +949,9 @@
       pay = monthPay(i, a.travel, a.months, a.basePay, a.travelPay);
       items.push({ label: i <= a.travel ? 'Travelling to ' + a.name + ' (month ' + i + ' of ' + a.travel + ')' : 'Base Pay (' + a.name + ', month ' + (i - a.travel) + ' of ' + a.months + ')', value: pay ? sp(pay) : 'nothing' });
     }
-    items.push({ label: data.nextMonth + ' maintenance', value: sp(-data.maintenance) });
-    var after = settle(data.warchest, data.debt, pay, data.maintenance);
+    var defer = a && a.defers; // the pirate's maintenance waits for the contract's end
+    items.push({ label: data.nextMonth + ' maintenance', value: defer ? 'deferred (' + commas((a.deferred || 0) + data.maintenance) + ' SP owed at the end)' : sp(-data.maintenance) });
+    var after = settle(data.warchest, data.debt, pay, defer ? 0 : data.maintenance);
     items.push({ label: 'Warchest', value: commas(data.warchest) + ' → ' + commas(after.warchest) + ' SP' });
     if (data.debt || after.debt) items.push({ label: 'Warchest Debt', value: commas(data.debt) + ' → ' + commas(after.debt) + ' SP' });
     if (data.debt && after.debt && (data.debtMonths + 1) % data.debtLimit === 0) items.push({ label: 'In debt ' + months(data.debtMonths + 1), value: 'Reputation −1' });
@@ -507,12 +963,69 @@
     });
   }
 
-  // --- End and break ---
+  // --- Complete, end and break ---
+  // Complete contract: a guided contract's tracks are over, so it ends: the months it has left are paid, and it is a victory as its brief says.
+  function completeContract(a) {
+    var left = a.travel + a.months - a.monthsPaid, pay = 0, items = [];
+    for (var i = a.monthsPaid + 1; i <= a.travel + a.months; i++) pay += monthPay(i, a.travel, a.months, a.basePay, a.travelPay);
+    var maint = a.defers ? 0 : left * data.maintenance;
+    if (left > 0) {
+      items.push({ label: months(left) + ' of ' + a.name + ' still to pay', value: sp(pay) });
+      items.push({ label: 'Maintenance', value: a.defers ? 'deferred' : sp(-maint) });
+    }
+    var after = settle(data.warchest, data.debt, pay, maint);
+    if (left > 0) items.push({ label: 'Warchest', value: commas(data.warchest) + ' → ' + commas(after.warchest) + ' SP' });
+    var g = a.guide || {};
+    var victory = g.known ? g.victory : false;
+    var m = modal('Complete ' + a.name + '?');
+    m.body.appendChild(el('p', 'muted', (a.victoryNote ? a.victoryNote + ' ' : '') + (g.known ? 'By the tracks fought, the contract is ' + (victory ? 'a victory' : 'not a victory') + '.' : 'Whether the contract was a victory is the mission briefing’s to say.') + ' A victory raises the Reputation by 1.'));
+    if (a.special === 'piracy') m.body.appendChild(el('p', 'muted', 'The pirates are paid for their goods and components now, and roll whether word of the piracy costs them Reputation.'));
+    if (a.deferred || a.defers) m.body.appendChild(el('p', 'form-note contract-deferred', 'Its deferred maintenance is paid as it ends, after the payment; what the warchest can’t cover becomes Warchest Debt.'));
+    if (items.length) {
+      var ul = el('ul', 'confirm-items');
+      items.forEach(function (it) { var li = el('li'); li.appendChild(el('span', null, it.label)); li.appendChild(el('b', null, it.value)); ul.appendChild(li); });
+      m.body.appendChild(ul);
+    }
+    var yes = null;
+    if (!g.known) { // a random contract: the books don't say what a victory is
+      var vl = el('label', 'check themed-check');
+      yes = document.createElement('input');
+      yes.type = 'checkbox'; yes.className = 'themed-box'; yes.id = 'contract-victory';
+      vl.appendChild(yes);
+      vl.appendChild(document.createTextNode(' A victory '));
+      vl.appendChild(el('span', 'muted', '(Reputation +1)'));
+      m.body.appendChild(vl);
+    }
+    var back = null;
+    if (a.returnTo) { // a contract taken at a hiring hall includes the trip back
+      var bl = el('label', 'check themed-check contract-return');
+      back = document.createElement('input');
+      back.type = 'checkbox'; back.className = 'themed-box'; back.id = 'contract-return'; back.checked = true;
+      bl.appendChild(back);
+      bl.appendChild(document.createTextNode(' Return to ' + a.returnTo + ' '));
+      bl.appendChild(el('span', 'muted', '(free: the contract includes the trip back to the hiring hall)'));
+      m.body.appendChild(bl);
+    }
+    var save = button('Complete contract', 'button');
+    save.id = 'contract-complete-go';
+    save.addEventListener('click', function () { run(save, 'Completing', '/api/hotspots/contract/complete', form({ victory: yes && yes.checked ? '1' : '', 'return': back && back.checked ? '1' : '' }), m); });
+    m.actions.appendChild(save);
+    m.actions.appendChild(button('Cancel', '', function () { m.close(); }));
+    m.open();
+  }
+
   function endContract(a) {
     var m = modal('End ' + a.name + '?');
     var left = a.travel + a.months - a.monthsPaid;
     if (left > 0) m.body.appendChild(el('p', 'form-note', a.name + ' still has ' + months(left) + ' to run. End it now only if its tracks are done.'));
-    m.body.appendChild(el('p', 'muted', 'Whether the contract was a victory is the mission briefing’s to say. A victory raises the Reputation by 1.'));
+    if (a.deferred) m.body.appendChild(el('p', 'form-note contract-deferred', 'Its deferred maintenance, ' + commas(a.deferred) + ' SP, is paid as it ends, after the piracy payment; what the warchest can’t cover becomes Warchest Debt.'));
+    if (a.scheduled) { // a hot spot's brief says who won: proposed, the players may still say otherwise
+      m.body.appendChild(el('p', 'muted', (a.victoryNote ? a.victoryNote + ' ' : '') + 'By the tracks fought, the contract is ' + (a.victory ? 'a victory' : 'not a victory') + '. A victory raises the Reputation by 1.'));
+    } else {
+      m.body.appendChild(el('p', 'muted', 'Whether the contract was a victory is the mission briefing’s to say. A victory raises the Reputation by 1.'));
+    }
+    if (a.special === 'piracy') m.body.appendChild(el('p', 'muted', 'The pirates are paid for their goods and components now, and roll whether word of the piracy costs them Reputation.'));
+    if (a.special === 'duels' && a.victory) m.body.appendChild(el('p', 'muted', 'A victory wins the tournament trophy: the standard combat pay times the class of the duels won.'));
     var group = el('div', 'contract-outcomes');
     group.setAttribute('role', 'radiogroup');
     var chosen = '';
@@ -525,6 +1038,7 @@
       l.appendChild(document.createTextNode(' ' + o.label + ' '));
       l.appendChild(el('span', 'muted', '(' + o.note + ')'));
       group.appendChild(l);
+      if (a.scheduled && (o.v === 'victory') === !!a.victory) { r.checked = true; chosen = o.v; }
     });
     m.body.appendChild(group);
     var back = null;
@@ -538,7 +1052,7 @@
       m.body.appendChild(bl);
     }
     var save = button('End contract', 'button');
-    save.disabled = true;
+    save.disabled = !chosen;
     save.addEventListener('click', function () { run(save, 'Ending', '/api/hotspots/contract/end', form({ outcome: chosen, 'return': back && back.checked ? '1' : '' }), m); });
     m.actions.appendChild(save);
     m.actions.appendChild(button('Cancel', '', function () { m.close(); }));
@@ -665,6 +1179,8 @@
     list.appendChild(head);
     data.terms.forEach(function (t) {
       offered[t.key] = agreed[t.key] = ct.offered[t.key];
+      // Base Pay's step 0 (none) is only a contract's that offers no Base Pay (Act of Piracy, the Game Worlds), never a step to give it up to.
+      t = Object.assign({}, t, { steps: t.steps.filter(function (s) { return s.step > 0 || ct.offered[t.key] === 0; }) });
       var first = t.steps[0].step, last = t.steps[t.steps.length - 1].step;
       var offer = el('span', 'contract-offered');
       offer.appendChild(stepValue(stepOf(t, offered[t.key]).label, offered[t.key]));
@@ -836,4 +1352,12 @@
   }
 
   draw();
+  // A reload with Prepare track open reopens it as it was (see prepKey), once the page's other scripts (ForceList, loaded after this one) are in.
+  function reopen() {
+    var a = data.active;
+    if (!a || !box.querySelector('#track-prepare')) return;
+    var saved = loadPrep(a);
+    if (saved) prepareTrack(a, saved);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', reopen); else setTimeout(reopen, 0);
 })();

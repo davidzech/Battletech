@@ -39,12 +39,29 @@ type Market struct {
 	PerScale bool `yaml:"per_scale"`
 	// FromMonth is From as a campaign month (0: always).
 	FromMonth int `yaml:"-"`
+	// Price is the share of its BV each unit costs (Chahar's raiders, 2/3, rounded down); 0 is the whole BV. Free makes them cost nothing (Alyina's
+	// factory 'Mech, Evciler's gift).
+	Price float64 `yaml:"price"`
+	Free  bool    `yaml:"free"`
+	// Mod adds to the market's 2D6, an expression over the hot spot's brief after the tracks so far (New Ivaarsen's buildings); If opens it only when its
+	// condition holds over them (Alyina: a track completed and both fought).
+	Mod string `yaml:"mod"`
+	If  string `yaml:"if"`
+	// Until is how long a market after a track stays open: the contract's end (""), or MarketUntilNext, only until the next track's roll (Chahar).
+	Until string `yaml:"until"`
+	mod   *Expr
+	cond  *Expr
 }
 
 // A market's When.
 const (
 	MarketSigned = "signed"
 	MarketEnded  = "ended"
+	// MarketTrack is rolled when each track of the contract is completed (Draconis Reach's Achernar, Melcher, New Ivaarsen, Xhosa VII; Hinterlands'
+	// Apostica, Chahar), the one 2D6 of the track shared by its markets (Xhosa VII's 9+ and 11+); what it offers stays for sale until the contract ends.
+	MarketTrack = "track"
+	// MarketUntilNext keeps a market after a track only until the next one's roll.
+	MarketUntilNext = "next"
 )
 
 type marketsMeta struct {
@@ -105,17 +122,23 @@ func (c *Campaign) loadMarkets(dir string) {
 		case (mk.At != "") == (mk.HotSpot != "" || mk.Contract != "") || (mk.HotSpot != "" && mk.Contract != ""):
 			bad("market %s: give one of at, hot_spot or contract", where)
 			continue
-		case (len(mk.Rolls) > 0) == (mk.Count > 0):
+		case (len(mk.Rolls) > 0) == (mk.Count > 0) && !(gate(mk) && mk.Count > 0):
 			bad("market %s: give rolls or a count", where)
 			continue
-		case mk.When != "" && mk.When != MarketSigned && mk.When != MarketEnded:
-			bad("market %s: when %q is not %s or %s", where, mk.When, MarketSigned, MarketEnded)
+		case mk.When != "" && mk.When != MarketSigned && mk.When != MarketEnded && mk.When != MarketTrack:
+			bad("market %s: when %q is not %s, %s or %s", where, mk.When, MarketSigned, MarketEnded, MarketTrack)
+			continue
+		case mk.Until != "" && (mk.Until != MarketUntilNext || mk.When != MarketTrack):
+			bad("market %s: until is only %s, for a market after each track", where, MarketUntilNext)
+			continue
+		case mk.Price < 0 || mk.Price > 1:
+			bad("market %s: price is a share of the BV, 0 to 1", where)
 			continue
 		case mk.When != "" && mk.At != "":
 			bad("market %s: only a contract's market is open when it is %s", where, mk.When)
 			continue
-		case c.MarketTables[mk.Table].Dice == hotspots.DiceList && len(mk.Rolls) > 0:
-			bad("market %s: table %s is a list to choose from: give a count, not rolls", where, mk.Table)
+		case c.MarketTables[mk.Table].Dice == hotspots.DiceList && len(mk.Rolls) > 0 && !gate(mk):
+			bad("market %s: table %s is a list to choose from: give a count, not rolls (after a track, one roll it needs to open)", where, mk.Table)
 			continue
 		case mk.PerScale && mk.At != "":
 			bad("market %s: per_scale is for a contract's market", where)
@@ -151,8 +174,103 @@ func (c *Campaign) loadMarkets(dir string) {
 			bad("market: no hot spot contract %q", mk.Contract)
 			continue
 		}
+		if mk.Mod != "" || mk.If != "" {
+			h, found := c.marketHotSpot(mk)
+			if !found || h.Brief == nil {
+				bad("market %s: mod and if read a hot spot's brief", where)
+				continue
+			}
+			env := h.Brief.briefEnv()
+			var err error
+			if mk.Mod != "" {
+				if mk.mod, err = CompileAmount(mk.Mod, env); err != nil {
+					bad("market %s: mod: %v", where, err)
+					continue
+				}
+			}
+			if mk.If != "" {
+				if mk.cond, err = CompileCondition(mk.If, env); err != nil {
+					bad("market %s: if: %v", where, err)
+					continue
+				}
+			}
+		}
 		c.Markets = append(c.Markets, mk)
 	}
+}
+
+// gate reports whether a market is a list opened by a roll after a track (Xhosa VII's bug 'Mechs on 9+): one threshold and a count.
+func gate(mk Market) bool { return mk.When == MarketTrack && len(mk.Rolls) == 1 }
+
+// marketHotSpot is the hot spot a contract's market is on.
+func (c *Campaign) marketHotSpot(mk Market) (HotSpot, bool) {
+	if mk.Contract != "" {
+		h, _, ok := c.HotSpotContractByID(mk.Contract)
+		return h, ok
+	}
+	for _, h := range c.HotSpotList {
+		if h.ID == mk.HotSpot {
+			return h, true
+		}
+	}
+	return HotSpot{}, false
+}
+
+// RollMod is what a market's mod adds to its roll after the tracks fought (results, the brief's), at a Contract Scale.
+func (mk Market) RollMod(b *Brief, results []BriefResult, scale int) int {
+	if mk.mod == nil || b == nil {
+		return 0
+	}
+	n, err := mk.mod.Number(b.vars(results, scale))
+	if err != nil {
+		return 0
+	}
+	return roundInt(n)
+}
+
+// Opens reports whether a market's if holds after the tracks fought (true without one).
+func (mk Market) Opens(b *Brief, results []BriefResult, scale int) bool {
+	if mk.cond == nil {
+		return true
+	}
+	if b == nil {
+		return false
+	}
+	ok, _ := mk.cond.Holds(b.vars(results, scale))
+	return ok
+}
+
+// UnitPrice is what a unit of a market costs at a BV.
+func (mk Market) UnitPrice(bv int) int {
+	switch {
+	case mk.Free:
+		return 0
+	case mk.Price > 0:
+		return int(float64(bv) * mk.Price)
+	}
+	return bv
+}
+
+// MarketsAfterTrack are the markets rolled when a track of a hot spot contract is completed, in order: its own side's, else its hot spot's.
+func (c *Campaign) MarketsAfterTrack(contractID string) []Market {
+	h, _, ok := c.HotSpotContractByID(contractID)
+	if !ok {
+		return nil
+	}
+	var own, spot []Market
+	for _, mk := range c.Markets {
+		switch {
+		case mk.When != MarketTrack:
+		case mk.Contract == contractID:
+			own = append(own, mk)
+		case mk.HotSpot == h.ID:
+			spot = append(spot, mk)
+		}
+	}
+	if len(own) > 0 {
+		return own
+	}
+	return spot
 }
 
 // MarketAt is the market of a hiring hall's system in a month, if it has one then.

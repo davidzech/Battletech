@@ -10,9 +10,14 @@
 # A contract's market may be open only `when` it is `signed` (the month it is signed in) or `ended` (the month it is completed with End contract, not broken,
 # the command still on its system) instead of every month.
 #
-# Left out for now: markets rolled after each track (Achernar, Apostica, Chahar, Melcher's black market, New Ivaarsen, Xhosa VII), those that aren't a monthly
-# roll (Alta Vista's Ravens' limited list, Alyina's factory 'Mech and Sea Fox merchant with no table, Mkuranga's vehicles, Summit, Wotan's scrappers), Melcher's
-# Cattle Rustling replacements (one roll per 'Mech lost, after the contract), the Scrapyard, and vehicles and battle armor (not yet units of a force). A random contract has no market of its own in the books.
+# `when: track` markets are rolled as each track of the contract is completed: one 2D6 for the track, shared by its markets (Xhosa VII's 9+ bug 'Mech and 11+
+# employer's 'Mech), plus `mod` (an expression over the hot spot's brief: New Ivaarsen's buildings); their offers stay for sale until the contract ends, or
+# with `until: next` until the next track's roll (Chahar). A list after a track opens on its one threshold (`rolls: [9]`) with a count to choose. `price` is
+# the share of the BV paid (rounded down), `free` nothing; `if` opens a market only when its condition over the brief holds (Alyina, Evciler).
+#
+# Left out for now: those that aren't a roll (Alta Vista's Ravens' limited list, Alyina's Sea Fox merchant with no table, Mkuranga's vehicles, Summit, Wotan's
+# scrappers, Chahar's garrison's ClanTech refit), Melcher's
+# Cattle Rustling replacements (one roll per 'Mech lost, after the contract) and vehicles and battle armor (not yet units of a force). A random contract has no market of its own in the books. The Scrapyard's tables are in Go (internal/hotspots/scrapyard.go).
 tables:
   - id: sea_fox
     name: Clan Sea Fox Purchase Options
@@ -79,6 +84,56 @@ tables:
     source: "Hot Spots: Hinterlands, Toland"
     dice: list
     units: [BMFlea_FLE21, BMBrigand_LDTX4, BMHermitCrab_HMC13, BMPanther_PNT10K, BMMerlin_MLN1A, BMArcher_ARC2R]
+  - id: achernar_recovery
+    name: Achernar BattleMech Recovery Table
+    source: "Hot Spots: Draconis Reach, Achernar"
+    dice: 1d6
+    units: [BMCrimsonHawk, BMGravedigger_GDR1C, BMNightStalker_NSRK3, BMKoshiStandard, BMHollanderIII_BZKD1, BMGhost_GST50]
+  - id: achernar_harvester
+    name: Achernar Harvester
+    source: "Hot Spots: Draconis Reach, Achernar"
+    dice: list
+    units: [IMHarvester_HVR199MAAgroMechMOD]
+  - id: melcher_black_market
+    name: Melcher Black Market Options
+    source: "Hot Spots: Draconis Reach, Melcher"
+    dice: 2d6
+    # The Demeter is printed at 327 BV and the Grommet at 836; MekBay's are 332 and 839.
+    units: [IMCattleMaster_CTL3R2HunterIndustrialMech, IMCattleMaster_CTL3R3SecurityMech, IMDemeter_WLD1MAgroMechMOD, IMCrosscut_EDX4MLoggerMechMOD,
+      IMBurrower_DTM1MMiningMechMOD, IMGroundPounder_DVM2MMiningMechMOD, IMDigLord_RCL4MMiningMechMOD, IMDigLord_RCL4MBMiningMechMOD, IMGrommet_D90MilitiaMech,
+      IMMuckRaker_GMMM2MMiningMechMOD, IMMuckRaker_GMMM2MBMiningMechMOD]
+  - id: ryuken_ni
+    name: Ryuken-ni Support Table
+    source: "Hot Spots: Draconis Reach, New Ivaarsen"
+    dice: 1d6
+    units: [BMWight_WGT1LAWSC, BMPanther_PNT14R, BMRokurokubi_RK4K, BMPhoenixHawk_PXH7K, BMWolfTrapTora_WFT2B, BMCenturion_CN11O]
+  - id: xhosa_bugs
+    name: Bug 'Mech Options
+    source: "Hot Spots: Draconis Reach, Xhosa VII"
+    dice: list
+    units: [BMStinger_STG4G, BMStinger_STG5G, BMStinger_STG6G, BMStinger_STG6R, BMWasp_WSP1S, BMWasp_WSP3M, BMWasp_WSP4W, BMWasp_WSP5A]
+  - id: apostica
+    name: Apostica Random Allocation Table
+    source: "Hot Spots: Hinterlands, Apostica"
+    dice: 1d6
+    units: [BMLocust_LCT3V, BMWolfhound_WLF2, BMPhoenixHawk_PXH1, BMHatchetman_HCT6S, BMPackHunter, BMCrusader_CRD3R]
+  - id: chahar
+    name: Chahar Random Allocation Table
+    source: "Hot Spots: Hinterlands, Chahar"
+    dice: 1d6
+    units: [BMBaboon, BMGriffinIIC, BMHoplite_HOP5C, BMNightsky_NGS7S, BMRifleman_C3, BMPhoenixHawkIIC]
+  - id: alyina_factory
+    name: Alyina Factory Options
+    source: "Hot Spots: Hinterlands, p. 77"
+    dice: list
+    units: [BMButcherbird_Prime, BMButcherbird_A, BMButcherbird_B, BMButcherbird_C, BMButcherbird_D, BMHierofalcon_Prime, BMHierofalcon_A, BMHierofalcon_B,
+      BMHierofalcon_C, BMHierofalcon_D, BMJadePhoenix_Prime, BMJadePhoenix_A, BMJadePhoenix_B, BMJadePhoenix_C, BMJadePhoenix_D, BMJadePhoenix_E,
+      BMNightGyr_Prime, BMNightGyr_A, BMNightGyr_B, BMNightGyr_G, BMNightGyr_T]
+  - id: evciler_gift
+    name: The Employer's Gift
+    source: "Hot Spots: Hinterlands, p. 100"
+    dice: list
+    units: [BMPhoenixHawk_PXH9]
 markets:
   # The hiring halls, between contracts.
   - {at: Tybalt, table: sea_fox, rolls: [2, 7, 10]}
@@ -97,8 +152,13 @@ markets:
   - {contract: "145202B", table: federated_suns, count: 1} # Pascagoula, the Ranger Raiders
   - {contract: "312332A", table: laurels_legion, count: 1} # Tigress, the Legion Trainers
   - {contract: "312332B", table: sea_fox, count: 1} # Tigress, the Roughriders Recon
+  - {contract: "0000015A", table: sea_fox, rolls: [7, 11]} # Act of Piracy, the pirates
+  - {hot_spot: game_world_carcassonne, table: federated_suns, rolls: [5, 11]}
+  - {hot_spot: game_world_xhosa, table: federated_suns, rolls: [5, 11]}
+  - {hot_spot: game_world_tybalt, table: sea_fox, rolls: [2, 7, 10]} # the Tybalt hiring hall's
   # The Hinterlands' hot spots.
   - {hot_spot: esteros, table: esteros, rolls: [6, 10]}
+  - {contract: "H0000015A", table: sea_fox_rat, rolls: [7, 11]} # Act of Piracy, the pirates
   - {hot_spot: evciler, table: sea_fox_rat, rolls: [7, 11]}
   - {hot_spot: krievci, table: lyran, count: 1}
   - {hot_spot: mississauga, table: mississauga, rolls: [7, 11]}
@@ -106,6 +166,23 @@ markets:
   - {hot_spot: benfled, when: ended, table: tamar_pact, count: 1, per_scale: true} # one unit per Scale, after completing it
   - {hot_spot: toland, when: signed, table: new_oberon, count: 1} # one on accepting it
   - {hot_spot: toland, when: ended, table: new_oberon, count: 1} # and one on completing it
+  # After each track (when: track): one 2D6 for the track, its markets' offers for sale until the contract ends.
+  - {hot_spot: achernar, when: track, table: achernar_recovery, rolls: [7, 10]}
+  - {hot_spot: achernar, when: track, table: achernar_harvester, count: 1} # one Harvester at the end of any track
+  - {hot_spot: melcher, when: track, table: melcher_black_market, rolls: [9, 12]} # the black market, both sides
+  - {contract: "421145A", when: track, table: ryuken_ni, rolls: [9, 12], mod: "buildings_b - buildings_a"} # New Ivaarsen, the Stephensons
+  - {contract: "421145B", when: track, table: ryuken_ni, rolls: [9, 12], mod: "buildings_a - buildings_b - 2"} # New Ivaarsen, the ISF
+  - {contract: "200818A", when: track, table: xhosa_bugs, rolls: [9], count: 1} # Xhosa VII, a bug 'Mech to choose on 9+
+  - {contract: "200818A", when: track, table: federated_suns, rolls: [11]} # and on 11+ one of the employer's
+  - {contract: "200818B", when: track, table: xhosa_bugs, rolls: [9], count: 1}
+  - {contract: "200818B", when: track, table: draconis_combine, rolls: [11]}
+  - {hot_spot: apostica, when: track, table: apostica, rolls: [9, 12]}
+  - {contract: "105837A", when: track, table: chahar, rolls: [5, 9], until: next} # Chahar, the garrison: until the next roll
+  - {contract: "105837B", when: track, table: chahar, rolls: [5, 9], until: next, price: 0.666667} # the raiders buy at two-thirds, rounded down
+  # Rewards taken from a table on completing the contract.
+  - {contract: "454987A", when: ended, table: alyina_factory, count: 1, free: true, if: 'won("A") > 0 && played >= 2'} # Alyina: a free factory 'Mech
+  - {contract: "454987B", when: ended, table: alyina_factory, count: 1, free: true, if: 'won("B") > 0 && played >= 2'}
+  - {contract: "950014A", when: ended, table: evciler_gift, count: 1, free: true, if: 'wonOf("A", "Objective Raid") > 0 && wonOf("A", "Pursuit") + wonOf("A", "Defend") > 0'} # Evciler's gift for a victory
 ---
 
 The tables are the books' purchase tables, unit for unit; the markets are each place's Purchase Options. Neither holds the books' text.

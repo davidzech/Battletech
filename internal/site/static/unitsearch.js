@@ -8,6 +8,7 @@
 //                                                   // an era alone: every unit of the era); a Hot Spots command's faction is sent as faction=
 //     placeholder: 'Search units, e.g. Timber Wolf',
 //     idPrefix: 'purchase',                           // optional: ids for its parts (purchase-search, -clear, -available, -results)
+//     units: true,                                    // optional: mechs, combat vehicles and battle armor (a 'Mech Commander's start)
 //     ground: true,                                   // optional: every ground unit (vehicles, battle armor...) with PV, for an Aces force, not mechs only
 //     book: 'snowblind',                              // optional, with ground: only that Aces book's purchase list, all of it while nothing is typed
 //     decorate: function (row, unit) { ... },        // optional: mark a result (row.picked, row.badge) from the caller's state
@@ -125,7 +126,7 @@
       // Nothing typed: nothing to show (the placeholder says what to do), except a book's purchase list, short enough to show whole.
       if (!q && !opts.book) { last = null; results.textContent = ''; return; }
       var url = '/api/units/search?campaign=' + encodeURIComponent(opts.campaign || '') + '&q=' + encodeURIComponent(q) + (available && !available.checked ? '&all=1' : '') + (opts.faction ? '&faction=' + encodeURIComponent(opts.faction) : '') +
-        (opts.ground ? '&ground=1' : '') + (opts.book ? '&book=' + encodeURIComponent(opts.book) : '');
+        (opts.ground ? '&ground=1' : '') + (opts.units ? '&units=1' : '') + (opts.book ? '&book=' + encodeURIComponent(opts.book) : '');
       fetch(url, { credentials: 'same-origin' }).then(function (res) {
         if (!res.ok) throw new Error('search failed');
         return res.json();

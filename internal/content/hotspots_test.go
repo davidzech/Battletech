@@ -20,7 +20,7 @@ func TestHotSpotsCampaign(t *testing.T) {
 	if !c.HotSpots() || c.Label != "Hot Spots Mercenaries Campaign" || len(c.Scenarios) != 0 || len(c.Problems) != 0 {
 		t.Fatalf("hot spots %v, label %q, %d scenarios, problems %v", c.HotSpots(), c.Label, len(c.Scenarios), c.Problems)
 	}
-	if c.StartingBV != 3000 || c.StartingMinMechs != 1 || c.StartingMaxMechs != 2 || c.StartingWarchest != 3000 || c.StartingReputation != 1 ||
+	if c.StartingBV != 3500 || c.StartingMinMechs != 1 || c.StartingMaxMechs != 2 || c.StartingWarchest != 3000 || c.StartingReputation != 1 ||
 		c.StartingNamedPilots != 2 || c.StartingPilotSP != 150 || c.PilotLimit() != 4 || c.RecruitCost != 150 || c.RecruitPilotSP != 0 || c.MVPSP != 20 {
 		t.Errorf("not the book's start: %+v", c)
 	}
@@ -92,12 +92,19 @@ func TestHotSpotsCampaign(t *testing.T) {
 		t.Errorf("a Custom command: %q %q", custom.AvailabilityFaction, custom.AvailabilityEra)
 	}
 	vet, ok := c.ForStart(StartVeteran)
-	if !ok || !vet.IsVeteran || vet.StartingScale != 3 || vet.StartingBV != 12000 || vet.StartingMaxMechs != 9 || vet.StartingMinMechs != 1 || vet.StartingWarchest != 6000 ||
+	if !ok || !vet.IsVeteran || vet.StartingScale != 3 || vet.StartingBV != 13500 || vet.StartingMaxMechs != 9 || vet.StartingMinMechs != 1 || vet.StartingWarchest != 6000 ||
 		vet.StartingReputation != 5 || vet.StartingNamedPilots != 4 || vet.PilotSPPool != 4000 || vet.PilotSPMin != 500 || vet.PilotSPMax != 2000 || vet.OpenUnits != 2 || vet.MostOfADesign != 2 {
 		t.Errorf("the Veteran Command: %+v", vet)
 	}
-	if c.IsVeteran || c.StartingBV != 3000 || c.PilotSPPool != 0 {
+	if c.IsVeteran || c.StartingBV != 3500 || c.PilotSPPool != 0 {
 		t.Error("AsVeteran must not change the campaign it is given")
+	}
+	// 'Mech Commander is the default; with Battlefield Support Points a command starts with 500 BV a Scale less, and its tracks get 3,640 BV a Scale.
+	if !c.BSPOption || c.WithBSP().StartingBV != 3000 || vet.WithBSP().StartingBV != 12000 || c.StartingBV != 3500 {
+		t.Errorf("with BSP: %d, a Veteran's %d", c.WithBSP().StartingBV, vet.WithBSP().StartingBV)
+	}
+	if c.WithMechCommander(true).TrackBV(2) != 7000 || c.WithMechCommander(false).TrackBV(2) != 7280 {
+		t.Errorf("track BV: %d %d", c.WithMechCommander(true).TrackBV(2), c.WithMechCommander(false).TrackBV(2))
 	}
 	if std, ok := c.ForStart(StartStandard); !ok || std != c {
 		t.Error("the standard start is the campaign's own figures")

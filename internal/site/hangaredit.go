@@ -70,6 +70,9 @@ func (s *Server) battleInProgress(ctx context.Context, playthroughID string, c *
 		if sc, ok := c.ScenarioByID(id); ok && !completed[sc.Slug] {
 			return sc, nil
 		}
+		if sc, ok := s.scenarioFor(ctx, playthroughID, c, id); ok && sc.Track { // a Hot Spots track not completed yet
+			return sc, nil
+		}
 	}
 	return nil, nil
 }
@@ -202,13 +205,22 @@ func hangarLoadFailed(w http.ResponseWriter, err error, what string) {
 // hangarGuard is the battle guard of an edit to a campaign's hangar (see storage.BattleGuard): every battle locks it, but one of a scenario the campaign no
 // longer has (as battleInProgress), and the claim of the scenario allowed ("" allows none).
 func hangarGuard(c *content.Campaign, allowed string) storage.BattleGuard {
-	return storage.BattleGuard{AllowClaim: allowed, Counts: func(id string) bool { _, ok := c.ScenarioByID(id); return ok }}
+	return storage.BattleGuard{AllowClaim: allowed, Counts: func(id string) bool {
+		_, ok := c.ScenarioByID(id)
+		if !ok && c.HotSpots() { // a Hot Spots track's battle
+			_, _, ok = storage.ParseTrackID(id)
+		}
+		return ok
+	}}
 }
 
 // battleRefusal is the battle lock's message for an edit refused inside its transaction because a battle started after the request checked the lock.
 func battleRefusal(c *content.Campaign, e storage.BattleInProgressError) string {
 	if sc, ok := c.ScenarioByID(e.Scenario); ok {
 		return battleLockMessage(c, sc)
+	}
+	if seq, num, ok := storage.ParseTrackID(e.Scenario); ok && c.HotSpots() {
+		return fmt.Sprintf("%s %d of contract %d is in progress. Complete or abort it before changing the campaign.", c.MissionTerm, num, seq)
 	}
 	return "A battle is in progress. Complete or abort it before changing the campaign."
 }
@@ -268,6 +280,8 @@ func (s *Server) changeHangarBuying(w http.ResponseWriter, r *http.Request, pt s
 		http.Error(w, inDebtMessage, http.StatusConflict)
 	case errors.Is(err, storage.ErrSold):
 		http.Error(w, "The command has already bought that 'Mech this month.", http.StatusConflict)
+	case errors.Is(err, storage.ErrScrapBought):
+		http.Error(w, "The command has bought from the Scrapyard this month already.", http.StatusConflict)
 	case errors.Is(err, storage.ErrMarketLimit):
 		http.Error(w, "The command has bought as many as it may here.", http.StatusConflict)
 	case errors.Is(err, storage.ErrInsufficientFunds):

@@ -4,10 +4,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/davidzech/Battletech/internal/content"
+	"github.com/davidzech/Battletech/internal/format"
+	"github.com/davidzech/Battletech/internal/hotspots"
 	"github.com/davidzech/Battletech/internal/mekbay"
 	"github.com/davidzech/Battletech/internal/pilot"
 	"github.com/davidzech/Battletech/internal/storage"
@@ -161,6 +164,19 @@ func (s *Server) checkPlan(w http.ResponseWriter, r *http.Request) (*builtPlan, 
 		http.Error(w, msg, http.StatusBadRequest)
 		return nil, false
 	}
+	if sc.Track && !sc.Provides() { // a unit repaired this month misses the track (hangar.RepairRests)
+		resting, err := s.store.Resting(r.Context(), pt.ID, c.Key, run.Month)
+		if err != nil {
+			http.Error(w, "could not read which units are resting", http.StatusInternalServerError)
+			return nil, false
+		}
+		for _, v := range hangarViews(h) {
+			if slices.Contains(resting, v.ID) && slices.ContainsFunc(units, func(ids []string) bool { return slices.Contains(ids, v.ID) }) {
+				http.Error(w, fmt.Sprintf("%s was repaired this month and misses this track.", v.Name), http.StatusBadRequest)
+				return nil, false
+			}
+		}
+	}
 	// A mech is only reconfigured to be deployed, and the warchest has to cover it.
 	taken := map[string]bool{}
 	for _, ids := range units {
@@ -219,6 +235,19 @@ func (s *Server) checkPlan(w http.ResponseWriter, r *http.Request) (*builtPlan, 
 		crews[i] = crew
 		res.Players = append(res.Players, pp)
 		res.TotalBV += pp.BV
+	}
+	if sc.Track && len(pilotUsed) > trackPilots(sc) { // a Hot Spots track takes at most 4 named pilots (p. 30), temporary hires among them
+		msg := fmt.Sprintf("A track takes at most %d named pilots.", hotspots.MaxTrackPilots)
+		if len(sc.TrackHires) > 0 {
+			msg = fmt.Sprintf("A track takes at most %d named pilots, and its temporary hires leave room for %d of yours.", hotspots.MaxTrackPilots, trackPilots(sc))
+		}
+		http.Error(w, msg, http.StatusBadRequest)
+		return nil, false
+	}
+	if sc.HireCap > 0 && res.TotalBV >= sc.HireCap { // p. 30: hires only for a force under 2,000 BV a Scale
+		http.Error(w, fmt.Sprintf("Temporary hires join a force of under %s BV of your own units; this one has %s BV. Field less, or cancel the track and prepare it without them.",
+			format.Commas(sc.HireCap), format.Commas(res.TotalBV)), http.StatusBadRequest)
+		return nil, false
 	}
 	if msg := sc.RulesProblem(units, crews); msg != "" {
 		http.Error(w, msg, http.StatusBadRequest)

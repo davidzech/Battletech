@@ -59,6 +59,9 @@ type BattleOpFor struct {
 	Draft ForceDraft
 	// Reuse is the OpFor force of an earlier start of this battle to keep (with whatever damage it has recorded); "" builds a fresh one.
 	Reuse string
+	// Copy, when set, is a saved force (the decoded JSON of its data) the OpFor is a copy of, as it is (CopyForce): a Hot Spots track's OpFor, read from the
+	// player's link. It is used in place of Draft.
+	Copy map[string]any
 }
 
 // BattleResult says what was created.
@@ -198,6 +201,15 @@ func (c *Client) StartBattle(ctx context.Context, req BattleRequest) (BattleResu
 			return BattleResult{}, errors.New("the OpFor force from the last start of this battle is gone from MekBay; reset the OpFor to build a new one")
 		}
 		opforTS = forceTimestamp(d)
+	} else if req.OpFor.Copy != nil {
+		res.OpForInstance = NewID()
+		now := time.Now().UTC()
+		f, err := CopyForce(req.OpFor.Copy, res.OpForInstance, now)
+		if err != nil {
+			return BattleResult{}, err
+		}
+		opforTS = FormatTime(now) // as the players' forces' entries, whatever the force's version
+		toSave = append(toSave, built{res.OpForInstance, opforTS, f})
 	} else if len(req.OpFor.Draft.Groups) > 0 {
 		res.OpForInstance = NewID()
 		now := time.Now().UTC()

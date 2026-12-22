@@ -31,7 +31,19 @@ func catalogUnitView(u catalog.Unit) hangarUnitView {
 	v := hangarUnitView{MekBayURL: catalog.PageURL(u.Name), Unit: u.Name}
 	v.Name, v.Model = catalog.Names(u)
 	v.Class, v.Role, v.Tons, v.Icon, v.BV = u.Class, catalog.RoleLabel(u), u.Tons, catalog.IconURL(u), u.BV
+	v.Kind = unitKind(u)
 	return v
+}
+
+// unitKind is a unit's kind for a Hot Spots command's starting force: "vehicle", "battle armor", or "" for a mech (or anything else).
+func unitKind(u catalog.Unit) string {
+	switch {
+	case u.CombatVehicle():
+		return "vehicle"
+	case u.BattleArmor():
+		return "battle armor"
+	}
+	return ""
 }
 
 // searchUnitsHandler is GET /api/units/search?q=&campaign=&all=1. The list is public MekBay data, so it needs no seed. With a campaign that names a
@@ -88,7 +100,11 @@ func (s *Server) searchUnitsHandler(w http.ResponseWriter, r *http.Request) {
 		writeSearch(w, res)
 		return
 	}
-	found, total := catalog.Search(q, available)
+	search := catalog.Search
+	if r.URL.Query().Get("units") == "1" { // a 'Mech Commander's start: combat vehicles and battle armor too
+		search = catalog.SearchCommand
+	}
+	found, total := search(q, available)
 	for _, u := range found {
 		res.Units = append(res.Units, catalogUnitView(u))
 	}

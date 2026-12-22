@@ -18,7 +18,8 @@
 <h2 id="settings-title">Settings</h2>
 <div class="overview-players" id="overview-players"><span class="hangar-stat-label">Default players</span><span class="overview-players-pick" id="overview-players-pick"></span></div>
 <p class="muted">How many players a Deploy starts with; you can still change it for a single deploy.</p>
-<div class="form-actions"><button type="button" id="settings-close">Close</button></div>
+{{if .Campaign.HotSpots}}<section class="collection" id="collection" data-campaign="{{.Campaign.Key}}" data-collection="{{.CollectionJSON}}"></section>
+{{end}}<div class="form-actions"><button type="button" id="settings-close">Close</button></div>
 </dialog>
 </section>
 <fieldset class="battle-lock-scope"{{if .OtherBattle}} disabled{{end}}>
@@ -182,7 +183,8 @@
     <label for="repair-select">Kind of repair</label>
     <select id="repair-select"></select>
     <p class="muted repair-note">Only the repairs that would fix something are listed, and you pay for the one you choose. Each also covers the ones above it in the list. Clan and Mixed tech cost half again as much.</p>
-    <p id="repair-cost" class="repair-cost"></p>
+    {{if .Campaign.HotSpots}}<p id="repair-rest" class="muted repair-note" hidden>In a month with another track to fight, a unit repaired this way misses the next one. Armor-only repairs, and an Omni unit&rsquo;s structure-level repairs, take no time.</p>
+    {{end}}<p id="repair-cost" class="repair-cost"></p>
     <p id="repair-error" class="form-error" role="alert"></p>
     <div class="form-actions">
       <button type="submit" class="button" id="repair-apply">Repair</button>
@@ -229,6 +231,7 @@
     <label>Region <select id="location-input" name="location">{{range .Campaign.StartRegions}}<option{{if eq . $.Run.Location}} selected{{end}}>{{.}}</option>{{end}}</select></label>
     <label>Faction <select id="faction-input" name="faction">{{range .Campaign.Factions}}<option{{if eq .Name $.Run.Faction}} selected{{end}}>{{.Name}}</option>{{end}}<option{{if not .Run.Faction}} selected{{end}}>Custom</option></select></label>
     <label>Month <input type="month" id="month-input" name="month" placeholder="YYYY-MM" value="{{.MonthValue}}"></label>
+    {{if .Campaign.BSPOption}}<label class="check themed-check" title="In place of 'Mech Commander's 3,500 BV a Scale: 3,000 BV a Scale and the free 32 BSP a Scale as 640 BV"><input type="checkbox" class="themed-box" id="bsp-input" name="bsp" value="1"{{if not .Run.MechCommander}} checked{{end}}> Battlefield Support Points</label>{{end}}
     {{if .Campaign.HandicapOption}}<label class="check themed-check"><input type="checkbox" class="themed-box" id="handicap-input" name="handicap" value="1"{{if .Run.Handicap}} checked{{end}}> Handicap rule</label>{{end}}
     {{if .Campaign.TrackingJumps}}<label>System <input type="text" id="system-input" name="system" autocomplete="off" spellcheck="false" placeholder="As the star map names it" value="{{.Run.System}}"></label>
     <label class="check themed-check"><input type="checkbox" class="themed-box" id="jumps-input" name="jumps" value="1"{{if .Run.TrackingJumps}} checked{{end}}> Tracking Jumps</label>{{end}}
@@ -261,6 +264,7 @@
 <script src="/static/allocator.js" defer></script>
 <script src="/static/pilotnames.js" data-names="{{.Campaign.NamesJSON}}" defer></script>
 <script src="/static/overview.js" defer></script>
+{{if .Campaign.HotSpots}}<script src="/static/collection.js" defer></script>{{end}}
 <script src="/static/abilitycard.js" defer></script>
 <script src="/static/pilots.js" defer></script>
 {{if not .Campaign.HotSpots}}<script src="/static/keywordchips.js" defer></script>{{end}}

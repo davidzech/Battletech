@@ -1,0 +1,62 @@
+{{define "content"}}<script src="/static/mechrow.js" defer></script>
+<script src="/static/abilitycard.js" defer></script>
+<script src="/static/pilotcard.js" defer></script>
+<script src="/static/unitcard.js" defer></script>
+{{with .TrackPage}}<div class="page-head">{{template "crest" $}}<p class="kicker">{{.Contract.Name}} &middot; {{$.Campaign.MissionTerm}} {{.Track.Num}} &middot; {{.Track.Kind}}{{if .Track.Role}} &middot; {{.Track.Role}}{{end}}</p>
+<h1 class="bt-title">{{$.Scenario.Title}}</h1></div>
+{{template "battlelock" $}}
+<section class="mission-log {{$.ScenarioState}}{{if and $.InProgress (ne $.ScenarioState "completed")}} in-progress{{end}}" id="mission-log">
+<span class="mission-log-label">Track log</span>
+<span class="mission-log-state" id="mission-log-state"><span>{{if eq $.ScenarioState "completed"}}Completed{{else if $.InProgress}}In progress{{else}}Prepared{{end}}</span><i class="mission-led" aria-hidden="true"></i></span>
+{{with .Result}}<ul class="outcome-summary track-result" id="track-result">
+<li><b>{{$.TrackPage.ResultLabel}}</b>{{if .OpForWon}} <span class="muted">the OpFor succeeded</span>{{end}}</li>
+<li class="outcome-note outcome-sp">Combat pay: {{$.Commas .Pay}} SP{{if .PilotShare}}, {{$.Commas .PilotShare}} SP to each pilot{{end}}</li>
+{{range .Pilots}}<li data-name="{{.Name}}"><span class="outcome-who">{{with $.PortraitOf .ID}}<img class="outcome-face" src="{{.}}" alt="">{{end}}<b>{{.Name}}</b></span>{{if .MVP}} <span class="outcome-mvp-badge">MVP</span>{{end}} <span class="muted">+{{.SP}} SP</span>{{if .KIA}} <span class="outcome-note">Killed in action</span>{{else if .Wounded}} <span class="outcome-note">Wounded</span>{{end}}</li>
+{{end}}{{if .Salvage}}<li class="outcome-note">{{if .Exchange}}Exchange salvage: {{$.Commas .Salvage}} SP for repairs that month{{else}}Salvage: {{$.Commas .Salvage}} SP{{end}}</li>{{end}}
+{{range .Bought}}<li class="outcome-note">Bought as salvage: {{.Name}} {{.Model}}, {{$.Commas .Value}} SP</li>{{end}}
+{{range .Lost}}<li class="outcome-note">Salvaged by the other side: {{.Name}} {{.Model}}</li>{{end}}
+{{if .Support}}<li class="outcome-note">Support for units truly destroyed: {{$.Commas .Support}} SP</li>{{end}}
+{{if .Bonus}}<li class="outcome-note">Bonus pay: {{$.Commas .Bonus}} SP</li>{{end}}
+<li class="outcome-note outcome-sp">Warchest: +{{$.Commas .Warchest}} SP</li>
+</ul>{{end}}
+</section>
+<div class="aces-stats track-stats">
+<div class="aces-stat"><span class="aces-stat-label">Track Scale</span><b class="aces-stat-value">{{.Track.Scale}}</b></div>
+<div class="aces-stat" title="{{.BVNote}}"><span class="aces-stat-label">BV limit</span><b class="aces-stat-value">{{$.Commas .BVLimit}}</b></div>
+<div class="aces-stat"><span class="aces-stat-label">Units</span><b class="aces-stat-value">Up to {{.UnitLimit}}</b></div>
+<div class="aces-stat"><span class="aces-stat-label">Named pilots</span><b class="aces-stat-value">Up to {{.MaxPilots}}</b></div>
+</div>
+{{if ne $.ScenarioState "completed"}}<section class="track-complications" id="track-complications" aria-label="Command complications">
+<p class="briefing-tag">Before the track</p>
+{{if .Results}}<div id="track-rolled" class="complication-results"><p class="muted">Command Complications</p>{{range .Results}}<p class="complication-text{{if .None}} none{{end}}"><b>{{.Who}} ({{.Total}})</b> {{.Text}}</p>{{end}}</div>{{else}}{{if .Complications}}<p>Each player rolls <b class="track-roll">{{.Complications}}</b> on the contract&rsquo;s Command Complications table{{if .Contract.Offer}} ({{.Command}} command rights){{end}}, as the book says.{{if .Cadre}} Cadre Duty: the combat pay is a quarter, and the battle&rsquo;s damage doesn&rsquo;t stay.{{end}}</p>{{else}}<p>This contract rolls no Command Complications.</p>{{end}}
+{{with .ComplicationsNote}}<p class="muted">{{.}}</p>{{end}}{{end}}
+{{with .Note}}<p class="track-note" id="track-note">{{.}}</p>{{end}}
+{{if .Ours}}<p class="track-units-head">{{if .Provided}}Your side fields these instead of your own units; Start {{$.Term}} gives them to you:{{else}}Start {{$.Term}} adds these to your side:{{end}}</p>
+<ul class="track-brief-units" id="track-allies">{{range .Ours}}<li>{{.}}</li>{{end}}</ul>{{end}}
+{{if .Theirs}}<p class="track-units-head">Put these in the OpFor&rsquo;s force in MekBay too:</p>
+<ul class="track-brief-units" id="track-theirs">{{range .Theirs}}<li>{{.}}</li>{{end}}</ul>{{end}}
+{{if .Hires}}<p class="track-units-head">Temporary hires: Start {{$.Term}} adds them to your side, each with their own pilot and counted as one of the named pilots. Their BV is off the limit above{{if .HireCap}}, and your own units must come to under {{$.Commas .HireCap}} BV to field them{{end}}:</p>
+<ul class="track-brief-units" id="track-hires">{{range .Hires}}<li>{{.}}</li>{{end}}</ul>{{end}}
+</section>
+{{end}}<section class="panel track-opfor">
+<h2>OpFor</h2>
+<p class="muted">{{.Track.OpForName}} &middot; {{$.Commas .Track.OpForBV}} BV. Read from your MekBay link when the track was prepared; Start {{$.Term}} copies it into the battle.</p>
+<ul class="track-opfor-list" id="track-opfor" data-units="{{.OpForJSON}}"></ul>
+</section>
+{{if and $.Run.Started (ne $.ScenarioState "completed")}}<section class="mekbay" id="mekbay-op">
+<h2>{{if $.InProgress}}{{$.Campaign.MissionTerm}} in progress{{else}}Start {{$.Term}}{{end}}</h2>
+{{if $.InProgress}}<p class="muted">A battle is in progress. View the operation to open it in MekBay, see how it stands, and complete or abort the {{$.Term}}.</p>{{else}}<p class="muted">Choose which units from your hangar fight this track, up to {{$.Commas .BVLimit}} BV and {{.UnitLimit}} units, with at most {{.MaxPilots}} named pilots. The site builds each player&rsquo;s force in MekBay and copies the OpFor against them.</p>{{end}}
+<p class="downloads"><button type="button" class="button{{if $.InProgress}} live-pulse{{end}}" id="deploy-open"{{if $.OtherBattle}} disabled title="{{$.Lock.Mission}} is in progress. Complete or abort it first."{{end}}>{{if $.InProgress}}View {{$.Term}}{{else}}Start {{$.Term}}{{end}}</button>{{if not $.InProgress}}<a class="button" id="manage-link" href="{{$.Campaign.Base}}manage/">Manage force</a><button type="button" class="button button-outline danger" id="track-cancel" data-campaign="{{$.Campaign.Key}}" data-track="{{$.Scenario.Slug}}" data-back="{{$.Campaign.Base}}">Cancel {{$.Term}}</button>{{end}}</p>
+<p class="form-error" id="track-error" role="alert"></p>
+</section>
+{{template "deploydialog" $}}
+<dialog id="track-complete" class="wizard outcome track-complete" aria-labelledby="track-complete-title" data-campaign="{{$.Campaign.Key}}" data-track="{{$.Scenario.Slug}}" data-term="{{$.Term}}">
+<h2 id="track-complete-title" tabindex="-1">Complete {{$.Term}}</h2>
+<p class="deploy-step" id="track-complete-step"></p>
+<div id="track-complete-body"><p class="muted">Reading the battle from MekBay&hellip;</p></div>
+<p id="track-complete-error" class="form-error" role="alert"></p>
+<div class="form-actions"><button type="button" id="track-complete-back" data-wizard-back hidden>Back</button><button type="button" class="button" id="track-complete-next" data-wizard-next>Next</button><button type="button" class="button alert" id="track-complete-go" hidden>Complete {{$.Term}}</button><button type="button" id="track-complete-cancel">Cancel</button></div>
+</dialog>
+{{end}}{{if eq $.ScenarioState "completed"}}<p class="downloads"><a class="button" id="back-to-contract" href="{{$.Campaign.Base}}#hotspots-contract">Back to the contract</a></p>
+{{end}}<script src="/static/trackcomplete.js" defer></script>
+{{end}}{{end}}

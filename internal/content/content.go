@@ -83,6 +83,18 @@ type Scenario struct {
 	Aftermath     []AftermathText
 	// NextStepsHTML is the `## Next Steps` section of Outcome.md: what the players do next, and the choice when the mission branches, shown with the Next missions.
 	NextStepsHTML template.HTML
+	// Track marks a Hot Spots track standing in for a scenario (the site's tracks.go makes it from the planned track): its battle is deployed and fought as a
+	// scenario's, its OpFor the force the players' link points at rather than .mul files.
+	Track bool
+	// A track's hot spot brief (brief.go): the units it adds on the players' side (built as allies, unless they are ProvidedUnits) and on the OpFor's
+	// (named for the players to put in the OpFor's force), and the track's note.
+	TrackAllies []BriefUnit
+	TrackOpFor  []BriefUnit
+	TrackNote   string
+	// TrackHires are the temporary hires the track takes (built into the allies' force, each with their pilot), and HireCap the BV the players' own units
+	// must stay under to take them (2,000 a Scale, Hot Spots: Draconis Reach p. 30; 0 when hires were offered in an earlier track of the contract, or none).
+	TrackHires []BriefUnit
+	HireCap    int
 }
 
 // ReadoutRow is one line of the technical readout drawn over a scenario's image.
@@ -156,6 +168,11 @@ type Campaign struct {
 	// starts: its pilots' handicaps are shown, and a side's average handicap balances a track (each point the other side's average is higher is 20 BV more
 	// for this side, the house rule's conversion of the book's BSP).
 	HandicapOption bool
+	// BSPOption says a Hot Spots command may play with Battlefield Support Points converted to BV (Intro.md bsp_option) in place of the default 'Mech
+	// Commander (Draconis Reach p. 38; its starting_bv and veteran bv are 'Mech Commander's, 500 BV a Scale more than with BSP). MechCommander is a command's
+	// choice, set on its run's campaign (site runCampaign): its tracks' BV limit (TrackBV).
+	BSPOption     bool
+	MechCommander bool
 	// Veteran is a Hot Spots campaign's Veteran Command start (Intro.md veteran), the book's optional bigger start; nil if the campaign offers none.
 	Veteran *VeteranStart
 	// IsVeteran says the campaign is seen as a Veteran Command starts (AsVeteran): its starting figures are the Veteran's.
@@ -180,6 +197,8 @@ type Campaign struct {
 	SeaFoxPorts []StartSystem
 	// HotSpotList are the books' hot spots (HotSpots.md), whose contracts a command picks from; see hotspotcontracts.go.
 	HotSpotList []HotSpot
+	// ComplicationTables are the Command Complications tables (Complications.md; complications.go).
+	ComplicationTables []ComplicationTable
 	// MarketTables and Markets are the books' purchase tables and where each is rolled each month (Markets.md; markets.go).
 	MarketTables map[string]MarketTable
 	Markets      []Market
@@ -391,6 +410,7 @@ type introMeta struct {
 	StartingReputation  int               `yaml:"starting_reputation"`
 	StartDate           string            `yaml:"start_date"`
 	HandicapOption      bool              `yaml:"handicap_option"`
+	BSPOption           bool              `yaml:"bsp_option"`
 	Veteran             *VeteranStart     `yaml:"veteran"`
 	StartRegions        []string          `yaml:"start_regions"`
 	Factions            []FactionChoice   `yaml:"factions"`
@@ -664,6 +684,7 @@ func (l Library) load(name string) (*Campaign, bool) {
 	c.loadNames(dir)
 	c.loadHotSpots(dir)
 	c.loadMarkets(dir)
+	c.loadComplications(dir)
 	c.checkGrants()
 	c.checkPromotions()
 	c.checkScenarios()

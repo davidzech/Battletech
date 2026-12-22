@@ -69,6 +69,20 @@ func forceUnitLists(out template.HTML) template.HTML {
 	}))
 }
 
+// NewForceUnitRow is a unit as a row of a force list, with no crew yet.
+func NewForceUnitRow(u catalog.Unit) ForceUnitRow {
+	r := ForceUnitRow{Class: u.Class, Role: catalog.RoleLabel(u), Tons: u.Tons, BV: u.BV, Icon: catalog.IconURL(u), Unit: u.Name, MekBayURL: catalog.PageURL(u.Name),
+		Card: catalog.CardFor(u)}
+	r.Name, r.Model = catalog.Names(u)
+	return r
+}
+
+// SetSkills gives the row's crew their skills, and its unit card the BV they make.
+func (r *ForceUnitRow) SetSkills(g, p int) {
+	r.Gunnery, r.Piloting = &g, &p
+	r.Card.Gunnery, r.Card.Piloting, r.Card.SkillBV = g, p, catalog.AdjustedBV(r.BV, g, p)
+}
+
 // forceUnitRow reads one list item as a unit's line; false when it isn't one (no link to a known unit first, or a rest that isn't skills, role, pilot).
 func forceUnitRow(item string) (ForceUnitRow, bool) {
 	m := unitItem.FindStringSubmatch(item)
@@ -83,14 +97,11 @@ func forceUnitRow(item string) (ForceUnitRow, bool) {
 	if rest == nil {
 		return ForceUnitRow{}, false
 	}
-	r := ForceUnitRow{Class: u.Class, Role: catalog.RoleLabel(u), Tons: u.Tons, BV: u.BV, Icon: catalog.IconURL(u), Unit: u.Name, MekBayURL: catalog.PageURL(u.Name),
-		Card: catalog.CardFor(u)}
-	r.Name, r.Model = catalog.Names(u)
+	r := NewForceUnitRow(u)
 	if rest[1] != "" {
 		g, _ := strconv.Atoi(rest[1])
 		p, _ := strconv.Atoi(rest[2])
-		r.Gunnery, r.Piloting = &g, &p
-		r.Card.Gunnery, r.Card.Piloting, r.Card.SkillBV = g, p, catalog.AdjustedBV(u.BV, g, p)
+		r.SetSkills(g, p)
 	}
 	tail := strings.TrimSpace(rest[4])
 	if commanderT.MatchString(tail) {

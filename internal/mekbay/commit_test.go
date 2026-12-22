@@ -258,3 +258,67 @@ func TestMarkDestroyed(t *testing.T) {
 		t.Errorf("version 2: %d %+v", n, v2Units(v2)[0])
 	}
 }
+
+// A unit of another force joins the hangar with its damage and an unnamed crew, under an ID of its own, as a salvaged unit does.
+func TestAddSalvage(t *testing.T) {
+	hangar := hangarWith(unitMap("a1", "BMOrion_Prime", nil))
+	opfor := hangarWith(unitMap("a1", "BMGrizzly", map[string]any{"locations": map[string]any{"CT": map[string]any{"internal": float64(4)}}, "crew": []any{map[string]any{"name": "Raider", "hits": float64(2)}}}))
+	units := ForceUnits(opfor, "opfor")
+	id, err := AddSalvage(hangar, units["a1"], time.Now())
+	if err != nil || id == "" || id == "a1" {
+		t.Fatalf("salvage: %q %v", id, err)
+	}
+	got := stateOf(hangar, id)
+	if got == nil || got["locations"] == nil || !crewIsUnnamed(got) {
+		t.Errorf("the Grizzly's damage, with an unnamed crew: %+v", got)
+	}
+	if ids := forceUnitIDs(hangar); !ids["a1"] || len(ids) != 2 {
+		t.Errorf("the Orion and the Grizzly: %v", ids)
+	}
+	if _, err := AddSalvage(hangar, unitMap("x", "BMNoSuchMech", nil), time.Now()); err == nil {
+		t.Error("a design not in the catalog")
+	}
+}
+
+// A scrapyard wreck arrives crippled, or destroyed, in a hangar of either version.
+func TestWreckUnit(t *testing.T) {
+	for _, destroyed := range []bool{false, true} {
+		for _, v2 := range []bool{false, true} {
+			hangar := hangarWith(unitMap("a1", "BMLoki_Prime", nil))
+			if v2 {
+				if err := upgradeInPlace(hangar); err != nil {
+					t.Fatal(err)
+				}
+			}
+			row, err := WreckUnit("BMAtlas_AS7K", destroyed)
+			if err != nil {
+				t.Fatal(err)
+			}
+			id, err := AddSalvage(hangar, row, time.Now())
+			if err != nil {
+				t.Fatal(err)
+			}
+			data, _ := json.Marshal(hangar)
+			h, err := ParseForce(data)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, u := range h.Units {
+				if u.ID != id {
+					continue
+				}
+				cond, _ := ConditionOf(u, 100, "Fusion")
+				want := CondCrippled
+				if destroyed {
+					want = CondDestroyed
+				}
+				if cond != want {
+					t.Errorf("destroyed %v, version 2 %v: %s", destroyed, v2, cond)
+				}
+			}
+		}
+	}
+	if _, err := WreckUnit("BMNoSuchMech", false); err == nil {
+		t.Error("a design not in the catalog")
+	}
+}

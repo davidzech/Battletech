@@ -240,7 +240,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The pages (anything that isn't a file) are only for a valid link; the files themselves are public MekBay files.
-	acesPage := false
+	acesPage, hotSpotsPage := false, false
 	if id, kind := parseMekBayHost(r.Host); kind == linkHost && !strings.Contains(path.Base(r.URL.Path), ".") {
 		if _, status, msg := p.Account(r); status != 0 {
 			h.Set("Cache-Control", "no-store")
@@ -249,6 +249,8 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if campaign, ok, err := p.links.MekBayLinkCampaign(r.Context(), id); err == nil && ok && strings.HasPrefix(campaign, storage.AcesCampaignPrefix) {
 			acesPage = true
+		} else if ok && isHotSpotsKey(campaign) {
+			hotSpotsPage = true
 		}
 	}
 	if strings.HasPrefix(r.URL.Path, onlineAssetsPrefix) {
@@ -266,8 +268,13 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		body = bytes.ReplaceAll(body, []byte(mekbayWSLiteral), []byte(relayURL(r)))
 		p.rewrites.Add(1)
 	}
-	if acesPage && strings.HasPrefix(f.contentType, "text/html") {
-		body = critBridge(acesDefaults(body))
+	if strings.HasPrefix(f.contentType, "text/html") {
+		switch {
+		case acesPage:
+			body = critBridge(withOptions(body, acesOptions, "battletech.acesCritTable"))
+		case hotSpotsPage:
+			body = withOptions(body, hotSpotsOptions, "battletech.hotSpotsOptions")
+		}
 	}
 	h.Set("Content-Type", f.contentType)
 	if strings.HasPrefix(f.contentType, "text/html") {
@@ -621,29 +628,43 @@ func statusOf(f *proxiedFile) int {
 }
 
 // An Aces link's MekBay plays BattleTech: Aces, whose vehicles take the Scouring Sands critical hit table: MekBay's Options, Alpha Strike, "Vehicles critical
-// hit table". MekBay keeps its options in the browser only (IndexedDB database "mekbay", store "store", key "options"; db.service.ts, options.service.ts), so
-// the account can't carry them; but each link is a host of its own, with storage of its own. acesDefaults rewrites an Aces link's page so the app starts only
-// once that option is set: its one module script (main-<hash>.js) is held back, and a script set in its place writes ASVehiclesCriticalHitTable:
-// "scouringSands" into the stored options (making the store on a first visit, which MekBay's own upgrade keeps, the other options taking their defaults),
-// then starts the app. It does so once per link and browser (a localStorage mark), so a player's own choice in Options stands. A page without the expected
+// hit table". A Hot Spots link's plays Total Warfare with MekBay's phases, initiative die, attack resolution and the automations set to Ask (hotSpotsOptions).
+// MekBay keeps its options in the browser only (IndexedDB database "mekbay", store "store", key "options"; db.service.ts, options.service.ts), so
+// the account can't carry them; but each link is a host of its own, with storage of its own. withOptions rewrites such a link's page so the app starts only
+// once those options are set: its one module script (main-<hash>.js) is held back, and a script set in its place merges the options (a JSON object; an
+// object value merges into the stored one) into the stored options (making the store on a first visit, which MekBay's own upgrade keeps, the other options
+// taking their defaults), then starts the app. It does so once per link and browser (a localStorage mark), so a player's own choice in Options stands. A page without the expected
 // script is served as it is.
 var mekbayMainScript = regexp.MustCompile(`<script src="(main-[A-Za-z0-9_-]+\.js)" type="module"></script>`)
 
-func acesDefaults(page []byte) []byte {
+const (
+	acesOptions     = `{"ASVehiclesCriticalHitTable":"scouringSands"}`
+	hotSpotsOptions = `{"trackPhaseAndTurn":true,"realPhases":true,"initiativeOrder":"rules","initiativeDie":true,"attackResolution":true,` +
+		`"cbtAutomationOptions":{"pilotSkillCheck":"ask","heatAndDissipationResolution":"ask","heatEffectsCheck":"ask","pilotHitsAndConsciousnessCheck":"ask",` +
+		`"internalExplosionsCheck":"ask","criticalHitChanceCheck":"ask","breachAndFloodCheck":"ask","fallingCheck":"ask"}}`
+)
+
+// isHotSpotsKey reports whether a link's campaign is a Hot Spots command's run key (the campaign's slug, or slug~n).
+func isHotSpotsKey(campaign string) bool {
+	slug, _, _ := strings.Cut(campaign, "~")
+	return slug == "hotspots"
+}
+
+func withOptions(page []byte, options, mark string) []byte {
 	m := mekbayMainScript.FindSubmatchIndex(page)
 	if m == nil {
 		return page
 	}
 	main := string(page[m[2]:m[3]])
-	script := strings.Replace(acesDefaultsScript, "MAIN_SCRIPT", main, 1)
+	script := strings.NewReplacer("MAIN_SCRIPT", main, "OPTIONS_JSON", options, "MARK_NAME", mark).Replace(optionsScript)
 	out := append([]byte{}, page[:m[0]]...)
 	out = append(out, script...)
 	return append(out, page[m[1]:]...)
 }
 
-const acesDefaultsScript = `<script>
+const optionsScript = `<script>
 (function () {
-  var MAIN = 'MAIN_SCRIPT', MARK = 'battletech.acesCritTable';
+  var MAIN = 'MAIN_SCRIPT', MARK = 'MARK_NAME', SET = OPTIONS_JSON;
   var started = false;
   function start() {
     if (started) return;
@@ -666,7 +687,10 @@ const acesDefaultsScript = `<script>
     var get = store.get('options');
     get.onsuccess = function () {
       var options = get.result && typeof get.result === 'object' ? get.result : {};
-      options.ASVehiclesCriticalHitTable = 'scouringSands';
+      for (var k in SET) {
+        if (SET[k] && typeof SET[k] === 'object') options[k] = Object.assign({}, options[k], SET[k]);
+        else options[k] = SET[k];
+      }
       store.put(options, 'options');
     };
     tx.oncomplete = function () { db.close(); done(); };

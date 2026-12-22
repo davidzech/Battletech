@@ -77,6 +77,22 @@ func SearchGroundIn(query string, available map[string]bool) (units []Unit, tota
 	return search(query, available, Unit.Ground)
 }
 
+// SearchCommand is Search over a Hot Spots command's units under 'Mech Commander with the Tanker and Battle Armor company options (Draconis Reach p. 38):
+// mechs, combat vehicles and battle armor.
+func SearchCommand(query string, available map[string]bool) (units []Unit, total int) {
+	return search(query, available, func(u Unit) bool { return u.Type == "Mek" || u.CombatVehicle() || u.BattleArmor() })
+}
+
+// CombatVehicle reports whether a unit is a combat vehicle: a tank, hovercraft or VTOL, not a support vehicle.
+func (u Unit) CombatVehicle() bool {
+	return (u.Type == "Tank" || u.Type == "VTOL") && !strings.Contains(u.Subtype, "Support")
+}
+
+// BattleArmor reports whether a unit is battle armor.
+func (u Unit) BattleArmor() bool {
+	return u.Type == "Infantry" && strings.HasPrefix(u.Subtype, "Battle Armor")
+}
+
 // Ground reports whether a unit fights on the ground table: a mech, vehicle (tracked, wheeled, hover or VTOL), battle armor or infantry, or ProtoMek; not an
 // aerospace unit, a naval one or a handheld weapon.
 func (u Unit) Ground() bool {

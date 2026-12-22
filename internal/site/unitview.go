@@ -2,6 +2,7 @@ package site
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/davidzech/Battletech/internal/catalog"
 	"github.com/davidzech/Battletech/internal/hangar"
@@ -17,6 +18,7 @@ type hangarUnitView struct {
 	Model      string  `json:"model"` // e.g. "Prime"
 	Icon       string  `json:"icon"`  // URL of the unit's icon
 	Class      string  `json:"class"`
+	Kind       string  `json:"kind,omitempty"` // a search result's: "vehicle" or "battle armor" for those, "" for a mech
 	Role       string  `json:"role"`
 	Tons       float64 `json:"tons"`
 	BV         int     `json:"bv"` // base battle value; pilot skills never change it in this campaign
@@ -28,6 +30,8 @@ type hangarUnitView struct {
 	Destroyed  bool    `json:"destroyed"`
 	Unknown    bool    `json:"unknown"` // not in the unit catalog, so its BV can't be worked out
 	InDeployed bool    `json:"inDeployed"`
+	// Resting is a unit repaired this month, which misses the next track in it (hangar.RepairRests): the Deploy wizard greys it, Start battle refuses it.
+	Resting bool `json:"resting,omitempty"`
 	// MekBayURL is the unit's own page on mekbay.com (its sheet, not the player's force), "" when the unit has no MekBay ID.
 	MekBayURL string `json:"mekbayUrl"`
 	// Unit is the MekBay unit ID (e.g. BMMadCat_H); set on unit search results, which the purchase buys by.
@@ -41,7 +45,9 @@ type hangarUnitView struct {
 	// is truly destroyed), RepairCosts the SP of every level, RearmCost the SP to refill spent ammunition.
 	RepairLevels []string       `json:"repairLevels"`
 	RepairCosts  map[string]int `json:"repairCosts,omitempty"`
-	RearmCost    int            `json:"rearmCost"`
+	// RestLevels are the repair levels that keep the unit out of the next track in the month (hangar.RepairRests), a Hot Spots command's rule.
+	RestLevels []string `json:"restLevels,omitempty"`
+	RearmCost  int      `json:"rearmCost"`
 	// AmmoBreakdown says what a rearm would refill: tons of each ammo type and the shots used out of the shots those tons hold.
 	AmmoBreakdown []hangar.AmmoLine `json:"ammoBreakdown"`
 	// SellValue is the SP the unit sells for (see sell.go), and SellFull whether that is the full price, which only a fully repaired and rearmed unit gets.
@@ -84,6 +90,11 @@ func hangarViews(h mekbay.HangarForce) []hangarUnitView {
 		v.Condition, v.ConditionNote, v.AmmoExpended = string(c), note, hu.AmmoUsed > 0
 		if known && u.Type == "Mek" {
 			v.RepairLevels, v.RepairCosts, v.RearmCost = hangar.RepairOptions(hu, c, u.Tons), hangar.RepairCosts(u.Tons, u.TechBase), hangar.RearmCost(hu.AmmoBins)
+			for _, level := range v.RepairLevels {
+				if hangar.RepairRests(level, u.Omni == 1) {
+					v.RestLevels = append(v.RestLevels, level)
+				}
+			}
 			v.AmmoBreakdown = hangar.AmmoBreakdown(hu, u)
 			v.SellFull = hangar.Pristine(hu)
 			v.SellValue = hangar.SellValue(u.BV, v.SellFull)
@@ -136,4 +147,11 @@ func deployProblem(h mekbay.HangarForce, ids []string, bvLimit int) string {
 		return fmt.Sprintf("The force is %d BV, over this scenario's limit of %d.", total, bvLimit)
 	}
 	return ""
+}
+
+// markResting marks the units that sit the next track out, by hangar unit ID.
+func markResting(views []hangarUnitView, resting []string) {
+	for i := range views {
+		views[i].Resting = slices.Contains(resting, views[i].ID)
+	}
 }

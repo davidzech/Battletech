@@ -40,6 +40,7 @@ type Unit struct {
 	Subtype  string    `json:"subtype"`     // BattleMek, Combat Vehicle, Support Vehicle, Battle Armor...
 	TechBase string    `json:"techBase"`    // Clan, Inner Sphere, Mixed
 	Omni     int       `json:"omni"`        // 1 for an omnimech: its variants can be swapped (see swap.go)
+	Command  int       `json:"command"`     // 1 for a unit with a command quirk (Command 'Mek ...): a force's commander goes in one (the random OpFor)
 	Engine   string    `json:"engine"`      // Fusion, XL (Clan), Light, ICE...
 	Ammo     []AmmoBin `json:"ammo"`        // the unit's ammunition, for the rearm breakdown
 	Icon     string    `json:"icon"`        // file name in icons/ (mechs, vehicles and battle armor; "" for anything else)

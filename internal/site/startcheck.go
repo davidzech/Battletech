@@ -36,23 +36,27 @@ type startCheckUnit struct {
 
 // startCheck is the result of checking a hangar against a campaign's starting conditions.
 type startCheck struct {
-	Units     []startCheckUnit `json:"units"`
-	Mechs     int              `json:"mechs"`
-	BV        int              `json:"bv"`
-	MaxBV     int              `json:"maxBV"`     // 0 if the campaign sets no limit
-	MinMechs  int              `json:"minMechs"`  // 0 if the campaign requires none
-	MaxMechs  int              `json:"maxMechs"`  // the most units the hangar may hold; 0 if the campaign sets no limit
-	OpenUnits int              `json:"openUnits"` // a Veteran Command's units from outside its faction's
-	MaxOpen   int              `json:"maxOpen"`   // and how many it may have
-	Problems  []string         `json:"problems"`
-	OK        bool             `json:"ok"`
+	Units []startCheckUnit `json:"units"`
+	Mechs int              `json:"mechs"`
+	// Places is how many of a Hot Spots command's places its units fill under 'Mech Commander (p. 38): a 'Mech or combat vehicle one, battle armor half (1
+	// or 2 in place of a 'Mech); the limits count places then.
+	Places    int      `json:"places,omitempty"`
+	BV        int      `json:"bv"`
+	MaxBV     int      `json:"maxBV"`     // 0 if the campaign sets no limit
+	MinMechs  int      `json:"minMechs"`  // 0 if the campaign requires none
+	MaxMechs  int      `json:"maxMechs"`  // the most units the hangar may hold; 0 if the campaign sets no limit
+	OpenUnits int      `json:"openUnits"` // a Veteran Command's units from outside its faction's
+	MaxOpen   int      `json:"maxOpen"`   // and how many it may have
+	Problems  []string `json:"problems"`
+	OK        bool     `json:"ok"`
 }
 
 // checkStartingHangar counts a hangar's mechs and BV and lists what keeps it from meeting the campaign's starting
 // conditions.
 func checkStartingHangar(h mekbay.HangarForce, c *content.Campaign) startCheck {
 	res := startCheck{Units: []startCheckUnit{}, Problems: []string{}, MaxBV: c.StartingBV, MinMechs: c.StartingMinMechs, MaxMechs: c.StartingMaxMechs}
-	var unknown []string
+	var unknown, refused []string
+	halves := 0 // places filled, in halves
 	for _, hu := range h.Units {
 		u, ok := catalog.ByName(hu.Unit)
 		if !ok {
@@ -67,14 +71,43 @@ func checkStartingHangar(h mekbay.HangarForce, c *content.Campaign) startCheck {
 		if cu.Mech {
 			res.Mechs++
 		}
+		// A Hot Spots command starts with 'Mechs; under 'Mech Commander combat vehicles and battle armor too (the Tanker and Battle Armor options).
+		switch kind := unitKind(u); {
+		case !c.HotSpots():
+		case cu.Mech:
+			halves += 2
+		case c.MechCommander && kind == "vehicle":
+			halves += 2
+		case c.MechCommander && kind == "battle armor":
+			halves++
+		default:
+			refused = append(refused, strings.TrimSpace(name+" "+model))
+		}
+	}
+	if len(refused) > 0 {
+		what := "'Mechs"
+		if c.MechCommander {
+			what = "'Mechs, combat vehicles and battle armor"
+		}
+		res.Problems = append(res.Problems, fmt.Sprintf("A command starts with %s only, not %s.", what, strings.Join(refused, ", ")))
+	}
+	if c.HotSpots() && c.MechCommander {
+		res.Places = (halves + 1) / 2
+		if res.MinMechs > 0 && res.Places < res.MinMechs {
+			res.Problems = append(res.Problems, fmt.Sprintf("You need at least %d units (you have %d).", res.MinMechs, res.Places))
+		}
+		if res.MaxMechs > 0 && res.Places > res.MaxMechs {
+			res.Problems = append(res.Problems, fmt.Sprintf("Your force may fill at most %d places (it fills %d): a 'Mech or combat vehicle takes one, two battle armor units share one.", res.MaxMechs, res.Places))
+		}
 	}
 	if len(unknown) > 0 {
 		res.Problems = append(res.Problems, fmt.Sprintf("%s isn't in the unit catalog, so its BV is unknown.", strings.Join(unknown, ", ")))
 	}
-	if res.MinMechs > 0 && res.Mechs < res.MinMechs {
+	places := c.HotSpots() && c.MechCommander // counted as places above
+	if res.MinMechs > 0 && res.Mechs < res.MinMechs && !places {
 		res.Problems = append(res.Problems, fmt.Sprintf("You need at least %d mechs in your hangar (you have %d).", res.MinMechs, res.Mechs))
 	}
-	if res.MaxMechs > 0 && len(res.Units) > res.MaxMechs {
+	if res.MaxMechs > 0 && len(res.Units) > res.MaxMechs && !places {
 		res.Problems = append(res.Problems, fmt.Sprintf("Your hangar may hold at most %d mechs (you have %d units).", res.MaxMechs, len(res.Units)))
 	}
 	// A Veteran Command's units: at most so many of one design, and at most so many from outside its faction's units (a Custom command has no faction).
@@ -166,7 +199,10 @@ func (s *Server) hangarCheck(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h, err := s.readLink(r.Context(), link)
-	if err != nil {
+	if err != nil && link.Units != "" {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	} else if err != nil {
 		log.Printf("read hangar for the start check: %v", err)
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return

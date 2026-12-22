@@ -61,7 +61,9 @@ func pct(p int) string { return fmt.Sprintf("%d%%", p) }
 
 // Terms is the Contract Steps Table (p. 28), term by term, in the table's order.
 var Terms = func() []Term {
-	basePay := append(percentSteps(1, 3, 50, 5, pct), percentSteps(4, MaxStep, 70, 10, pct)...)
+	// Step 0, no Base Pay, is no row of the table: the books' contracts without an employer (Act of Piracy, the Game Worlds) pay none.
+	basePay := append([]Step{{0, "0%", 0}}, percentSteps(1, 3, 50, 5, pct)...)
+	basePay = append(basePay, percentSteps(4, MaxStep, 70, 10, pct)...)
 	command := []Step{{3, "Integrated", 0}, {7, "House", 0}, {8, "Liaison", 0}, {11, "Independent", 0}}
 	salvage := append([]Step{{1, "None", 0}, {3, "Exchange", 0}}, percentSteps(4, 13, 10, 10, pct)...)
 	straight := func(p int) string { return "Straight/" + pct(p) }
@@ -189,6 +191,9 @@ func Negotiate(offered, agreed Steps, scale, reputation int) (Negotiation, error
 	}
 	if scale < 1 {
 		return Negotiation{}, fmt.Errorf("%w: the Contract Scale must be 1 or more", ErrNotNegotiable)
+	}
+	if agreed.Get(BasePay) == 0 && offered.Get(BasePay) != 0 {
+		return Negotiation{}, fmt.Errorf("%w: Base Pay can't be given up altogether", ErrNotNegotiable)
 	}
 	n := Negotiation{MaxReputation: min(max(reputation, 0), 2*scale)}
 	sacrificable := 0

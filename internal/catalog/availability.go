@@ -33,3 +33,22 @@ func Available(faction, era string) map[string]bool {
 	})
 	return availSets[faction+"|"+era]
 }
+
+//go:embed availability_weights.json
+var weightsJSON []byte
+
+var (
+	weightsOnce sync.Once
+	weightSets  map[string]map[string]int
+)
+
+// Weights is how likely each unit of a faction in an era is to be met, as MekBay's force generator weighs it (MegaMek's availability: 5 a point of
+// requisition weight and 1 of salvage). A unit not in it, or a pair MegaMek doesn't weigh (nil), counts 1.
+func Weights(faction, era string) map[string]int {
+	weightsOnce.Do(func() {
+		if err := json.Unmarshal(weightsJSON, &weightSets); err != nil {
+			panic("availability_weights.json: " + err.Error())
+		}
+	})
+	return weightSets[faction+"|"+era]
+}

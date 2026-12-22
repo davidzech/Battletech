@@ -96,6 +96,12 @@
   // ...and may play with the optional handicap rule (data-handicap-option), a box on that step.
   var handicapOption = wiz.dataset.handicapOption === '1';
   var handicap = false;
+  // 'Mech Commander is the default (the starting BV the page gives is its); data-bsp-option lets a command opt into Battlefield Support Points instead,
+  // converted to BV: 500 BV a Scale less to start.
+  var bspOption = wiz.dataset.bspOption === '1';
+  var bsp = false;
+  // A Hot Spots command may play with the miniatures it owns: a link to its shared MekBay tag (the server checks it when the command starts).
+  var collection = '';
   var maxPilots = Math.max(basePilots, veteran ? veteran.namedPilots : 0);
   // ...and in one of the campaign's regions (data-regions), asked for when there are several.
   var regions = JSON.parse(wiz.dataset.regions || 'null') || [];
@@ -188,10 +194,15 @@
   var minMechs = parseInt(wiz.dataset.minMechs, 10) || 0;
   var baseMinMechs = minMechs;
   var maxBV = baseBV, maxMechs = baseMaxMechs;
+  // The starting BV of a kind of command, less 500 a Scale with Battlefield Support Points.
+  function startBV(vet) {
+    var scale = vet ? veteran.scale : parseInt(wiz.dataset.scale, 10) || 1;
+    return (vet ? veteran.bv : baseBV) - (bsp ? 500 * scale : 0);
+  }
   // The starting limits, pilots and steps of the kind of command chosen (a campaign without kinds keeps its own).
   function applyCommand() {
     var vet = command === 'veteran';
-    maxBV = vet ? veteran.bv : baseBV;
+    maxBV = startBV(vet);
     maxMechs = vet ? veteran.maxUnits : baseMaxMechs;
     minMechs = vet ? 1 : baseMinMechs;
     pilotCount = vet ? veteran.namedPilots : basePilots;
@@ -352,14 +363,23 @@
     body.appendChild(el('p', 'muted', 'A new mercenary command starts small and grows contract by contract. A Veteran Command is the book\u2019s optional start for going straight to the bigger contracts, such as Mallory\u2019s World.'));
     var sc = parseInt(wiz.dataset.scale, 10) || 1, rep = parseInt(wiz.dataset.reputation, 10) || 0;
     optionRows('wiz-command', 'Kind of command', [
-      { name: 'standard', label: 'New command', sub: 'Scale ' + sc + ' \u00b7 up to ' + number(baseBV) + ' BV of ' + baseMinMechs + '\u2013' + baseMaxMechs + ' \u2019Mechs \u00b7 ' + number(baseWarchest) + ' SP \u00b7 Reputation ' + rep + ' \u00b7 ' + basePilots + ' named pilots with ' + baseBudget + ' SP each' },
-      { name: 'veteran', label: 'Veteran Command', sub: 'Scale ' + veteran.scale + ' \u00b7 up to ' + number(veteran.bv) + ' BV of at most ' + veteran.maxUnits + ' units, ' + veteran.openUnits + ' of them from outside your faction\u2019s and no more than ' + veteran.mostOfADesign + ' of a design \u00b7 ' + number(veteran.warchest) + ' SP \u00b7 Reputation ' + veteran.reputation + ' \u00b7 ' + veteran.namedPilots + ' named pilots sharing ' + number(veteran.pilotSP) + ' SP, ' + number(veteran.pilotSPMin) + ' to ' + number(veteran.pilotSPMax) + ' each' }
+      { name: 'standard', label: 'New command', sub: 'Scale ' + sc + ' \u00b7 up to ' + number(startBV(false)) + ' BV of ' + baseMinMechs + '\u2013' + baseMaxMechs + ' \u2019Mechs \u00b7 ' + number(baseWarchest) + ' SP \u00b7 Reputation ' + rep + ' \u00b7 ' + basePilots + ' named pilots with ' + baseBudget + ' SP each' },
+      { name: 'veteran', label: 'Veteran Command', sub: 'Scale ' + veteran.scale + ' \u00b7 up to ' + number(startBV(true)) + ' BV of at most ' + veteran.maxUnits + ' units, ' + veteran.openUnits + ' of them from outside your faction\u2019s and no more than ' + veteran.mostOfADesign + ' of a design \u00b7 ' + number(veteran.warchest) + ' SP \u00b7 Reputation ' + veteran.reputation + ' \u00b7 ' + veteran.namedPilots + ' named pilots sharing ' + number(veteran.pilotSP) + ' SP, ' + number(veteran.pilotSPMin) + ' to ' + number(veteran.pilotSPMax) + ' each' }
     ], command, function (name) {
       if (command === name) return;
       command = name; applyCommand();
       check = { link: '', state: 'idle', message: '', result: null }; // a linked hangar is checked again, for the new command
       render(); // the step count follows the pilots this kind of command has
     });
+    if (bspOption) {
+      var bbox = el('label', 'check themed-check wiz-bsp');
+      var btick = document.createElement('input');
+      btick.type = 'checkbox'; btick.className = 'themed-box'; btick.id = 'wiz-bsp'; btick.checked = bsp;
+      btick.addEventListener('change', function () { bsp = btick.checked; applyCommand(); check = { link: '', state: 'idle', message: '', result: null }; render(); });
+      bbox.appendChild(btick);
+      bbox.appendChild(el('span', null, 'Play with Battlefield Support Points instead of \u2019Mech Commander: 500 BV a Scale less to start, and in each track 3,000 BV a Scale plus the free 32 BSP a Scale as 640 BV (3,640 a Scale, against \u2019Mech Commander\u2019s 3,500).'));
+      body.appendChild(bbox);
+    }
     if (handicapOption) {
       var box = el('label', 'check themed-check wiz-handicap');
       var tick = document.createElement('input');
@@ -368,6 +388,19 @@
       box.appendChild(tick);
       box.appendChild(el('span', null, 'Play with the handicap rule: your pilots\u2019 skills and Edge add up to a handicap, and in a track the side whose pilots\u2019 average is lower gets 20 BV for each point of the difference.'));
       body.appendChild(box);
+    }
+    if (asksCommand) {
+      var cbox = el('div', 'wiz-collection');
+      var clabel = el('label', null, 'Your miniatures (optional)');
+      clabel.setAttribute('for', 'wiz-collection');
+      cbox.appendChild(clabel);
+      var cin = document.createElement('input');
+      cin.type = 'url'; cin.className = 'wide'; cin.id = 'wiz-collection'; cin.value = collection; cin.autocomplete = 'off'; cin.spellcheck = false;
+      cin.placeholder = 'https://mekbay.com/?pt=\u2026';
+      cin.addEventListener('input', function () { collection = cin.value.trim(); saveState(); });
+      cbox.appendChild(cin);
+      cbox.appendChild(el('span', 'muted', 'In MekBay, tag the units and chassis you own, filter by that tag and copy the page\u2019s link. Every unit the book\u2019s tables roll that isn\u2019t in your collection is replaced by one that is: of the same kind and weight class, from your faction if you have one, of a similar BV. You can change it later in Manage; it applies from the next month.'));
+      body.appendChild(cbox);
     }
   }
 
@@ -521,6 +554,7 @@
   function commandQuery() {
     var q = 'campaign=' + encodeURIComponent(wiz.dataset.campaign);
     if (asksCommand) q += '&command=' + command;
+    if (bsp) q += '&bsp=1';
     if (region) q += '&region=' + encodeURIComponent(region);
     if (faction) q += '&faction=' + encodeURIComponent(faction);
     return q;
@@ -746,10 +780,19 @@
   // mech has a remove button. The summary follows the campaign's starting conditions, which the server checks again when the campaign starts.
   function pickCount(id) { return picks.filter(function (u) { return u.unit === id; }).length; }
   function picksBV() { return picks.reduce(function (n, u) { return n + (Number(u.bv) || 0); }, 0); }
+  // Under 'Mech Commander a Hot Spots command may start with combat vehicles and battle armor too (the Tanker and Battle Armor options): each fills a place
+  // as a 'Mech does, two battle armor units sharing one; the limits count places.
+  function mixed() { return bspOption && !bsp; }
+  function places() {
+    if (!mixed()) return picks.length;
+    var halves = picks.reduce(function (n, u) { return n + (u.kind === 'battle armor' ? 1 : 2); }, 0);
+    return Math.ceil(halves / 2);
+  }
   function buildProblem() {
-    if (!picks.length) return 'Pick the mechs of your starting force.';
-    if (minMechs && picks.length < minMechs) return 'You need at least ' + minMechs + ' mechs (you have ' + picks.length + ').';
-    if (maxMechs && picks.length > maxMechs) return 'You may start with at most ' + maxMechs + ' mechs (you have ' + picks.length + ').';
+    var n = places(), what = mixed() ? 'units' : 'mechs';
+    if (!picks.length) return 'Pick the ' + what + ' of your starting force.';
+    if (minMechs && n < minMechs) return 'You need at least ' + minMechs + ' ' + what + ' (you have ' + n + ').';
+    if (maxMechs && n > maxMechs) return mixed() ? 'Your force may fill at most ' + maxMechs + ' places (it fills ' + n + '): a \u2019Mech or combat vehicle takes one, two battle armor units share one.' : 'You may start with at most ' + maxMechs + ' mechs (you have ' + n + ').';
     if (maxBV && picksBV() > maxBV) return 'Your force totals ' + number(picksBV()) + ' BV, over the ' + number(maxBV) + ' BV starting limit.';
     if (command === 'veteran') {
       // What only the server knows (which units are outside the faction's): its check of these picks.
@@ -786,10 +829,11 @@
     if (!picksBox) return;
     picksBox.textContent = '';
     pickSummary.textContent = '';
-    var mechs = el('span', (minMechs && picks.length < minMechs) || (maxMechs && picks.length > maxMechs) ? 'bad' : null);
-    mechs.appendChild(el('b', null, String(picks.length)));
+    var n = places();
+    var mechs = el('span', (minMechs && n < minMechs) || (maxMechs && n > maxMechs) ? 'bad' : null);
+    mechs.appendChild(el('b', null, String(n)));
     var range = minMechs && maxMechs ? ' (' + minMechs + ' to ' + maxMechs + ')' : minMechs ? ' (at least ' + minMechs + ')' : maxMechs ? ' (at most ' + maxMechs + ')' : '';
-    mechs.appendChild(document.createTextNode((picks.length === 1 ? ' mech' : ' mechs') + range));
+    mechs.appendChild(document.createTextNode((mixed() ? (n === 1 ? ' place' : ' places') : n === 1 ? ' mech' : ' mechs') + range));
     pickSummary.appendChild(mechs);
     var bv = el('span', maxBV && picksBV() > maxBV ? 'bad' : null);
     bv.appendChild(el('b', null, number(picksBV())));
@@ -816,15 +860,20 @@
   function renderBuild() {
     var limits = [];
     if (command === 'veteran') limits.push('at most ' + maxMechs + ' units, ' + veteran.openUnits + ' of them from outside your faction\u2019s and no more than ' + veteran.mostOfADesign + ' of a design');
+    else if (minMechs && maxMechs && mixed()) limits.push(minMechs + ' to ' + maxMechs + ' \u2019Mechs, combat vehicles in a \u2019Mech\u2019s place or two battle armor units in one');
     else if (minMechs && maxMechs) limits.push(minMechs + ' to ' + maxMechs + ' mechs');
     else if (minMechs) limits.push('at least ' + minMechs + ' mechs');
     else if (maxMechs) limits.push('at most ' + maxMechs + ' mechs');
     if (maxBV) limits.push('up to ' + number(maxBV) + ' BV in all');
-    body.appendChild(el('p', 'muted', 'Pick the mechs of your starting force' + (limits.length ? ': ' + limits.join(', ') : '') + '. Click a mech to add it, and again to add another of it; right-click it to take one off. Each starts fully repaired, with an unnamed 4/5 pilot.'));
+    body.appendChild(el('p', 'muted', 'Pick the ' + (mixed() ? 'units' : 'mechs') + ' of your starting force' + (limits.length ? ': ' + limits.join(', ') : '') + '. Click a ' + (mixed() ? 'unit' : 'mech') + ' to add it, and again to add another of it; right-click it to take one off. Each starts fully repaired, with an unnamed 4/5 ' + (mixed() ? 'crew' : 'pilot') + '.'));
     unitSearch = UnitSearch.create({
-      campaign: wiz.dataset.campaign, faction: searchFilter().faction, era: searchFilter().era, idPrefix: 'wiz-units',
+      campaign: wiz.dataset.campaign, faction: searchFilter().faction, era: searchFilter().era, idPrefix: 'wiz-units', units: mixed(),
       onChange: function () { search = unitSearch.state(); saveState(); },
-      decorate: function (row, u) { var n = pickCount(u.unit); if (n) { row.picked = true; row.badge = n === 1 ? 'In force' : n + ' in force'; } },
+      decorate: function (row, u) {
+        var n = pickCount(u.unit); if (n) { row.picked = true; row.badge = n === 1 ? 'In force' : n + ' in force'; }
+        // Greyed when adding it would take the force over the starting BV.
+        if (maxBV && picksBV() + (Number(u.bv) || 0) > maxBV) row.tooDear = 'Adding it would take your force to ' + number(picksBV() + (Number(u.bv) || 0)) + ' BV, over the ' + number(maxBV) + ' BV starting limit.';
+      },
       onPick: function (u) { picks.push(u); renderPicks(); unitSearch.repaint(); updateNext(); },
       // A right-click takes one of that mech back off (the last one picked), down to none.
       onUnpick: function (u) {
@@ -902,6 +951,8 @@
     var parts = ['campaign=' + encodeURIComponent(wiz.dataset.campaign), 'force_name=' + encodeURIComponent(forceName.trim()), 'players=' + players];
     if (asksCommand) parts.push('command=' + command);
     if (handicap) parts.push('handicap=1');
+    if (bsp) parts.push('bsp=1');
+    if (collection) parts.push('collection=' + encodeURIComponent(collection));
     if (region) parts.push('region=' + encodeURIComponent(region));
     if (system) parts.push('system=' + encodeURIComponent(system));
     if (jumps) parts.push('jumps=1');
@@ -960,6 +1011,8 @@
     var o = { v: 1, s: step, f: forceName, n: players };
     if (asksCommand && command) o.c = command;
     if (handicap) o.hc = 1;
+    if (bsp) o.bs = 1;
+    if (collection) o.co = collection;
     if (asksRegion && region) o.r = region;
     if (jumps) o.tj = 1;
     if (system) o.sy = system;
@@ -1000,6 +1053,8 @@
     players = Math.max(minPlayers, Math.min(maxPlayers, parseInt(d.n, 10) || minPlayers));
     if (asksCommand) command = d.c === 'standard' || d.c === 'veteran' ? d.c : '';
     handicap = handicapOption && !!d.hc;
+    bsp = bspOption && !!d.bs;
+    collection = asksCommand && typeof d.co === 'string' ? d.co : '';
     if (asksRegion) region = regions.indexOf(d.r) >= 0 ? d.r : '';
     jumps = startSystems.length > 0 && !!d.tj;
     system = regionSystems().some(function (s) { return s.system === d.sy; }) ? d.sy : '';

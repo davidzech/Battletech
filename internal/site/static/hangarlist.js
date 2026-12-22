@@ -101,6 +101,8 @@
     text.textContent = cost.text;
     text.classList.toggle('short', cost.short);
     document.getElementById('repair-apply').disabled = cost.short;
+    var rest = document.getElementById('repair-rest'); // a Hot Spots command's: the repair keeps the unit out of the month's next track
+    if (rest) rest.hidden = (repairUnit.restLevels || []).indexOf(level) < 0;
   }
   function repair(u) {
     if (!repairDlg || typeof repairDlg.showModal !== 'function') return;

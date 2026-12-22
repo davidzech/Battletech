@@ -41,6 +41,9 @@ type Contract struct {
 	TracksRolled bool
 	// Travel is how many months the trip to it took before its own months (Tracking Jumps, 4 jumps or more; 0 without): its months paid count them first.
 	Travel int
+	// Deferred is the maintenance put off until it ends (Act of Piracy, Draconis Reach p. 125): charged at End or Break contract, beyond the warchest into
+	// Warchest Debt.
+	Deferred int
 }
 
 // Active reports whether the contract is in force.
@@ -59,6 +62,8 @@ type HotSpotsState struct {
 	Trip      *Trip                  // the command's journey between contracts, nil when it isn't travelling
 	Hall      hotspots.HallAllowance // its reduced maintenance at the hiring halls
 	Market    MarketState            // what it bought from its monthly market
+	Tracks    []Track                // its tracks, newest first (their OpFor left out: only a track's own page and its battle need it)
+	Scrap     ScrapState             // what it bought from the Scrapyard
 }
 
 // Trip is a Hot Spots command's journey between contracts (campaign_runs.trip, JSON; ” for none): the trip back to a hiring hall a random contract
@@ -111,14 +116,14 @@ func (h HotSpotsState) Active() *Contract {
 	return nil
 }
 
-const contractColumns = `seq, name, employer, kind, months, scale, offered, terms, reputation_used, signed_month, months_paid, ended_month, outcome, origin, destination, jumps, offer, tracks, travel_months`
+const contractColumns = `seq, name, employer, kind, months, scale, offered, terms, reputation_used, signed_month, months_paid, ended_month, outcome, origin, destination, jumps, offer, tracks, travel_months, deferred`
 
 type rowScanner interface{ Scan(dest ...any) error }
 
 func scanContract(r rowScanner) (Contract, error) {
 	var c Contract
 	var offered, terms, tracks string
-	if err := r.Scan(&c.Seq, &c.Name, &c.Employer, &c.Kind, &c.Months, &c.Scale, &offered, &terms, &c.ReputationUsed, &c.SignedMonth, &c.MonthsPaid, &c.EndedMonth, &c.Outcome, &c.Origin, &c.Destination, &c.Jumps, &c.Offer, &tracks, &c.Travel); err != nil {
+	if err := r.Scan(&c.Seq, &c.Name, &c.Employer, &c.Kind, &c.Months, &c.Scale, &offered, &terms, &c.ReputationUsed, &c.SignedMonth, &c.MonthsPaid, &c.EndedMonth, &c.Outcome, &c.Origin, &c.Destination, &c.Jumps, &c.Offer, &tracks, &c.Travel, &c.Deferred); err != nil {
 		return c, err
 	}
 	if err := json.Unmarshal([]byte(offered), &c.Offered); err != nil {
@@ -152,11 +157,12 @@ type queryer interface {
 
 func (s *Store) hotSpotsState(ctx context.Context, q queryer, playthroughID, campaign string) (HotSpotsState, error) {
 	var st HotSpotsState
-	var trip, market string
-	if err := q.QueryRowContext(ctx, s.q(`SELECT paid_month, trip, hall_used, hall_standard, market FROM campaign_runs WHERE playthrough_id = ? AND campaign = ?`), playthroughID, campaign).
-		Scan(&st.PaidMonth, &trip, &st.Hall.Used, &st.Hall.Standard, &market); err != nil {
+	var trip, market, scrap string
+	if err := q.QueryRowContext(ctx, s.q(`SELECT paid_month, trip, hall_used, hall_standard, market, scrapyard FROM campaign_runs WHERE playthrough_id = ? AND campaign = ?`), playthroughID, campaign).
+		Scan(&st.PaidMonth, &trip, &st.Hall.Used, &st.Hall.Standard, &market, &scrap); err != nil {
 		return st, err
 	}
+	st.Scrap = parseScrap(scrap)
 	st.Market = parseMarket(market)
 	st.Trip = parseTrip(trip)
 	rows, err := q.QueryContext(ctx, s.q(`SELECT `+contractColumns+` FROM hotspots_contracts WHERE playthrough_id = ? AND campaign = ? ORDER BY seq DESC`), playthroughID, campaign)
@@ -171,7 +177,12 @@ func (s *Store) hotSpotsState(ctx context.Context, q queryer, playthroughID, cam
 		}
 		st.Contracts = append(st.Contracts, c)
 	}
-	return st, rows.Err()
+	if err := rows.Err(); err != nil {
+		return st, err
+	}
+	rows.Close()
+	st.Tracks, err = s.tracks(ctx, q, playthroughID, campaign, false)
+	return st, err
 }
 
 // HotSpots reads a Hot Spots command's contracts and the last month it paid for. sql.ErrNoRows if the run doesn't exist.
@@ -230,8 +241,8 @@ func (s *Store) EditHotSpots(ctx context.Context, playthroughID, campaign string
 		return HotSpotsEdit{}, err
 	}
 	if e.Active != nil {
-		if _, err := tx.ExecContext(ctx, s.q(`UPDATE hotspots_contracts SET months_paid = ?, ended_month = ?, outcome = ? WHERE playthrough_id = ? AND campaign = ? AND seq = ?`),
-			e.Active.MonthsPaid, e.Active.EndedMonth, e.Active.Outcome, playthroughID, campaign, e.Active.Seq); err != nil {
+		if _, err := tx.ExecContext(ctx, s.q(`UPDATE hotspots_contracts SET months_paid = ?, ended_month = ?, outcome = ?, deferred = ? WHERE playthrough_id = ? AND campaign = ? AND seq = ?`),
+			e.Active.MonthsPaid, e.Active.EndedMonth, e.Active.Outcome, e.Active.Deferred, playthroughID, campaign, e.Active.Seq); err != nil {
 			return HotSpotsEdit{}, err
 		}
 	}
@@ -244,9 +255,9 @@ func (s *Store) EditHotSpots(ctx context.Context, playthroughID, campaign string
 		}
 		offered, _ := json.Marshal(n.Offered)
 		terms, _ := json.Marshal(n.Terms)
-		if _, err := tx.ExecContext(ctx, s.q(`INSERT INTO hotspots_contracts (playthrough_id, campaign, `+contractColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+		if _, err := tx.ExecContext(ctx, s.q(`INSERT INTO hotspots_contracts (playthrough_id, campaign, `+contractColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
 			playthroughID, campaign, n.Seq, n.Name, n.Employer, n.Kind, n.Months, n.Scale, string(offered), string(terms), n.ReputationUsed, n.SignedMonth, n.MonthsPaid, n.EndedMonth, n.Outcome,
-			n.Origin, n.Destination, n.Jumps, n.Offer, tracksJSON(n), n.Travel); err != nil {
+			n.Origin, n.Destination, n.Jumps, n.Offer, tracksJSON(n), n.Travel, n.Deferred); err != nil {
 			return HotSpotsEdit{}, err
 		}
 	}

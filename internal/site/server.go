@@ -55,35 +55,39 @@ type Crumb struct {
 
 // Page is the data every template receives.
 type Page struct {
-	Title          string
-	Crumbs         []Crumb
-	Full           bool         // the page fills the window's width (the star map), without main's column
-	StarMap        *starMapPage // the star map page's data
-	Campaign       *content.Campaign
-	OnManagePage   bool // the Manage force page itself, which has no Manage force button in its header
-	Scenario       *content.Scenario
-	Cards          []Card
-	HasLocked      bool                   // some scenario cards are locked and hidden, so the campaign page offers 'Show all scenarios'
-	GraphLanes     int                    // how many lanes the path graph needs (the campaign page's, or a scenario page's Next missions)
-	ScenarioState  string                 // on a scenario page: completed, available or locked
-	NextScenarios  []Card                 // on a completed scenario's page: the scenarios it leads to, which are now available, as the campaign page's cards
-	Outcome        *content.OutcomeResult // on a completed scenario page: the recorded report of its outcome
-	Aftermath      template.HTML          // on a completed scenario page: its aftermath, following the recorded report (content.Scenario.AftermathFor)
-	NextSteps      template.HTML          // on a completed scenario page: its Next Steps text, while the choice it describes is still open
-	Images         []string               // URLs of the scenario's images
-	Seed           string                 // the visitor's seed ("" if none chosen yet)
-	Discord        bool                   // Discord sign-in is offered (discord.go)
-	DiscordName    string                 // the Discord user the visitor's seed is linked to, by name ("" if none)
-	Play           storage.Playthrough    // the visitor's playthrough (zero value if no seed)
-	Run            storage.CampaignRun    // the playthrough's run of this page's campaign (zero value until it is started)
-	Contracts      *storage.HotSpotsState // a Hot Spots command's contracts and the month it last paid, on its force page (contracts.go)
-	History        []historyView          // a started campaign's history, newest first (the campaign page's History dialog)
-	HistoryFilters []historyFilter        // the kinds the history holds, as the dialog's filter buttons
-	Pilots         []pilot.PilotView      // the run's named pilots
-	Keywords       []KeywordView          // on the campaign overview: the keywords the campaign has earned, oldest first
-	CanRecruit     bool                   // the command has room for another living named pilot, and the warchest can pay for them
-	RecruitNote    string                 // the short gray note under Recruit New Pilot: why it is unavailable, or what it costs
-	MaxPilots      int                    // most living named pilots a command may have
+	Title           string
+	Crumbs          []Crumb
+	Full            bool         // the page fills the window's width (the star map), without main's column
+	StarMap         *starMapPage // the star map page's data
+	Campaign        *content.Campaign
+	OnManagePage    bool // the Manage force page itself, which has no Manage force button in its header
+	Scenario        *content.Scenario
+	TrackPage       *trackPageView // on a Hot Spots track's page (tracks.go): the track, its contract and its OpFor
+	Cards           []Card
+	HasLocked       bool                   // some scenario cards are locked and hidden, so the campaign page offers 'Show all scenarios'
+	GraphLanes      int                    // how many lanes the path graph needs (the campaign page's, or a scenario page's Next missions)
+	ScenarioState   string                 // on a scenario page: completed, available or locked
+	NextScenarios   []Card                 // on a completed scenario's page: the scenarios it leads to, which are now available, as the campaign page's cards
+	Outcome         *content.OutcomeResult // on a completed scenario page: the recorded report of its outcome
+	Aftermath       template.HTML          // on a completed scenario page: its aftermath, following the recorded report (content.Scenario.AftermathFor)
+	NextSteps       template.HTML          // on a completed scenario page: its Next Steps text, while the choice it describes is still open
+	Images          []string               // URLs of the scenario's images
+	Seed            string                 // the visitor's seed ("" if none chosen yet)
+	Discord         bool                   // Discord sign-in is offered (discord.go)
+	DiscordName     string                 // the Discord user the visitor's seed is linked to, by name ("" if none)
+	Play            storage.Playthrough    // the visitor's playthrough (zero value if no seed)
+	Run             storage.CampaignRun    // the playthrough's run of this page's campaign (zero value until it is started)
+	CollectionState *storage.Collection    // its collection of miniatures setting
+	Swaps           *swapper               // this month's replacements for it (collection.go)
+	Resting         []string               // on a Hot Spots track's page: the hangar units repaired this month, which miss the track (hangar.RepairRests)
+	Contracts       *storage.HotSpotsState // a Hot Spots command's contracts and the month it last paid, on its force page (contracts.go)
+	History         []historyView          // a started campaign's history, newest first (the campaign page's History dialog)
+	HistoryFilters  []historyFilter        // the kinds the history holds, as the dialog's filter buttons
+	Pilots          []pilot.PilotView      // the run's named pilots
+	Keywords        []KeywordView          // on the campaign overview: the keywords the campaign has earned, oldest first
+	CanRecruit      bool                   // the command has room for another living named pilot, and the warchest can pay for them
+	RecruitNote     string                 // the short gray note under Recruit New Pilot: why it is unavailable, or what it costs
+	MaxPilots       int                    // most living named pilots a command may have
 	// Hangar is the run's hangar (nil until it is started, or if it could not be loaded), which the campaign, scenario and Manage pages embed (see hangarjson.go).
 	Hangar         *mekbay.HangarForce
 	Ranks          []string        // the campaign's pilot ranks, lowest first (empty when it has none)
@@ -216,6 +220,8 @@ type Server struct {
 	store  *storage.Store
 	pages  map[string]*template.Template
 	mekbay mekbay.MekBay
+	// collections keeps the lists of miniatures read from MekBay for a few minutes (collection.go).
+	collections collectionCache
 
 	// The MekBay proxy (mekbayproxy.go), served on the hosts mekbay-<link id>.<site host> (and mekbay.localhost).
 	upstream *[3]string // web, WebSocket and Origin of the MekBay to proxy; tests replace it
@@ -257,7 +263,7 @@ func NewHandler(contentRoot string, store *storage.Store, opts ...Option) http.H
 		s.onProxy(s.proxy)
 	}
 	s.placeCommands()
-	for _, name := range []string{"home", "classic", "campaign", "manage", "scenario", "notfound", "aces", "acesforce", "acesoverview", "acesbooksortie", "starmap"} {
+	for _, name := range []string{"home", "classic", "campaign", "manage", "scenario", "notfound", "aces", "acesforce", "acesoverview", "acesbooksortie", "starmap", "track"} {
 		s.pages[name] = template.Must(template.ParseFS(assets, "templates/layout.html", "templates/"+name+".html"))
 	}
 
@@ -312,6 +318,7 @@ func NewHandler(contentRoot string, store *storage.Store, opts ...Option) http.H
 	mux.HandleFunc("POST /api/hangar/swap", s.swapUnit)
 	mux.HandleFunc("POST /api/deploy/plan", s.deployPlan)
 	mux.HandleFunc("POST /api/battle/start", s.startBattle)
+	mux.HandleFunc("POST /api/battle/opfor", s.previewOpFor)
 	mux.HandleFunc("GET /api/battle/status", s.battleStatus)
 	mux.HandleFunc("POST /api/battle/abort", s.abortBattle)
 	mux.HandleFunc("GET /api/units/search", s.searchUnitsHandler)
@@ -321,9 +328,18 @@ func NewHandler(contentRoot string, store *storage.Store, opts ...Option) http.H
 	mux.HandleFunc("GET /api/mekbay/hangar", s.hangarJSON)
 	mux.HandleFunc("POST /api/hotspots/contract/sign", s.signContract)
 	mux.HandleFunc("POST /api/hotspots/contract/end", s.endContract)
+	mux.HandleFunc("POST /api/hotspots/contract/complete", s.completeContract)
 	mux.HandleFunc("POST /api/hotspots/month/next", s.nextMonth)
 	mux.HandleFunc("POST /api/hotspots/debt/pay", s.payDebt)
 	mux.HandleFunc("POST /api/hotspots/travel", s.travel)
+	mux.HandleFunc("POST /api/hotspots/scrapyard/buy", s.buyScrap)
+	mux.HandleFunc("POST /api/hotspots/collection", s.setCollection)
+	mux.HandleFunc("POST /api/hotspots/track/opfor", s.randomOpFor)
+	mux.HandleFunc("POST /api/hotspots/track/plan", s.planTrack)
+	mux.HandleFunc("POST /api/hotspots/hire/keep", s.keepHire)
+	mux.HandleFunc("POST /api/hotspots/track/cancel", s.cancelTrack)
+	mux.HandleFunc("POST /api/hotspots/track/report", s.trackReportHandler)
+	mux.HandleFunc("POST /api/hotspots/track/complete", s.completeTrack)
 	mux.HandleFunc("POST /api/aces/force", s.createAcesForce)
 	mux.HandleFunc("POST /api/aces/force/settings", s.acesSettings)
 	mux.HandleFunc("POST /api/aces/force/delete", s.acesDeleteForce)
@@ -417,7 +433,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name
 					p.CanRecruit, p.RecruitNote = recruitStatus(p.Campaign, p.Run, alive)
 					limit := p.Campaign.PilotLimit()
 					p.Ranks = p.Campaign.Ranks
-					if name == "campaign" || name == "scenario" || name == "manage" {
+					if name == "campaign" || name == "scenario" || name == "manage" || name == "track" {
 						if h, err := s.loadHangar(r.Context(), id, p.Campaign.Key); err != nil {
 							log.Printf("load the hangar: %v", err)
 						} else {
@@ -427,12 +443,32 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name
 					for _, v := range p.Pilots {
 						p.Memorial = p.Memorial || v.Fallen
 					}
+					if name == "track" && p.Campaign.HotSpots() {
+						if p.Resting, err = s.store.Resting(r.Context(), id, p.Campaign.Key, p.Run.Month); err != nil {
+							log.Printf("load the resting units: %v", err)
+						}
+					}
 					if (name == "campaign" || name == "manage") && p.Campaign.HotSpots() { // its contracts, and its market's state
 						if st, err := s.store.HotSpots(r.Context(), id, p.Campaign.Key); err != nil {
 							log.Printf("load the contracts: %v", err)
 						} else {
 							p.Contracts = &st
 						}
+						if row, err := s.store.Collection(r.Context(), id, p.Campaign.Key); err != nil {
+							log.Printf("load the collection: %v", err)
+						} else {
+							p.CollectionState = &row
+						}
+						month := p.Run.Month
+						if month == 0 {
+							month = p.Campaign.StartMonth
+						}
+						sw := s.marketSwapper(r.Context(), id, p.Campaign, p.Run, month)
+						if p.Contracts != nil {
+							marketOffers(p.Campaign, id, p.CurrentSystem(), month, *p.Contracts, sw) // makes this month's replacements, to keep them
+						}
+						s.saveSwaps(r.Context(), id, p.Campaign, month, sw)
+						p.Swaps = sw
 					}
 					if name == "campaign" || name == "manage" {
 						ledger, ok := s.campaignLedger(r, id, p.Campaign) // read once for the chips and the dialog
@@ -668,6 +704,10 @@ func (s *Server) scenario(w http.ResponseWriter, r *http.Request) {
 	}
 	sc, ok := c.Scenario(r.PathValue("scenario"))
 	if !ok {
+		if _, _, track := storage.ParseTrackID(r.PathValue("scenario")); track && c.HotSpots() && !c.Preview() {
+			s.trackPage(w, r, c)
+			return
+		}
 		s.notFound(w, r)
 		return
 	}

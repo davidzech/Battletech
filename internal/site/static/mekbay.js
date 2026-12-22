@@ -59,6 +59,7 @@
   var limit = parseInt(dialog.dataset.limit, 10) || 0;
   var unitLimit = parseInt(dialog.dataset.unitLimit, 10) || 0;      // the most mechs in all (a scenario rule), 0 for none
   var needPilots = dialog.dataset.pilotsRequired === '1';           // every mech taken needs a named pilot (a scenario rule)
+  var maxPilots = parseInt(dialog.dataset.maxPilots, 10) || 0;      // the most named pilots in all (a Hot Spots track's 4), 0 for no limit
   var choosesCommander = dialog.dataset.commander === '1';          // the scenario has one of the deployed named pilots command the force
   var commander = '';     // the named pilot chosen on the Commander step (a name), '' until one is chosen
   var aces = dialog.dataset.mode === 'aces';
@@ -301,6 +302,7 @@
     var p = pilotNamed(name);
     if (!p || pilotElsewhere(p.name)) return;
     if (!canFly(p, unitById(unitId))) { error.textContent = p.name + ' is a ' + (p.rank || p.type) + ' pilot and can only pilot units of that type.'; held = ''; render(); return; }
+    if (maxPilots && !unitOf(p.name) && pilotsAssigned() >= maxPilots) { error.textContent = 'At most ' + maxPilots + ' named pilots take part.'; held = ''; render(); return; }
     if (!cur().selected[unitId]) {
       var u = unitById(unitId);
       if (!u || u.destroyed || u.unknown || takenElsewhere(unitId) || blocked(u)) return;
@@ -312,6 +314,12 @@
     held = '';
     error.textContent = '';
     render();
+  }
+  // Named pilots assigned in all, by every player.
+  function pilotsAssigned() {
+    var n = 0;
+    for (var i = 0; i < playerCount; i++) for (var id in plan(i).crew) if (plan(i).crew[id]) n++;
+    return n;
   }
   function unassign(name) {
     var id = unitOf(name);
@@ -500,7 +508,7 @@
   var viewOf = MechRow.withoutPilot;
 
   function row(u) {
-    var unavailable = u.destroyed || u.unknown;
+    var unavailable = u.destroyed || u.unknown || u.resting; // a resting mech was repaired this month and misses this track
     var li = el('li', 'deploy-unit' + (unavailable ? ' unavailable' : '') + (cur().selected[u.id] ? ' picked' : '') + (!unavailable && tooDear(u) ? ' too-dear' : ''));
     var label = el('label');
     var box = document.createElement('input');
@@ -511,6 +519,7 @@
     // not yet taken that way can't be.
     box.disabled = unavailable || (!cur().selected[u.id] && blocked(u));
     box.title = !unavailable && tooDear(u) ? 'Taking this ' + UNIT[0] + ' would go over the ' + POINTS + ' limit: put another back to make room.' : '';
+    if (u.resting) { li.title = box.title = 'Repaired this month: it misses this track.'; }
     box.addEventListener('change', function () {
       touched = true;
       var reconfigured = !!variants[u.id];
@@ -691,6 +700,7 @@
     var parts = [];
     if (unitLimit) parts.push('Take up to ' + unitLimit + ' mechs in all' + (playerCount > 1 ? ', at least one for each player' : ''));
     if (needPilots) parts.push('every mech needs a named pilot');
+    if (maxPilots) parts.push('at most ' + maxPilots + ' named pilots');
     // Over the BV limit, the force can still go on to the review, where omnimechs can be reconfigured to bring it under.
     var overText = overBV() ? (aces ? 'The force is over the sortie\u2019s PV limit: take fewer units, or reconfigure OMNI units. Start ' + term + ' waits until it fits.' : 'The force is over the BV limit: take fewer mechs, or reconfigure omnimechs on the review. Start ' + term + ' waits until it fits.') : '';
     // Every later player needs a mech to take (this holds Next back).
@@ -854,6 +864,51 @@
     area.addEventListener('load', later, true);
     later();
     return area;
+  }
+
+  // A random OpFor's crews are lowered by the players' handicap (Hot Spots p. 35), worked out by the server from the pilots fielded: the review shows the OpFor as
+  // it will be fought, when anything changes. The server answers {} for everything else.
+  var previewToken = 0;
+  function loadOpForPreview() {
+    if (aces) return;
+    var token = ++previewToken;
+    fetch('/api/battle/opfor', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: planBody(), credentials: 'same-origin' })
+      .then(function (res) { return res.ok ? res.json() : {}; }, function () { return {}; })
+      .then(function (d) {
+        if (token !== previewToken || !isReview() || !d || !d.units || !d.units.length || typeof ForceList === 'undefined') return;
+        var old = review.querySelector('.deploy-opfor');
+        if (old) old.remove();
+        var sec = el('section', 'deploy-review-player deploy-opfor');
+        var h = el('h3', null, 'OpFor');
+        h.appendChild(el('span', null, 'your pilots\u2019 handicap ' + d.handicap + ' lowers its crews\u2019 skills'));
+        sec.appendChild(h);
+        sec.appendChild(ForceList.build(d.units));
+        var area = review.querySelector('.deploy-scroll') || review;
+        area.appendChild(sec);
+      });
+  }
+
+  // The plan as the form Start battle posts (and the review's OpFor preview).
+  function planBody() {
+    var body = query + '&players=' + playerCount;
+    for (var i = 0; i < playerCount; i++) {
+      var pre = '&p' + (i + 1) + '_';
+      units.forEach(function (u) {
+        if (!plan(i).selected[u.id]) return;
+        body += pre + 'units=' + encodeURIComponent(u.id);
+      });
+      units.forEach(function (u) {
+        if (!plan(i).selected[u.id]) return;
+        var want = plan(i).crew[u.id] || '', was = original[u.id] || '';
+        if (want || want !== was) body += pre + 'assign_unit=' + encodeURIComponent(u.id) + pre + 'assign_pilot=' + encodeURIComponent(want);
+        if (variants[u.id]) body += '&variant_unit=' + encodeURIComponent(u.id) + '&variant_to=' + encodeURIComponent(variants[u.id]);
+      });
+    }
+    var cmd = effectiveCommander();
+    if (cmd) body += '&commander=' + encodeURIComponent(cmd);
+    if (aces) body += '&sortie_number=' + encodeURIComponent(sortie.number) + '&sortie_name=' + encodeURIComponent(sortie.name) + '&book_pv=' + encodeURIComponent(sortie.bookPV) + '&recon=' + encodeURIComponent(sortie.recon || '0');
+    if (aces && reconOptions) (reconOptions).forEach(function (o) { if (reconPicks[o.i] > 0) body += '&recon_pick=' + encodeURIComponent(o.i + ':' + reconPicks[o.i]); });
+    return body;
   }
 
   // The plan as the review and the result show it. data = [{ player, units: [{ id, ... }], crew: { unitId: pilot name }, bv, hasAccount }].
@@ -1420,6 +1475,7 @@
       meter.hidden = true; // the review ends with the force total
       var cmd = effectiveCommander();
       renderSummary(planFromState(), cmd ? [el('p', 'deploy-commander-note', 'Commander: ' + cmd)] : []);
+      loadOpForPreview();
     } else {
       list.hidden = false;
       if (playerCount > 1) {
@@ -1626,24 +1682,7 @@
     busy = true;
     renderFooter();
     error.textContent = '';
-    var body = query + '&players=' + playerCount;
-    for (var i = 0; i < playerCount; i++) {
-      var pre = '&p' + (i + 1) + '_';
-      units.forEach(function (u) {
-        if (!plan(i).selected[u.id]) return;
-        body += pre + 'units=' + encodeURIComponent(u.id);
-      });
-      units.forEach(function (u) {
-        if (!plan(i).selected[u.id]) return;
-        var want = plan(i).crew[u.id] || '', was = original[u.id] || '';
-        if (want || want !== was) body += pre + 'assign_unit=' + encodeURIComponent(u.id) + pre + 'assign_pilot=' + encodeURIComponent(want);
-        if (variants[u.id]) body += '&variant_unit=' + encodeURIComponent(u.id) + '&variant_to=' + encodeURIComponent(variants[u.id]);
-      });
-    }
-    var cmd = effectiveCommander();
-    if (cmd) body += '&commander=' + encodeURIComponent(cmd);
-    if (aces) body += '&sortie_number=' + encodeURIComponent(sortie.number) + '&sortie_name=' + encodeURIComponent(sortie.name) + '&book_pv=' + encodeURIComponent(sortie.bookPV) + '&recon=' + encodeURIComponent(sortie.recon || '0');
-    if (aces && reconOptions) (reconOptions).forEach(function (o) { if (reconPicks[o.i] > 0) body += '&recon_pick=' + encodeURIComponent(o.i + ':' + reconPicks[o.i]); });
+    var body = planBody();
     fetch(startUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },

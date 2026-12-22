@@ -304,3 +304,106 @@ func MarkDestroyed(hangar map[string]any, ids []string) int {
 	}
 	return n
 }
+
+// forceUnitIDs are the IDs of a force's units, in either version.
+func forceUnitIDs(force map[string]any) map[string]bool {
+	ids := map[string]bool{}
+	if ForceVersion(force) == 2 {
+		for _, um := range v2Units(force) {
+			ids[v2UnitID(um)] = true
+		}
+		return ids
+	}
+	groups, _ := force["groups"].([]any)
+	for _, g := range groups {
+		gm, _ := g.(map[string]any)
+		us, _ := gm["units"].([]any)
+		for _, u := range us {
+			if um, _ := u.(map[string]any); um != nil {
+				if id, _ := um["id"].(string); id != "" {
+					ids[id] = true
+				}
+			}
+		}
+	}
+	return ids
+}
+
+// AddSalvage adds a unit of another force to the hangar as it is: bu is the unit as ForceUnits (or ReadBattleUnits) answers it. A new unit of its design
+// joins the Hangar group, then takes the unit's state (its damage and ammunition; the crew is reset, as a battle's write-back resets it). A Hot Spots command's
+// salvage bought arrives in its damaged state this way. It answers the new unit's ID.
+func AddSalvage(hangar map[string]any, bu map[string]any, now time.Time) (string, error) {
+	design := BattleUnitDesign(bu)
+	if _, known := catalog.ByName(design); !known {
+		return "", errors.New("that unit's design isn't in the catalog")
+	}
+	before := forceUnitIDs(hangar)
+	if err := AddUnitsToForce(hangar, []string{design}, now); err != nil {
+		return "", err
+	}
+	id := ""
+	for k := range forceUnitIDs(hangar) {
+		if !before[k] {
+			id = k
+		}
+	}
+	if id == "" {
+		return "", errors.New("the unit could not be added")
+	}
+	row, err := deepCopy(bu)
+	if err != nil {
+		return "", err
+	}
+	if row[v2Marker] == true {
+		row["id"] = packInstanceID(id)
+	} else {
+		row["id"] = id
+	}
+	if rep := CommitState(hangar, map[string]map[string]any{id: row}); rep.Matched != 1 {
+		return "", fmt.Errorf("the unit's state could not be copied: %v", rep.Skipped)
+	}
+	return id, nil
+}
+
+// ForceUnits are a saved force's units by ID, marked as ReadBattleUnits marks a battle's (their version, force and place): a battle's OpFor, read with
+// ReadForce, whose destroyed and crippled units are a Hot Spots track's salvage.
+func ForceUnits(force map[string]any, instance string) map[string]map[string]any {
+	out := map[string]map[string]any{}
+	if ForceVersion(force) == 2 {
+		for k, um := range v2Units(force) {
+			um[v2Marker], um[battleForceKey], um[battleSeqKey] = true, instance, k
+			out[v2UnitID(um)] = um
+		}
+		return out
+	}
+	groups, _ := force["groups"].([]any)
+	k := 0
+	for _, g := range groups {
+		gm, _ := g.(map[string]any)
+		us, _ := gm["units"].([]any)
+		for _, u := range us {
+			if um, _ := u.(map[string]any); um != nil {
+				if id, _ := um["id"].(string); id != "" {
+					um[battleForceKey], um[battleSeqKey] = instance, k
+					out[id] = um
+				}
+				k++
+			}
+		}
+	}
+	return out
+}
+
+// WreckUnit is a wreck of a design as a unit row of another force (version 1), for AddSalvage: both side torsos' internal structure gone, so it is crippled
+// (two destroyed torsos), and with destroyed true MekBay's destroyed flag besides. A Hot Spots command's scrapyard 'Mechs arrive so.
+func WreckUnit(design string, destroyed bool) (map[string]any, error) {
+	u, ok := catalog.ByName(design)
+	if !ok {
+		return nil, fmt.Errorf("%s isn't in the catalog", design)
+	}
+	locs := map[string]any{}
+	for _, l := range []string{"LT", "RT"} {
+		locs[l] = map[string]any{"armor": float64(0), "internal": float64(maxStructure(l, u.Tons))}
+	}
+	return map[string]any{"id": NewID(), "unit": design, "state": map[string]any{"modified": true, "destroyed": destroyed, "locations": locs}}, nil
+}
