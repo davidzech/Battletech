@@ -455,12 +455,9 @@ func layoutOfUnit(unit string) *mtf.Layout {
 	return l
 }
 
-// TestMain runs the site's tests as the site runs once MekBay's release is version 2 (every force written in version 2, hangars converted when changed) when
-// MEKBAY_TEST_V2 is set; CI runs them both ways.
+// TestMain runs the site's tests as the site runs now that MekBay's release is version 2 (every force written in version 2, hangars converted when changed).
 func TestMain(m *testing.M) {
-	if os.Getenv("MEKBAY_TEST_V2") != "" {
-		mekbay.SetV2(true)
-	}
+	mekbay.SetV2(true)
 	os.Exit(m.Run())
 }
 
