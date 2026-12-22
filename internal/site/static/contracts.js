@@ -390,12 +390,14 @@
     title.appendChild(el('span', 'muted contract-card-for', (a.employer ? 'for ' + a.employer + ' · ' : '') + a.kind + ' · Scale ' + a.scale));
     card.appendChild(title);
     var left = a.travel + a.months - a.monthsPaid;
+    // One segment a month of what the line below counts: the trip while travelling, else the contract's own months.
+    var travelling = a.monthsPaid <= a.travel, total = travelling ? a.travel : a.months, paid = travelling ? a.monthsPaid : a.monthsPaid - a.travel;
     var bar = el('div', 'contract-months');
     bar.setAttribute('role', 'img');
-    bar.setAttribute('aria-label', a.monthsPaid + ' of ' + (a.travel + a.months) + ' months');
-    for (var mi = 1; mi <= a.travel + a.months; mi++) {
-      var seg = el('span', (mi <= a.travel ? 'travel ' : '') + (mi <= a.monthsPaid ? 'done' : ''));
-      seg.title = (mi <= a.travel ? 'Travel, month ' + mi + ' of ' + a.travel : 'Contract, month ' + (mi - a.travel) + ' of ' + a.months) + (mi <= a.monthsPaid ? ' (paid)' : '');
+    bar.setAttribute('aria-label', paid + ' of ' + total + ' months' + (travelling ? ' of travel' : ''));
+    for (var mi = 1; mi <= total; mi++) {
+      var seg = el('span', mi <= paid ? 'done' : '');
+      seg.title = (travelling ? 'Travel, month ' : 'Month ') + mi + ' of ' + total + (mi <= paid ? ' (paid)' : '');
       bar.appendChild(seg);
     }
     card.appendChild(bar);
