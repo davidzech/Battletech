@@ -90,8 +90,7 @@
     if (!dialog.open) {
       // Edits left when the dialog was closed are dropped.
       input.value = '';
-      newName.value = '';
-      pending = '';
+      newName.value = ''; // a seed already made for a new account (pending) is kept: the cookie is on it
       if (accountInput) accountInput.value = accountInput.defaultValue;
       dialog.showModal();
     }
