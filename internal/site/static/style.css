@@ -2515,6 +2515,9 @@ a.button.button-outline.discord-button { background: transparent; color: #aab1ff
 .contract-term-name { font: 700 0.9rem var(--display); letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); }
 .contract-term select { width: 100%; margin: 0; }
 .contract-term.fixed .contract-agreed::after { content: 'Fixed'; font: 700 0.7rem var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.contract-force p { margin: 0; }
+.contract-force .contract-force-note { margin-top: 0.3rem; font-size: 0.85rem; }
+.contract-force-list { list-style: none; margin: 0.6rem 0 0; padding: 0; }
 .contract-sign-who { margin: 0 0 0.3rem; font-weight: 700; }
 .contract-tracks { margin-top: 0.8rem; }
 .contract-tracks h4 { margin: 0 0 0.3rem; font: 700 0.85rem var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }

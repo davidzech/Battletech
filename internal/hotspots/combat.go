@@ -36,6 +36,18 @@ func TrackBV(scale int, mechCommander bool) int {
 // TrackUnits is a track's unit limit at a Scale.
 func TrackUnits(scale int) int { return TrackUnitsPerScale * scale }
 
+// ContractBV is a contract's BV limit at its Scale (pp. 18, 36): 1.5 times the track BV, 5,250 BV a Scale under 'Mech Commander and 4,500 with Battlefield
+// Support (the BV the free BSP become is a track's alone). It limits the units a command takes to a contract as it signs, never the ones it gains during it.
+func ContractBV(scale int, mechCommander bool) int {
+	if mechCommander {
+		return MechCommanderBVPerScale * scale * 3 / 2
+	}
+	return TrackBVPerScale * scale * 3 / 2
+}
+
+// ContractUnits is a contract's unit limit at its Scale: the same 3 a Scale as a track's.
+func ContractUnits(scale int) int { return TrackUnits(scale) }
+
 // How a track went for the command (p. 26), best last: combat pay is the one highest that applies.
 const (
 	TrackNothing      = "nothing"      // no objective completed and none of its own units crippled or destroyed: no pay

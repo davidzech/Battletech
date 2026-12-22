@@ -27,9 +27,9 @@ func TestRepairedUnitMissesTheNextTrack(t *testing.T) {
 	id := playthroughID(seed)
 	hurt := map[string]mekbay.LocationLoss{"LA": {Armor: 3, Internal: 1}}
 	setRunHangar(t, store, seed, "hotspots", mekbay.HangarForce{Name: "Henshin Tigers", Units: []mekbay.HangarUnit{
-		{ID: "k1", Unit: "BMKoshi_E", Group: "Hangar", Gunnery: 4, Piloting: 5, Locations: hurt},                                                // an Omni unit: structure takes no time
-		{ID: "k2", Unit: "BMGrizzly", Group: "Hangar", Gunnery: 4, Piloting: 5, Locations: hurt},                                                // not Omni: structure does
-		{ID: "k3", Unit: "BMLoki_Prime", Group: "Hangar", Gunnery: 4, Piloting: 5, Locations: map[string]mekbay.LocationLoss{"LA": {Armor: 3}}}, // armor only
+		{ID: "k1", Unit: "BMKoshi_E", Group: "Hangar", Gunnery: 4, Piloting: 5, Locations: hurt},                                             // an Omni unit: structure takes no time
+		{ID: "k2", Unit: "BMGrizzly", Group: "Hangar", Gunnery: 4, Piloting: 5, Locations: hurt},                                             // not Omni: structure does
+		{ID: "k3", Unit: "BMUller_J", Group: "Hangar", Gunnery: 4, Piloting: 5, Locations: map[string]mekbay.LocationLoss{"LA": {Armor: 3}}}, // armor only
 	}})
 	if _, err := store.DB().ExecContext(ctx, `UPDATE campaign_runs SET warchest = 50000`); err != nil {
 		t.Fatal(err)

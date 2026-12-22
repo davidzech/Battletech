@@ -44,6 +44,9 @@ type Contract struct {
 	// Deferred is the maintenance put off until it ends (Act of Piracy, Draconis Reach p. 125): charged at End or Break contract, beyond the warchest into
 	// Warchest Debt.
 	Deferred int
+	// SittingOut are the hangar units (IDs) left out of it when it was signed, which sit all of it out (the contract's force limits). Units gained since
+	// aren't among them; none for a contract from before the limits.
+	SittingOut []string
 }
 
 // Active reports whether the contract is in force.
@@ -116,18 +119,23 @@ func (h HotSpotsState) Active() *Contract {
 	return nil
 }
 
-const contractColumns = `seq, name, employer, kind, months, scale, offered, terms, reputation_used, signed_month, months_paid, ended_month, outcome, origin, destination, jumps, offer, tracks, travel_months, deferred`
+const contractColumns = `seq, name, employer, kind, months, scale, offered, terms, reputation_used, signed_month, months_paid, ended_month, outcome, origin, destination, jumps, offer, tracks, travel_months, deferred, sitting_out`
 
 type rowScanner interface{ Scan(dest ...any) error }
 
 func scanContract(r rowScanner) (Contract, error) {
 	var c Contract
-	var offered, terms, tracks string
-	if err := r.Scan(&c.Seq, &c.Name, &c.Employer, &c.Kind, &c.Months, &c.Scale, &offered, &terms, &c.ReputationUsed, &c.SignedMonth, &c.MonthsPaid, &c.EndedMonth, &c.Outcome, &c.Origin, &c.Destination, &c.Jumps, &c.Offer, &tracks, &c.Travel, &c.Deferred); err != nil {
+	var offered, terms, tracks, sittingOut string
+	if err := r.Scan(&c.Seq, &c.Name, &c.Employer, &c.Kind, &c.Months, &c.Scale, &offered, &terms, &c.ReputationUsed, &c.SignedMonth, &c.MonthsPaid, &c.EndedMonth, &c.Outcome, &c.Origin, &c.Destination, &c.Jumps, &c.Offer, &tracks, &c.Travel, &c.Deferred, &sittingOut); err != nil {
 		return c, err
 	}
 	if err := json.Unmarshal([]byte(offered), &c.Offered); err != nil {
 		return c, err
+	}
+	if sittingOut != "" {
+		if err := json.Unmarshal([]byte(sittingOut), &c.SittingOut); err != nil {
+			return c, err
+		}
 	}
 	if tracks != "" {
 		if err := json.Unmarshal([]byte(tracks), &c.Tracks); err != nil {
@@ -147,6 +155,15 @@ func tracksJSON(c *Contract) string {
 		return "[]"
 	}
 	b, _ := json.Marshal(c.Tracks)
+	return string(b)
+}
+
+// sittingOutJSON is a contract's units sitting it out as stored: "" for none.
+func sittingOutJSON(c *Contract) string {
+	if len(c.SittingOut) == 0 {
+		return ""
+	}
+	b, _ := json.Marshal(c.SittingOut)
 	return string(b)
 }
 
@@ -255,9 +272,9 @@ func (s *Store) EditHotSpots(ctx context.Context, playthroughID, campaign string
 		}
 		offered, _ := json.Marshal(n.Offered)
 		terms, _ := json.Marshal(n.Terms)
-		if _, err := tx.ExecContext(ctx, s.q(`INSERT INTO hotspots_contracts (playthrough_id, campaign, `+contractColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+		if _, err := tx.ExecContext(ctx, s.q(`INSERT INTO hotspots_contracts (playthrough_id, campaign, `+contractColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
 			playthroughID, campaign, n.Seq, n.Name, n.Employer, n.Kind, n.Months, n.Scale, string(offered), string(terms), n.ReputationUsed, n.SignedMonth, n.MonthsPaid, n.EndedMonth, n.Outcome,
-			n.Origin, n.Destination, n.Jumps, n.Offer, tracksJSON(n), n.Travel, n.Deferred); err != nil {
+			n.Origin, n.Destination, n.Jumps, n.Offer, tracksJSON(n), n.Travel, n.Deferred, sittingOutJSON(n)); err != nil {
 			return HotSpotsEdit{}, err
 		}
 	}

@@ -348,6 +348,9 @@ func (c *Campaign) WithMechCommander(on bool) *Campaign {
 // TrackBV is a track's BV limit at a Scale for the command (hotspots.TrackBV).
 func (c *Campaign) TrackBV(scale int) int { return hotspots.TrackBV(scale, c.MechCommander) }
 
+// ContractBV is a contract's BV limit at its Scale for the command (hotspots.ContractBV).
+func (c *Campaign) ContractBV(scale int) int { return hotspots.ContractBV(scale, c.MechCommander) }
+
 // The command kinds a Hot Spots command may start as, posted by the start wizard.
 const (
 	StartStandard = "standard"

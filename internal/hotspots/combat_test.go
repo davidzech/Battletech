@@ -6,6 +6,9 @@ func TestTrackMoney(t *testing.T) {
 	if TrackBV(1, false) != 3640 || TrackBV(2, false) != 7280 || TrackBV(2, true) != 7000 || TrackUnits(3) != 9 {
 		t.Errorf("limits: %d %d %d %d", TrackBV(1, false), TrackBV(2, false), TrackBV(2, true), TrackUnits(3))
 	}
+	if ContractBV(1, true) != 5250 || ContractBV(3, true) != 15750 || ContractBV(1, false) != 4500 || ContractBV(3, false) != 13500 || ContractUnits(2) != 6 {
+		t.Errorf("contract limits: %d %d %d %d %d", ContractBV(1, true), ContractBV(3, true), ContractBV(1, false), ContractBV(3, false), ContractUnits(2))
+	}
 	for _, c := range []struct {
 		result  string
 		scale   int

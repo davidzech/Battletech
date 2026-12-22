@@ -508,7 +508,7 @@
   var viewOf = MechRow.withoutPilot;
 
   function row(u) {
-    var unavailable = u.destroyed || u.unknown || u.resting; // a resting mech was repaired this month and misses this track
+    var unavailable = u.destroyed || u.unknown || u.resting || u.sittingOut; // resting: repaired this month, it misses this track; sitting out: left out of the contract
     var li = el('li', 'deploy-unit' + (unavailable ? ' unavailable' : '') + (cur().selected[u.id] ? ' picked' : '') + (!unavailable && tooDear(u) ? ' too-dear' : ''));
     var label = el('label');
     var box = document.createElement('input');
@@ -520,6 +520,7 @@
     box.disabled = unavailable || (!cur().selected[u.id] && blocked(u));
     box.title = !unavailable && tooDear(u) ? 'Taking this ' + UNIT[0] + ' would go over the ' + POINTS + ' limit: put another back to make room.' : '';
     if (u.resting) { li.title = box.title = 'Repaired this month: it misses this track.'; }
+    if (u.sittingOut) { li.title = box.title = 'Left out of the contract when it was signed: it sits all of it out.'; }
     box.addEventListener('change', function () {
       touched = true;
       var reconfigured = !!variants[u.id];
@@ -1505,7 +1506,7 @@
       if (p && !seen[p.name.toLowerCase()]) { original[u.id] = p.name; seen[p.name.toLowerCase()] = true; }
     });
     var present = {};
-    units.forEach(function (u) { if (!u.destroyed && !u.unknown) present[u.id] = true; });
+    units.forEach(function (u) { if (!u.destroyed && !u.unknown && !u.resting && !u.sittingOut) present[u.id] = true; });
     if (restoring) { restorePlan(restoring, present); restoring = null; touched = true; } // a plan from the URL (see saveState): the player's own, kept like one
     if (touched) {
       plans.forEach(function (pl) {

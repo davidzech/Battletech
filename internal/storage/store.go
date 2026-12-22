@@ -415,6 +415,7 @@ func (s *Store) init() error {
 	for _, c := range [][3]string{{"campaign_runs", "debt", "INTEGER NOT NULL DEFAULT 0"}, {"campaign_runs", "debt_since", "INTEGER NOT NULL DEFAULT 0"},
 		{"hotspots_contracts", "travel_months", "INTEGER NOT NULL DEFAULT 0"},
 		{"hotspots_contracts", "deferred", "INTEGER NOT NULL DEFAULT 0"},
+		{"hotspots_contracts", "sitting_out", "TEXT NOT NULL DEFAULT ''"}, // the hangar units left out of it at signing (JSON ids, '' for none)
 		{"hotspots_tracks", "opfor_random", "INTEGER NOT NULL DEFAULT 0"}, // the OpFor was rolled by the site, not pasted
 		{"hotspots_tracks", "hires", "TEXT NOT NULL DEFAULT ''"},          // a track's temporary hires (JSON ids, '' for none)
 		{"hotspots_tracks", "complications", "TEXT NOT NULL DEFAULT ''"},  // the Command Complications rolled for it (JSON, '' for none)

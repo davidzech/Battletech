@@ -32,6 +32,8 @@ type hangarUnitView struct {
 	InDeployed bool    `json:"inDeployed"`
 	// Resting is a unit repaired this month, which misses the next track in it (hangar.RepairRests): the Deploy wizard greys it, Start battle refuses it.
 	Resting bool `json:"resting,omitempty"`
+	// SittingOut is a unit left out of the track's contract when it was signed (contractforce.go): greyed and refused as a resting one.
+	SittingOut bool `json:"sittingOut,omitempty"`
 	// MekBayURL is the unit's own page on mekbay.com (its sheet, not the player's force), "" when the unit has no MekBay ID.
 	MekBayURL string `json:"mekbayUrl"`
 	// Unit is the MekBay unit ID (e.g. BMMadCat_H); set on unit search results, which the purchase buys by.
@@ -148,6 +150,13 @@ func deployProblem(h mekbay.HangarForce, ids []string, bvLimit int) string {
 		return fmt.Sprintf("The force is %d BV, over this scenario's limit of %d.", total, bvLimit)
 	}
 	return ""
+}
+
+// markSittingOut marks the units left out of the track's contract, by hangar unit ID.
+func markSittingOut(views []hangarUnitView, out []string) {
+	for i := range views {
+		views[i].SittingOut = slices.Contains(out, views[i].ID)
+	}
 }
 
 // markResting marks the units that sit the next track out, by hangar unit ID.

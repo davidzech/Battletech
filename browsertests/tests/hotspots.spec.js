@@ -893,3 +893,56 @@ test('fields and keeps a temporary hire', async ({ page }) => {
   await page.locator('dialog.confirm-dialog').getByRole('button', { name: 'Hire' }).click();
   await expect(box.locator('#contract-keep')).toHaveCount(0);
 });
+
+// A contract's force limits (contracts.js contractForce): a force over them must leave units out as the contract is signed, and those sit its tracks out.
+test('leaves units out of a contract over its force limits', async ({ page }) => {
+  await newAccount(page, 'Arthur');
+  const start = await page.request.post('/api/campaign/start', { form: {
+    campaign: 'hotspots', force_name: 'Henshin Tigers', command: 'standard', region: 'Draconis Reach', system: 'Tybalt', faction: 'Mercenary', unit: 'BMKoshi_E', players: '1',
+    pilot0_name: 'Aiko', pilot0_gunnery: '90', pilot0_edge_tokens: '60', pilot1_name: 'Damon', pilot1_gunnery: '90', pilot1_edge_tokens: '60',
+  } });
+  expect(start.ok()).toBeTruthy();
+  await setHangar(page, [unit('k0', 'BMKoshi_E', { Destroyed: true }), unit('k1', 'BMKoshi_E'), unit('k2', 'BMKoshi_E'), unit('k3', 'BMUller_J'), unit('h1', 'BMLoki_Prime')], 'hotspots');
+  await page.goto('/classic/hotspots/1/');
+  const box = page.locator('#hotspots-contract');
+  await box.locator('#contract-find').click();
+  await page.locator('[data-contract="124704A"]').click();
+  const dlg = page.locator('dialog.contract-sign');
+  const force = dlg.locator('#contract-force');
+  const rows = force.locator('.deploy-unit');
+  const sign = dlg.getByRole('button', { name: 'Sign contract' });
+  // Five units at Scale 1: the first three that fit go (the destroyed one stays), and the rest are greyed.
+  await expect(force.locator('.contract-force-total')).toContainText('Units going: 3 / 3 units');
+  await expect(force.locator('.contract-force-total')).toContainText('/ 5,250 BV');
+  await expect(force.locator('.deploy-unit.picked')).toHaveCount(3);
+  await expect(rows.first().locator('input')).not.toBeChecked();
+  await expect(rows.last().locator('input')).toBeDisabled();
+  // At Scale 2 all five fit: nothing to choose. Back at Scale 1 they choose again.
+  await dlg.locator('#contract-scale').selectOption('2');
+  await expect(force.locator('.contract-force-total')).toContainText('The whole force goes: 5 / 6 units');
+  await expect(force.locator('.contract-force-list')).toBeHidden();
+  await dlg.locator('#contract-scale').selectOption('1');
+  // Nobody going can't be signed.
+  for (const i of [1, 2, 3]) await rows.nth(i).locator('input').uncheck();
+  await expect(sign).toBeDisabled();
+  await rows.nth(1).locator('input').check();
+  await rows.last().locator('input').check();
+  await expect(force.locator('.contract-force-total')).toContainText('2 / 3 units');
+  await sign.click();
+  await expect(box.locator('.contract-sitting-out')).toHaveText(/^Sitting this contract out: Mist Lynx E, Mist Lynx E, Kit Fox .*\.$/);
+
+  // The Deploy wizard of its track greys them.
+  for (let i = 0; i < 2; i++) expect((await page.request.post('/api/hotspots/month/next', { form: { campaign: 'hotspots' } })).ok()).toBeTruthy();
+  await setHangar(page, [unit('o1', 'BMGrizzly')]);
+  await page.goto('/classic/hotspots/1/');
+  await box.locator('#track-prepare').click();
+  const prep = page.locator('dialog.track-prepare-dialog');
+  await prep.locator('[data-mode=link]').click();
+  await prep.locator('#track-opfor').fill('https://mekbay.com/?instance=0b7c1f3e-6d2a-4c11-9a3e-5f1d2c3b4a59');
+  await walkPrepare(prep);
+  await page.locator('#deploy-open').click();
+  const units = page.locator('#deploy-list .deploy-unit');
+  await expect(units).toHaveCount(5);
+  await expect(page.locator('#deploy-list .deploy-unit.unavailable')).toHaveCount(3);
+  await expect(units.filter({ hasText: 'Kit Fox' })).toHaveAttribute('title', /Left out of the contract/);
+});

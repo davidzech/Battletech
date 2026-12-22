@@ -421,6 +421,7 @@
     if (a.destination) card.appendChild(el('p', 'contract-trip', (a.monthsPaid <= a.travel ? 'En route to ' : 'On ') + a.destination + (a.origin && a.origin !== a.destination ? ' (from ' + a.origin + (data.trackingJumps || a.jumps ? ', ' + jumps(a.jumps) : '') + ')' : '')));
     card.appendChild(el('p', 'muted', 'Base Pay ' + commas(a.basePay) + ' SP a month' + (a.travel ? ' (travelling: ' + (a.travelPaid ? commas(a.travelPay) + ' SP for ' + (a.travelPaid === a.travel ? 'each month' : 'the first ' + months(a.travelPaid)) + (a.travelPaid < a.travel ? ', then nothing' : '') : 'nothing') + ')' : '') +
       (a.reputationUsed ? ' · ' + a.reputationUsed + ' Reputation used negotiating' : '') + '.'));
+    if (a.sittingOut) card.appendChild(el('p', 'muted contract-sitting-out', 'Sitting this contract out: ' + a.sittingOut.join(', ') + '.'));
     card.appendChild(trackList(a));
     return card;
   }
@@ -1193,6 +1194,81 @@
 
   // The Sign dialog for a contract on offer: its terms as offered, negotiated on sliders within its limits (terms that aren't negotiable stay; floors hold),
   // at a Contract Scale (fixed when the contract says), and what signing does to the warchest, with the trip to its system.
+  // The command's units, from the hangar its page embeds.
+  function hangarUnits() {
+    var f = document.getElementById('force-units');
+    try { return (f && f.dataset.hangar && JSON.parse(f.dataset.hangar).units) || []; } catch (e) { return []; }
+  }
+
+  // The units that go to a contract, on the Sign dialog, within its force limits (1.5 times the track BV and 3 units a Scale, checked only as it is signed;
+  // contractforce.go). A force that fits goes whole: one line says so. Else the players tick the units that go, starting from the first that fit (a destroyed
+  // one stays); the others sit the whole contract out, and one that would go over the limits is greyed until others make room. update(scale) follows the
+  // Contract Scale; ready() says whether the choice can be signed; sitOut() the IDs left out. changed is called when a unit is ticked.
+  function contractForce(changed) {
+    var units = hangarUnits(), going = null, sc = 1;
+    var panel = el('div', 'contract-force');
+    panel.id = 'contract-force';
+    var line = el('p', 'contract-force-total');
+    line.setAttribute('aria-live', 'polite');
+    var note = el('p', 'muted contract-force-note', 'The command’s force is over the contract’s limits. Choose the units that go: the others sit the whole contract out. Units gained during it can fight in it.');
+    var list = el('ul', 'contract-force-list'), rows = [];
+    panel.appendChild(line); panel.appendChild(note); panel.appendChild(list);
+    function totals(set) {
+      var t = { bv: 0, n: 0 };
+      units.forEach(function (u) { if (!set || set[u.id]) { t.bv += u.bv; t.n++; } });
+      return t;
+    }
+    function fits(t) { return t.bv <= data.contractBV * sc && t.n <= data.contractUnits * sc; }
+    function room(u) { var t = totals(going); return fits({ bv: t.bv + u.bv, n: t.n + 1 }); }
+    units.forEach(function (u) {
+      var li = el('li', 'deploy-unit'), label = el('label'), tick = document.createElement('input');
+      tick.type = 'checkbox';
+      tick.className = 'themed-box';
+      tick.addEventListener('change', function () {
+        if (tick.checked) going[u.id] = true; else delete going[u.id];
+        draw();
+        changed();
+      });
+      label.appendChild(tick);
+      label.appendChild(MechRow.build(MechRow.withoutPilot(u)));
+      li.appendChild(label);
+      list.appendChild(li);
+      rows.push({ u: u, li: li, tick: tick });
+    });
+    function draw() {
+      var t = totals(going);
+      line.textContent = '';
+      line.appendChild(el('b', null, going ? 'Units going: ' : 'The whole force goes: '));
+      line.appendChild(document.createTextNode(t.n + ' / ' + data.contractUnits * sc + ' units · ' + commas(t.bv) + ' / ' + commas(data.contractBV * sc) + ' BV'));
+      note.hidden = list.hidden = !going;
+      if (!going) return;
+      rows.forEach(function (r) {
+        var on = !!going[r.u.id], full = !on && !room(r.u);
+        r.tick.checked = on;
+        r.tick.disabled = full;
+        r.li.classList.toggle('picked', on);
+        r.li.classList.toggle('too-dear', full);
+        r.tick.title = full ? 'Taking this unit would go over the contract’s limits: leave another out to make room.' : '';
+      });
+    }
+    return {
+      panel: panel,
+      update: function (scale) {
+        if (scale === sc && line.firstChild) return;
+        sc = scale;
+        if (fits(totals(null))) going = null;
+        else {
+          var before = going;
+          going = {};
+          units.forEach(function (u) { if ((before ? before[u.id] : !u.destroyed) && room(u)) going[u.id] = true; });
+        }
+        draw();
+      },
+      ready: function () { return !going || totals(going).n > 0; },
+      sitOut: function () { return going ? units.filter(function (u) { return !going[u.id]; }).map(function (u) { return u.id; }) : []; }
+    };
+  }
+
   // The jump route to a contract's system on a star map beside the negotiation (starmap.js's route map, data-to), from the force page's own map's data; null
   // when the page has no map.
   function routeMap(o) {
@@ -1249,6 +1325,8 @@
     var grid = el('div', 'contract-fields');
     grid.appendChild(field('Contract Scale', scale, ct.scale ? 'This contract must be taken at Scale ' + ct.scale + '.' : ''));
     side.appendChild(grid);
+    var force = contractForce(function () { refresh(); });
+    side.appendChild(force.panel);
     var trip = el('p', 'contract-trip-plan');
     trip.id = 'contract-trip';
     trip.setAttribute('aria-live', 'polite');
@@ -1356,6 +1434,7 @@
     function along(r, step) { return r.last === r.first ? 0 : (step - r.first) / (r.last - r.first); }
     function refresh() {
       var sc = +scale.value;
+      force.update(sc);
       var n = negotiate(offered, agreed, sc);
       var credits = 0;
       data.terms.forEach(function (t) { credits += Math.floor(Math.max(0, offered[t.key] - agreed[t.key]) / 2); });
@@ -1434,14 +1513,15 @@
       nb.appendChild(el('b', net < 0 ? 'minus' : null, (net ? sp(net) : '0 SP') + ' a month'));
       nl.appendChild(nb);
       money.appendChild(nl);
-      save.disabled = !!n.problem || (data.trackingJumps && data.system && !route);
+      save.disabled = !!n.problem || !force.ready() || (data.trackingJumps && data.system && !route);
       m.error('');
     }
     scale.addEventListener('change', refresh);
     save.addEventListener('click', function () {
       var body = { contract: ct.id, scale: scale.value };
       data.terms.forEach(function (t) { body['agreed_' + t.key] = agreed[t.key]; });
-      run(save, 'Signing', '/api/hotspots/contract/sign', form(body), m);
+      var sitOut = force.sitOut().map(function (id) { return '&sit_out=' + encodeURIComponent(id); }).join('');
+      run(save, 'Signing', '/api/hotspots/contract/sign', form(body) + sitOut, m);
     });
     refresh();
     m.open();

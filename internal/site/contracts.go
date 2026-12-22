@@ -98,7 +98,8 @@ func signedSP(n int) string {
 }
 
 // signContract is POST /api/hotspots/contract/sign: the contract (a hot spot's contract id, or this month's random offer at the hall the command is at), the
-// Contract Scale, and each term's step agreed (agreed_<term>), negotiated from the steps offered within the contract's limits. The command moves to the
+// Contract Scale, and each term's step agreed (agreed_<term>), negotiated from the steps offered within the contract's limits, and the units that sit it out (sit_out, repeated;
+// contractForce), so the rest fit the contract's force limits. The command moves to the
 // contract's system. Its transport is the generic 300 SP × Scale or, for a command that tracks jumps, the route's (50 SP + 50 SP per jump) × Scale from where
 // it is; either way the transportation term covers its share.
 func (s *Server) signContract(w http.ResponseWriter, r *http.Request) {
@@ -112,6 +113,16 @@ func (s *Server) signContract(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	agreed := formSteps(r, "agreed_")
+	h, err := s.loadHangar(r.Context(), pt.ID, c.Key)
+	if err != nil {
+		hangarLoadFailed(w, err, "to sign a contract")
+		return
+	}
+	stay, sitting, msg := contractForce(c, h, scale, r.PostForm["sit_out"])
+	if msg != "" {
+		http.Error(w, msg, http.StatusBadRequest)
+		return
+	}
 	state, err := s.store.HotSpots(r.Context(), pt.ID, c.Key)
 	if err != nil {
 		http.Error(w, "could not read the contracts", http.StatusInternalServerError)
@@ -169,7 +180,7 @@ func (s *Server) signContract(w http.ResponseWriter, r *http.Request) {
 		warchestWas = e.Warchest
 		debtNote = settle(e, month, transport, basePay)
 		e.Sign = &storage.Contract{Name: name, Employer: employer, Kind: kind, Months: months, Scale: scale, Offered: offered, Terms: agreed, ReputationUsed: neg.Reputation,
-			SignedMonth: month, MonthsPaid: 1, Travel: travel,
+			SignedMonth: month, MonthsPaid: 1, Travel: travel, SittingOut: stay,
 			Origin: trip.from, Destination: trip.to, Jumps: trip.route.Jumps, Offer: offer.Offer}
 		if offer.Random { // its tracks, rolled now (a hot spot's are its mission brief's), the same for the same offer
 			e.Sign.Tracks, e.Sign.TracksRolled = hotspots.RollTracks(kind, months, hotspots.Seed(pt.ID, c.Key, offer.Offer, "tracks"))
@@ -193,6 +204,9 @@ func (s *Server) signContract(w http.ResponseWriter, r *http.Request) {
 	}
 	if e.Sign.TracksRolled {
 		line += " " + tracksText(*e.Sign)
+	}
+	if len(sitting) > 0 {
+		line += " Sitting it out: " + strings.Join(sitting, ", ") + "."
 	}
 	s.logHistory(r, pt.ID, c.Key, storage.HistoryContract, e.Warchest-warchestWas, line+debtNote)
 	s.logHistory(r, pt.ID, c.Key, storage.HistoryContract, 0, monthText(month, e.Sign, 0, basePay))
@@ -766,6 +780,8 @@ type contractView struct {
 	Deferred int  `json:"deferred,omitempty"`
 	// Hires are the hot spot's temporary hires its side may take (hires.go).
 	Hires []hireView `json:"hires,omitempty"`
+	// SittingOut names the units left out of it when it was signed that are still in the hangar (contractforce.go).
+	SittingOut []string `json:"sittingOut,omitempty"`
 	// Guide is the contract's next step, when its tracks are known (guide.go): the card then offers only that step.
 	Guide *contractGuide `json:"guide,omitempty"`
 	// Terrain is what its tracks' terrain rolls start from (terrain.go).
@@ -817,24 +833,27 @@ type hotSpotsView struct {
 	Journey      *journeyView   `json:"journey,omitempty"`
 	Destinations []travelOption `json:"destinations,omitempty"`
 	// AtHall is whether the command waits at a hiring hall, and HallLeft its months of reduced maintenance left there (hotspots.HallAllowance).
-	AtHall      bool            `json:"atHall"`
-	HallLeft    int             `json:"hallLeft"`
-	TrackBV     int             `json:"trackBV"` // a track's BV limit a Scale: 'Mech Commander's 3,500, or 3,640 with Battlefield Support Points
-	Debt        int             `json:"debt"`
-	DebtSince   string          `json:"debtSince,omitempty"`
-	DebtMonths  int             `json:"debtMonths"`
-	DebtLimit   int             `json:"debtLimit"`
-	Scale       int             `json:"scale"`
-	Reputation  int             `json:"reputation"`
-	Warchest    int             `json:"warchest"`
-	Maintenance int             `json:"maintenance"` // a month's, at the command's Scale
-	Active      *contractView   `json:"active"`
-	Past        []contractView  `json:"past"`
-	Terms       []hotspots.Term `json:"terms"`
-	Standard    int             `json:"standard"` // the Steps Table's standard step: a term above it is better than standard, below worse
-	MaxScale    int             `json:"maxScale"`
-	Offers      []offerView     `json:"offers"`         // the contracts it can sign (contractoffers.go)
-	Keep        []keepView      `json:"keep,omitempty"` // temporary hires it may keep after the contract it ended (hires.go)
+	AtHall   bool `json:"atHall"`
+	HallLeft int  `json:"hallLeft"`
+	TrackBV  int  `json:"trackBV"` // a track's BV limit a Scale: 'Mech Commander's 3,500, or 3,640 with Battlefield Support Points
+	// ContractBV and ContractUnits are a contract's force limits a Scale, checked as it is signed (contractforce.go).
+	ContractBV    int             `json:"contractBV"`
+	ContractUnits int             `json:"contractUnits"`
+	Debt          int             `json:"debt"`
+	DebtSince     string          `json:"debtSince,omitempty"`
+	DebtMonths    int             `json:"debtMonths"`
+	DebtLimit     int             `json:"debtLimit"`
+	Scale         int             `json:"scale"`
+	Reputation    int             `json:"reputation"`
+	Warchest      int             `json:"warchest"`
+	Maintenance   int             `json:"maintenance"` // a month's, at the command's Scale
+	Active        *contractView   `json:"active"`
+	Past          []contractView  `json:"past"`
+	Terms         []hotspots.Term `json:"terms"`
+	Standard      int             `json:"standard"` // the Steps Table's standard step: a term above it is better than standard, below worse
+	MaxScale      int             `json:"maxScale"`
+	Offers        []offerView     `json:"offers"`         // the contracts it can sign (contractoffers.go)
+	Keep          []keepView      `json:"keep,omitempty"` // temporary hires it may keep after the contract it ended (hires.go)
 	// Where the command is (the star map's name and as players know it), the star map's era for its month, its data (for the destination's suggestions) and
 	// whether the command tracks jumps (the transport is then the route's).
 	System        string `json:"system"`
@@ -885,7 +904,7 @@ func (p Page) ContractsJSON() string {
 	if month == 0 {
 		month = p.Campaign.StartMonth
 	}
-	v := hotSpotsView{TrackBV: p.Campaign.TrackBV(1), Month: content.MonthLabel(month), NextMonth: content.MonthLabel(month + 1), Scale: p.Run.Scale, Debt: p.Run.Debt, DebtLimit: hotspots.DebtMonths,
+	v := hotSpotsView{TrackBV: p.Campaign.TrackBV(1), ContractBV: p.Campaign.ContractBV(1), ContractUnits: hotspots.ContractUnits(1), Month: content.MonthLabel(month), NextMonth: content.MonthLabel(month + 1), Scale: p.Run.Scale, Debt: p.Run.Debt, DebtLimit: hotspots.DebtMonths,
 		Reputation: p.Run.Reputation, Warchest: p.Run.Warchest, Maintenance: hotspots.Maintenance(max(p.Run.Scale, 1)), Past: []contractView{}, Terms: hotspots.Terms, Standard: hotspots.StandardStep,
 		MaxScale: p.Campaign.MaxScale,
 		System:   p.CurrentSystem(), SystemLabel: p.SystemLabel(), MapData: "/starmap/data.json?v=" + starmap.Hash, TrackingJumps: p.Campaign.TrackingJumps() && p.Run.TrackingJumps}
@@ -908,6 +927,9 @@ func (p Page) ContractsJSON() string {
 			}
 			if g, ok := guideFor(p.Play.ID, p.Campaign, ct, p.Contracts.Tracks); ok {
 				cv.Guide = &g
+			}
+			if p.Hangar != nil {
+				cv.SittingOut = sittingOutNames(*p.Hangar, ct.SittingOut)
 			}
 			v.Active = &cv
 		} else {

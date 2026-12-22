@@ -33,6 +33,7 @@ func deployData(h mekbay.HangarForce, c *content.Campaign, sc *content.Scenario,
 	units := hangarViews(h)
 	if sc.Track && !sc.Provides() {
 		markResting(units, resting)
+		markSittingOut(units, sc.SittingOut)
 	}
 	markSwapAvailability(units, c)
 	// The review offers to reconfigure omnimechs: a scenario's own mechs for free when it allows it, a hangar's at the Manage page's price (paid by Start

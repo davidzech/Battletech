@@ -171,7 +171,14 @@ func (s *Server) checkPlan(w http.ResponseWriter, r *http.Request) (*builtPlan, 
 			return nil, false
 		}
 		for _, v := range hangarViews(h) {
-			if slices.Contains(resting, v.ID) && slices.ContainsFunc(units, func(ids []string) bool { return slices.Contains(ids, v.ID) }) {
+			if !slices.ContainsFunc(units, func(ids []string) bool { return slices.Contains(ids, v.ID) }) {
+				continue
+			}
+			if slices.Contains(sc.SittingOut, v.ID) { // left out of the contract when it was signed (contractforce.go)
+				http.Error(w, fmt.Sprintf("%s sits this contract out: it was left out of the contract's force when it was signed.", v.Name), http.StatusBadRequest)
+				return nil, false
+			}
+			if slices.Contains(resting, v.ID) {
 				http.Error(w, fmt.Sprintf("%s was repaired this month and misses this track.", v.Name), http.StatusBadRequest)
 				return nil, false
 			}

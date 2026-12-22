@@ -95,6 +95,8 @@ type Scenario struct {
 	// must stay under to take them (2,000 a Scale, Hot Spots: Draconis Reach p. 30; 0 when hires were offered in an earlier track of the contract, or none).
 	TrackHires []BriefUnit
 	HireCap    int
+	// SittingOut are the hangar units (IDs) left out of the track's contract when it was signed: none of its tracks may take them.
+	SittingOut []string
 }
 
 // ReadoutRow is one line of the technical readout drawn over a scenario's image.

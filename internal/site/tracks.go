@@ -73,6 +73,7 @@ func (s *Server) scenarioFor(ctx context.Context, playthroughID string, c *conte
 	if ct, ok := contractOf(st, t.Seq); ok {
 		briefScenario(sc, playthroughID, c, ct, st.Tracks, t.Scale)
 		hireScenario(sc, c, ct, t, st.Tracks)
+		sc.SittingOut = ct.SittingOut
 	}
 	return sc, true
 }
@@ -914,6 +915,7 @@ func (s *Server) trackPage(w http.ResponseWriter, r *http.Request, c *content.Ca
 	if t.Status == storage.TrackPlanned {
 		briefScenario(sc, playthroughID(seed), c, ct, st.Tracks, t.Scale)
 		hireScenario(sc, c, ct, t, st.Tracks)
+		sc.SittingOut = ct.SittingOut
 	}
 	v := &trackPageView{Track: t, Contract: ct, BVLimit: sc.BVLimit, UnitLimit: sc.UnitLimit, MaxPilots: trackPilots(sc), HireCap: sc.HireCap, Cadre: isCadre(ct),
 		BVNote:  "3,500 BV a Scale ('Mech Commander: no Battlefield Support Points)",
