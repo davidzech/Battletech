@@ -229,7 +229,7 @@ func TestReconfigureProvidedMechs(t *testing.T) {
 		t.Error("reconfiguring leaves the scenario's own force alone")
 	}
 	// The deploy data offers the swaps, with each variant marked as fielded or not.
-	data := deployData(h, c, s0, storage.CampaignRun{})
+	data := deployData(h, c, s0, storage.CampaignRun{}, nil)
 	if data["swaps"] != true || data["provided"] != true {
 		t.Errorf("the deploy data offers the swaps: %v %v", data["swaps"], data["provided"])
 	}

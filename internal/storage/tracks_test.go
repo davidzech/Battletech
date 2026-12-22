@@ -54,6 +54,22 @@ func TestHotSpotsTracks(t *testing.T) {
 	if _, err := s.DB().ExecContext(ctx, s.q(`UPDATE campaign_runs SET debt = 100, debt_since = ? WHERE playthrough_id = ?`), april, id); err != nil {
 		t.Fatal(err)
 	}
+	// A unit repaired this month rests for the month's next track only: not in another month, and not once a track has been fought.
+	if err := s.MarkResting(ctx, id, "hotspots", april, "u1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.MarkResting(ctx, id, "hotspots", april, "u2"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.MarkResting(ctx, id, "hotspots", april, "u1"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.Resting(ctx, id, "hotspots", april); len(got) != 2 {
+		t.Errorf("resting in the month: %v", got)
+	}
+	if got, _ := s.Resting(ctx, id, "hotspots", april+1); len(got) != 0 {
+		t.Errorf("resting in the next month: %v", got)
+	}
 	// In debt a purchase is refused, and nothing changes.
 	if _, err := s.CompleteTrack(ctx, id, "hotspots", TrackDone{ID: "track-1-1", Gain: 100, Spend: 10}); !errors.Is(err, ErrInDebt) {
 		t.Errorf("buying in debt: %v", err)
@@ -65,6 +81,9 @@ func TestHotSpotsTracks(t *testing.T) {
 	}
 	if _, err := s.CompleteTrack(ctx, id, "hotspots", TrackDone{ID: "track-1-1"}); !errors.Is(err, ErrNoTrack) {
 		t.Errorf("completed twice: %v", err)
+	}
+	if got, _ := s.Resting(ctx, id, "hotspots", april); len(got) != 0 {
+		t.Errorf("a track fought makes the resting units ready: %v", got)
 	}
 	ps, _ := s.Pilots(ctx, id, "hotspots")
 	if p := ps[0]; p.TotalSP != 120 || p.MVPs != 1 || !p.Wounded {

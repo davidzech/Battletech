@@ -31,6 +31,7 @@ func (s *Server) serviceUnit(w http.ResponseWriter, r *http.Request) {
 	// in the month it was won (tracks.go).
 	var support hotspots.SupportRights
 	credit, used := 0, 0
+	trackDue := false // a track of the contract can still be fought this month, which a repaired unit misses (hangar.RepairRests)
 	if c.HotSpots() {
 		st, err := s.store.HotSpots(r.Context(), pt.ID, c.Key)
 		if err != nil {
@@ -39,6 +40,8 @@ func (s *Server) serviceUnit(w http.ResponseWriter, r *http.Request) {
 		}
 		if ct, ok := activeContract(st); ok && !ct.Travelling() {
 			support = hotspots.SupportOf(ct.Terms.Get(hotspots.Support))
+			g, guided := guideFor(pt.ID, c, ct, st.Tracks)
+			trackDue = !guided || g.Now                                     // a contract that isn't guided can't say, so any track may follow
 			if sched, ok := contractSchedule(pt.ID, c, ct, st.Tracks); ok { // a brief's track that carries the last one's damage and ammunition over
 				if next, ok := nextScheduled(sched); ok && next.Carry && next.N > 1 {
 					http.Error(w, fmt.Sprintf("No repairs or rearming before %s's track %d: the last track's damage and ammunition carry over.", ct.Name, next.N), http.StatusConflict)
@@ -54,6 +57,7 @@ func (s *Server) serviceUnit(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	unitID, level := r.PostFormValue("unit"), r.PostFormValue("level")
+	rests := false
 	warchest, sp, ok := s.changeHangar(w, r, pt, c, func(force map[string]any, h mekbay.HangarForce) (int, string, error) {
 		hu, found := hangarUnit(h, unitID)
 		if !found {
@@ -104,12 +108,21 @@ func (s *Server) serviceUnit(w http.ResponseWriter, r *http.Request) {
 			history += fmt.Sprintf(" Exchange salvage paid %s SP of it.", format.Commas(used))
 		}
 		crippled := cond == mekbay.CondCrippled || cond == mekbay.CondDestroyed // decides what the structure level restores
+		if kind == "repair" && trackDue && hangar.RepairRests(level, cat.Omni == 1) {
+			rests = true
+			history += " It misses the next track this month."
+		}
 		if err := mekbay.ServiceUnitState(force, hu.ID, kind, level, cat.Tons, crippled, time.Now()); err != nil {
 			return 0, "", refused(err)
 		}
 		return -cost, history, nil
 	})
 	if ok {
+		if rests {
+			if err := s.store.MarkResting(r.Context(), pt.ID, c.Key, run.Month, unitID); err != nil {
+				log.Printf("mark the unit resting: %v", err)
+			}
+		}
 		if used > 0 {
 			if err := s.store.SpendRepairCredit(r.Context(), pt.ID, c.Key, run.Month, used); err != nil {
 				log.Printf("spend the repair credit: %v", err)

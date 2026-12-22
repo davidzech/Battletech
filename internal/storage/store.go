@@ -423,6 +423,7 @@ func (s *Store) init() error {
 		{"campaign_runs", "hall_standard", "INTEGER NOT NULL DEFAULT 0"},
 		{"campaign_runs", "market", "TEXT NOT NULL DEFAULT ''"},    // what it bought from its monthly market (MarketState, JSON)
 		{"campaign_runs", "scrapyard", "TEXT NOT NULL DEFAULT ''"}, // what it bought from the Scrapyard (ScrapState, JSON)
+		{"campaign_runs", "rest", "TEXT NOT NULL DEFAULT ''"},      // the units repaired this month, which miss its next track (RestState, JSON)
 		// Exchange salvage's SP, to be spent on repairs in the month it was paid in or lost (tracks.go)
 		{"campaign_runs", "repair_credit", "INTEGER NOT NULL DEFAULT 0"}, {"campaign_runs", "repair_credit_month", "INTEGER NOT NULL DEFAULT 0"}} {
 		if err := s.ensureColumn(c[0], c[1], c[2]); err != nil {

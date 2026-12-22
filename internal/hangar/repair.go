@@ -132,3 +132,16 @@ func AmmoBreakdown(hu mekbay.HangarUnit, u catalog.Unit) []AmmoLine {
 	sort.Slice(out, func(a, b int) bool { return out[a].Name < out[b].Name })
 	return out
 }
+
+// RepairRests reports whether repairing a unit at a level keeps it out of the next track in the same month (Hot Spots: Draconis Reach p. 32, Repair Time):
+// every repair does but an armor-only one and, on an Omni unit, a structure-level one ("non-crippling structure repairs": the table's structure and/or critical
+// damage level, as against the crippled and destroyed levels).
+func RepairRests(level string, omni bool) bool {
+	switch level {
+	case mekbay.RepairArmor:
+		return false
+	case mekbay.RepairStructure:
+		return !omni
+	}
+	return true
+}

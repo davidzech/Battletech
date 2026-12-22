@@ -508,7 +508,7 @@
   var viewOf = MechRow.withoutPilot;
 
   function row(u) {
-    var unavailable = u.destroyed || u.unknown;
+    var unavailable = u.destroyed || u.unknown || u.resting; // a resting mech was repaired this month and misses this track
     var li = el('li', 'deploy-unit' + (unavailable ? ' unavailable' : '') + (cur().selected[u.id] ? ' picked' : '') + (!unavailable && tooDear(u) ? ' too-dear' : ''));
     var label = el('label');
     var box = document.createElement('input');
@@ -519,6 +519,7 @@
     // not yet taken that way can't be.
     box.disabled = unavailable || (!cur().selected[u.id] && blocked(u));
     box.title = !unavailable && tooDear(u) ? 'Taking this ' + UNIT[0] + ' would go over the ' + POINTS + ' limit: put another back to make room.' : '';
+    if (u.resting) { li.title = box.title = 'Repaired this month: it misses this track.'; }
     box.addEventListener('change', function () {
       touched = true;
       var reconfigured = !!variants[u.id];

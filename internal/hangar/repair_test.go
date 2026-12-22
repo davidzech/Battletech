@@ -156,3 +156,22 @@ func TestCockpitLossNeedsTheDestroyedRepair(t *testing.T) {
 		t.Errorf("after the crippled repair it is still destroyed: %s %v", c, RepairOptions(hu, c, 25))
 	}
 }
+
+func TestRepairRests(t *testing.T) {
+	for _, c := range []struct {
+		level string
+		omni  bool
+		want  bool
+	}{
+		{mekbay.RepairArmor, false, false},
+		{mekbay.RepairArmor, true, false},
+		{mekbay.RepairStructure, false, true},
+		{mekbay.RepairStructure, true, false}, // an Omni unit's structure-level repair, even on a crippled unit
+		{mekbay.RepairCrippled, true, true},
+		{mekbay.RepairDestroyed, false, true},
+	} {
+		if got := RepairRests(c.level, c.omni); got != c.want {
+			t.Errorf("RepairRests(%s, omni %v) = %v, want %v", c.level, c.omni, got, c.want)
+		}
+	}
+}

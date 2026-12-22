@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -162,6 +163,19 @@ func (s *Server) checkPlan(w http.ResponseWriter, r *http.Request) (*builtPlan, 
 	if msg := planProblem(h, units, sc.BVLimit); msg != "" {
 		http.Error(w, msg, http.StatusBadRequest)
 		return nil, false
+	}
+	if sc.Track && !sc.Provides() { // a unit repaired this month misses the track (hangar.RepairRests)
+		resting, err := s.store.Resting(r.Context(), pt.ID, c.Key, run.Month)
+		if err != nil {
+			http.Error(w, "could not read which units are resting", http.StatusInternalServerError)
+			return nil, false
+		}
+		for _, v := range hangarViews(h) {
+			if slices.Contains(resting, v.ID) && slices.ContainsFunc(units, func(ids []string) bool { return slices.Contains(ids, v.ID) }) {
+				http.Error(w, fmt.Sprintf("%s was repaired this month and misses this track.", v.Name), http.StatusBadRequest)
+				return nil, false
+			}
+		}
 	}
 	// A mech is only reconfigured to be deployed, and the warchest has to cover it.
 	taken := map[string]bool{}

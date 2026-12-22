@@ -79,6 +79,7 @@ type Page struct {
 	Run             storage.CampaignRun    // the playthrough's run of this page's campaign (zero value until it is started)
 	CollectionState *storage.Collection    // its collection of miniatures setting
 	Swaps           *swapper               // this month's replacements for it (collection.go)
+	Resting         []string               // on a Hot Spots track's page: the hangar units repaired this month, which miss the track (hangar.RepairRests)
 	Contracts       *storage.HotSpotsState // a Hot Spots command's contracts and the month it last paid, on its force page (contracts.go)
 	History         []historyView          // a started campaign's history, newest first (the campaign page's History dialog)
 	HistoryFilters  []historyFilter        // the kinds the history holds, as the dialog's filter buttons
@@ -441,6 +442,11 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name
 					}
 					for _, v := range p.Pilots {
 						p.Memorial = p.Memorial || v.Fallen
+					}
+					if name == "track" && p.Campaign.HotSpots() {
+						if p.Resting, err = s.store.Resting(r.Context(), id, p.Campaign.Key, p.Run.Month); err != nil {
+							log.Printf("load the resting units: %v", err)
+						}
 					}
 					if (name == "campaign" || name == "manage") && p.Campaign.HotSpots() { // its contracts, and its market's state
 						if st, err := s.store.HotSpots(r.Context(), id, p.Campaign.Key); err != nil {

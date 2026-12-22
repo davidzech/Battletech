@@ -29,8 +29,11 @@ func forceData(h mekbay.HangarForce, c *content.Campaign) map[string]any {
 
 // deployData is the hangar (or the scenario's provided mechs) as the scenario's deploy popup shows it. `provided` says the mechs are the scenario's own, and
 // `swaps` that the wizard has a Configure step where they can be reconfigured for free, to the variants each omnimech's swapOptions mark as available.
-func deployData(h mekbay.HangarForce, c *content.Campaign, sc *content.Scenario, run storage.CampaignRun) map[string]any {
+func deployData(h mekbay.HangarForce, c *content.Campaign, sc *content.Scenario, run storage.CampaignRun, resting []string) map[string]any {
 	units := hangarViews(h)
+	if sc.Track && !sc.Provides() {
+		markResting(units, resting)
+	}
 	markSwapAvailability(units, c)
 	// The review offers to reconfigure omnimechs: a scenario's own mechs for free when it allows it, a hangar's at the Manage page's price (paid by Start
 	// battle, from the warchest).
@@ -112,12 +115,12 @@ func (p Page) PilotsJSON() string {
 // DeployJSON is the hangar (or the scenario's own mechs) for the scenario's deploy popup ("" if it could not be loaded).
 func (p Page) DeployJSON() string {
 	if p.Scenario != nil && p.Scenario.Provides() {
-		return pageJSON(deployData(providedForce(p.Scenario), p.Campaign, p.Scenario, p.Run))
+		return pageJSON(deployData(providedForce(p.Scenario), p.Campaign, p.Scenario, p.Run, nil))
 	}
 	if p.Hangar == nil || p.Scenario == nil {
 		return ""
 	}
-	return pageJSON(deployData(*p.Hangar, p.Campaign, p.Scenario, p.Run))
+	return pageJSON(deployData(*p.Hangar, p.Campaign, p.Scenario, p.Run, p.Resting))
 }
 
 // HangarBVText is the hangar's base BV with a thousands separator (the Manage page's readout): forceData's total; "0" without a hangar.

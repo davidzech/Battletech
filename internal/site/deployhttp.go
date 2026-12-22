@@ -46,7 +46,14 @@ func (s *Server) hangarJSON(w http.ResponseWriter, r *http.Request) {
 		hangarLoadFailed(w, err, "for "+sc.ID)
 		return
 	}
-	out := deployData(h, c, sc, run)
+	var resting []string
+	if sc.Track && !sc.Provides() {
+		if resting, err = s.store.Resting(r.Context(), pt.ID, c.Key, run.Month); err != nil {
+			http.Error(w, "could not read which units are resting", http.StatusInternalServerError)
+			return
+		}
+	}
+	out := deployData(h, c, sc, run, resting)
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	_ = json.NewEncoder(w).Encode(out)

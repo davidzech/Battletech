@@ -183,7 +183,8 @@
     <label for="repair-select">Kind of repair</label>
     <select id="repair-select"></select>
     <p class="muted repair-note">Only the repairs that would fix something are listed, and you pay for the one you choose. Each also covers the ones above it in the list. Clan and Mixed tech cost half again as much.</p>
-    <p id="repair-cost" class="repair-cost"></p>
+    {{if .Campaign.HotSpots}}<p id="repair-rest" class="muted repair-note" hidden>In a month with another track to fight, a unit repaired this way misses the next one. Armor-only repairs, and an Omni unit&rsquo;s structure-level repairs, take no time.</p>
+    {{end}}<p id="repair-cost" class="repair-cost"></p>
     <p id="repair-error" class="form-error" role="alert"></p>
     <div class="form-actions">
       <button type="submit" class="button" id="repair-apply">Repair</button>

@@ -287,7 +287,7 @@ func (s *Store) CompleteTrack(ctx context.Context, playthroughID, campaign strin
 	if l.Debt == 0 {
 		since = 0
 	}
-	if _, err := tx.ExecContext(ctx, s.q(`UPDATE campaign_runs SET warchest = ?, debt = ?, debt_since = ? WHERE playthrough_id = ? AND campaign = ?`), l.Warchest, l.Debt, since, playthroughID, campaign); err != nil {
+	if _, err := tx.ExecContext(ctx, s.q(`UPDATE campaign_runs SET warchest = ?, debt = ?, debt_since = ?, rest = '' WHERE playthrough_id = ? AND campaign = ?`), l.Warchest, l.Debt, since, playthroughID, campaign); err != nil {
 		return TrackLedger{}, err
 	}
 	if d.Credit > 0 { // Exchange salvage: for repairs this month, added to any already paid in it
