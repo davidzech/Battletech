@@ -663,7 +663,7 @@
       }
       // A mouse wheel turns in notches (lines, or whole multiples of 120 with no sideways movement); a trackpad sends small, often fractional or two-axis steps.
       function wheelNotch(ev) {
-        return ev.deltaMode !== 0 || (ev.deltaX === 0 && Number.isInteger(ev.deltaY) && ev.wheelDeltaY !== undefined && ev.wheelDeltaY % 120 === 0);
+        return ev.deltaMode !== 0 || (ev.deltaX === 0 && Number.isInteger(ev.deltaY) && (ev.wheelDeltaY !== undefined ? ev.wheelDeltaY % 120 === 0 : Math.abs(ev.deltaY) >= 50));
       }
       canvas.addEventListener('wheel', function (ev) {
         if (inline && !ev.ctrlKey && !ev.metaKey) return; // the page scrolls; Ctrl (or a pinch) zooms
