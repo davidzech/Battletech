@@ -656,8 +656,10 @@ test('prepares a track against a random OpFor', async ({ page }) => {
   await prep.getByRole('button', { name: 'Cancel' }).click();
   await page.reload();
   await expect(prep).toHaveCount(0);
+  // The rolled force is still there when Prepare track is opened again: only Reroll rolls another.
   await box.locator('#track-prepare').click();
   await expect(prep.locator('.force-unit').first()).toBeVisible();
+  expect(await prep.locator('.force-unit').allTextContents()).toEqual(rolled);
   await walkPrepare(prep);
   await expect(page).toHaveURL(/\/classic\/hotspots\/1\/track-1-1\/$/);
   await expect(page.locator('#track-opfor .mech-row')).not.toHaveCount(0);

@@ -492,6 +492,15 @@
   function loadPrep(a) {
     try { var v = JSON.parse(sessionStorage.getItem(prepKey(a)) || 'null'); return v && typeof v === 'object' ? v : null; } catch (e) { return null; }
   }
+  // The rolled OpFor outlives the wizard: closing or cancelling it and opening Prepare track again shows the same force, and only Reroll (or a new Scale) rolls
+  // another. It is kept in the browser, by track, until the track is prepared.
+  function keptKey(a) { return prepKey(a).replace('bt-prepare-track:', 'bt-prepare-opfor:'); }
+  function loadKept(a) {
+    try {
+      var v = JSON.parse(localStorage.getItem(keptKey(a)) || 'null');
+      return v && typeof v === 'object' && v.gen && v.gen.units && v.gen.link ? v : null;
+    } catch (e) { return null; }
+  }
   function prepareTrack(a, saved) {
     var m = modal('Prepare track', 'track-prepare-dialog');
     var title = m.dlg.querySelector('h2');
@@ -516,6 +525,7 @@
     function persist() {
       if (!keep) return;
       try {
+        if (op.gen) localStorage.setItem(keptKey(a), JSON.stringify({ gen: op.gen, scale: scale.value })); else localStorage.removeItem(keptKey(a));
         sessionStorage.setItem(prepKey(a), JSON.stringify({ at: at, mode: op.mode, gen: op.gen, link: link.value, scale: scale.value, name: name.value, kind: kind.value, role: role.value,
           hires: hireBoxes.filter(function (cb) { return cb.checked; }).map(function (cb) { return cb.value; }), rolled: rolled }));
       } catch (e) { /* storage full or off: the wizard just isn't kept */ }
@@ -530,6 +540,10 @@
       if (typeof saved.name === 'string') name.value = saved.name.slice(0, 60);
       if (typeof saved.kind === 'string' && !guided) kind.value = saved.kind.slice(0, 40);
       if (typeof saved.role === 'string' && Array.prototype.some.call(role.options, function (o) { return o.value === saved.role; })) role.value = saved.role;
+    }
+    if (!saved) { // opened afresh: the OpFor rolled last time for this track, if any, at its Scale
+      var kept = loadKept(a);
+      if (kept && Array.prototype.some.call(scale.options, function (o) { return o.value === String(kept.scale); })) { op.gen = kept.gen; scale.value = String(kept.scale); }
     }
     function opforValue() { return op.mode === 'random' ? (op.gen ? op.gen.link : '') : link.value.trim(); }
     function rollOpFor(redraw) {
@@ -774,7 +788,7 @@
           hireBoxes.filter(function (cb) { return cb.checked; }).map(function (cb) { return '&hire=' + encodeURIComponent(cb.value); }).join('') +
           (comp ? rolled.slice(0, comp.you).map(function (n) { return '&roll_you=' + n; }).join('') : '')
       }).then(function (res) {
-        if (res.ok) return res.json().then(function (j) { forget(); location.href = j.url; });
+        if (res.ok) return res.json().then(function (j) { forget(); try { localStorage.removeItem(keptKey(a)); } catch (e) { /* nothing kept */ } location.href = j.url; });
         return res.text().then(function (t) { throw new Error(t.trim() || 'Could not prepare the track.'); });
       }).catch(function (e) { save.disabled = false; save.textContent = 'Prepare track'; m.error(e.message === 'Failed to fetch' ? 'Could not reach the server.' : e.message); });
     });
