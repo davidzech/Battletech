@@ -894,7 +894,7 @@ func (p Page) ContractsJSON() string {
 		if ct.Active() {
 			cv := viewContract(p.Campaign, ct, v.System)
 			cv.Played, cv.Complications = playedTracks(p.Campaign, ct, p.Contracts.Tracks), contractComplications(p.Campaign, ct)
-			plan := terrainPlanFor(p.Campaign, ct)
+			plan := terrainPlanFor(p.Play.ID, p.Campaign, ct, p.Contracts.Tracks)
 			cv.Terrain = &plan
 			briefView(&cv, p.Play.ID, p.Campaign, ct, p.Contracts.Tracks)
 			cv.Defers, cv.Deferred = defersMaintenance(p.Campaign, ct), ct.Deferred

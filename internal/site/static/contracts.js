@@ -778,6 +778,13 @@
         var head = el('h3', 'terrain-head');
         wrap.appendChild(head);
         s.steps.forEach(function (st, k) {
+          if (st.skip) {
+            var dup = el('div', 'terrain-pick');
+            dup.appendChild(el('span', 'terrain-roll', String(st.roll)));
+            dup.appendChild(el('span', null, 'Already on the map, roll again'));
+            wrap.appendChild(dup);
+            return;
+          }
           if (/^Mapsheet/.test(st.what)) { wrap.appendChild(sheetCard(st.result, st.roll, st.what.replace(/^Mapsheet (\d+) of (\d+)$/, 'Sheet $1 of $2'))); return; }
           var r = el('div', 'terrain-pick');
           r.appendChild(el('span', 'terrain-roll', String(st.roll)));

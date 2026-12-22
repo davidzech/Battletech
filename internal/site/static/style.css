@@ -829,6 +829,16 @@ dialog label.check { display: flex; align-items: center; gap: 0.5rem; text-trans
   mask-image: linear-gradient(to bottom, #000 55%, transparent);
 }
 .js .intro-collapsible.fits .briefing-text { max-height: none; }
+.track-rules .briefing-text h3 { margin: 1.1rem 0 0.4rem; font-size: 0.95rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); }
+.track-rules .briefing-text h4 { margin: 1rem 0 0.4rem; font-size: 0.9rem; }
+.track-rules .briefing-text p { font-size: 0.98rem; line-height: 1.6; margin: 0.4rem 0; }
+.track-rules .briefing-text > p:first-child { font-size: 1.1rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+.track-rules .briefing-text li { line-height: 1.55; }
+.track-rules .briefing-text ul { margin: 0.4rem 0 0.8rem 1.2rem; padding: 0; }
+.track-rules .briefing-text table { border-collapse: collapse; margin: 0.5rem 0; }
+.track-rules .briefing-text th, .track-rules .briefing-text td { padding: 0.25rem 0.7rem; border-bottom: 1px solid var(--line); text-align: left; }
+.track-rules .track-rule-head { margin: 1.6rem 0 0.4rem; font-size: 1.05rem; color: var(--accent); }
+.track-rule-source { margin: 0.9rem 0 0; font-size: 0.8rem; }
 .intro-more {
   display: flex;
   align-items: center;

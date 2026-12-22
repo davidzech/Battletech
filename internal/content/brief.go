@@ -65,9 +65,20 @@ type BriefTrack struct {
 	// Carry says no repairs or rearming since the track before it: its damage and ammunition carry over (Pascagoula).
 	Carry bool   `yaml:"carry"`
 	Note  string `yaml:"note"` // a short note in our words: what is different about it
+	// Its mapsheets, when the brief says (BriefMaps).
+	BriefMaps `yaml:",inline"`
 	// Rolls are the faces of a 1D6 that choose this alternative (Alyina's Raid Table): the die is rolled once per track number, seeded by the contract.
 	Rolls []int `yaml:"rolls"`
 	when  *Expr
+}
+
+// BriefMaps is what a brief says of a track's mapsheets, where it differs from its hot spot's or the contract's terrain: the terrain whose Mapsheet Table the
+// track rolls, sheets it must use (taken first, the rest rolled; with sheets_only they are all of them), and a number of sheets that isn't the Scale's.
+type BriefMaps struct {
+	Terrain    string   `yaml:"terrain" json:"-"`
+	Sheets     []string `yaml:"sheets" json:"-"`
+	SheetsOnly bool     `yaml:"sheets_only" json:"-"`
+	SheetCount int      `yaml:"sheet_count" json:"-"`
 }
 
 // BriefRoll is a brief's tracks rolled: in each of its months, per_month rolls of 1D6 on its rows; with unique a row rolled again gives no track. A row's
@@ -171,16 +182,17 @@ type BriefResult struct {
 
 // Scheduled is a track of a contract's schedule, worked out from the brief and the tracks fought so far.
 type Scheduled struct {
-	N        int    `json:"n"`
-	Month    int    `json:"month"`
-	Track    string `json:"track"`              // "" while it is still to be decided
-	Role     string `json:"role"`               // the command's: Attacker, Defender, or "" for the players' choice
-	Pending  bool   `json:"pending,omitempty"`  // decided by tracks not fought yet
-	Optional bool   `json:"optional,omitempty"` // the command may decline it, ending the tracks
-	Scale    int    `json:"scale,omitempty"`
-	Carry    bool   `json:"carry,omitempty"`
-	Note     string `json:"note,omitempty"`
-	Done     bool   `json:"done,omitempty"`
+	N        int       `json:"n"`
+	Month    int       `json:"month"`
+	Track    string    `json:"track"`              // "" while it is still to be decided
+	Role     string    `json:"role"`               // the command's: Attacker, Defender, or "" for the players' choice
+	Pending  bool      `json:"pending,omitempty"`  // decided by tracks not fought yet
+	Optional bool      `json:"optional,omitempty"` // the command may decline it, ending the tracks
+	Scale    int       `json:"scale,omitempty"`
+	Carry    bool      `json:"carry,omitempty"`
+	Note     string    `json:"note,omitempty"`
+	Done     bool      `json:"done,omitempty"`
+	Maps     BriefMaps `json:"-"`
 }
 
 // Other is the other side's letter.
@@ -480,7 +492,7 @@ func (b *Brief) Schedule(side string, results []BriefResult, scale int, seed uin
 					}
 				}
 				out = append(out, Scheduled{N: n, Month: t.Month, Track: t.Track, Role: role(t.Attacker, side, results), Optional: t.Optional, Scale: t.Scale,
-					Carry: t.Carry, Note: t.Note})
+					Carry: t.Carry, Note: t.Note, Maps: t.BriefMaps})
 				break
 			}
 		}

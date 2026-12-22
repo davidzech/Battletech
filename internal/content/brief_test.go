@@ -285,3 +285,16 @@ func TestBriefMogyorod(t *testing.T) {
 		t.Errorf("bonus %d, %d", b.VictoryBonus(two, 1), b.VictoryBonus(three, 1))
 	}
 }
+
+// A brief's word on a track's mapsheets reaches its schedule, and a hot spot's own Mapsheet Table loads.
+func TestBriefMapsheets(t *testing.T) {
+	s := hotSpot(t, "pascagoula").Brief.Schedule("A", nil, 1, 0)
+	if len(s) == 0 || len(s[0].Maps.Sheets) != 2 || s[0].Maps.Sheets[0] != "Mines #1 (MP: Deserts)" {
+		t.Errorf("Pascagoula's first track must use the Mines: %+v", s)
+	}
+	if h := hotSpot(t, "chahar"); h.MapsheetDice != "2D6" || !h.MapsheetUnique {
+		t.Errorf("Chahar rolls 2D6 and ignores duplicates: %+v", h)
+	} else if rows, ok := h.TerrainRows(); !ok || len(rows) != 9 {
+		t.Errorf("Chahar's table: %d rows, %v", len(rows), ok)
+	}
+}

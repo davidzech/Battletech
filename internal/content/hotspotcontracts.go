@@ -38,6 +38,9 @@ type HotSpot struct {
 	Hires []Hire `yaml:"hires" json:"-"`
 	// Mapsheets is the brief's own Mapsheet Table (1D6), standing in for the generic one of its terrain; empty when the brief uses the generic tables.
 	Mapsheets []MapsheetRow `yaml:"mapsheets" json:"-"`
+	// MapsheetDice is its dice when not 1D6 (Chahar's 2D6); MapsheetUnique says a sheet rolled twice is ignored.
+	MapsheetDice   string `yaml:"mapsheet_dice" json:"-"`
+	MapsheetUnique bool   `yaml:"mapsheet_unique" json:"-"`
 }
 
 // MapsheetRow is a line of a hot spot's Mapsheet Table: the rolls it covers ("5", "1-2") and the sheet.
@@ -234,6 +237,19 @@ func (c *Campaign) loadHotSpots(dir string) {
 		if _, ok := h.TerrainRows(); !ok {
 			bad("mapsheets has a row that isn't a roll like 5 or 1-2 with a sheet")
 			continue
+		}
+		if h.MapsheetDice != "" && h.MapsheetDice != "1D6" && h.MapsheetDice != "2D6" {
+			bad("mapsheet_dice is 1D6 or 2D6")
+			continue
+		}
+		if h.Brief != nil {
+			for _, t := range h.Brief.Tracks {
+				if t.Terrain != "" {
+					if got, _ := hotspots.ContractTerrain(t.Terrain); got == "" {
+						bad("track %d: terrain %q is not one the Mapsheet Tables have", t.N, t.Terrain)
+					}
+				}
+			}
 		}
 		region, ok := c.StartRegion(h.Region)
 		if !ok {

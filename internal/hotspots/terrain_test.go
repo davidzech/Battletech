@@ -20,7 +20,7 @@ func TestContractTerrain(t *testing.T) {
 }
 
 func TestSheetsFor(t *testing.T) {
-	for scale, want := range map[int]int{1: 1, 2: 2, 3: 4, 6: 4} {
+	for scale, want := range map[int]int{1: 1, 2: 2, 3: 2, 4: 4, 6: 4} {
 		if got := SheetsFor(scale); got != want {
 			t.Errorf("Scale %d: %d sheets, want %d", scale, got, want)
 		}
@@ -53,6 +53,21 @@ func TestRollTerrain(t *testing.T) {
 	}
 	// A hot spot names its terrain (no Contract Terrain Table) and may print its own table.
 	custom := TerrainPlan{Terrain: Desert, Custom: []TerrainRow{{1, 3, "Left"}, {4, 6, "Right"}}}
+	// Sheets the track must use come first and the rest are rolled; with unique a sheet rolled twice is ignored; sheets_only rolls nothing.
+	fixed := TerrainPlan{Terrain: Desert, Custom: custom.Custom, Unique: true, Fixed: []string{"Left"}, Count: 3}
+	if r, _ = RollTerrain(fixed, 1, []int{2}); r.Next == nil || r.Next.What != "Mapsheet 2 of 3" || r.Sheets[0] != "Left" {
+		t.Errorf("a fixed sheet first: %+v", r)
+	}
+	if r, _ = RollTerrain(fixed, 1, []int{2, 5}); r.Next == nil || len(r.Sheets) != 2 || r.Steps[0].Skip != true || r.Next.What != "Mapsheet 3 of 3" {
+		t.Errorf("a duplicate is ignored: %+v", r)
+	}
+	if r, _ = RollTerrain(TerrainPlan{Terrain: Alien, Fixed: []string{"Fungal Crevasse"}, FixedOnly: true}, 3, nil); r.Next != nil || len(r.Sheets) != 1 {
+		t.Errorf("sheets only: %+v", r)
+	}
+	two := TerrainPlan{Terrain: Urban, Custom: []TerrainRow{{2, 7, "A"}, {8, 12, "B"}}, CustomDice: "2D6"}
+	if r, _ = RollTerrain(two, 1, []int{12}); r.Next != nil || r.Sheets[0] != "B" {
+		t.Errorf("a 2D6 table: %+v", r)
+	}
 	r, err = RollTerrain(custom, 2, []int{2, 6})
 	if err != nil || r.Next != nil || r.Sheets[0] != "Left" || r.Sheets[1] != "Right" {
 		t.Errorf("custom table: %+v %v", r, err)

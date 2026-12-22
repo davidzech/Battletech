@@ -2,6 +2,7 @@ package hotspots
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -43,12 +44,13 @@ var mapsheetTables = map[string][6]string{
 	Urban:           {"Corporate Campus (MP: City)", "Family Quarters (MP: City)", "HPG Heliport (MP: City)", "Business District (MP: City)", "Shopping District (MP: City)", "HPG Offices (MP: City)"},
 }
 
-// SheetsFor is how many mapsheets a track of this Scale needs: the book's table (1, 2, then 4 from Scale 3, the text says 3).
+// SheetsFor is how many mapsheets a track of this Scale needs (p. 30's rule: Scale 1 one, Scale 2-3 two, Scale 4+ four). Page 150's table says four from Scale
+// 3 and its text one a Scale; the rules chapter is the one we follow.
 func SheetsFor(scale int) int {
 	switch {
 	case scale <= 1:
 		return 1
-	case scale == 2:
+	case scale <= 3:
 		return 2
 	}
 	return 4
@@ -82,6 +84,11 @@ type TerrainPlan struct {
 	Note         string       `json:"note,omitempty"`
 	RollContract bool         `json:"rollContract,omitempty"` // roll the Contract Terrain Table to see whether the primary terrain is used (random contracts)
 	Custom       []TerrainRow `json:"custom,omitempty"`       // the hot spot's own Mapsheet Table, which stands in for the terrain's
+	CustomDice   string       `json:"customDice,omitempty"`   // its dice: 1D6 unless it says 2D6
+	Unique       bool         `json:"unique,omitempty"`       // a sheet rolled twice is ignored: roll again
+	Fixed        []string     `json:"fixed,omitempty"`        // sheets the track must use, taken first; the rest are rolled
+	FixedOnly    bool         `json:"fixedOnly,omitempty"`    // the track's sheets are just these: nothing is rolled
+	Count        int          `json:"count,omitempty"`        // the number of sheets when the brief sets it, not the Scale
 }
 
 // TerrainRow is a line of a hot spot's own Mapsheet Table: the sheet, for the rolls From to To.
@@ -96,6 +103,7 @@ type TerrainStep struct {
 	Dice   string `json:"dice"`             // "1D6" or "2D6"
 	Roll   int    `json:"roll,omitempty"`   // the dice's total, once rolled
 	Result string `json:"result,omitempty"` // what it gave
+	Skip   bool   `json:"skip,omitempty"`   // a sheet already on the map, so the roll doesn't count
 }
 
 // TrackTerrain is a track's terrain as rolled: what is stored with the track and shown on its page.
@@ -111,6 +119,13 @@ type TrackTerrain struct {
 // still to make. A roll out of its dice's range is an error.
 func RollTerrain(p TerrainPlan, scale int, rolls []int) (TrackTerrain, error) {
 	t := TrackTerrain{Terrain: p.Terrain, Note: p.Note, Sheets: []string{}, Steps: []TerrainStep{}}
+	if p.FixedOnly {
+		t.Sheets = append(t.Sheets, p.Fixed...)
+		if len(rolls) > 0 {
+			return t, fmt.Errorf("%d rolls too many", len(rolls))
+		}
+		return t, nil
+	}
 	i := 0
 	// roll is the next roll for a step: false (and Next set) when it hasn't been made.
 	roll := func(what, dice string) (int, bool, error) {
@@ -167,12 +182,20 @@ func RollTerrain(p TerrainPlan, scale int, rolls []int) (TrackTerrain, error) {
 	}
 	table := mapsheetTables[t.Terrain]
 	names := table[:]
+	dice := "1D6"
 	if len(p.Custom) > 0 {
-		names = nil
+		names, dice = nil, "1D6"
+		if p.CustomDice != "" {
+			dice = p.CustomDice
+		}
 	}
 	sheets := SheetsFor(scale)
-	for k := 1; k <= sheets; k++ {
-		n, ok, err := roll(fmt.Sprintf("Mapsheet %d of %d", k, sheets), "1D6")
+	if p.Count > 0 {
+		sheets = p.Count
+	}
+	t.Sheets = append(t.Sheets, p.Fixed[:min(len(p.Fixed), sheets)]...)
+	for len(t.Sheets) < sheets {
+		n, ok, err := roll(fmt.Sprintf("Mapsheet %d of %d", len(t.Sheets)+1, sheets), dice)
 		if !ok || err != nil {
 			return t, err
 		}
@@ -184,6 +207,10 @@ func RollTerrain(p TerrainPlan, scale int, rolls []int) (TrackTerrain, error) {
 			if n >= r.From && n <= r.To {
 				name = r.Name
 			}
+		}
+		if p.Unique && slices.Contains(t.Sheets, name) {
+			t.Steps[len(t.Steps)-1].Skip = true
+			continue
 		}
 		set(name)
 		t.Sheets = append(t.Sheets, name)

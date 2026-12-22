@@ -17,11 +17,24 @@ import (
 
 // terrainPlanFor is what a contract gives a track's terrain roll: a hot spot's named terrain (and its own Mapsheet Table where its brief prints one), else the
 // primary terrain of a random contract's system, whose use the Contract Terrain Table decides.
-func terrainPlanFor(c *content.Campaign, ct storage.Contract) hotspots.TerrainPlan {
+func terrainPlanFor(playthroughID string, c *content.Campaign, ct storage.Contract, all []storage.Track) hotspots.TerrainPlan {
 	if h, _, ok := c.HotSpotContractByID(ct.Offer); ok {
 		p := hotspots.TerrainPlan{Label: h.Terrain}
 		p.Terrain, p.Note = hotspots.ContractTerrain(h.Terrain)
 		p.Custom, _ = h.TerrainRows()
+		p.CustomDice, p.Unique = h.MapsheetDice, h.MapsheetUnique
+		// The brief's own word on the next track's sheets: a terrain of its own (its generic table, not the hot spot's), sheets it must use, how many.
+		if sched, ok := contractSchedule(playthroughID, c, ct, all); ok {
+			if next, ok := nextScheduled(sched); ok {
+				m := next.Maps
+				if m.Terrain != "" {
+					p.Label = m.Terrain
+					p.Terrain, p.Note = hotspots.ContractTerrain(m.Terrain)
+					p.Custom, p.CustomDice = nil, ""
+				}
+				p.Fixed, p.FixedOnly, p.Count = m.Sheets, m.SheetsOnly, m.SheetCount
+			}
+		}
 		return p
 	}
 	label, terrain, note := hotspots.TerrainOf(ct.Destination)
@@ -44,9 +57,6 @@ func parseRolls(values []string) ([]int, bool) {
 // planTerrain follows a plan's rolls for the track being prepared: the terrain stored with it ("" when no roll was made), or a message when the rolls are
 // wrong or unfinished.
 func planTerrain(plan hotspots.TerrainPlan, scale int, values []string) (string, string) {
-	if len(values) == 0 {
-		return "", ""
-	}
 	rolls, ok := parseRolls(values)
 	if !ok {
 		return "", "A terrain roll is a number."
@@ -55,6 +65,8 @@ func planTerrain(plan hotspots.TerrainPlan, scale int, values []string) (string,
 	switch {
 	case err != nil:
 		return "", "The terrain rolls don't fit: " + err.Error() + "."
+	case t.Next != nil && len(rolls) == 0: // not rolled at all (a caller that doesn't roll terrain)
+		return "", ""
 	case t.Next != nil:
 		return "", "Roll the track's terrain: the " + t.Next.What + " is still to roll."
 	}
@@ -106,7 +118,7 @@ func (s *Server) trackTerrain(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "A terrain roll is a number.", http.StatusBadRequest)
 		return
 	}
-	t, err := hotspots.RollTerrain(terrainPlanFor(c, ct), scale, rolls)
+	t, err := hotspots.RollTerrain(terrainPlanFor(pt.ID, c, ct, st.Tracks), scale, rolls)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return

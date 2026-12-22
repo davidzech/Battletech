@@ -222,7 +222,7 @@ func (s *Server) planTrack(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, msg, http.StatusBadRequest)
 		return
 	}
-	terrain, msg := planTerrain(terrainPlanFor(c, ct), scale, r.PostForm["terrain_roll"])
+	terrain, msg := planTerrain(terrainPlanFor(pt.ID, c, ct, st.Tracks), scale, r.PostForm["terrain_roll"])
 	if msg != "" {
 		http.Error(w, msg, http.StatusBadRequest)
 		return
@@ -874,6 +874,7 @@ type trackPageView struct {
 	ComplicationsNote string
 	// Results are the Command Complications rolled in the Prepare track wizard with their effects; empty when none were rolled.
 	Results     []complicationResult
+	Rules       []content.TrackRule    // the book's rules for this type of track, shown above the complications
 	Terrain     *hotspots.TrackTerrain // the terrain and mapsheets rolled in the wizard; nil when none were
 	Command     string                 // the contract's Command rights
 	OpForJSON   string                 // the OpFor's units as rows (hangarUnitView)
@@ -931,6 +932,7 @@ func (s *Server) trackPage(w http.ResponseWriter, r *http.Request, c *content.Ca
 		v.Results = complicationResults(c, ct, tc)
 	}
 	v.Terrain = readTerrain(t.Terrain)
+	v.Rules = c.RulesFor(t.Kind)
 	if h, _, ok := c.HotSpotContractByID(ct.Offer); ok {
 		if roll, note, has := h.ComplicationsFor(v.Command); has {
 			v.Complications, v.ComplicationsNote = roll.String(), note
