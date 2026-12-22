@@ -383,15 +383,27 @@
     stamp.appendChild(el('span', 'contract-idle-label', 'Status'));
     stamp.appendChild(el('b', null, 'Under contract'));
     card.appendChild(stamp);
+    // The contract's heading: its number, its name, who it is for; then how far along it is, as a bar of its months (travel months first) and a line.
     var title = el('div', 'contract-card-head');
-    title.appendChild(el('b', 'contract-name', a.name));
-    title.appendChild(el('span', 'muted', (a.employer ? 'for ' + a.employer + ' · ' : '') + a.kind + ' · Scale ' + a.scale));
     if (a.number) title.appendChild(el('span', 'contract-number', 'Contract #' + a.number));
+    title.appendChild(el('b', 'contract-name', a.name));
+    title.appendChild(el('span', 'muted contract-card-for', (a.employer ? 'for ' + a.employer + ' · ' : '') + a.kind + ' · Scale ' + a.scale));
     card.appendChild(title);
     var left = a.travel + a.months - a.monthsPaid;
-    if (a.monthsPaid <= a.travel) card.appendChild(el('p', 'contract-progress contract-travelling', 'Travelling: month ' + a.monthsPaid + ' of ' + a.travel + ' (signed ' + a.signed + ') · then ' + months(a.months) + ' of contract'));
-    else card.appendChild(el('p', 'contract-progress', 'Month ' + Math.min(a.monthsPaid - a.travel, a.months) + ' of ' + a.months + ' (signed ' + a.signed + (a.travel ? ', after ' + months(a.travel) + ' of travel' : '') + ')' +
-      (left > 0 ? ' · ' + months(left) + ' left' : ' · its months are over')));
+    var bar = el('div', 'contract-months');
+    bar.setAttribute('role', 'img');
+    bar.setAttribute('aria-label', a.monthsPaid + ' of ' + (a.travel + a.months) + ' months');
+    for (var mi = 1; mi <= a.travel + a.months; mi++) {
+      var seg = el('span', (mi <= a.travel ? 'travel ' : '') + (mi <= a.monthsPaid ? 'done' : ''));
+      seg.title = (mi <= a.travel ? 'Travel, month ' + mi + ' of ' + a.travel : 'Contract, month ' + (mi - a.travel) + ' of ' + a.months) + (mi <= a.monthsPaid ? ' (paid)' : '');
+      bar.appendChild(seg);
+    }
+    card.appendChild(bar);
+    var along = el('p', 'contract-progress' + (a.monthsPaid <= a.travel ? ' contract-travelling' : ''));
+    if (a.monthsPaid <= a.travel) along.appendChild(document.createTextNode('Travelling: month ' + a.monthsPaid + ' of ' + a.travel + ' · then ' + months(a.months) + ' of contract'));
+    else along.appendChild(document.createTextNode('Month ' + Math.min(a.monthsPaid - a.travel, a.months) + ' of ' + a.months + (left > 0 ? ' · ' + months(left) + ' left' : ' · its months are over')));
+    along.appendChild(el('span', 'muted contract-signed', 'Signed ' + a.signed + (a.travel ? ', after ' + months(a.travel) + ' of travel' : '')));
+    card.appendChild(along);
     if (a.defers) card.appendChild(el('p', 'form-note contract-deferred', 'Maintenance deferred until the contract ends: ' + commas(a.deferred || 0) + ' SP so far, paid after the piracy payment.'));
     var dl = el('dl', 'contract-terms');
     a.terms.forEach(function (t) {

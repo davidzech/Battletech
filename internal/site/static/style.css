@@ -2416,9 +2416,15 @@ a.button.button-outline.discord-button { background: transparent; color: #aab1ff
 .contracts { margin-top: 2.5rem; }
 .contract-month { margin: 0.4rem 0 1rem; color: var(--muted); }
 .contract-month b { color: var(--text); }
-.contract-card-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.8rem; margin-top: 1rem; }
+.contract-card-head { display: flex; flex-direction: column; gap: 0.15rem; margin-top: 1rem; }
+.contract-card-head .contract-name { font-size: 1.35rem; }
+.contract-months { display: flex; gap: 3px; margin-top: 0.8rem; max-width: 24rem; }
+.contract-months span { flex: 1; height: 0.4rem; background: var(--line); }
+.contract-months span.done { background: var(--accent); }
+.contract-months span.travel:not(.done) { background: transparent; border: 1px solid var(--line); }
+.contract-progress .contract-signed { display: block; font-size: 0.85rem; margin-top: 0.15rem; }
 .contract-name { font: 700 1.25rem var(--display); letter-spacing: 0.03em; }
-.contract-progress { margin: 0.4rem 0 0.8rem; }
+.contract-progress { margin: 0.5rem 0 0.8rem; }
 .contract-terms { display: grid; grid-template-columns: max-content 1fr; gap: 0.3rem 1rem; margin: 0.6rem 0; }
 .contract-terms dt { color: var(--muted); }
 .contract-terms dd { margin: 0; }
