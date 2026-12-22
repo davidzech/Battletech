@@ -46,14 +46,14 @@ func TestRepairOptions(t *testing.T) {
 		{"structure only, no armor lost", loc(map[string]mekbay.LocationLoss{"CT": {Internal: 2}}), mekbay.CondStructure, "structure"},
 		{"armor and structure", loc(map[string]mekbay.LocationLoss{"CT": {Armor: 4, Internal: 2}}), mekbay.CondStructure, "armor,structure"},
 		{"a crit in a living location is structure-level", mekbay.HangarUnit{Crits: []mekbay.CritDamage{{Loc: "RT"}}}, mekbay.CondStructure, "structure"},
-		{"crippled by destroyed limbs, armor also lost", loc(map[string]mekbay.LocationLoss{"LL": {Internal: 4}, "RA": {Armor: 5, Internal: 3}}), mekbay.CondCrippled, "armor,crippled"},
-		{"crippled with surviving structure damage too", loc(map[string]mekbay.LocationLoss{"LL": {Internal: 4}, "RA": {Internal: 3}, "CT": {Internal: 1}}), mekbay.CondCrippled, "structure,crippled"},
+		{"crippled by destroyed limbs, armor also lost", loc(map[string]mekbay.LocationLoss{"LL": {Internal: 4}, "RA": {Armor: 5, Internal: 3}}), mekbay.CondCrippled, "crippled"},
+		{"crippled with surviving structure damage too", loc(map[string]mekbay.LocationLoss{"LL": {Internal: 4}, "RA": {Internal: 3}, "CT": {Internal: 1}}), mekbay.CondCrippled, "crippled"},
 		{"crippled by engine hits only", mekbay.HangarUnit{EngineHits: 2, Crits: []mekbay.CritDamage{{Loc: "CT", Engine: true}}}, mekbay.CondCrippled, "crippled"},
-		{"destroyed", mekbay.HangarUnit{Destroyed: true, Locations: map[string]mekbay.LocationLoss{"HD": {Armor: 1, Internal: 3}}}, mekbay.CondDestroyed, "armor,crippled,destroyed"},
+		{"destroyed", mekbay.HangarUnit{Destroyed: true, Locations: map[string]mekbay.LocationLoss{"HD": {Armor: 1, Internal: 3}}}, mekbay.CondDestroyed, "destroyed"},
 		{"one destroyed arm, not crippled", loc(map[string]mekbay.LocationLoss{"LA": {Armor: 2, Internal: 3}, "CT": {Internal: 1}}), mekbay.CondStructure, "armor,structure"},
 		{"one destroyed leg and nothing else", loc(map[string]mekbay.LocationLoss{"LL": {Internal: 4}}), mekbay.CondStructure, "structure"},
 		{"one destroyed side torso that did not cripple (a fusion engine that passed its check)", loc(map[string]mekbay.LocationLoss{"RT": {Internal: 5}}), mekbay.CondStructure, "structure"},
-		{"a destroyed unit with one limb gone still needs the destroyed level", mekbay.HangarUnit{Destroyed: true, Locations: map[string]mekbay.LocationLoss{"LA": {Internal: 3}}}, mekbay.CondDestroyed, "crippled,destroyed"},
+		{"a destroyed unit with one limb gone still needs the destroyed level", mekbay.HangarUnit{Destroyed: true, Locations: map[string]mekbay.LocationLoss{"LA": {Internal: 3}}}, mekbay.CondDestroyed, "destroyed"},
 		{"a crit in a destroyed location goes with the location", mekbay.HangarUnit{Locations: map[string]mekbay.LocationLoss{"LL": {Internal: 4}}, Crits: []mekbay.CritDamage{{Loc: "LL"}}}, mekbay.CondStructure, "structure"},
 		{"one engine hit", mekbay.HangarUnit{EngineHits: 1, Crits: []mekbay.CritDamage{{Loc: "CT", Engine: true}}}, mekbay.CondStructure, "structure"},
 		{"one engine hit and structure damage", mekbay.HangarUnit{EngineHits: 1, Crits: []mekbay.CritDamage{{Loc: "CT", Engine: true}}, Locations: map[string]mekbay.LocationLoss{"CT": {Internal: 1}}}, mekbay.CondStructure, "structure"},
@@ -122,7 +122,7 @@ func TestRepairOptionsAfterWriteBack(t *testing.T) {
 	// A Mist Lynx (25 tons) that lost a leg in the pending damage and an arm before: crippled, and an armor repair leaves it so.
 	force, hu := hangarAfter(t, "BMKoshi_E", `{"locations":{"LL":{"armor":3,"internal":2,"pendingInternal":4},"RA":{"internal":4}},"crits":[],"crew":[]}`)
 	c, _ := mekbay.ConditionOf(hu, 25, "XL (Clan)")
-	if got := strings.Join(RepairOptions(hu, c, 25), ","); c != mekbay.CondCrippled || got != "armor,crippled" {
+	if got := strings.Join(RepairOptions(hu, c, 25), ","); c != mekbay.CondCrippled || got != "crippled" {
 		t.Fatalf("pending leg loss: %s, options %s", c, got)
 	}
 	if err := mekbay.ServiceUnitState(force, "u", "repair", mekbay.RepairArmor, 25, true, time.Now()); err != nil {
@@ -145,14 +145,14 @@ func TestCockpitLossNeedsTheDestroyedRepair(t *testing.T) {
 		"state": map[string]any{"destroyed": false, "locations": map[string]any{"HD": map[string]any{"armor": 9.0, "internal": 3.0}}, "crits": []any{}, "crew": []any{}}}}}}}
 	hu := readUnit(t, force)
 	c, _ := mekbay.ConditionOf(hu, 25, "XL (Clan)")
-	if got := strings.Join(RepairOptions(hu, c, 25), ","); c != mekbay.CondDestroyed || got != "armor,crippled,destroyed" {
+	if got := strings.Join(RepairOptions(hu, c, 25), ","); c != mekbay.CondDestroyed || got != "destroyed" {
 		t.Fatalf("head lost: %s, options %s", c, got)
 	}
 	if err := mekbay.ServiceUnitState(force, "u", "repair", mekbay.RepairCrippled, 25, true, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	hu = readUnit(t, force)
-	if c, _ := mekbay.ConditionOf(hu, 25, "XL (Clan)"); c != mekbay.CondDestroyed || strings.Join(RepairOptions(hu, c, 25), ",") != "crippled,destroyed" {
+	if c, _ := mekbay.ConditionOf(hu, 25, "XL (Clan)"); c != mekbay.CondDestroyed || strings.Join(RepairOptions(hu, c, 25), ",") != "destroyed" {
 		t.Errorf("after the crippled repair it is still destroyed: %s %v", c, RepairOptions(hu, c, 25))
 	}
 }

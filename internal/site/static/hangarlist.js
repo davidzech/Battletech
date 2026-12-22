@@ -84,8 +84,8 @@
     }).then(function (yes) { if (yes) location.reload(); });
   }
 
-  // Repair: a dialog listing only the repairs that would fix something on this unit. Any one can be chosen on its own (a crippled unit can have just
-  // its armor repaired), and each level also covers the damage of the levels before it in the list. The highest is selected to begin with.
+  // Repair: a dialog listing only the repairs that would fix something on this unit. A crippled or destroyed unit is offered only its own level (which covers
+  // the lesser damage); any other unit can have its armor repaired alone, or its structure too. The highest is selected to begin with.
   var LEVELS = {
     armor: 'Repair Armor',
     structure: 'Repair Structure',

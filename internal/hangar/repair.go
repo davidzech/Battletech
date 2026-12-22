@@ -29,15 +29,18 @@ var repairLevels = []struct {
 // rearmCostPerTon is what a ton of expended ammunition costs to restore.
 const rearmCostPerTon = 10
 
-// RepairOptions lists the repairs that would actually fix something on a unit, lowest first. Any of them can be chosen on its own, so a crippled
-// or destroyed unit may have only its armor repaired: armor if any armor is lost; structure for lost internal structure and critical hits; crippled
-// for a crippled or destroyed unit; and destroyed for a destroyed one. What the structure level covers depends on the unit: on one that is neither
-// crippled nor destroyed it is all of the structure and critical damage, a destroyed limb and an engine hit included (the SP Activity Cost Table's
-// "structure and/or critical damage"), while on a crippled or destroyed unit the destroyed locations and the engine's hits belong to the crippled
-// level. Every kind of damage is covered by some level, so a unit can always be brought back to pristine. A truly destroyed or undamaged unit has none.
+// RepairOptions lists the repairs a unit can be given, lowest first (the SP Activity Cost Table, p. 33: pay the highest level that applies, which covers all
+// the lesser damage). A destroyed unit has one, the destroyed level, and a crippled unit one, the crippled level: it can't be fielded as it is (it would only
+// withdraw), and a repair below its level would leave it so. Only a unit that is neither can have its armor repaired alone (when any armor is lost) or its
+// structure and critical damage (all of it, a destroyed limb and an engine hit included). A truly destroyed or undamaged unit has none.
 func RepairOptions(hu mekbay.HangarUnit, c mekbay.Condition, tons float64) []string {
-	if c == mekbay.CondTruly {
+	switch c {
+	case mekbay.CondTruly:
 		return nil
+	case mekbay.CondDestroyed:
+		return []string{mekbay.RepairDestroyed}
+	case mekbay.CondCrippled:
+		return []string{mekbay.RepairCrippled}
 	}
 	var out []string
 	for _, l := range hu.Locations {
@@ -46,26 +49,12 @@ func RepairOptions(hu mekbay.HangarUnit, c mekbay.Condition, tons float64) []str
 			break
 		}
 	}
-	crippled := c == mekbay.CondCrippled || c == mekbay.CondDestroyed
-	structure := false
-	for k, l := range hu.Locations {
-		if l.Internal > 0 && (!crippled || !mekbay.InternalGone(hu, k, tons)) {
-			structure = true
-		}
-	}
-	for _, cr := range hu.Crits {
-		if !crippled || (!cr.Engine && !mekbay.InternalGone(hu, cr.Loc, tons)) {
-			structure = true
-		}
+	structure := len(hu.Crits) > 0
+	for _, l := range hu.Locations {
+		structure = structure || l.Internal > 0 || l.Gone
 	}
 	if structure {
 		out = append(out, mekbay.RepairStructure)
-	}
-	if crippled {
-		out = append(out, mekbay.RepairCrippled)
-	}
-	if c == mekbay.CondDestroyed {
-		out = append(out, mekbay.RepairDestroyed)
 	}
 	return out
 }
