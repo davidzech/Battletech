@@ -116,6 +116,13 @@ hot_spots:
     planet: "Dahar IV"
     terrain: "Desert"
     tracks: "1-6"
+    mapsheets:
+      - {roll: "1", name: "Mine #1"}
+      - {roll: "2", name: "Mine #2"}
+      - {roll: "3", name: "Badlands #1"}
+      - {roll: "4", name: "Badlands #2"}
+      - {roll: "5", name: "Washout #1"}
+      - {roll: "6", name: "Sand Drift #2"}
     complications: {integrated: 2}
     brief:
       roll:
@@ -163,6 +170,11 @@ hot_spots:
     system: "Le Blanc"
     terrain: "Desert"
     tracks: "2"
+    mapsheets:
+      - {roll: "1-2", name: "Corporate Campus"}
+      - {roll: "3-4", name: "Business District"}
+      - {roll: "5", name: "Family Quarters"}
+      - {roll: "6", name: "Shopping District"}
     brief:
       tracks:
         - {n: 1, month: 3, track: Objective Raid, attacker: A, note: "Modified: the Attacker wrecks medium buildings rather than grabbing the stuff."}
@@ -436,6 +448,12 @@ hot_spots:
     system: "Sun Prairie"
     terrain: "Grasslands"
     tracks: "0-5"
+    mapsheets:
+      - {roll: "1", name: "Open Terrain #2 (MP: Grasslands)"}
+      - {roll: "2", name: "Open Terrain #3 (MP: Grasslands)"}
+      - {roll: "3-4", name: "Rolling Hills #3 (MP: Grasslands)"}
+      - {roll: "5", name: "Lakes (MP: Grasslands)"}
+      - {roll: "6", name: "Forward Base (MP: Grasslands)"}
     brief:
       roll:
         months: [1, 2, 3]
@@ -531,6 +549,11 @@ hot_spots:
     planet: "Xhosa VII"
     terrain: "Woods"
     tracks: "3"
+    mapsheets:
+      - {roll: "1-2", name: "Woodland (MP: Grasslands)"}
+      - {roll: "3-4", name: "Scattered Woods (MP: Grasslands)"}
+      - {roll: "5", name: "Desert #3 (AGOAC)"}
+      - {roll: "6", name: "Badlands #1 (MP: Deserts)"}
     brief:
       tracks:
         - {n: 1, month: 1, track: Recon, attacker: A}
@@ -623,6 +646,9 @@ hot_spots:
     system: "Carcassonne"
     terrain: "Fungal"
     tracks: "1-3"
+    mapsheets:
+      - {roll: "1-3", name: "Fungal Crevasse, Left Half (MP: Alien Worlds)"}
+      - {roll: "4-6", name: "Fungal Crevasse, Right Half (MP: Alien Worlds)"}
     repeat: true
     complications: {none: true}
     brief:
@@ -657,6 +683,11 @@ hot_spots:
     system: "Xhosa"
     terrain: "Woods"
     tracks: "1-3"
+    mapsheets:
+      - {roll: "1-2", name: "Woodland (MP: Grasslands)"}
+      - {roll: "3-4", name: "Scattered Woods (MP: Grasslands)"}
+      - {roll: "5", name: "Desert #3 (AGOAC)"}
+      - {roll: "6", name: "Badlands #1 (MP: Deserts)"}
     repeat: true
     complications: {none: true}
     brief:
@@ -692,6 +723,10 @@ hot_spots:
     system: "Tybalt"
     terrain: "Urban"
     tracks: "1-3"
+    mapsheets:
+      - {roll: "1-3", name: "City Central Park (MP: City)"}
+      - {roll: "4", name: "City Observatory Hill (MP: City)"}
+      - {roll: "5-6", name: "City Park District (MP: City)"}
     repeat: true
     complications: {none: true}
     brief:

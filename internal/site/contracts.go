@@ -762,13 +762,15 @@ type contractView struct {
 	// Hires are the hot spot's temporary hires its side may take (hires.go).
 	Hires []hireView `json:"hires,omitempty"`
 	// Guide is the contract's next step, when its tracks are known (guide.go): the card then offers only that step.
-	Guide        *contractGuide `json:"guide,omitempty"`
-	Victory      bool           `json:"victory,omitempty"`
-	VictoryNote  string         `json:"victoryNote,omitempty"`
-	Special      string         `json:"special,omitempty"`
-	Loot         string         `json:"loot,omitempty"`
-	LootNote     string         `json:"lootNote,omitempty"`
-	OpForFaction string         `json:"opforFaction,omitempty"`
+	Guide *contractGuide `json:"guide,omitempty"`
+	// Terrain is what its tracks' terrain rolls start from (terrain.go).
+	Terrain      *hotspots.TerrainPlan `json:"terrain,omitempty"`
+	Victory      bool                  `json:"victory,omitempty"`
+	VictoryNote  string                `json:"victoryNote,omitempty"`
+	Special      string                `json:"special,omitempty"`
+	Loot         string                `json:"loot,omitempty"`
+	LootNote     string                `json:"lootNote,omitempty"`
+	OpForFaction string                `json:"opforFaction,omitempty"`
 }
 
 // trackView is a track of a contract: its month, type, the command's role, and whether it is this month's or one gone by.
@@ -892,6 +894,8 @@ func (p Page) ContractsJSON() string {
 		if ct.Active() {
 			cv := viewContract(p.Campaign, ct, v.System)
 			cv.Played, cv.Complications = playedTracks(p.Campaign, ct, p.Contracts.Tracks), contractComplications(p.Campaign, ct)
+			plan := terrainPlanFor(p.Campaign, ct)
+			cv.Terrain = &plan
 			briefView(&cv, p.Play.ID, p.Campaign, ct, p.Contracts.Tracks)
 			cv.Defers, cv.Deferred = defersMaintenance(p.Campaign, ct), ct.Deferred
 			for _, h := range contractHires(p.Campaign, ct) {

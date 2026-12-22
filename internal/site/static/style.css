@@ -2763,6 +2763,19 @@ ul.track-hires { list-style: none; padding: 0; }
 .complication-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
 .complication-roll { flex-direction: column; align-items: stretch; gap: 0.4rem; }
 .complication-text { margin: 0; padding: 0.5rem 0.7rem; background: var(--bg); border-left: 3px solid var(--accent); line-height: 1.45; }
+.terrain-head { margin: 0 0 0.6rem; font-size: 1.15rem; color: var(--accent); }
+.terrain-head[hidden] { display: none; }
+.terrain-rolls { display: flex; flex-direction: column; gap: 0.45rem; }
+.terrain-sheet, .terrain-pick { display: flex; align-items: center; gap: 0.85rem; padding: 0.55rem 0.8rem; background: var(--bg); border-left: 3px solid var(--accent); }
+.terrain-pick { border-left-color: var(--line); color: var(--muted); }
+.terrain-sheet-text { display: flex; flex-direction: column; flex: 1; line-height: 1.3; }
+.terrain-sheet-text b { font-size: 1.05rem; }
+.terrain-sheet-label { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; }
+.terrain-roll { display: inline-flex; align-items: center; justify-content: center; min-width: 1.9rem; height: 1.9rem; border: 1px solid var(--line); font-weight: 700; font-size: 0.95rem; }
+.terrain-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; padding: 0.4rem 0; }
+.terrain-ask-label { font-weight: 700; }
+.terrain-results .terrain-sheets { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; }
+.terrain-results .terrain-sheet { gap: 0.6rem; }
 .complication-text.none { border-left-color: var(--line); color: var(--muted); }
 .complication-text[hidden] { display: none; }
 

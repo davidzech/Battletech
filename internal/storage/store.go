@@ -418,6 +418,7 @@ func (s *Store) init() error {
 		{"hotspots_tracks", "opfor_random", "INTEGER NOT NULL DEFAULT 0"}, // the OpFor was rolled by the site, not pasted
 		{"hotspots_tracks", "hires", "TEXT NOT NULL DEFAULT ''"},          // a track's temporary hires (JSON ids, '' for none)
 		{"hotspots_tracks", "complications", "TEXT NOT NULL DEFAULT ''"},  // the Command Complications rolled for it (JSON, '' for none)
+		{"hotspots_tracks", "terrain", "TEXT NOT NULL DEFAULT ''"},        // the terrain and mapsheets rolled for it (JSON, '' for none)
 		// its journey between contracts (JSON, '' for none) and its reduced maintenance at the hiring halls: months used, standard months paid in a row since
 		{"campaign_runs", "trip", "TEXT NOT NULL DEFAULT ''"}, {"campaign_runs", "hall_used", "INTEGER NOT NULL DEFAULT 0"},
 		{"campaign_runs", "hall_standard", "INTEGER NOT NULL DEFAULT 0"},

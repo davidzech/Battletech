@@ -172,6 +172,17 @@ test('starts a Hot Spots Veteran Command in a region', async ({ page }) => {
   await expect(page.locator('.pilot-handicap .pilot-mvp-value')).toHaveText(['48', '28', '28', '12']);
 });
 
+// Rolls the Terrain step's dice one after another (each roll says which comes next) until Next opens.
+async function rollTerrain(prep) {
+  const open = prep.locator('#track-terrain .dice-roll:enabled, #track-terrain .terrain-final').first();
+  for (let i = 0; i < 10; i++) {
+    await expect(open).toBeVisible();
+    if (await prep.locator('#track-terrain .terrain-final').count()) break;
+    await prep.locator('#track-terrain .dice-roll:enabled').first().click();
+  }
+  await expect(prep.locator('#track-terrain .terrain-final')).toBeVisible();
+}
+
 // Walks Prepare track's wizard to its end: each step's Next, rolling whatever Complications dice are waiting, then the Review's Prepare track. Anything a test
 // sets on a step (the hires of Special rules) is done by the caller first, by passing a function for that step's name.
 async function walkPrepare(prep, steps = {}) {
@@ -183,6 +194,7 @@ async function walkPrepare(prep, steps = {}) {
       for (const btn of await prep.locator('.dice-roll:enabled').all()) await btn.click();
       await expect(prep.locator('.dice-check.sealed')).not.toHaveCount(0);
     }
+    if (step === 'Terrain') await rollTerrain(prep);
     if (step === 'Review') { await prep.locator('#track-prepare-go').click(); return; }
     await prep.locator('#track-next').click();
   }
@@ -697,7 +709,7 @@ test('follows a hot spot\'s brief', async ({ page }) => {
   const prep = page.locator('dialog.track-prepare-dialog');
   await expect(prep.locator('.track-guided')).toContainText('Track 1: Objective Raid · Defender');
   // A wizard: the OpFor first (Next waits for its link), then the track's special rules, the Command Complications and a review.
-  await expect(prep.locator('#track-step')).toHaveText('Step 1 of 4');
+  await expect(prep.locator('#track-step')).toHaveText('Step 1 of 5');
   await prep.locator('[data-mode=link]').click();
   await expect(prep.locator('#track-next')).toBeDisabled();
   await prep.locator('#track-opfor').fill('https://mekbay.com/?instance=0b7c1f3e-6d2a-4c11-9a3e-5f1d2c3b4a59');
@@ -722,6 +734,7 @@ test('follows a hot spot\'s brief', async ({ page }) => {
   await expect(page.locator('#track-note')).toContainText('Fifth Ghost escorts');
   await expect(page.locator('#track-allies li')).toHaveText('Fifth Ghost escorts: Chimera CMA-2K (3/4)');
   await expect(page.locator('#track-rolled')).toContainText('You (');
+  await expect(page.locator('#track-terrain li')).not.toHaveCount(0);
 
   // The escorts fight: the Deploy wizard offers them, not the hangar.
   await page.locator('#deploy-open').click();

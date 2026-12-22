@@ -527,7 +527,8 @@
       try {
         if (op.gen) localStorage.setItem(keptKey(a), JSON.stringify({ gen: op.gen, scale: scale.value })); else localStorage.removeItem(keptKey(a));
         sessionStorage.setItem(prepKey(a), JSON.stringify({ at: at, mode: op.mode, gen: op.gen, link: link.value, scale: scale.value, name: name.value, kind: kind.value, role: role.value,
-          hires: hireBoxes.filter(function (cb) { return cb.checked; }).map(function (cb) { return cb.value; }), rolled: rolled }));
+          hires: hireBoxes.filter(function (cb) { return cb.checked; }).map(function (cb) { return cb.value; }), rolled: rolled,
+          terrain: { rolls: terr.rolls, scale: terr.scale } }));
       } catch (e) { /* storage full or off: the wizard just isn't kept */ }
     }
     function forget() { keep = false; try { sessionStorage.removeItem(prepKey(a)); } catch (e) { /* nothing kept */ } }
@@ -562,6 +563,12 @@
     var hireBoxes = [];
     var rolled = []; // the command's complications rolls, each the dice's total
     if (saved && Array.isArray(saved.rolled)) saved.rolled.forEach(function (n, k) { n = parseInt(n, 10); if (n > 0 && n <= 12) rolled[k] = n; });
+    // The track's terrain: the rolls made (each the dice's total, in the order the rules ask for them), and what the server's rules say of them.
+    var terr = { rolls: [], state: null, scale: null, error: '' };
+    if (saved && saved.terrain && Array.isArray(saved.terrain.rolls)) {
+      terr.rolls = saved.terrain.rolls.map(function (n) { return parseInt(n, 10); }).filter(function (n) { return n > 0 && n <= 12; });
+      terr.scale = String(saved.terrain.scale);
+    }
     var typeText = guided ? gt.type : '';
     var roleText = guided ? gt.role || '' : '';
 
@@ -743,6 +750,70 @@
       } });
     }
 
+    if (a.terrain) steps.push({ title: 'Terrain', render: function (body) {
+      var plan = a.terrain;
+      // The Scale decides how many mapsheets there are, so rolls made for another Scale are forgotten.
+      if (terr.scale !== scale.value) { terr.rolls = []; terr.state = null; terr.scale = scale.value; }
+      body.appendChild(el('p', 'track-line', plan.label ? 'The contract’s primary terrain is ' + plan.label + '.' : 'The contract names no primary terrain, so one is rolled.'));
+      var wrap = el('div', 'complication-rolls terrain-rolls');
+      wrap.id = 'track-terrain';
+      body.appendChild(wrap);
+      // A sheet as "Name (MP: City)": its name, and the pack or box it comes from.
+      function sheetCard(name, roll, label) {
+        var m = /^(.*?)\s*\((.*)\)$/.exec(name) || [name, name, ''];
+        var card = el('div', 'terrain-sheet');
+        card.appendChild(el('span', 'terrain-roll', String(roll)));
+        var txt = el('div', 'terrain-sheet-text');
+        txt.appendChild(el('b', null, m[1]));
+        if (m[2]) txt.appendChild(el('span', 'muted', m[2]));
+        card.appendChild(txt);
+        if (label) card.appendChild(el('span', 'terrain-sheet-label muted', label));
+        return card;
+      }
+      function draw() {
+        wrap.textContent = '';
+        var s = terr.state;
+        if (terr.error) wrap.appendChild(el('p', 'track-line error', terr.error));
+        if (!s) { if (!terr.error) wrap.appendChild(el('p', 'muted', 'Reading the terrain rules')); return; }
+        var head = el('h3', 'terrain-head');
+        wrap.appendChild(head);
+        s.steps.forEach(function (st, k) {
+          if (/^Mapsheet/.test(st.what)) { wrap.appendChild(sheetCard(st.result, st.roll, st.what.replace(/^Mapsheet (\d+) of (\d+)$/, 'Sheet $1 of $2'))); return; }
+          var r = el('div', 'terrain-pick');
+          r.appendChild(el('span', 'terrain-roll', String(st.roll)));
+          r.appendChild(el('span', null, st.what + ': ' + st.result));
+          wrap.appendChild(r);
+        });
+        if (s.next) {
+          var r = el('div', 'terrain-ask');
+          r.appendChild(el('span', 'terrain-ask-label', s.next.what));
+          r.appendChild(Dice.check({
+            label: 'Roll', name: s.next.what, count: s.next.dice === '2D6' ? 2 : 1, title: 'Roll ' + s.next.dice,
+            dice: null, fixed: false, result: function (sum) { return { label: 'Result ' + sum, kind: 'warn' }; },
+            onResult: function (d, sum) { terr.rolls.push(sum); persist(); refresh(); }
+          }));
+          wrap.appendChild(r);
+        } else {
+          head.classList.add('terrain-final');
+        }
+        if (s.terrain) head.textContent = s.terrain + (s.note ? ' (' + s.note + ')' : '') + (s.next ? '' : ' · ' + s.sheets.length + (s.sheets.length === 1 ? ' mapsheet' : ' mapsheets'));
+        else head.hidden = true;
+        updateNext();
+      }
+      function refresh() {
+        fetch('/api/hotspots/track/terrain', {
+          method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, credentials: 'same-origin',
+          body: 'campaign=' + encodeURIComponent(box.dataset.campaign) + '&scale=' + encodeURIComponent(scale.value) + terr.rolls.map(function (n) { return '&roll=' + n; }).join('')
+        }).then(function (res) {
+          if (res.ok) return res.json();
+          return res.text().then(function (t) { throw new Error(t.trim() || 'Could not read the terrain rules.'); });
+        }).then(function (j) { terr.state = j; terr.error = ''; }, function (e) {
+          terr.state = null; terr.rolls = []; terr.error = e.message === 'Failed to fetch' ? 'Could not reach the server.' : e.message;
+        }).then(draw);
+      }
+      if (terr.state) draw(); else refresh();
+    }, ready: function () { return !!(terr.state && !terr.state.next) || 'Roll the track’s terrain.'; } });
+
     steps.push({ title: 'Review', render: function (body) {
       var ul = el('dl', 'track-summary');
       function line(label, value) { ul.appendChild(el('dt', null, label)); var dd = el('dd'); (Array.isArray(value) ? value : [value]).forEach(function (v) { dd.appendChild(typeof v === 'string' ? el('div', null, v) : v); }); ul.appendChild(dd); }
@@ -753,6 +824,7 @@
       line('OpFor', opforText());
       var hired = hireBoxes.filter(function (cb) { return cb.checked; }).map(function (cb) { return a.hires.filter(function (h) { return h.id === cb.value; })[0].name; });
       if (hired.length) line('Temporary hires', hired.join(', '));
+      if (a.terrain && terr.state && !terr.state.next) line('Terrain', [terr.state.terrain + (terr.state.note ? ' (' + terr.state.note + ')' : '')].concat(terr.state.sheets));
       if (comp) {
         function lookup(table, total) {
           var found = null;
@@ -786,7 +858,8 @@
         method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, credentials: 'same-origin',
         body: 'campaign=' + encodeURIComponent(box.dataset.campaign) + '&' + form({ name: name.value.trim(), kind: guided ? typeText : kind.value.trim(), role: guided ? roleText : role.value, scale: scale.value, opfor: opforValue(), random: op.mode === 'random' ? '1' : '0' }) +
           hireBoxes.filter(function (cb) { return cb.checked; }).map(function (cb) { return '&hire=' + encodeURIComponent(cb.value); }).join('') +
-          (comp ? rolled.slice(0, comp.you).map(function (n) { return '&roll_you=' + n; }).join('') : '')
+          (comp ? rolled.slice(0, comp.you).map(function (n) { return '&roll_you=' + n; }).join('') : '') +
+          (a.terrain ? terr.rolls.map(function (n) { return '&terrain_roll=' + n; }).join('') : '')
       }).then(function (res) {
         if (res.ok) return res.json().then(function (j) { forget(); try { localStorage.removeItem(keptKey(a)); } catch (e) { /* nothing kept */ } location.href = j.url; });
         return res.text().then(function (t) { throw new Error(t.trim() || 'Could not prepare the track.'); });

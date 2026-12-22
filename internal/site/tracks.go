@@ -222,8 +222,13 @@ func (s *Server) planTrack(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, msg, http.StatusBadRequest)
 		return
 	}
+	terrain, msg := planTerrain(terrainPlanFor(c, ct), scale, r.PostForm["terrain_roll"])
+	if msg != "" {
+		http.Error(w, msg, http.StatusBadRequest)
+		return
+	}
 	t, err := s.store.PlanTrack(ctx, pt.ID, c.Key, storage.Track{Seq: ct.Seq, Month: run.Month, Name: name, Kind: kind, Role: role, Scale: scale,
-		OpFor: string(data), OpForName: h.Name, OpForBV: bv, OpForRandom: r.PostFormValue("random") == "1", Hires: hireIDs, Complications: complications})
+		OpFor: string(data), OpForName: h.Name, OpForBV: bv, OpForRandom: r.PostFormValue("random") == "1", Hires: hireIDs, Complications: complications, Terrain: terrain})
 	switch {
 	case errors.Is(err, storage.ErrTrackPlanned):
 		http.Error(w, "Another track is prepared: fight or cancel it first.", http.StatusConflict)
@@ -244,6 +249,9 @@ func (s *Server) planTrack(w http.ResponseWriter, r *http.Request) {
 	line += "."
 	if tc := readComplications(complications); tc != nil {
 		line += " Complications: " + tc.Text() + "."
+	}
+	if tt := readTerrain(terrain); tt != nil {
+		line += " Terrain: " + terrainText(tt) + "."
 	}
 	s.logHistory(r, pt.ID, c.Key, storage.HistoryContract, 0, line)
 	w.Header().Set("Content-Type", "application/json")
@@ -866,8 +874,9 @@ type trackPageView struct {
 	ComplicationsNote string
 	// Results are the Command Complications rolled in the Prepare track wizard with their effects; empty when none were rolled.
 	Results     []complicationResult
-	Command     string // the contract's Command rights
-	OpForJSON   string // the OpFor's units as rows (hangarUnitView)
+	Terrain     *hotspots.TrackTerrain // the terrain and mapsheets rolled in the wizard; nil when none were
+	Command     string                 // the contract's Command rights
+	OpForJSON   string                 // the OpFor's units as rows (hangarUnitView)
 	Result      *trackResult
 	ResultLabel string
 	Cadre       bool
@@ -921,6 +930,7 @@ func (s *Server) trackPage(w http.ResponseWriter, r *http.Request, c *content.Ca
 	if tc := readComplications(t.Complications); tc != nil {
 		v.Results = complicationResults(c, ct, tc)
 	}
+	v.Terrain = readTerrain(t.Terrain)
 	if h, _, ok := c.HotSpotContractByID(ct.Offer); ok {
 		if roll, note, has := h.ComplicationsFor(v.Command); has {
 			v.Complications, v.ComplicationsNote = roll.String(), note

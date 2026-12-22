@@ -1,0 +1,66 @@
+package hotspots
+
+import "testing"
+
+func TestContractTerrain(t *testing.T) {
+	for label, want := range map[string]string{"Wooded": Wooded, "Woods": Wooded, "Light Urban": LightIndustrial, "Urban (ruins)": Urban, "Badlands": Desert, "Tundra": Savannah,
+		"Wetlands (Tainted)": Wetlands, "Savannah/Cities": Savannah, "Alien (Caustic Valley)": Alien, "Fungal": Alien, "Desert (Low Gravity, Tainted)": Desert, "Random": "", "": ""} {
+		if got, _ := ContractTerrain(label); got != want {
+			t.Errorf("%q is %q, want %q", label, got, want)
+		}
+	}
+	if _, note := ContractTerrain("Wetlands (Tainted)"); note != "Tainted" {
+		t.Errorf("the note: %q", note)
+	}
+	for _, label := range primaryTerrain {
+		if got, _ := ContractTerrain(label); got == "" {
+			t.Errorf("%q has no terrain", label)
+		}
+	}
+}
+
+func TestSheetsFor(t *testing.T) {
+	for scale, want := range map[int]int{1: 1, 2: 2, 3: 4, 6: 4} {
+		if got := SheetsFor(scale); got != want {
+			t.Errorf("Scale %d: %d sheets, want %d", scale, got, want)
+		}
+	}
+}
+
+// A random contract rolls the Contract Terrain Table, then a sheet a Scale needs; the next roll asked for is always named.
+func TestRollTerrain(t *testing.T) {
+	plan := TerrainPlan{Terrain: Wooded, RollContract: true}
+	r, err := RollTerrain(plan, 2, nil)
+	if err != nil || r.Next == nil || r.Next.What != "Contract Terrain Table" || r.Next.Dice != "1D6" {
+		t.Fatalf("nothing rolled: %+v %v", r, err)
+	}
+	r, _ = RollTerrain(plan, 2, []int{4}) // uses the primary terrain
+	if r.Terrain != Wooded || r.Next == nil || r.Next.What != "Mapsheet 1 of 2" {
+		t.Errorf("uses primary: %+v", r)
+	}
+	r, _ = RollTerrain(plan, 1, []int{2, 5}) // Urban, sheet 5
+	if r.Next != nil || r.Terrain != Urban || len(r.Sheets) != 1 || r.Sheets[0] != "Shopping District (MP: City)" {
+		t.Errorf("urban: %+v", r)
+	}
+	r, _ = RollTerrain(plan, 1, []int{6, 7}) // the Primary Terrain Table again: Grasslands
+	if r.Terrain != Grasslands || r.Next == nil || r.Next.What != "Mapsheet 1 of 1" || len(r.Steps) != 2 {
+		t.Errorf("rolls the primary table: %+v", r)
+	}
+	// A system without terrain rolls the Primary Terrain Table first.
+	r, _ = RollTerrain(TerrainPlan{}, 1, nil)
+	if r.Next == nil || r.Next.What != "Primary Terrain Table" || r.Next.Dice != "2D6" {
+		t.Errorf("no primary terrain: %+v", r)
+	}
+	// A hot spot names its terrain (no Contract Terrain Table) and may print its own table.
+	custom := TerrainPlan{Terrain: Desert, Custom: []TerrainRow{{1, 3, "Left"}, {4, 6, "Right"}}}
+	r, err = RollTerrain(custom, 2, []int{2, 6})
+	if err != nil || r.Next != nil || r.Sheets[0] != "Left" || r.Sheets[1] != "Right" {
+		t.Errorf("custom table: %+v %v", r, err)
+	}
+	if _, err = RollTerrain(custom, 1, []int{2, 6}); err == nil {
+		t.Error("too many rolls")
+	}
+	if _, err = RollTerrain(custom, 1, []int{7}); err == nil {
+		t.Error("a 1D6 roll of 7")
+	}
+}
