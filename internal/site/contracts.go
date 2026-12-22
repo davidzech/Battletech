@@ -44,12 +44,16 @@ func (s *Server) editHotSpots(w http.ResponseWriter, r *http.Request, c *content
 		return edit(e)
 	})
 	var p contractProblem
+	var battle storage.BattleInProgressError
 	switch {
 	case errors.As(err, &p):
 		http.Error(w, p.msg, p.status)
 		return e, false
 	case errors.Is(err, storage.ErrUnderContract):
 		http.Error(w, "The command is already under contract.", http.StatusConflict)
+		return e, false
+	case errors.As(err, &battle):
+		http.Error(w, battleRefusal(c, battle), http.StatusConflict)
 		return e, false
 	case errors.Is(err, storage.ErrNoHangar):
 		http.Error(w, noHangarMessage, http.StatusConflict)
@@ -686,7 +690,7 @@ func (s *Server) finishContract(w http.ResponseWriter, r *http.Request, pt stora
 			if err != nil {
 				return err
 			}
-			ransomCost, ransomLine, err = payRansom(e, ended.Name, units)
+			ransomCost, ransomLine, err = payRansom(e, hangarGuard(c, ""), ended.Name, units)
 			return err
 		}
 		return nil

@@ -114,6 +114,20 @@ func TestHotSpotsRansom(t *testing.T) {
 	if st, _ := store.HotSpots(ctx, pt, "hotspots"); st.Active() == nil || len(ransomHangar(t, store, pt)) != 0 {
 		t.Fatal("a refused ransom ended the contract or gave the unit back")
 	}
+	// A battle in progress locks the hangar, so it refuses the ransom as it does any other change to it.
+	if err := store.SaveMekBayOperation(ctx, pt, "hotspots", "track-1-2", storage.MekBayOperation{OperationID: "op-lock"}); err != nil {
+		t.Fatal(err)
+	}
+	set(price, 0)
+	if code, msg := complete("1:k1"); code != http.StatusConflict || !strings.Contains(msg, "in progress") {
+		t.Errorf("a battle in progress: %d %q", code, msg)
+	}
+	if st, _ := store.HotSpots(ctx, pt, "hotspots"); st.Active() == nil || len(ransomHangar(t, store, pt)) != 0 {
+		t.Fatal("a ransom refused by the battle lock ended the contract or gave the unit back")
+	}
+	if _, err := store.DeleteMekBayOperation(ctx, pt, "hotspots", "track-1-2"); err != nil {
+		t.Fatal(err)
+	}
 	set(price, 0)
 	if code, msg := complete("1:k1"); code != http.StatusNoContent {
 		t.Fatalf("ransom: %d %q", code, msg)

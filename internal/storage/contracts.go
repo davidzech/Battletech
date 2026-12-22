@@ -205,6 +205,8 @@ type HotSpotsEdit struct {
 	// Hangar, when set, edits the command's hangar in the same transaction, once the function is done (ErrNoHangar if it has none): the units ransomed as a
 	// contract ends. Their price is the function's to take from Warchest.
 	Hangar func(hangar map[string]any) error
+	// HangarGuard is the battle lock for that edit, as any other change to the hangar has it: a battle in progress refuses the edit (BattleInProgressError).
+	HangarGuard BattleGuard
 }
 
 // ErrUnderContract is EditHotSpots refusing to sign a contract while another is in force.
@@ -244,6 +246,9 @@ func (s *Store) EditHotSpots(ctx context.Context, playthroughID, campaign string
 		return HotSpotsEdit{}, err
 	}
 	if e.Hangar != nil {
+		if err := s.checkBattleGuard(ctx, tx, playthroughID, campaign, e.HangarGuard); err != nil {
+			return HotSpotsEdit{}, err
+		}
 		var data string
 		if err := tx.QueryRowContext(ctx, s.q(`SELECT hangar FROM campaign_runs WHERE playthrough_id = ? AND campaign = ?`), playthroughID, campaign).Scan(&data); err != nil {
 			return HotSpotsEdit{}, err

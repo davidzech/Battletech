@@ -60,7 +60,7 @@ func chosenRansoms(offered []ransomView, keys []string) ([]ransomView, error) {
 
 // payRansom charges the units' ransom to the warchest as it stands and sets the edit to put them back in the hangar, in the same transaction. It answers the
 // cost and the history line.
-func payRansom(e *storage.HotSpotsEdit, contract string, units []ransomView) (cost int, line string, err error) {
+func payRansom(e *storage.HotSpotsEdit, guard storage.BattleGuard, contract string, units []ransomView) (cost int, line string, err error) {
 	names := make([]string, len(units))
 	for i, u := range units {
 		cost += u.Value
@@ -73,6 +73,7 @@ func payRansom(e *storage.HotSpotsEdit, contract string, units []ransomView) (co
 		return 0, "", contractConflict(fmt.Sprintf("The ransom costs %s SP and the warchest has %s SP as the contract ends.", format.Commas(cost), format.Commas(e.Warchest)))
 	}
 	e.Warchest -= cost
+	e.HangarGuard = guard // a battle in progress locks the hangar as it does for any change to it
 	e.Hangar = func(hangar map[string]any) error {
 		if err := mekbay.UpgradeHangar(hangar); err != nil {
 			return err
