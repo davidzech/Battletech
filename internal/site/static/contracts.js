@@ -398,7 +398,8 @@
     for (var mi = 1; mi <= total; mi++) {
       var seg = el('span', mi <= paid ? 'done' : '');
       seg.tabIndex = 0;
-      seg.dataset.tip = (travelling ? 'Travel, month ' : 'Month ') + mi + ' of ' + total + (mi <= paid ? ' (paid)' : '');
+      var names = (travelling ? a.travelMonths : a.contractMonths) || [];
+      seg.dataset.tip = (names[mi - 1] || 'Month ' + mi) + (travelling ? ', travel' : '') + (mi <= paid ? ' (paid)' : '');
       bar.appendChild(seg);
     }
     card.appendChild(bar);
