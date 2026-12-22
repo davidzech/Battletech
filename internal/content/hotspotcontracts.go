@@ -67,6 +67,24 @@ func (h HotSpot) TerrainRows() ([]hotspots.TerrainRow, bool) {
 	return out, true
 }
 
+// MapsheetGap is a roll of the hot spot's Mapsheet Table that no row covers (a gap in its dice range), or 0 when every roll has a sheet or it has no table of its own.
+func (h HotSpot) MapsheetGap() int {
+	rows, ok := h.TerrainRows()
+	if !ok || len(rows) == 0 {
+		return 0
+	}
+	lo, hi := 1, 6
+	if h.MapsheetDice == "2D6" {
+		lo, hi = 2, 12
+	}
+	for n := lo; n <= hi; n++ {
+		if !slices.ContainsFunc(rows, func(r hotspots.TerrainRow) bool { return n >= r.From && n <= r.To }) {
+			return n
+		}
+	}
+	return 0
+}
+
 // Letter is a contract's side letter in its hot spot's brief: its brief_side, else the letter its id ends in.
 func (c HotSpotContract) Letter() string {
 	if c.BriefSide != "" {
@@ -240,6 +258,10 @@ func (c *Campaign) loadHotSpots(dir string) {
 		}
 		if h.MapsheetDice != "" && h.MapsheetDice != "1D6" && h.MapsheetDice != "2D6" {
 			bad("mapsheet_dice is 1D6 or 2D6")
+			continue
+		}
+		if n := h.MapsheetGap(); n > 0 {
+			bad("mapsheets has no row for a roll of %d", n)
 			continue
 		}
 		if h.Brief != nil {
