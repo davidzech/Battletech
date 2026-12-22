@@ -2650,7 +2650,11 @@ main.full { max-width: none; padding: 0; }
 .starmap .swatch { display: inline-block; width: 0.7rem; height: 0.7rem; border: 1px solid rgba(255, 255, 255, 0.25); flex: none; }
 .starmap-era { display: flex; align-items: center; gap: 0.4rem; margin: 0; padding: 0 0 0 0.7rem; background: rgba(13, 14, 15, 0.94); border: 1px solid var(--line); }
 .starmap-era span { font: 700 0.75rem var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent); }
-.starmap-era select { margin: 0; padding: 0.5rem 0.6rem; border: 0; max-width: 17rem; font: 0.95rem var(--body); color: var(--text); background: transparent; }
+.starmap-era select { margin: 0; padding: 0.5rem 2.2rem 0.5rem 0.6rem; border: 0; border-radius: 0; max-width: 17rem; font: 700 0.95rem var(--display); letter-spacing: 0.05em; color: var(--text); cursor: pointer; -webkit-appearance: none; appearance: none;
+  /* the site's square select with a drawn accent chevron, not the browser's rounded control with its own arrows */
+  background-color: transparent; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%23f2b800' stroke-width='2'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 0.8rem center; background-size: 0.75rem; }
+.starmap-era select:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
 .starmap-era select option { background: var(--panel); }
 .starmap-panel { position: absolute; top: 0.75rem; right: 0.75rem; width: 21rem; max-height: calc(100% - 4rem); overflow-y: auto; display: grid; gap: 0.75rem; }
 .starmap-panel > div { padding: 0.75rem 0.9rem; background: rgba(22, 24, 26, 0.94); border: 1px solid var(--line); border-left: 4px solid var(--accent); }
