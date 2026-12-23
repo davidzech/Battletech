@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -350,5 +351,23 @@ func TestHotSpotsBriefVictoryBonus(t *testing.T) {
 	}
 	if after, _, _ := store.Run(ctx, pt, "hotspots"); after.Warchest-run.Warchest != 300 {
 		t.Errorf("the victory bonus: %d", after.Warchest-run.Warchest)
+	}
+}
+
+// A random OpFor goes by one company for the whole contract; the books' name and a pirate's House garrison stand in where they apply.
+func TestOpForName(t *testing.T) {
+	c, _ := content.Library{Root: "../../campaigns"}.Campaign("hotspots")
+	ct := storage.Contract{Seq: 1, Offer: "0000015A", Destination: "Tancredi"}
+	if got := opforName("p", c, ct, "x"); got != "Draconis Combine Garrison" {
+		t.Errorf("a pirate at a House world: %q", got)
+	}
+	ct.Destination = "Mirach"
+	got := opforName("p", c, ct, "x")
+	if !slices.Contains(c.Names.OpFor, got) || got != opforName("p", c, ct, "y") {
+		t.Errorf("a mercenary company, the same again: %q", got)
+	}
+	_, trainers, ok := c.HotSpotContractByID("312332A")
+	if !ok || opforName("p", c, storage.Contract{Offer: trainers.ID}, "x") != "Hansen's Roughriders" {
+		t.Errorf("the books' name: %v %q", ok, trainers.OpForName)
 	}
 }

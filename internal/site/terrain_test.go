@@ -31,7 +31,7 @@ func TestPrepareTrackTerrain(t *testing.T) {
 	c, _ := content.Library{Root: "../../campaigns"}.Campaign("hotspots")
 	c.Key = "hotspots"
 	st, _ := store.HotSpots(ctx, pt, "hotspots")
-	if plan := terrainPlanFor(pt, c, st.Contracts[0], st.Tracks); plan.Terrain != "Urban" || plan.RollContract {
+	if plan := terrainPlanFor(pt, c, st.Contracts[0], st.Tracks, ""); plan.Terrain != "Urban" || plan.RollContract {
 		t.Fatalf("a hot spot names its terrain: %+v", plan)
 	}
 	if code, msg := send("/api/hotspots/track/terrain", url.Values{"scale": {"1"}}); code != http.StatusOK || !strings.Contains(msg, `"what":"Mapsheet 1 of 1"`) {

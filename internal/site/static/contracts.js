@@ -306,6 +306,7 @@
       if (o.jumps != null) where.push(o.jumps ? jumps(o.jumps) + ' away' : 'here');
       head.appendChild(el('p', 'muted contract-offer-where', where.join(' · ')));
       card.appendChild(head);
+      if (o.loot) card.appendChild(el('p', 'contract-offer-note', 'Loot: ' + o.loot + ' · Defender: ' + o.defender));
       if (o.note) card.appendChild(el('p', 'muted contract-offer-note', o.note));
       if (o.done) card.appendChild(el('p', 'contract-offer-done', 'Taken: ' + o.done));
       var sides = el('div', 'contract-offer-sides');
@@ -383,28 +384,33 @@
     stamp.appendChild(el('span', 'contract-idle-label', 'Status'));
     stamp.appendChild(el('b', null, 'Under contract'));
     card.appendChild(stamp);
-    // The contract's heading: its number, its name, who it is for; then how far along it is, as a bar of its months (travel months first) and a line.
+    // The contract's heading: its number, its name, who it is for; then how far along it is, as a bar of its months and a line.
     var title = el('div', 'contract-card-head');
     if (a.number) title.appendChild(el('span', 'contract-number', 'Contract #' + a.number));
     title.appendChild(el('b', 'contract-name', a.name));
     title.appendChild(el('span', 'muted contract-card-for', (a.employer ? 'for ' + a.employer + ' · ' : '') + a.kind + ' · Scale ' + a.scale));
     card.appendChild(title);
     var left = a.travel + a.months - a.monthsPaid;
-    // One segment a month of what the line below counts: the trip while travelling, else the contract's own months.
-    var travelling = a.monthsPaid <= a.travel, total = travelling ? a.travel : a.months, paid = travelling ? a.monthsPaid : a.monthsPaid - a.travel;
-    var bar = el('div', 'contract-months');
-    bar.setAttribute('role', 'group');
-    bar.setAttribute('aria-label', paid + ' of ' + total + ' months' + (travelling ? ' of travel' : ''));
-    for (var mi = 1; mi <= total; mi++) {
-      var seg = el('span', mi <= paid ? 'done' : '');
-      seg.tabIndex = 0;
-      var names = (travelling ? a.travelMonths : a.contractMonths) || [];
-      seg.dataset.tip = (names[mi - 1] || 'Month ' + mi) + (travelling ? ', travel' : '') + (mi <= paid ? ' (paid)' : '');
-      bar.appendChild(seg);
+    // A segment a month of the contract. A trip's months all go at once (Travel), so its bar measures nothing: a moving run says it is under way.
+    var travelling = a.monthsPaid <= a.travel, paid = a.monthsPaid - a.travel;
+    if (!travelling) {
+      var bar = el('div', 'contract-months');
+      bar.setAttribute('role', 'group');
+      bar.setAttribute('aria-label', paid + ' of ' + a.months + ' months');
+      for (var mi = 1; mi <= a.months; mi++) {
+        var seg = el('span', mi <= paid ? 'done' : '');
+        seg.tabIndex = 0;
+        seg.dataset.tip = ((a.contractMonths || [])[mi - 1] || 'Month ' + mi) + (mi <= paid ? ' (paid)' : '');
+        bar.appendChild(seg);
+      }
+      card.appendChild(bar);
+    } else {
+      var moving = el('div', 'contract-transit');
+      moving.setAttribute('aria-hidden', 'true');
+      card.appendChild(moving);
     }
-    card.appendChild(bar);
-    var along = el('p', 'contract-progress' + (a.monthsPaid <= a.travel ? ' contract-travelling' : ''));
-    if (a.monthsPaid <= a.travel) along.appendChild(document.createTextNode('Travelling: month ' + a.monthsPaid + ' of ' + a.travel + ' · then ' + months(a.months) + ' of contract'));
+    var along = el('p', 'contract-progress' + (travelling ? ' contract-travelling' : ''));
+    if (travelling) along.appendChild(document.createTextNode('Travelling: ' + months(a.travel) + ' · then ' + months(a.months) + ' of contract'));
     else along.appendChild(document.createTextNode('Month ' + Math.min(a.monthsPaid - a.travel, a.months) + ' of ' + a.months + (left > 0 ? ' · ' + months(left) + ' left' : ' · final month')));
     along.appendChild(el('span', 'muted contract-signed', 'Signed ' + a.signed + (a.travel ? ', after ' + months(a.travel) + ' of travel' : '')));
     card.appendChild(along);
@@ -432,7 +438,8 @@
     wrap.id = 'contract-tracks';
     wrap.appendChild(el('h4', null, 'Tracks'));
     if (a.scheduled) { // a hot spot's brief: its tracks as they stand, those decided by tracks to come marked so
-      if (a.loot) wrap.appendChild(el('p', 'muted', 'Target: ' + a.destination + ', ' + a.opforFaction + ' defending; the loot is ' + a.loot.toLowerCase() + '.' + (a.lootNote ? ' ' + a.lootNote : '')));
+      if (a.loot) wrap.appendChild(el('p', 'muted', 'Target: ' + a.destination + ' · Loot: ' + a.loot + ' · Defender: ' + a.opforFaction));
+      if (a.loot && a.lootNote) wrap.appendChild(el('p', 'muted', a.lootNote));
       if (!a.tracks || !a.tracks.length) wrap.appendChild(el('p', 'muted', 'None: the contract passes without a fight.'));
       else {
         var sl = el('ol', 'contract-track-list contract-schedule');
@@ -771,7 +778,9 @@
     if (a.terrain) steps.push({ title: 'Terrain', render: function (body) {
       var plan = a.terrain;
       // The Scale decides how many mapsheets there are, so rolls made for another Scale are forgotten.
-      if (terr.scale !== scale.value) { terr.rolls = []; terr.state = null; terr.scale = scale.value; }
+      // The mapsheets depend on the Scale and, where the players name it, the track's type.
+      var rolledFor = scale.value + (guided ? '' : '|' + kind.value.trim());
+      if (terr.scale !== rolledFor) { terr.rolls = []; terr.state = null; terr.scale = rolledFor; }
       body.appendChild(el('p', 'track-line', plan.label ? 'The contract’s primary terrain is ' + plan.label + '.' : 'The contract names no primary terrain, so one is rolled.'));
       var wrap = el('div', 'complication-rolls terrain-rolls');
       wrap.id = 'track-terrain';
@@ -829,7 +838,7 @@
       function refresh() {
         fetch('/api/hotspots/track/terrain', {
           method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, credentials: 'same-origin',
-          body: 'campaign=' + encodeURIComponent(box.dataset.campaign) + '&scale=' + encodeURIComponent(scale.value) + terr.rolls.map(function (n) { return '&roll=' + n; }).join('')
+          body: 'campaign=' + encodeURIComponent(box.dataset.campaign) + '&scale=' + encodeURIComponent(scale.value) + '&kind=' + encodeURIComponent(kind.value.trim()) + terr.rolls.map(function (n) { return '&roll=' + n; }).join('')
         }).then(function (res) {
           if (res.ok) return res.json();
           return res.text().then(function (t) { throw new Error(t.trim() || 'Could not read the terrain rules.'); });

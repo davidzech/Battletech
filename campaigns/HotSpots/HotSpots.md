@@ -528,6 +528,7 @@ hot_spots:
         name: "Tigress Trainers"
         employer: "Mandrissa Estrella Laurel"
         side: "Legion Trainers"
+        opfor_name: "Hansen's Roughriders"
         type: "Cadre Duty"
         months: 3
         terms:
@@ -540,6 +541,7 @@ hot_spots:
         name: "Roughriders Reconnaissance"
         employer: "Duke Loren Hansen"
         side: "Roughriders Recon"
+        opfor_name: "Laurel's Legion"
         type: "Recon Raid"
         months: 3
         terms:
@@ -610,7 +612,7 @@ hot_spots:
       systems:
         - {system: "Beaumont", loot: "Agricultural machinery", opfor: "Federated Suns"}
         - {system: "De Berry", loot: "Mining machinery", opfor: "Mercenary", note: "Ice on water and high ground."}
-        - {system: "Tancredi", loot: "Laser weapons", opfor: "Draconis Combine", bonus: 1, note: "Tancredi IV. Part of the payment may be taken doubled, for repairs only."}
+        - {system: "Tancredi", loot: "Laser weapons", opfor: "Draconis Combine", bonus: 1, planet: "Tancredi IV"}
         - {system: "Mirach", loot: "Ores", opfor: "Mercenary", bonus: 1, note: "Low gravity."}
         - {system: "Johnsondale", loot: "Combat vehicles", opfor: "Federated Suns", note: "The loot may be Striker tanks instead of components."}
         - {system: "Hazelhurst", loot: "Casks of wine", opfor: "Raven Alliance", note: "Units carrying the loot move slowly or lose it."}
@@ -1470,7 +1472,7 @@ Judgement calls:
 - 181999A: typed Expedition as printed, though the contract is called Objective Raid.
 - Contracts against Clan Hell's Horses (Benfled, Evciler, Mogyorod, Toland) have one contract each, under the number the book prints (Benfled's carries a B, Mogyorod's and Toland's no letter); Wotan's numbers end in N and M as printed.
 - Dahar and Xhosa VII are the map's Dahar and Xhosa systems; the book's planet is kept in `planet`, as is Lucerne's continent PZH2.
-- Act of Piracy (Draconis Reach) and the Game Worlds are taken again and again (`repeat`); Act of Piracy's system is rolled from its table when it is signed. The Game Worlds are one hot spot a world, its contract the three months of duels.
+- Act of Piracy (Draconis Reach) and the Game Worlds are taken again and again (`repeat`); Act of Piracy's system is rolled from its table when it is signed. Homebrew: Tancredi IV's repairs-only doubling of the payment is dropped. The Game Worlds are one hot spot a world, its contract the three months of duels.
 - Hinterlands' Act of Piracy is printed with no contract number for the pirates and 0000015 for the Law; here H0000015A and H0000015B, apart from Draconis Reach's. It is paid for components only (no Piracy Goods roll), and the book offers it at the Almotacen hall; here, anywhere in the Hinterlands.
 - Hinterlands contracts whose ids end in no A or B take a side in their brief with `brief_side` (Toland, Mogyorod: A; Wotan's N: A, M: B). A one-contract hot spot's other side is the OpFor.
 - Skipped, not an ordinary contract block: Mallory's World.

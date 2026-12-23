@@ -44,9 +44,15 @@ var mapsheetTables = map[string][6]string{
 	Urban:           {"Corporate Campus (MP: City)", "Family Quarters (MP: City)", "HPG Heliport (MP: City)", "Business District (MP: City)", "Shopping District (MP: City)", "HPG Offices (MP: City)"},
 }
 
-// SheetsFor is how many mapsheets a track of this Scale needs (p. 30's rule: Scale 1 one, Scale 2-3 two, Scale 4+ four). Page 150's table says four from Scale
-// 3 and its text one a Scale; the rules chapter is the one we follow.
-func SheetsFor(scale int) int {
+// SheetsFor is how many mapsheets a track of this type and Scale needs (p. 30's rule: Scale 1 one, Scale 2-3 two, Scale 4+ four). Page 150's table says four
+// from Scale 3 and its text one a Scale; the rules chapter is the one we follow. Pursuit and Retreat have their own: two at Scale 1-2, four from Scale 3.
+func SheetsFor(kind string, scale int) int {
+	if strings.EqualFold(kind, "Pursuit") || strings.EqualFold(kind, "Retreat") {
+		if scale >= 3 {
+			return 4
+		}
+		return 2
+	}
 	switch {
 	case scale <= 1:
 		return 1
@@ -79,6 +85,7 @@ func ContractTerrain(label string) (terrain, note string) {
 
 // TerrainPlan is what a contract gives a track's terrain roll.
 type TerrainPlan struct {
+	Kind         string       // the track's type: some need more mapsheets (SheetsFor)
 	Label        string       `json:"label,omitempty"`   // the terrain as printed ("Wetlands (Tainted)"), "" when the contract has none
 	Terrain      string       `json:"terrain,omitempty"` // as the Mapsheet Tables have it; "" to roll the Primary Terrain Table for it
 	Note         string       `json:"note,omitempty"`
@@ -192,7 +199,7 @@ func RollTerrain(p TerrainPlan, scale int, rolls []int) (TrackTerrain, error) {
 			dice = p.CustomDice
 		}
 	}
-	sheets := SheetsFor(scale)
+	sheets := SheetsFor(p.Kind, scale)
 	if p.Count > 0 {
 		sheets = p.Count
 	}

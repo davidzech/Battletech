@@ -45,8 +45,8 @@
 <ul class="track-brief-units" id="track-hires">{{range .Hires}}<li>{{.}}</li>{{end}}</ul>{{end}}
 </section>
 {{end}}<section class="panel track-opfor">
-<h2>OpFor</h2>
-<p class="muted">{{.Track.OpForName}} &middot; {{$.Commas .Track.OpForBV}} BV. Read from your MekBay link when the track was prepared; Start {{$.Term}} copies it into the battle.</p>
+<header class="track-opfor-head"><h2>OpFor</h2><b>{{$.Commas .Track.OpForBV}} BV</b></header>
+<p class="muted">{{.Track.OpForName}}</p>
 <ul class="track-opfor-list" id="track-opfor" data-units="{{.OpForJSON}}"></ul>
 </section>
 {{if and $.Run.Started (ne $.ScenarioState "completed")}}<section class="mekbay" id="mekbay-op">

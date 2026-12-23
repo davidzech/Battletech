@@ -392,7 +392,7 @@ test('charges the jumps to the contract\'s system for a command that tracks jump
   expect(travel).toBeGreaterThan(0);
   // Signing sets out: the command is still at Tybalt, the map drawing its route on, and the month's button is Travel.
   await expect(box.locator('#contract-active .contract-trip')).toHaveText('En route to Le Blanc (from Tybalt, ' + n + ' jumps)');
-  await expect(box.locator('#contract-active .contract-travelling')).toContainText('Travelling: month 1 of ' + travel);
+  await expect(box.locator('#contract-active .contract-travelling')).toContainText('Travelling: ' + travel + (Number(travel) === 1 ? ' month' : ' months') + ' · then ');
   await expect(page.locator('#starmap-inline-title')).toHaveText('En route to Le Blanc');
   await expect(page.locator('#starmap')).toHaveAttribute('data-jumps', String(n));
   // Travel is the whole trip at once: each month's pay and maintenance listed, then the totals.
@@ -644,7 +644,8 @@ test('prepares a track against a random OpFor', async ({ page }) => {
   await expect(prep.locator('#track-kind')).toHaveCount(0);
   await expect(prep.locator('#track-name')).toHaveCount(0);
   await expect(prep.locator('.force-unit').first()).toBeVisible();
-  await expect(prep.locator('.track-opfor-sum')).toContainText('Mercenary OpFor');
+  await expect(prep.locator('.track-opfor-sum b')).not.toBeEmpty();
+  await expect(prep.locator('.track-opfor-sum')).not.toContainText('Mercenary OpFor');
   await expect(prep.locator('.commander-mark')).toHaveCount(1);
   await expect(prep.locator('#track-next')).toBeEnabled();
   const first = await prep.locator('.force-unit').allTextContents();

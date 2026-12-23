@@ -43,7 +43,9 @@ type offerView struct {
 	Jumps       *int            `json:"jumps,omitempty"` // from where the command is (or a random offer's as rolled, off the map)
 	Done        string          `json:"done,omitempty"`  // the contract the command took of it, and how it went
 	Contracts   []offerContract `json:"contracts"`
-	Note        string          `json:"note,omitempty"` // Act of Piracy's system as rolled this month: its loot and conditions
+	Loot        string          `json:"loot,omitempty"` // Act of Piracy's system as rolled this month: its loot, defender and conditions
+	Defender    string          `json:"defender,omitempty"`
+	Note        string          `json:"note,omitempty"`
 }
 
 // offerFrom is a contract of an offer, resolved for signing.
@@ -136,12 +138,9 @@ func contractOffers(c *content.Campaign, playthroughID string, run storage.Campa
 		v := offerView{Kind: "hotspot", ID: h.ID, Name: h.Name, Source: h.Book() + ", pp. " + h.Pages, System: h.System, SystemLabel: c.SystemLabel(h.System),
 			Planet: h.Planet, Terrain: h.Terrain, Tracks: h.Tracks, Jumps: jumpsTo(h.System)}
 		if h.System == "" { // a roving hot spot: this month's system, rolled
-			roll, row := piracySystem(playthroughID, c, h, month)
+			_, row := piracySystem(playthroughID, c, h, month)
 			v.System, v.SystemLabel, v.Jumps = row.System, c.SystemLabel(row.System), jumpsTo(row.System)
-			v.Note = fmt.Sprintf("Rolled %d: %s, %s defending; the loot is %s.", roll, c.SystemLabel(row.System), row.OpFor, strings.ToLower(row.Loot))
-			if row.Note != "" {
-				v.Note += " " + row.Note
-			}
+			v.Planet, v.Loot, v.Defender, v.Note = row.Planet, row.Loot, row.OpFor, row.Note
 		}
 		var ids []string
 		for _, ct := range h.Contracts {

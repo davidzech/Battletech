@@ -111,7 +111,7 @@ type compEntry struct {
 	MD   string `json:"md"` // maximum damage, e.g. "7.0"
 }
 
-// weaponStats works out a mech's Firepower, MaxRange and Range from its components, as MekBay does (see entry).
+// weaponStats works out a mech's or combat vehicle's Firepower, MaxRange and Range from its components, as MekBay does (see entry).
 func weaponStats(comp []compEntry) (firepower, maxRange, weighted int) {
 	type part struct {
 		damage float64
@@ -213,7 +213,10 @@ func main() {
 				doc.Units[i].Ammo = append(doc.Units[i].Ammo, ammoEntry{ID: c.ID, Name: c.Name, Loc: c.Loc, Slots: c.Q, Shots: c.Q2})
 			}
 		}
-		if doc.Units[i].Type == "Mek" {
+		// Mechs and combat vehicles keep their construction figures and weapons for the unit card.
+		t := doc.Units[i].Type
+		built := t == "Mek" || (t == "Tank" || t == "VTOL") && !strings.Contains(doc.Units[i].Subtype, "Support")
+		if built {
 			u := &doc.Units[i]
 			u.Firepower, u.MaxRange, u.Range = weaponStats(u.Comp)
 			for _, c := range u.Comp {
@@ -244,7 +247,7 @@ func main() {
 			}
 			doc.Units[i].AS = nil
 		}
-		if doc.Units[i].Type != "Mek" {
+		if !built {
 			u := &doc.Units[i]
 			u.Armor, u.ArmorType, u.Internal, u.StructureType, u.Heat, u.Dissipation, u.Walk, u.Run, u.Jump = 0, "", 0, "", 0, 0, 0, 0, 0
 		}

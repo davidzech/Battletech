@@ -31,13 +31,14 @@ type UnitCard struct {
 	Firepower     int           `json:"firepower,omitempty"` // every weapon fired at once
 	MaxRange      int           `json:"maxRange,omitempty"`  // the longest weapon range, in hexes
 	Range         int           `json:"range,omitempty"`     // the range weighted by each weapon's damage
-	Weapons       *WeaponCounts `json:"weapons,omitempty"`   // how many ballistic, energy and missile weapons it mounts (mechs only)
+	Weapons       *WeaponCounts `json:"weapons,omitempty"`   // how many ballistic, energy and missile weapons it mounts (mechs and combat vehicles)
+	Vehicle       bool          `json:"vehicle,omitempty"`   // a combat vehicle: it cruises and flanks
 	Gunnery       int           `json:"gunnery,omitempty"`   // from "(3/4)" after the link; 0 when none was written
 	Piloting      int           `json:"piloting,omitempty"`
 	SkillBV       int           `json:"skillBV,omitempty"` // the BV at those skills
 }
 
-// WeaponCounts is how many weapons of each type a mech mounts, for the card's weapon type bar.
+// WeaponCounts is how many weapons of each type a mech or combat vehicle mounts, for the card's weapon type bar.
 type WeaponCounts struct {
 	Ballistic int `json:"ballistic"`
 	Energy    int `json:"energy"`
@@ -52,7 +53,8 @@ func CardFor(u Unit) *UnitCard {
 		Armor: u.Armor, ArmorType: strings.TrimSuffix(u.ArmorType, " Armor"), Structure: u.Internal, StructureType: u.StructureType,
 		Heat: u.Heat, Dissipation: u.Dissipation, Walk: u.Walk, Run: u.Run, Jump: u.Jump,
 		Firepower: u.Firepower, MaxRange: u.MaxRange, Range: u.Range}
-	if u.Type == "Mek" {
+	card.Vehicle = u.CombatVehicle()
+	if u.Type == "Mek" || card.Vehicle {
 		card.Weapons = &WeaponCounts{u.Ballistic, u.Energy, u.Missile}
 	}
 	return card
