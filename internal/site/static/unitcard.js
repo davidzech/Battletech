@@ -77,7 +77,7 @@
     var crew = extra.crew || ((u.gunnery || u.piloting) ? { gunnery: u.gunnery, piloting: u.piloting } : null);
     box.appendChild(head(u.name, u.model, u.icon, skilled && u.skillBV ? 'BV: ' + commas(u.skillBV) : 'BV: ' + commas(u.bv), crew));
     if (extra.status) box.appendChild(extra.status);
-    // Two columns: what the unit is on the left, how it is built on the right (a unit without construction figures, not a mech, has only the first).
+    // Two columns: what the unit is on the left, how it is built on the right (a unit without construction figures, neither a mech nor a combat vehicle, has only the first).
     var cols = el('div', 'unit-card-cols');
     function column() { var c = el('div', 'unit-card-col'); var dl = el('dl', 'tip-facts'); c.appendChild(dl); cols.appendChild(c); return dl; }
     function fact(dl, k, v) { dl.appendChild(el('dt', null, k)); dl.appendChild(el('dd', null, v)); }
@@ -98,7 +98,8 @@
       fact(build, 'Structure', String(u.structure));
       if (u.heat) fact(build, 'Heat', String(u.heat));
       if (u.dissipation) fact(build, 'Dissipation', String(u.dissipation));
-      fact(build, 'Walk/Run/Jump', u.walk + ' / ' + u.run + ' / ' + (u.jump || 0));
+      if (u.vehicle) fact(build, u.jump ? 'Cruise/Flank/Jump' : 'Cruise/Flank', u.walk + ' / ' + u.run + (u.jump ? ' / ' + u.jump : ''));
+      else fact(build, 'Walk/Run/Jump', u.walk + ' / ' + u.run + ' / ' + (u.jump || 0));
       if (u.firepower) fact(build, 'Firepower', String(u.firepower));
       // How far its weapons reach: the longest of them, and where most of its damage reaches (each weapon's range weighted by its damage, MekBay's
       // "weighted" range), always, so the two columns have the same number of rows; e.g. a Mongrel Prime's ER large laser reaches 25 hexes but most of its damage only 15.

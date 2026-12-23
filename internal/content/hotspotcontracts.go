@@ -209,6 +209,8 @@ type HotSpotContract struct {
 	CombatPay float64 `yaml:"combat_pay" json:"combatPay,omitempty"`
 	// BriefSide is its side in the brief (A or B) when its id doesn't end in that letter (Hinterlands' Toland, Mogyorod, Wotan).
 	BriefSide string `yaml:"brief_side" json:"-"`
+	// OpForName is what the books call the other side of this contract, when they name it: the random OpFor goes by it.
+	OpForName string `yaml:"opfor_name" json:"-"`
 }
 
 // Limits are the contract's nonnegotiable terms and floors.

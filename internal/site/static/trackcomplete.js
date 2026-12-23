@@ -14,7 +14,7 @@
     try { units = JSON.parse(opfor.dataset.units || '[]'); } catch (e) { units = []; }
     units.forEach(function (u) {
       var li = el('li');
-      var row = MechRow.build(MechRow.withoutPilot(u));
+      var row = MechRow.build(u); // with its crew’s skills, which its BV counts
       if (window.UnitCard) MechRow.attachCard(row, function () { return UnitCard.forUnit(u); });
       li.appendChild(row);
       opfor.appendChild(li);

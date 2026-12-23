@@ -167,6 +167,7 @@ type BriefUnits struct {
 // BriefSystem is one row of a roving hot spot's system table: a star map system, the loot, and the conditions there (our words).
 type BriefSystem struct {
 	System string `yaml:"system"`
+	Planet string `yaml:"planet"` // the world there, when the book names it
 	Loot   string `yaml:"loot"`
 	OpFor  string `yaml:"opfor"`
 	Note   string `yaml:"note"`

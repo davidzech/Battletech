@@ -21,7 +21,7 @@ func TestContractTerrain(t *testing.T) {
 
 func TestSheetsFor(t *testing.T) {
 	for scale, want := range map[int]int{1: 1, 2: 2, 3: 2, 4: 4, 6: 4} {
-		if got := SheetsFor(scale); got != want {
+		if got := SheetsFor("Ambush", scale); got != want {
 			t.Errorf("Scale %d: %d sheets, want %d", scale, got, want)
 		}
 	}
@@ -77,5 +77,16 @@ func TestRollTerrain(t *testing.T) {
 	}
 	if _, err = RollTerrain(custom, 1, []int{7}); err == nil {
 		t.Error("a 1D6 roll of 7")
+	}
+}
+
+// Pursuit and Retreat are played on two sheets even at Scale 1, and four from Scale 3.
+func TestSheetsForLongTracks(t *testing.T) {
+	for scale, want := range map[int]int{1: 2, 2: 2, 3: 4, 4: 4} {
+		for _, kind := range []string{"Pursuit", "Retreat"} {
+			if got := SheetsFor(kind, scale); got != want {
+				t.Errorf("%s at Scale %d: %d sheets, want %d", kind, scale, got, want)
+			}
+		}
 	}
 }

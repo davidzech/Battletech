@@ -222,7 +222,7 @@ func (s *Server) planTrack(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, msg, http.StatusBadRequest)
 		return
 	}
-	terrain, msg := planTerrain(terrainPlanFor(pt.ID, c, ct, st.Tracks), scale, r.PostForm["terrain_roll"])
+	terrain, msg := planTerrain(terrainPlanFor(pt.ID, c, ct, st.Tracks, kind), scale, r.PostForm["terrain_roll"])
 	if msg != "" {
 		http.Error(w, msg, http.StatusBadRequest)
 		return
@@ -943,7 +943,17 @@ func (s *Server) trackPage(w http.ResponseWriter, r *http.Request, c *content.Ca
 		v.Complications = hotspots.RandomComplications(v.Command).String()
 	}
 	if hf, err := mekbay.ParseForce([]byte(t.OpFor)); err == nil {
-		b, _ := json.Marshal(hangarViews(hf))
+		// The OpFor's BV counts its crews' skills, as its budget did (forcegen): the rows, their cards and the total.
+		units, total := hangarViews(hf), 0
+		for i := range units {
+			if u := &units[i]; u.Card != nil {
+				u.Card.Gunnery, u.Card.Piloting, u.Card.SkillBV = u.Gunnery, u.Piloting, catalog.AdjustedBV(u.BV, u.Gunnery, u.Piloting)
+				u.BV = u.Card.SkillBV
+			}
+			total += units[i].BV
+		}
+		v.Track.OpForBV = total
+		b, _ := json.Marshal(units)
 		v.OpForJSON = string(b)
 	}
 	state := "available"
@@ -1087,6 +1097,25 @@ const (
 	opforFaction = "Mercenary"
 )
 
+// opforName is what a contract's random OpFor goes by: the books' name where they give one; the system's garrison against a pirate whose target is a House
+// or Clan world; else one of the campaign's mercenary companies (Names.md), the same for every track and reroll of the contract. Else fallback.
+func opforName(playthroughID string, c *content.Campaign, ct storage.Contract, fallback string) string {
+	if h, hc, ok := c.HotSpotContractByID(ct.Offer); ok {
+		if hc.OpForName != "" {
+			return hc.OpForName
+		}
+		if h.Brief != nil && h.Brief.Special == content.SpecialPiracy && hc.Letter() == "A" {
+			if row, ok := systemRow(h, ct.Destination); ok && row.OpFor != opforFaction {
+				return row.OpFor + " Garrison"
+			}
+		}
+	}
+	if n := len(c.Names.OpFor); n > 0 {
+		return c.Names.OpFor[hotspots.Seed(playthroughID, c.Key, strconv.Itoa(ct.Seq), "opfor-name")%uint64(n)]
+	}
+	return fallback
+}
+
 // randomOpFor is POST /api/hotspots/track/opfor: a random OpFor for a track of a Scale (forcegen), shown in Prepare track's OpFor step and taken as the
 // track's OpFor by its Share link, which the plan reads like any pasted one. It builds from the command's collection when it has one. Every call is a new
 // roll (the step's Reroll). Nothing is stored.
@@ -1136,15 +1165,22 @@ func (s *Server) randomOpFor(w http.ResponseWriter, r *http.Request) {
 		Link      string                 `json:"link"`
 		Units     []content.ForceUnitRow `json:"units"`
 	}
-	label := faction
-	if label == "" {
-		label = "Random"
+	name := "Random OpFor"
+	if faction != "" {
+		name = faction + " OpFor"
 	}
-	v := view{Name: label + " OpFor", Faction: faction, BV: f.BV, MaxBV: c.TrackBV(scale), MaxUnits: 3 * scale, Collected: own != nil, Units: []content.ForceUnitRow{}}
+	if st, err := s.store.HotSpots(r.Context(), pt.ID, c.Key); err != nil {
+		http.Error(w, "could not read the contracts", http.StatusInternalServerError)
+		return
+	} else if ct, ok := activeContract(st); ok {
+		name = opforName(pt.ID, c, ct, name)
+	}
+	v := view{Name: name, Faction: faction, BV: f.BV, MaxBV: c.TrackBV(scale), MaxUnits: 3 * scale, Collected: own != nil, Units: []content.ForceUnitRow{}}
 	var parts []string
 	for _, u := range f.Units {
 		row := content.NewForceUnitRow(u.Unit)
 		row.SetSkills(u.Gunnery, u.Piloting)
+		row.BV = row.Card.SkillBV // an OpFor's rows count its crews' skills, as its total does
 		row.Commander = u.Commander
 		v.Units = append(v.Units, row)
 		enc := fmt.Sprintf("%s:%d:%d", u.Unit.UUID, u.Gunnery, u.Piloting)

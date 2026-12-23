@@ -16,6 +16,8 @@ type NameIdeas struct {
 	Male    []string `yaml:"male_pilot_names" json:"male,omitempty"`
 	Female  []string `yaml:"female_pilot_names" json:"female,omitempty"`
 	Neutral []string `yaml:"neutral_pilot_names" json:"neutral,omitempty"`
+	// OpFor are the mercenary companies a Hot Spots random OpFor goes by (the server's, never sent to the page).
+	OpFor []string `yaml:"opfor_names" json:"-"`
 }
 
 // loadNames reads dir/Names.md (optional) into the campaign and reports any name that a player couldn't enter themselves, since a suggestion must be a
@@ -34,6 +36,7 @@ func (c *Campaign) loadNames(dir string) {
 		}
 	}
 	check(n.Forces, "force_names", ParseForceName)
+	check(n.OpFor, "opfor_names", ParseForceName)
 	check(n.Male, "male_pilot_names", pilot.ParsePilotName)
 	check(n.Female, "female_pilot_names", pilot.ParsePilotName)
 	check(n.Neutral, "neutral_pilot_names", pilot.ParsePilotName)

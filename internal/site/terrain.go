@@ -17,9 +17,13 @@ import (
 
 // terrainPlanFor is what a contract gives a track's terrain roll: a hot spot's named terrain (and its own Mapsheet Table where its brief prints one), else the
 // primary terrain of a random contract's system, whose use the Contract Terrain Table decides.
-func terrainPlanFor(playthroughID string, c *content.Campaign, ct storage.Contract, all []storage.Track) hotspots.TerrainPlan {
+// kind is the track type asked for; a guided contract's next track has its own.
+func terrainPlanFor(playthroughID string, c *content.Campaign, ct storage.Contract, all []storage.Track, kind string) hotspots.TerrainPlan {
+	if g, guided := guideFor(playthroughID, c, ct, all); guided && g.Next != nil {
+		kind = g.Next.Type
+	}
 	if h, _, ok := c.HotSpotContractByID(ct.Offer); ok {
-		p := hotspots.TerrainPlan{Label: h.Terrain}
+		p := hotspots.TerrainPlan{Label: h.Terrain, Kind: kind}
 		p.Terrain, p.Note = hotspots.ContractTerrain(h.Terrain)
 		p.Custom, _ = h.TerrainRows()
 		p.CustomDice, p.Unique = h.MapsheetDice, h.MapsheetUnique
@@ -38,7 +42,7 @@ func terrainPlanFor(playthroughID string, c *content.Campaign, ct storage.Contra
 		return p
 	}
 	label, terrain, note := hotspots.TerrainOf(ct.Destination)
-	return hotspots.TerrainPlan{Label: label, Terrain: terrain, Note: note, RollContract: true}
+	return hotspots.TerrainPlan{Label: label, Terrain: terrain, Note: note, Kind: kind, RollContract: true}
 }
 
 // parseRolls reads a form's repeated roll values; false when one isn't a number.
@@ -118,7 +122,7 @@ func (s *Server) trackTerrain(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "A terrain roll is a number.", http.StatusBadRequest)
 		return
 	}
-	t, err := hotspots.RollTerrain(terrainPlanFor(pt.ID, c, ct, st.Tracks), scale, rolls)
+	t, err := hotspots.RollTerrain(terrainPlanFor(pt.ID, c, ct, st.Tracks, strings.TrimSpace(r.PostFormValue("kind"))), scale, rolls)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
