@@ -98,7 +98,7 @@ sorties:
         - {unit: BMGrendel_I, skill: 3, deck: Striker}
     objectives:
       - {label: End the Trial, sp: 1200}
-      - {label: Light Touch, sp: 0, each: {sp: 150, of: enemy 'Mech allowed to withdraw}}
+      - {label: Light Touch, sp: 0, max_count: 4, each: {sp: 150, of: enemy 'Mech allowed to withdraw}}
     branches:
       - {label: Escort the deputy Valdherre, to: "04"}
       - {label: Secure the supply depot, to: "05"}
@@ -148,8 +148,8 @@ sorties:
         - {unit: CIPirate_LadyDeathsPacificationSquads, skill: 4, deck: "Ambusher[Infantry]", deploy: reserve, count: 2}
     objectives:
       - {label: Search & Rescue, sp: 900}
-      - {label: "Pirate Hunting: 'Mechs and vehicles", sp: 0, each: {sp: 100, of: enemy 'Mech or vehicle destroyed}}
-      - {label: "Pirate Hunting: infantry", sp: 0, each: {sp: 25, of: enemy infantry unit destroyed}}
+      - {label: "Pirate Hunting: 'Mechs and vehicles", sp: 0, max_count: 4, each: {sp: 100, of: enemy 'Mech or vehicle destroyed}}
+      - {label: "Pirate Hunting: infantry", sp: 0, max_count: 2, each: {sp: 25, of: enemy infantry unit destroyed}}
     results:
       - {label: Read 03-M, sp: 100}
     branches:
@@ -186,7 +186,7 @@ sorties:
       # 04-N turns the sortie around: Capture the Convoy replaces Protect the Convoy as the primary, and the secondary goes.
       - {label: Protect the Convoy, sp: 900, primary: true, grants: [joiner-1]}
       - {label: Capture the Convoy (04-N), sp: 1350, primary: true, hidden: true, grants: [denier-1]}
-      - {label: Smooth Ride, sp: 0, each: {sp: 150, of: Joiner convoy vehicle with no structure damage}, needs_count: true, not_with: Capture the Convoy (04-N), grants: [safe]}
+      - {label: Smooth Ride, sp: 0, max_count: 3, each: {sp: 150, of: Joiner convoy vehicle with no structure damage}, needs_count: true, not_with: Capture the Convoy (04-N), grants: [safe]}
     branches:
       - {label: Seize the armory, to: "07"}
       - {label: Provide security for the peaceful protest, to: "08"}
@@ -254,7 +254,7 @@ sorties:
     objectives:
       # The sortie fails if 8 or more buildings are destroyed (the solar arrays don't count).
       - {label: Defend the City, sp: 1200, each: {sp: -100, of: destroyed building}, fails_at: 8, fail_note: The sortie fails if 8 or more buildings are destroyed.}
-      - {label: Pirate Hunting, sp: 0, each: {sp: 50, of: enemy unit destroyed}}
+      - {label: Pirate Hunting, sp: 0, max_count: 10, each: {sp: 50, of: enemy unit destroyed}}
     branches:
       - {label: Seize the armory, to: "07"}
       - {label: Provide security for the peaceful protest, to: "08"}
@@ -443,9 +443,9 @@ sorties:
         - {unit: CIPirate_LadyDeathsPacificationSquads, skill: 4, deck: "Ambusher[Infantry]", deploy: reserve, count: 5}
     objectives:
       - {label: Investigate the Town, sp: 900}
-      - {label: Capture Supplies, sp: 0, each: {sp: 100, of: supply cache held or carried off the map}}
-      - {label: "Pirate Hunting: 'Mechs and vehicles", sp: 0, each: {sp: 100, of: pirate 'Mech or vehicle destroyed}}
-      - {label: "Pirate Hunting: infantry", sp: 0, each: {sp: 25, of: pirate infantry unit destroyed}}
+      - {label: Capture Supplies, sp: 0, max_count: 3, each: {sp: 100, of: supply cache held or carried off the map}}
+      - {label: "Pirate Hunting: 'Mechs and vehicles", sp: 0, max_count: 5, each: {sp: 100, of: pirate 'Mech or vehicle destroyed}}
+      - {label: "Pirate Hunting: infantry", sp: 0, max_count: 5, each: {sp: 25, of: pirate infantry unit destroyed}}
     branches: # 12-OUTCOME, with 12-Q (Pirate-Hunter-2 or more)
       - {label: "Attack the Joiner leader, Gunhild Bekker", to: "15"}
       - {label: Quell the riots for the Valdherre, to: "16"}
@@ -469,7 +469,7 @@ sorties:
         - {unit: BMVikingIIC, skill: 3, deck: "Juggernaut[Slow]"}
     objectives:
       - {label: Stop the AWOL Joiners, sp: 1700}
-      - {label: Disarm Not Destroy, sp: 0, each: {sp: 200, of: enemy 'Mech not destroyed}}
+      - {label: Disarm Not Destroy, sp: 0, max_count: 5, each: {sp: 200, of: enemy 'Mech not destroyed}}
     results:
       - {label: No enemy 'Mechs destroyed, grants: [disarm]}
     branches: # 13-OUTCOME, with 13-M (Pirate-Hunter-2 or more)
@@ -497,7 +497,7 @@ sorties:
         - {unit: BAElementalIIIBattleArmor_APGaussSqd5, skill: 3, deck: "Ambusher[Infantry]", count: 3}
     objectives:
       - {label: Remove the Denier Threat, sp: 1500}
-      - {label: Rescue Civilians, sp: 0, each: {sp: 150, of: civilian rescued or carried at the end}}
+      - {label: Rescue Civilians, sp: 0, max_count: 5, each: {sp: 150, of: civilian rescued or carried at the end}}
     results:
       - {label: Rescued or carrying all 5 civilians, grants: [guardian-1]}
     branches: # 14-OUTCOME, with 14-N (Pirate-Hunter-2 or more)
@@ -523,7 +523,7 @@ sorties:
         - {unit: BMGrendel_A, skill: 2, deck: Skirmisher}
     objectives:
       - {label: Assassinate the Joiner Leader, sp: 1800, fail_note: The sortie fails if the Viking IIC escapes.}
-      - {label: Destroy the Honor Guard, sp: 0, each: {sp: 225, of: "enemy 'Mech destroyed, besides the Viking IIC"}}
+      - {label: Destroy the Honor Guard, sp: 0, max_count: 4, each: {sp: 225, of: "enemy 'Mech destroyed, besides the Viking IIC"}}
     branches:
       - {label: Continue, to: "18"}
 
@@ -672,7 +672,7 @@ sorties:
         # 19-N adds 2x Medium Emplacement (2x AC/5) and 2x Heavy Missile Emplacement (LRM-20), Skill 4: on the table only
     objectives:
       - {label: Destroy the Pirates, sp: 1500}
-      - {label: Ruin the Factory, sp: 0, each: {sp: 250, of: factory building with a Waypoint destroyed}}
+      - {label: Ruin the Factory, sp: 0, max_count: 6, each: {sp: 250, of: factory building with a Waypoint destroyed}}
     results:
       - {label: "Claimed the Bearslayer's Kingfisher D (19-S): it isn't truly destroyed", salvage: BMKingfisher_D}
 

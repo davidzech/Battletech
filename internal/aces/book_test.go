@@ -406,3 +406,17 @@ func TestSnowblindStartRules(t *testing.T) {
 		t.Errorf("06's city: %+v", s06.Objectives[0])
 	}
 }
+
+// What pays for each one counted has a highest count (the units, supplies or buildings the book puts on the table), so a sortie can't be paid for more.
+func TestPaidCountsAreLimited(t *testing.T) {
+	for _, id := range BookIDs() {
+		b, _ := BookFor(id)
+		for _, s := range b.Sorties {
+			for _, o := range s.Objectives {
+				if o.Each != nil && o.Each.SP > 0 && o.MaxCount == 0 {
+					t.Errorf("%s %s: %s pays for each but has no max_count", id, s.ID, o.Label)
+				}
+			}
+		}
+	}
+}
