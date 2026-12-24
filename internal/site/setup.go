@@ -153,8 +153,9 @@ func (s *Server) startCampaign(w http.ResponseWriter, r *http.Request) {
 	}
 	// The hangar must meet the campaign's starting conditions (enough mechs, within the starting BV).
 	var hangar []byte
+	var check startCheck
 	if units != nil {
-		if check := checkStartingHangar(mekbay.DraftHangar(units), c); !check.OK {
+		if check = checkStartingHangar(mekbay.DraftHangar(units), c); !check.OK {
 			http.Error(w, strings.Join(check.Problems, " "), http.StatusBadRequest)
 			return
 		}
@@ -173,7 +174,7 @@ func (s *Server) startCampaign(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusBadGateway)
 			return
 		}
-		if check := checkStartingHangar(h, c); !check.OK {
+		if check = checkStartingHangar(h, c); !check.OK {
 			http.Error(w, strings.Join(check.Problems, " "), http.StatusBadRequest)
 			return
 		}
@@ -183,7 +184,8 @@ func (s *Server) startCampaign(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	start.Hangar, start.Pilots, start.Warchest = hangar, pilots, c.StartingWarchest
+	unspent := c.UnspentBVSP(check.BV)
+	start.Hangar, start.Pilots, start.Warchest = hangar, pilots, c.StartingWarchest+unspent
 	err = s.store.StartRunWith(r.Context(), id, c.Key, start)
 	if errors.Is(err, storage.ErrAlreadyStarted) { // another start took the same key meanwhile: this force takes the next
 		if key, err = s.store.NewRunKey(r.Context(), id, c.Slug); err == nil {
@@ -205,7 +207,7 @@ func (s *Server) startCampaign(w http.ResponseWriter, r *http.Request) {
 	for _, p := range pilots {
 		names = append(names, p.Name)
 	}
-	line := fmt.Sprintf("Started the campaign as %s, with the named pilots %s and a warchest of %s SP.", forceName, strings.Join(names, " and "), format.Commas(c.StartingWarchest))
+	line := fmt.Sprintf("Started the campaign as %s, with the named pilots %s and a warchest of %s SP.", forceName, strings.Join(names, " and "), format.Commas(start.Warchest))
 	if c.HotSpots() {
 		as := "the command"
 		if c.IsVeteran {
@@ -219,7 +221,10 @@ func (s *Server) startCampaign(w http.ResponseWriter, r *http.Request) {
 		if start.System != "" {
 			at = " at " + c.SystemLabel(start.System)
 		}
-		line = fmt.Sprintf("Started %s %s (%s)%s in the %s%s at Scale %d, Reputation %d, with the named pilots %s and a warchest of %s SP.", as, forceName, content.FactionLabel(start.Faction), at, start.Location, when, start.Scale, start.Reputation, joinNames(names), format.Commas(c.StartingWarchest))
+		line = fmt.Sprintf("Started %s %s (%s)%s in the %s%s at Scale %d, Reputation %d, with the named pilots %s and a warchest of %s SP.", as, forceName, content.FactionLabel(start.Faction), at, start.Location, when, start.Scale, start.Reputation, joinNames(names), format.Commas(start.Warchest))
+		if unspent > 0 {
+			line += fmt.Sprintf(" The warchest includes %s SP for its unspent starting BV.", format.Commas(unspent))
+		}
 		if !start.MechCommander {
 			line += " It plays with Battlefield Support Points, converted to BV."
 		}
@@ -233,7 +238,7 @@ func (s *Server) startCampaign(w http.ResponseWriter, r *http.Request) {
 			line += " It plays with its own miniatures: " + collectionName(collection) + "."
 		}
 	}
-	s.logHistory(r, id, c.Key, storage.HistoryCampaign, c.StartingWarchest, line)
+	s.logHistory(r, id, c.Key, storage.HistoryCampaign, start.Warchest, line)
 	// The first checkpoint: the campaign as it starts, which aborting the first mission rolls back to.
 	s.recordCheckpoint(r.Context(), id, c.Key, startCheckpointLabel)
 	// The new force's page, which the start wizard goes to.

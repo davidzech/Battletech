@@ -78,7 +78,7 @@ func TestHotSpotsContractLifeCycle(t *testing.T) {
 		}
 		return run
 	}
-	if run := runNow(); run.Warchest != 3000 || run.Scale != 1 || run.Reputation != 1 {
+	if run := runNow(); run.Warchest != startWarchest("BMKoshi_E") || run.Scale != 1 || run.Reputation != 1 {
 		t.Fatalf("the command as started: %+v", run)
 	}
 	// The offers say how far each is, though this command doesn't track jumps: Achernar is a jump from Tybalt.
@@ -119,7 +119,7 @@ func TestHotSpotsContractLifeCycle(t *testing.T) {
 	if code, msg := send("/api/hotspots/contract/sign", contractForm("124704A", "2", map[string]string{"base_pay": "8", "support": "7", "salvage": "4"})); code != http.StatusNoContent {
 		t.Fatalf("sign: %d %q", code, msg)
 	}
-	if run := runNow(); run.Warchest != 3800 || run.Scale != 2 || run.System != "Le Blanc" {
+	if run := runNow(); run.Warchest != startWarchest("BMKoshi_E")+800 || run.Scale != 2 || run.System != "Le Blanc" {
 		t.Errorf("after signing: %+v", run)
 	}
 	if code, msg := send("/api/hotspots/contract/sign", contractForm("124704A", "1", nil)); code != http.StatusConflict || !strings.Contains(msg, "already under contract") {
@@ -131,7 +131,7 @@ func TestHotSpotsContractLifeCycle(t *testing.T) {
 			t.Fatalf("next month: %d %q", code, msg)
 		}
 	}
-	if run := runNow(); run.Warchest != 4000 || run.Month != 3151*12+5 {
+	if run := runNow(); run.Warchest != startWarchest("BMKoshi_E")+1000 || run.Month != 3151*12+5 {
 		t.Errorf("in June: %+v", run)
 	}
 	if code, msg := send("/api/hotspots/month/next", nil); code != http.StatusConflict || !strings.Contains(msg, "Operation Sundown has 2 tracks to fight by this month") {
@@ -161,7 +161,7 @@ func TestHotSpotsContractLifeCycle(t *testing.T) {
 	if code, msg := send("/api/hotspots/month/next", nil); code != http.StatusNoContent {
 		t.Fatalf("waiting a month: %d %q", code, msg)
 	}
-	if run := runNow(); run.Warchest != 3000 || run.Month != 3151*12+6 {
+	if run := runNow(); run.Warchest != startWarchest("BMKoshi_E") || run.Month != 3151*12+6 {
 		t.Errorf("in July: %+v", run)
 	}
 	// Le Blanc is done: its other side is no longer on offer, and its card is greyed.
@@ -175,7 +175,7 @@ func TestHotSpotsContractLifeCycle(t *testing.T) {
 	if code, msg := send("/api/hotspots/contract/sign", contractForm("105112A", "1", nil)); code != http.StatusNoContent {
 		t.Fatalf("sign again: %d %q", code, msg)
 	}
-	if run := runNow(); run.Warchest != 3350 || run.Scale != 1 { // half the transport (150 SP) and July's Base Pay (500 SP)
+	if run := runNow(); run.Warchest != startWarchest("BMKoshi_E")+350 || run.Scale != 1 { // half the transport (150 SP) and July's Base Pay (500 SP)
 		t.Errorf("signing in a month already paid: %+v", run)
 	}
 	if code, msg := send("/api/hotspots/contract/end", url.Values{"campaign": {"hotspots"}, "outcome": {"broken"}, "escape": {"1"}}); code != http.StatusNoContent {
@@ -222,7 +222,7 @@ func TestHotSpotsContractLifeCycle(t *testing.T) {
 	if code, msg := send("/api/campaign/rollback", url.Values{"campaign": {"hotspots"}, "checkpoint": {strconv.Itoa(signed)}}); code != http.StatusNoContent {
 		t.Fatalf("rollback: %d %q", code, msg)
 	}
-	if run := runNow(); run.Warchest != 3800 || run.Reputation != 1 || run.Month != 3151*12+3 {
+	if run := runNow(); run.Warchest != startWarchest("BMKoshi_E")+800 || run.Reputation != 1 || run.Month != 3151*12+3 {
 		t.Errorf("rolled back: %+v", run)
 	}
 	if st, _ := store.HotSpots(ctx, pt, "hotspots"); len(st.Contracts) != 1 || st.Active() == nil || st.Active().MonthsPaid != 1 {
@@ -244,7 +244,7 @@ func TestNextMonthPaysOneMonth(t *testing.T) {
 	if r := post(t, srv, "/api/campaign/start", startCommand("standard", "Draconis Reach", "BMKoshi_E"), cookie, srv.URL); r.StatusCode != http.StatusNoContent {
 		t.Fatalf("start: %d", r.StatusCode)
 	}
-	for i, want := range []int{2900, 2800} { // waiting at Tybalt's hiring hall: its reduced 100 SP
+	for i, want := range []int{startWarchest("BMKoshi_E") - 100, startWarchest("BMKoshi_E") - 200} { // waiting at Tybalt's hiring hall: its reduced 100 SP
 		if r := post(t, srv, "/api/hotspots/month/next", url.Values{"campaign": {"hotspots"}}, cookie, srv.URL); r.StatusCode != http.StatusNoContent {
 			t.Fatalf("next month: %d", r.StatusCode)
 		}
@@ -299,8 +299,8 @@ func TestHotSpotsContractJumps(t *testing.T) {
 	}
 	// Signing sets out: the command is still at Tybalt, en route; each Travel (Next month) takes it 4 jumps on, the last into Le Blanc.
 	run, _, _ := store.Run(ctx, pt, "hotspots")
-	if run.System != "Tybalt" || run.Warchest != 3000-share+first {
-		t.Errorf("after signing: at %q with %d SP, want Tybalt and %d SP", run.System, run.Warchest, 3000-share+first)
+	if run.System != "Tybalt" || run.Warchest != startWarchest("BMKoshi_E")-share+first {
+		t.Errorf("after signing: at %q with %d SP, want Tybalt and %d SP", run.System, run.Warchest, startWarchest("BMKoshi_E")-share+first)
 	}
 	st, _ := store.HotSpots(ctx, pt, "hotspots")
 	if a := st.Active(); a == nil || a.Origin != "Tybalt" || a.Destination != "Le Blanc" || a.Jumps != route.Jumps || a.Travel != travel {
