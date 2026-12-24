@@ -207,3 +207,28 @@ func TestNegativeIncome(t *testing.T) {
 		t.Error("a primary below 0 is accepted")
 	}
 }
+
+// Every share-out a sortie of the books can come to: never more than the earnings, never more than the sortie's maximum, half for a pilot who sat out, and
+// the maximum whenever the earnings can pay it. (The books' caps, 0 to 12 pilots of each kind, every earning up to 2,000 SP.)
+func TestPilotSharesExhaustive(t *testing.T) {
+	caps := map[int]bool{}
+	for _, id := range BookIDs() {
+		b, _ := BookFor(id)
+		for _, so := range b.Sorties {
+			caps[so.PilotSPCap] = true
+		}
+	}
+	for capSP := range caps {
+		for took := 0; took <= 12; took++ {
+			for sat := 0; sat <= 12; sat++ {
+				for e := -2; e <= 2000; e++ {
+					full, half := PilotShares(e, 1, capSP, took, sat)
+					all := capSP*took + capSP/2*sat
+					if paid := full*took + half*sat; paid > max(e, 0) || full > capSP && took > 0 || half != full/2 || took+sat > 0 && e > 0 && e >= all && full != capSP || e > all && paid > all {
+						t.Fatalf("%d SP over %d who took part and %d who sat out, at most %d: %d and %d", e, took, sat, capSP, full, half)
+					}
+				}
+			}
+		}
+	}
+}

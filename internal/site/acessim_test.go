@@ -19,6 +19,7 @@ import (
 
 	"github.com/davidzech/Battletech/internal/aces"
 	"github.com/davidzech/Battletech/internal/catalog"
+	"github.com/davidzech/Battletech/internal/mekbay"
 	"github.com/davidzech/Battletech/internal/pilot"
 	"github.com/davidzech/Battletech/internal/storage"
 )
@@ -474,49 +475,16 @@ var simUnits = []string{"BMMadCat_Prime", "BMKoshi_E", "BMDasher_Prime", "BMOsts
 // TestAcesSimRoutes plays every sortie of each book from every set of keywords a force can come to it with, each Reconnaissance option, objective, result and
 // outcome taken and left. The full run (ACES_SIM_ROUTES=full) takes every combination that changes what the force holds; the short one each new sight of one.
 func TestAcesSimRoutes(t *testing.T) {
-	full := os.Getenv("ACES_SIM_ROUTES") == "full"
+	full := simFull()
 	for _, id := range aces.BookIDs() {
 		t.Run(id, func(t *testing.T) {
 			s := newAcesSim(t, 1)
 			b, _ := aces.BookFor(id)
 			home := s.create(map[string]any{"name": "Routes", "campaign": id, "pvLevel": "standard", "spLevel": "standard", "pilots": simPilots, "units": simUnits})
-			first := s.load()
-			scout := first.Units[3].ID // the Ostscout: it has RCN, for the option that needs it
-			for _, u := range first.Units {
-				if cu, _ := catalog.ByName(u.Unit); slices.Contains(cu.ASSpecials, "RCN") {
-					scout = u.ID
-				}
-			}
-			type place struct {
-				last string
-				held aces.Held
-			}
-			key := func(p place) string { return p.last + fmt.Sprint(p.held) }
-			// put stands the force where a route has taken it.
-			put := func(p place) {
-				db := s.store.DB()
-				for _, q := range []string{`DELETE FROM aces_sorties WHERE force_id = ?`, `DELETE FROM aces_operations WHERE force_id = ?`, `UPDATE aces_pilots SET sp_total = 150, wounded = 0, fallen = 0 WHERE force_id = ?`} {
-					if _, err := db.Exec(q, s.id); err != nil {
-						t.Fatal(err)
-					}
-				}
-				if p.last == "" {
-					return
-				}
-				grants := []string{}
-				for k, n := range p.held {
-					if b.Counted(k) {
-						k += "-" + strconv.Itoa(n)
-					}
-					grants = append(grants, k)
-				}
-				effects, _ := json.Marshal(storage.AcesSortieEffects{Grants: grants})
-				n, _ := strconv.Atoi(p.last)
-				if _, err := db.Exec(`INSERT INTO aces_sorties (force_id, seq, played_on, number, name, win, log, earnings, pilots_sp, keywords, effects) VALUES (?, 1, '2026-12-24', ?, 'x', 1, '{}', 0, 0, '', ?)`, s.id, n, string(effects)); err != nil {
-					t.Fatal(err)
-				}
-			}
-			queue, seen, done, played := []place{{"", aces.Held{}}}, map[string]bool{}, map[string]bool{}, 0
+			scout := s.scout()
+			key := func(p simPlace) string { return p.last + fmt.Sprint(p.held) }
+			put := func(p simPlace) { s.put(b, p) }
+			queue, seen, done, played := []simPlace{{"", aces.Held{}}}, map[string]bool{}, map[string]bool{}, 0
 			reached := map[string]bool{}
 			for len(queue) > 0 {
 				at := queue[0]
@@ -528,14 +496,22 @@ func TestAcesSimRoutes(t *testing.T) {
 				if len(offers) == 0 && !last.Finale {
 					t.Errorf("a force that completed %s holding %v can't go on", at.last, at.held)
 				}
+				gate := at.last // what the place refuses, by all it depends on
+				for _, so := range offers {
+					gate += " " + so.ID + simReads(so, at.held)
+				}
+				if full || !done[gate] {
+					done[gate] = true
+					s.refused(b, at, offers, scout)
+				}
 				for _, so := range offers {
 					reached[at.last+" to "+so.ID] = true
 					for _, p := range simPlays(b, so, at.held) {
-						to := place{so.ID, simHeld(b, so, at.held, p)}
+						to := simPlace{so.ID, simHeld(b, so, at.held, p)}
 						// What this play is a first of: every option by itself, and (full) every place it leads from and to.
 						news := []string{so.ID + p.String()}
 						if full {
-							news = append(news, key(at)+" to "+key(to))
+							news = append(news, key(at)+" to "+key(to), so.ID+p.String()+simReads(so, at.held))
 						}
 						fresh := slices.ContainsFunc(news, func(k string) bool { return !done[k] })
 						if !seen[key(to)] {
@@ -574,6 +550,101 @@ func TestAcesSimRoutes(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// simPlace is where a route has taken a force: the last sortie it completed and the keywords it holds, all that the book's path reads.
+type simPlace struct {
+	last string
+	held aces.Held
+}
+
+// put stands the force at a place, as it was created but for that.
+func (s *acesSim) put(b *aces.Book, p simPlace) {
+	s.t.Helper()
+	db := s.store.DB()
+	for _, q := range []string{`DELETE FROM aces_sorties WHERE force_id = ?`, `DELETE FROM aces_operations WHERE force_id = ?`, `UPDATE aces_pilots SET sp_total = 150, wounded = 0, fallen = 0 WHERE force_id = ?`,
+		`UPDATE aces_units SET lost = 0 WHERE force_id = ?`, `DELETE FROM aces_crit_reports WHERE force_id = ?`} {
+		if _, err := db.Exec(q, s.id); err != nil {
+			s.t.Fatal(err)
+		}
+	}
+	for _, q := range []string{`DELETE FROM campaign_history WHERE campaign = ?`, `DELETE FROM campaign_checkpoints WHERE campaign = ?`} {
+		if _, err := db.Exec(q, storage.AcesCampaign(s.id)); err != nil {
+			s.t.Fatal(err)
+		}
+	}
+	if p.last == "" {
+		return
+	}
+	grants := []string{}
+	for k, n := range p.held {
+		if b.Counted(k) {
+			k += "-" + strconv.Itoa(n)
+		}
+		grants = append(grants, k)
+	}
+	effects, _ := json.Marshal(storage.AcesSortieEffects{Grants: grants})
+	n, _ := strconv.Atoi(p.last)
+	if _, err := db.Exec(`INSERT INTO aces_sorties (force_id, seq, played_on, number, name, win, log, earnings, pilots_sp, keywords, effects) VALUES (?, 1, '2026-12-24', ?, 'x', 1, '{}', 0, 0, '', ?)`, s.id, n, string(effects)); err != nil {
+		s.t.Fatal(err)
+	}
+}
+
+// simReads is what of the keywords held a sortie itself depends on: the options open and their prices, and the forces built.
+func simReads(so aces.Sortie, held aces.Held) string {
+	var out []string
+	has := func(k string) { out = append(out, fmt.Sprint(k, held.Has(k))) }
+	for _, r := range so.Recon {
+		for _, k := range r.Requires {
+			has(k)
+		}
+		if r.Cheaper != nil {
+			has(r.Cheaper.With)
+		}
+		if r.With != nil {
+			has(r.With.Keyword)
+		}
+	}
+	for _, o := range so.Forces() {
+		if o.Keyword != nil {
+			has(o.Keyword.Keyword)
+		}
+	}
+	return strings.Join(out, " ")
+}
+
+// refused checks that a place takes no sortie but those it offers, and no Reconnaissance option but those open to it.
+func (s *acesSim) refused(b *aces.Book, at simPlace, offers []aces.Sortie, unit string) {
+	s.t.Helper()
+	s.put(b, at)
+	s.trail = []string{fmt.Sprintf("at %s holding %v", at.last, at.held)}
+	try := func(so aces.Sortie, p simPlay) {
+		if code, _ := s.start(so, p, [][]string{{unit}}, map[string]string{unit: "Ash"}, "Ash", nil); code != http.StatusBadRequest {
+			s.fail("started %s with %s: %d", so.ID, p, code)
+		}
+	}
+	for _, so := range b.Sorties {
+		if !slices.ContainsFunc(offers, func(x aces.Sortie) bool { return x.ID == so.ID }) {
+			try(so, simPlay{})
+			continue
+		}
+		for i, r := range so.Recon {
+			if !r.Offered(at.held) {
+				try(so, simPlay{picks: map[int]int{i: 1}})
+			}
+			try(so, simPlay{picks: map[int]int{i: max(1, r.Max) + 1}})
+			if r.NeedsSpecial != "" { // taken with no unit that has it
+				had := unit
+				unit = s.load().Units[0].ID
+				try(so, simPlay{picks: map[int]int{i: 1}})
+				unit = had
+			}
+		}
+		if so.ReconOne {
+			try(so, simPlay{})
+			try(so, simPlay{picks: map[int]int{0: 1, 1: 1}})
+		}
 	}
 }
 
@@ -670,36 +741,76 @@ func (s *acesSim) checkBuilt(so aces.Sortie, held aces.Held, p simPlay) {
 	req := s.mb.battles[len(s.mb.battles)-1]
 	s.mb.battles = s.mb.battles[:0]
 	s.mb.mu.Unlock()
+	// Each unit as "side unit skill damage", so a unit on the wrong side, or with the wrong crew or starting damage, shows.
 	want := map[string]int{}
-	count := func(list []aces.OpForUnit, sign int) {
-		for _, u := range list {
-			want[u.Unit] += sign * max(1, u.Count)
+	line := func(side, unit string, skill, armor int, crits []string) string {
+		return fmt.Sprintf("%s %s %d %d%v", side, unit, skill, armor, crits)
+	}
+	sided := ""
+	for i := range p.picks {
+		if x := so.Recon[i].SidesWith; x != "" {
+			sided = x
 		}
 	}
-	for _, o := range so.Forces() {
-		count(o.Units, 1)
+	add := func(side string, list []aces.OpForUnit) {
+		for _, u := range list {
+			skill := aces.DefaultOpForSkill
+			if u.Skill != nil {
+				skill = *u.Skill
+			}
+			want[line(side, u.Unit, skill, 0, nil)] += max(1, u.Count)
+		}
+	}
+	for side, o := range map[string]*aces.OpFor{"opfor": so.OpFor, "opfor2": so.OpFor2, "allies": so.Allies} {
+		if o == nil {
+			continue
+		}
+		if side == sided {
+			side = "allies"
+		} else if side == "opfor2" {
+			side = "opfor"
+		}
+		add(side, o.Units)
 		if k := o.Keyword; k != nil && held.Has(k.Keyword) == (k.If == "have") {
-			count(k.Units, 1)
+			add(side, k.Units)
+		}
+	}
+	// find is the opposing line of a unit not damaged yet.
+	find := func(unit string) string {
+		for k, n := range want {
+			if n > 0 && strings.HasPrefix(k, "opfor "+unit+" ") && strings.HasSuffix(k, " 0[]") {
+				return k
+			}
+		}
+		s.fail("sortie %s has no %s to change", so.ID, unit)
+		return ""
+	}
+	remove := func(list []aces.OpForUnit) {
+		for _, u := range list {
+			want[find(u.Unit)] -= max(1, u.Count)
 		}
 	}
 	for i := range p.picks {
 		r := so.Recon[i]
-		count(r.Units, 1)
-		count(r.Removes, -1)
+		add("allies", r.Units)
+		remove(r.Removes)
 		if r.With != nil && held.Has(r.With.Keyword) {
-			count(r.With.Removes, -1)
+			remove(r.With.Removes)
+		}
+		for _, d := range r.Damages {
+			k := find(d.Unit)
+			want[k]--
+			want[strings.TrimSuffix(k, " 0[]")+fmt.Sprintf(" %d%v", d.ArmorLost, d.Crits)]++
 		}
 	}
 	commanders := 0
-	for _, g := range slices.Concat(req.OpFor.Draft.Groups, req.Allies.Groups) {
-		for _, u := range g.Units {
-			want[u.Unit]--
-		}
-	}
-	for _, g := range req.OpFor.Draft.Groups {
-		for _, u := range g.Units {
-			if u.Commander {
-				commanders++
+	for side, groups := range map[string][]mekbay.GroupDraft{"opfor": req.OpFor.Draft.Groups, "allies": req.Allies.Groups} {
+		for _, g := range groups {
+			for _, u := range g.Units {
+				want[line(side, u.Unit, u.Gunnery, u.ArmorLost, u.Crits)]--
+				if u.Commander && side == "opfor" {
+					commanders++
+				}
 			}
 		}
 	}
@@ -973,7 +1084,8 @@ func (s *acesSim) sortie(b *aces.Book, so aces.Sortie, harsh float64, marks map[
 		s.must("sell a unit too dear to field", "/api/aces/units/sell", map[string]any{"unit": alive[0].ID})
 		return
 	}
-	players := make([][]string, 1+r.IntN(min(4, len(units))))
+	camp, _ := aces.CampaignByID(f.Force.Campaign)
+	players := make([][]string, 1+r.IntN(min(camp.MaxPlayers, len(units))))
 	for i, u := range units {
 		players[i%len(players)] = append(players[i%len(players)], u)
 	}
