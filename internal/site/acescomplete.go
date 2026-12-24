@@ -262,7 +262,13 @@ type acesReportGoal struct {
 	// FailsAt: with that many counted, the sortie fails; FailNote says how else it fails. Salvage: a result that adds this unit (its name) to the roster.
 	FailsAt  int    `json:"failsAt,omitempty"`
 	FailNote string `json:"failNote,omitempty"`
-	Salvage  string `json:"salvage,omitempty"`
+	// NotWith is the index of the objective that removes this one; NeedsCount: it isn't met without at least one counted.
+	NotWith    *int `json:"notWith,omitempty"`
+	NeedsCount bool `json:"needsCount,omitempty"`
+	// MaxCount and Limits (by objective index) are aces.Objective's.
+	MaxCount int         `json:"maxCount,omitempty"`
+	Limits   map[int]int `json:"limits,omitempty"`
+	Salvage  string      `json:"salvage,omitempty"`
 	// SalvageHalf is the salvage's size on the Repairs lines, in half points (its repairs as a destroyed unit).
 	SalvageHalf int `json:"salvageHalf,omitempty"`
 	// Closed: a result that needs a Reconnaissance option the players didn't take, left off the wizard.
@@ -358,7 +364,18 @@ func (s *Server) acesSortieReport(w http.ResponseWriter, r *http.Request) {
 		}
 		primaries := so.Primaries()
 		for i, o := range so.Objectives {
-			g := acesReportGoal{Label: o.Label, SP: o.SP, Grants: []string{}, Primary: slices.Contains(primaries, i), Negative: o.Negative, FailsAt: o.FailsAt, FailNote: o.FailNote}
+			g := acesReportGoal{Label: o.Label, SP: o.SP, Grants: []string{}, Primary: slices.Contains(primaries, i), Negative: o.Negative, FailsAt: o.FailsAt, FailNote: o.FailNote, NeedsCount: o.NeedsCount, MaxCount: o.MaxCount}
+			for j, x := range so.Objectives {
+				if n, ok := o.Limits[x.Label]; ok {
+					if g.Limits == nil {
+						g.Limits = map[int]int{}
+					}
+					g.Limits[j] = n
+				}
+			}
+			if j := slices.IndexFunc(so.Objectives, func(x aces.Objective) bool { return x.Label == o.NotWith }); o.NotWith != "" && j >= 0 {
+				g.NotWith = &j
+			}
 			for k, r := range so.Recon {
 				if op.Plan.Recon[k] > 0 && r.Primary == o.Label {
 					rep.Preset = append(rep.Preset, i)
@@ -570,6 +587,16 @@ func (s *Server) acesSortieComplete(w http.ResponseWriter, r *http.Request) {
 				n := req.Counts[i]
 				if n < 0 || n > 999 || (o.Each == nil && n != 0) {
 					return acesProblem("Count what an objective counts as a whole number from 0 up.")
+				}
+				if j := slices.IndexFunc(so.Objectives, func(x aces.Objective) bool { return x.Label == o.NotWith }); o.NotWith != "" && met[j] {
+					return acesProblem(o.Label + " can't be met with " + o.NotWith + ".")
+				}
+				if limit := so.CountLimit(i, met); limit > 0 && n > limit {
+					return acesProblem(fmt.Sprintf("Count at most %d for %s.", limit, o.Label))
+				}
+				// A failed sortie records no objectives, so what they count doesn't matter.
+				if details.Win && o.NeedsCount && n == 0 {
+					return acesProblem("Count at least one for " + o.Label + ", or untick it.")
 				}
 				if slices.Contains(primaries, i) {
 					in.log.Primary += o.Earned(n)

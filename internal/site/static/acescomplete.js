@@ -72,13 +72,28 @@
     rep.objectives.forEach(function (o, i) { if (o.primary) out.push(i); });
     return out.length || !rep.objectives.length ? out : [0];
   }
+  // The most an objective can count with what is ticked (05's Show of Force: 1 with an ally), 0 for no limit; and its count, held to that.
+  function limit(i) {
+    var n = (rep.objectives[i] && rep.objectives[i].maxCount) || 0;
+    rep.objectives.forEach(function (o, j) {
+      var m = o.limits && o.limits[i];
+      if (m && state.objectives[j] && (!n || m < n)) n = m;
+    });
+    return n;
+  }
+  function countOf(i) { return Math.min(state.counts[i] || 0, limit(i) || 999); }
   // A book's objective ticked, unless what it counts reached its failing count (06: 8 destroyed buildings), which fails it.
-  function failed(i) { var o = rep.objectives[i]; return !!(o && o.failsAt && (state.counts[i] || 0) >= o.failsAt); }
-  function isMet(i) { return !!state.objectives[i] && !failed(i); }
+  function failed(i) { var o = rep.objectives[i]; return !!(o && o.failsAt && countOf(i) >= o.failsAt); }
+  // Ticked, unless the objective that removes it is ticked too (04's Capture the Convoy removes Smooth Ride).
+  function removed(i) { var o = rep.objectives[i]; return !!(o && o.notWith != null && state.objectives[o.notWith]); }
+  function ticked(i) { return !!state.objectives[i] && !removed(i); }
+  function isMet(i) { return ticked(i) && !failed(i); }
+  // An objective met that still needs something counted.
+  function uncounted() { return rep.objectives.filter(function (o, i) { return o.needsCount && isMet(i) && !countOf(i); })[0]; }
   function primaryMet() { return rep.book ? primaries().some(isMet) : state.primaryMet; }
   // What a book's objective earns when met: its SP, and its SP for each one counted (never below 0 unless it may be).
   function earned(o, i) {
-    var sp = o.sp + (o.eachSp ? o.eachSp * (state.counts[i] || 0) : 0);
+    var sp = o.sp + (o.eachSp ? o.eachSp * countOf(i) : 0);
     return sp < 0 && !o.negative ? 0 : sp;
   }
   // The destroyed units in the order the Damage step shows them: those still in the battle, then those removed in MekBay. The checks list them so too.
@@ -161,7 +176,12 @@
 
   // The steps. Each draws its page into the body and says what still keeps Next (or Complete) back; a step with nothing to do is left out.
   var STEPS = [
-    { id: 'outcome', title: 'Outcome', draw: drawOutcome, problem: function () { return rep.book && primaryMet() && rep.outcomes.length && !state.outcome ? 'Choose how the sortie ended.' : ''; } },
+    { id: 'outcome', title: 'Outcome', draw: drawOutcome, problem: function () {
+      if (!rep.book || !primaryMet()) return '';
+      var u = uncounted();
+      if (u) return 'Count at least one for ' + u.label + ', or untick it.';
+      return rep.outcomes.length && !state.outcome ? 'Choose how the sortie ended.' : '';
+    } },
     { id: 'failed', title: 'Sortie failed', draw: drawFailed, only: function () { return !primaryMet(); } },
     { id: 'keywords', title: 'Keywords', draw: drawKeywords, success: true, only: function () { return rep.book && primaryMet(); } },
     { id: 'damage', title: 'Damage', draw: drawDamage, success: true, problem: function () {
@@ -277,14 +297,18 @@
       rep.objectives.forEach(function (o, i) {
         var row = el('div', 'aces-complete-goal');
         var isPrimary = prim.indexOf(i) >= 0;
-        var box = check(o.label + (isPrimary ? (prim.length > 1 ? ' (primary, choose one)' : ' (primary)') : ''), state.objectives[i], function (on) {
+        var box = check(o.label + (isPrimary ? (prim.length > 1 ? ' (primary, choose one)' : ' (primary)') : ''), ticked(i), function (on) {
           if (on && isPrimary) prim.forEach(function (j) { if (j !== i) state.objectives[j] = false; });
           state.objectives[i] = on; render();
         });
         // What it counts, under its name until it is ticked (then the count asks for it); how else it fails; and, past its failing count, that it did.
-        if (o.note && !(o.eachSp && state.objectives[i])) box.lastChild.appendChild(el('span', 'aces-objective-note', o.note));
+        if (o.note && !(o.eachSp && ticked(i))) box.lastChild.appendChild(el('span', 'aces-objective-note', o.note));
         if (o.failNote) box.lastChild.appendChild(el('span', 'aces-objective-note aces-fail-note', o.failNote));
         if (failed(i)) box.lastChild.appendChild(el('span', 'aces-objective-note aces-fail-note', 'Failed: ' + o.failsAt + ' or more.'));
+        if (removed(i)) {
+          box.firstChild.disabled = true;
+          box.lastChild.appendChild(el('span', 'aces-objective-note', 'Not with ' + rep.objectives[o.notWith].label + '.'));
+        } else if (o.needsCount) box.lastChild.appendChild(el('span', 'aces-objective-note', 'Needs at least one.'));
         row.appendChild(box);
         if (o.grants.length) {
           var chips = el('ul', 'keyword-list');
@@ -292,14 +316,17 @@
           row.appendChild(chips);
         }
         // An objective that counts: how many, once it is met, its SP following the count.
-        var sp = el('b', 'aces-objective-sp', commas(state.objectives[i] ? earned(o, i) : (o.eachSp && !o.sp ? o.eachSp : o.sp)) + ' SP' + (o.eachSp && !o.sp && !state.objectives[i] ? ' each' : ''));
-        if (o.eachSp && state.objectives[i]) {
-          var count = number('How many: ' + o.of, state.counts[i], function (n) {
-            state.counts[i] = Math.min(999, n);
+        var sp = el('b', 'aces-objective-sp', commas(ticked(i) ? earned(o, i) : (o.eachSp && !o.sp ? o.eachSp : o.sp)) + ' SP' + (o.eachSp && !o.sp && !ticked(i) ? ' each' : ''));
+        if (o.eachSp && ticked(i)) {
+          var most = limit(i);
+          var count = number('How many: ' + o.of, state.counts[i] && countOf(i), function (n) {
+            state.counts[i] = Math.min(most || 999, n);
+            if (n > state.counts[i]) count.querySelector('input').value = state.counts[i];
             sp.textContent = commas(earned(o, i)) + ' SP';
             changed();
           });
           count.classList.add('aces-goal-count');
+          if (most) count.querySelector('input').max = most;
           row.appendChild(count);
         }
         row.appendChild(sp);
@@ -797,9 +824,9 @@
   function request() {
     var objectives = [], counts = {}, results = [];
     Object.keys(state.objectives).forEach(function (i) {
-      if (!state.objectives[i]) return;
+      if (!ticked(i)) return;
       objectives.push(parseInt(i, 10));
-      if (rep.objectives[i] && rep.objectives[i].eachSp) counts[i] = state.counts[i] || 0;
+      if (rep.objectives[i] && rep.objectives[i].eachSp) counts[i] = countOf(i);
     });
     Object.keys(state.results).forEach(function (i) { if (state.results[i] && primaryMet()) results.push(parseInt(i, 10)); });
     var units = {};

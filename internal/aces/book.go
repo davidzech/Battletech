@@ -325,6 +325,14 @@ type Objective struct {
 	Negative bool     `yaml:"negative"`
 	// Hidden: an objective only a waypoint reveals (Snowblind 04-N's Capture the Convoy), left off the sortie's page until it is completed.
 	Hidden bool `yaml:"hidden"`
+	// NotWith is another of the sortie's objectives (by label) that removes this one: the two can't both be met (Snowblind 04-N removes Smooth Ride).
+	NotWith string `yaml:"not_with"`
+	// NeedsCount: it is only met with at least one of what it counts (Snowblind 04's Smooth Ride, whose keyword takes a vehicle brought through).
+	NeedsCount bool `yaml:"needs_count"`
+	// MaxCount is the most of what it counts there can be (Snowblind 05's eight supplies; none when 0). Limits lowers other objectives' while this one is met,
+	// by label (05: supporting one side leaves one opposing force for Show of Force). See Sortie.CountLimit.
+	MaxCount int            `yaml:"max_count"`
+	Limits   map[string]int `yaml:"limits"`
 	// FailsAt: with that many of what it counts, the sortie fails (Snowblind 06: 8 destroyed buildings). FailNote says how else it fails, for the players
 	// (15: "The sortie is a failure if the Viking IIC escapes").
 	FailsAt  int    `yaml:"fails_at"`
@@ -345,6 +353,20 @@ func (o Objective) Earned(count int) int {
 		return 0
 	}
 	return sp
+}
+
+// CountLimit is the most an objective (by index) can count with these objectives met; 0 when there is no limit.
+func (s Sortie) CountLimit(i int, met map[int]bool) int {
+	limit := s.Objectives[i].MaxCount
+	for j, on := range met {
+		if !on {
+			continue
+		}
+		if n, ok := s.Objectives[j].Limits[s.Objectives[i].Label]; ok && (limit == 0 || n < limit) {
+			limit = n
+		}
+	}
+	return limit
 }
 
 // Branch is a way on: an opening, or what a sortie leads to. It is open only while the force holds Requires (when set) and doesn't hold Forbids (when set).
@@ -509,6 +531,20 @@ func parseBook(data []byte) (*Book, error) {
 		for _, o := range s.Objectives {
 			if o.FailsAt < 0 || (o.FailsAt > 0 && o.Each == nil) {
 				return nil, fmt.Errorf("%s: %s fails at a count, so it needs each", where, o.Label)
+			}
+			if o.NeedsCount && o.Each == nil {
+				return nil, fmt.Errorf("%s: %s needs a count, so it needs each", where, o.Label)
+			}
+			if o.MaxCount < 0 || (o.MaxCount > 0 && o.Each == nil) {
+				return nil, fmt.Errorf("%s: %s has a highest count, so it needs each", where, o.Label)
+			}
+			for label, n := range o.Limits {
+				if n < 1 || label == o.Label || !slices.ContainsFunc(s.Objectives, func(x Objective) bool { return x.Label == label && x.Each != nil }) {
+					return nil, fmt.Errorf("%s: %s limits %q to %d, which needs another objective that counts and at least 1", where, o.Label, label, n)
+				}
+			}
+			if o.NotWith != "" && (o.NotWith == o.Label || !slices.ContainsFunc(s.Objectives, func(x Objective) bool { return x.Label == o.NotWith })) {
+				return nil, fmt.Errorf("%s: %s is not with %q, which isn't another of its objectives", where, o.Label, o.NotWith)
 			}
 		}
 		for _, r := range s.Results {

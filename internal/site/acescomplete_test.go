@@ -235,3 +235,81 @@ func TestAcesSortieMoney(t *testing.T) {
 		t.Errorf("08 with four mobs killed: %+v", so)
 	}
 }
+
+// Sortie 04's Smooth Ride is the secondary objective its Capture the Convoy removes (Snowblind p.70), and it is only done with a vehicle to count.
+func TestAcesConvoyObjectives(t *testing.T) {
+	s := newAcesSim(t, 1)
+	b, _ := aces.BookFor("snowblind")
+	so, _ := b.Sortie("04")
+	s.create(map[string]any{"name": "Convoy", "campaign": "snowblind", "pvLevel": "standard", "spLevel": "standard", "pilots": simPilots, "units": simUnits})
+	if _, err := s.store.DB().Exec(`INSERT INTO aces_sorties (force_id, seq, played_on, number, name, win, log, earnings, pilots_sp, keywords, effects) VALUES (?, 1, '2026-12-24', 1, 'x', 1, '{}', 0, 0, '', '{}')`, s.id); err != nil {
+		t.Fatal(err)
+	}
+	unit := s.load().Units[3].ID
+	if code, text := s.start(*so, simPlay{picks: map[int]int{}}, [][]string{{unit}}, map[string]string{unit: "Ash"}, "Ash", nil); code != http.StatusOK {
+		t.Fatalf("start: %d %s", code, text)
+	}
+	s.mb.mu.Lock()
+	s.mb.battleUnits = map[string]map[string]any{unit: {"id": unit, "state": map[string]any{}}}
+	s.mb.mu.Unlock()
+	mvp := ""
+	for _, p := range s.load().Pilots {
+		if p.Callsign == "Ash" {
+			mvp = p.ID
+		}
+	}
+	complete := func(objectives []int, counts map[int]int) (int, string) {
+		return s.json("/api/aces/sortie/complete", map[string]any{"force": s.id, "playedOn": "2026-12-24", "objectives": objectives, "counts": counts, "mvp": mvp,
+			"units": map[string]any{unit: map[string]any{"crew": "fine"}}})
+	}
+	// 0 protects the convoy, 1 captures it, 2 is Smooth Ride.
+	if code, text := complete([]int{1, 2}, map[int]int{2: 2}); code == http.StatusOK {
+		t.Fatalf("Smooth Ride was completed with Capture the Convoy: %s", text)
+	}
+	if code, text := complete([]int{0, 2}, map[int]int{2: 0}); code == http.StatusOK {
+		t.Fatalf("Smooth Ride was completed with no vehicle counted: %s", text)
+	}
+	if code, text := complete([]int{0, 2}, map[int]int{2: 1}); code != http.StatusOK {
+		t.Fatalf("complete: %d %s", code, text)
+	}
+	if _, held := simProgress(b, s.load().Force); !held.Has("safe") {
+		t.Errorf("held %v, want SAFE", held)
+	}
+}
+
+// Snowblind 05 has eight supplies, and an ally leaves Show of Force one opposing force to count.
+func TestAcesCountLimits(t *testing.T) {
+	s := newAcesSim(t, 1)
+	b, _ := aces.BookFor("snowblind")
+	so, _ := b.Sortie("05")
+	s.create(map[string]any{"name": "Depot", "campaign": "snowblind", "pvLevel": "standard", "spLevel": "standard", "pilots": simPilots, "units": simUnits})
+	if _, err := s.store.DB().Exec(`INSERT INTO aces_sorties (force_id, seq, played_on, number, name, win, log, earnings, pilots_sp, keywords, effects) VALUES (?, 1, '2026-12-24', 1, 'x', 1, '{}', 0, 0, '', '{}')`, s.id); err != nil {
+		t.Fatal(err)
+	}
+	unit := s.load().Units[3].ID
+	if code, text := s.start(*so, simPlay{picks: map[int]int{0: 1}}, [][]string{{unit}}, map[string]string{unit: "Ash"}, "Ash", nil); code != http.StatusOK {
+		t.Fatalf("start: %d %s", code, text)
+	}
+	s.mb.mu.Lock()
+	s.mb.battleUnits = map[string]map[string]any{unit: {"id": unit, "state": map[string]any{}}}
+	s.mb.mu.Unlock()
+	mvp := ""
+	for _, p := range s.load().Pilots {
+		if p.Callsign == "Ash" {
+			mvp = p.ID
+		}
+	}
+	complete := func(primary, supplies, forces int) (int, string) {
+		return s.json("/api/aces/sortie/complete", map[string]any{"force": s.id, "playedOn": "2026-12-24", "objectives": []int{primary, 4},
+			"counts": map[int]int{primary: supplies, 4: forces}, "mvp": mvp, "units": map[string]any{unit: map[string]any{"crew": "fine"}}})
+	}
+	// 0 and 1 side with the Deniers or the Joiners, 2 takes the supplies for the players; 4 is Show of Force.
+	for _, c := range []struct{ primary, supplies, forces int }{{0, 9, 1}, {2, 9, 1}, {0, 1, 2}, {1, 1, 2}, {2, 1, 3}} {
+		if code, text := complete(c.primary, c.supplies, c.forces); code != http.StatusBadRequest {
+			t.Errorf("completed %+v: %d %s", c, code, text)
+		}
+	}
+	if code, text := complete(2, 8, 2); code != http.StatusOK {
+		t.Fatalf("complete: %d %s", code, text)
+	}
+}

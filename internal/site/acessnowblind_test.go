@@ -127,14 +127,14 @@ func TestAcesSnowblindSorties(t *testing.T) {
 	if code, text := complete(map[string]any{"objectives": []int{0}, "counts": map[string]int{"0": 2}}); code != http.StatusBadRequest {
 		t.Errorf("a count for an objective that counts nothing: %d %s", code, text)
 	}
-	// Capture the Convoy (1,350) and Smooth Ride for one vehicle (150): Denier-1 and Safe.
-	code, text = complete(map[string]any{"objectives": []int{1, 2}, "counts": map[string]int{"2": 1}})
+	// Capture the Convoy (1,350): Denier-1. It removes Smooth Ride, so no Safe.
+	code, text = complete(map[string]any{"objectives": []int{1}})
 	if code != http.StatusOK {
 		t.Fatalf("complete 04: %d %s", code, text)
 	}
 	_ = json.Unmarshal([]byte(text), &done)
 	so = done.Sorties[len(done.Sorties)-1]
-	if so.Log.Primary+so.Log.Other != 1500 || so.Keywords != "Denier-1, Safe" || so.Log.Recon != 60 {
+	if so.Log.Primary+so.Log.Other != 1350 || so.Keywords != "Denier-1" || so.Log.Recon != 60 {
 		t.Errorf("04 completed: %+v", so)
 	}
 	// Completed, its page shows them.
@@ -145,7 +145,7 @@ func TestAcesSnowblindSorties(t *testing.T) {
 		}
 	}
 	page = body(t, srv, created.URL, cookie)
-	for _, want := range []string{"Delay", "Denier-1", "Safe", `href="` + created.URL + `07/"`} {
+	for _, want := range []string{"Delay", "Denier-1", `href="` + created.URL + `07/"`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the overview after 04 lacks %q", want)
 		}
