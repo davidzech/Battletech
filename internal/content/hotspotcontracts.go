@@ -102,11 +102,12 @@ type HotSpotComplications struct {
 	House      *int   `yaml:"house"`
 	Integrated *int   `yaml:"integrated"`
 	Note       string `yaml:"note"`
-	// Kinds are the track types that roll (all when empty); YouOnly says only the command's side rolls (the OpFor's doesn't); Repeat that the command rolls
-	// once with Liaison command, twice with House and three times with Integrated, rather than once.
-	Kinds   []string `yaml:"kinds"`
-	YouOnly bool     `yaml:"you_only"`
-	Repeat  bool     `yaml:"repeat"`
+	// Kinds are the track types that roll (all when empty). Only is the one side that rolls, by its brief's letter ("" for both); Once is one roll for the
+	// track, the command's; Repeat that a side rolls once with Liaison command, twice with House and three times with Integrated, rather than once.
+	Kinds  []string `yaml:"kinds"`
+	Only   string   `yaml:"only"`
+	Once   bool     `yaml:"once"`
+	Repeat bool     `yaml:"repeat"`
 }
 
 // ComplicationRolls is what a track rolls on the Command Complications table: the dice and modifier of a roll, how many rolls the command makes and how many
@@ -119,27 +120,23 @@ type ComplicationRolls struct {
 	Note     string `json:"note,omitempty"`
 }
 
-// Rolls are a contract's complications for a track of this type, by the contract's Command rights; false when the track has none. A random contract's
-// (no hot spot) are the random contract rules'.
-func (h HotSpot) Rolls(command, kind string) (ComplicationRolls, bool) {
+// Rolls are the complications one side of the hot spot (its letter in the brief) rolls for a track of this type under its Command rights: a roll's dice and
+// modifier, and how many (0 when it rolls none), with the hot spot's note.
+func (h HotSpot) Rolls(side, command, kind string) (roll hotspots.Complications, n int, note string) {
 	roll, note, ok := h.ComplicationsFor(command)
 	if !ok {
-		return ComplicationRolls{}, false
+		return hotspots.Complications{}, 0, note
 	}
-	out := ComplicationRolls{Dice: roll.Dice, Modifier: roll.Modifier, You: 1, OpFor: 1, Note: note}
-	if c := h.Complications; c != nil {
-		if len(c.Kinds) > 0 && !slices.Contains(c.Kinds, kind) {
-			return ComplicationRolls{}, false
-		}
-		if c.YouOnly {
-			out.OpFor = 0
-		}
-		if c.Repeat {
-			out.You = map[string]int{"House": 2, "Integrated": 3}[command]
-			out.You = max(out.You, 1)
-		}
+	c := h.Complications
+	switch {
+	case c == nil:
+		return roll, 1, note
+	case len(c.Kinds) > 0 && !slices.Contains(c.Kinds, kind), c.Only != "" && c.Only != side:
+		return roll, 0, note
+	case c.Repeat:
+		return roll, max(map[string]int{"House": 2, "Integrated": 3}[command], 1), note
 	}
-	return out, true
+	return roll, 1, note
 }
 
 // OtherSide is the hot spot's contract opposed to the one with this ID, when it has exactly one other side (the OpFor's: its terms are the OpFor's).
@@ -264,6 +261,10 @@ func (c *Campaign) loadHotSpots(dir string) {
 		}
 		if n := h.MapsheetGap(); n > 0 {
 			bad("mapsheets has no row for a roll of %d", n)
+			continue
+		}
+		if hc := h.Complications; hc != nil && hc.Only != "" && hc.Only != "A" && hc.Only != "B" {
+			bad("complications: only is A or B")
 			continue
 		}
 		if h.Brief != nil {

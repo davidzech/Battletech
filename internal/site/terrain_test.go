@@ -31,7 +31,7 @@ func TestPrepareTrackTerrain(t *testing.T) {
 	c, _ := content.Library{Root: "../../campaigns"}.Campaign("hotspots")
 	c.Key = "hotspots"
 	st, _ := store.HotSpots(ctx, pt, "hotspots")
-	if plan := terrainPlanFor(pt, c, st.Contracts[0], st.Tracks, ""); plan.Terrain != "Urban" || plan.RollContract {
+	if plan := terrainPlanFor(pt, c, st.Contracts[0], st.Tracks, ""); plan.Label != "Light Urban" || plan.Terrain != "Light Industrial" || plan.RollContract {
 		t.Fatalf("a hot spot names its terrain: %+v", plan)
 	}
 	if code, msg := send("/api/hotspots/track/terrain", url.Values{"scale": {"1"}}); code != http.StatusOK || !strings.Contains(msg, `"what":"Mapsheet 1 of 1"`) {
@@ -53,17 +53,17 @@ func TestPrepareTrackTerrain(t *testing.T) {
 	if code, msg := plan("3"); code != http.StatusOK {
 		t.Fatalf("plan: %d %q", code, msg)
 	}
-	if page := getText(t, srvURL+"/classic/hotspots/1/track-1-1/", cookie); !strings.Contains(page, `id="track-terrain"`) || !strings.Contains(page, "<b>HPG Heliport</b>") {
+	if page := getText(t, srvURL+"/classic/hotspots/1/track-1-1/", cookie); !strings.Contains(page, `id="track-terrain"`) || !strings.Contains(page, "<b>Central Park</b>") {
 		t.Error("the track page lacks the mapsheets")
 	}
 	if page := getText(t, srvURL+"/classic/hotspots/1/track-1-1/", cookie); !strings.Contains(page, `id="track-rules"`) || !strings.Contains(page, "Make their Acquaintance") {
 		t.Error("the track page lacks the book's rules for the track")
 	}
-	if tr, _, _ := store.TrackByID(ctx, pt, "hotspots", "track-1-1"); !strings.Contains(tr.Terrain, `"sheets":["HPG Heliport (MP: City)"]`) {
+	if tr, _, _ := store.TrackByID(ctx, pt, "hotspots", "track-1-1"); !strings.Contains(tr.Terrain, `"sheets":["Central Park (MP: City)"]`) {
 		t.Errorf("stored: %q", tr.Terrain)
 	}
 	hist, _ := store.History(ctx, pt, "hotspots")
-	if last := hist[len(hist)-1]; !strings.Contains(last.Text, "Terrain: Urban: HPG Heliport (MP: City).") {
+	if last := hist[len(hist)-1]; !strings.Contains(last.Text, "Terrain: Light Industrial: Central Park (MP: City).") {
 		t.Errorf("the History: %q", last.Text)
 	}
 }

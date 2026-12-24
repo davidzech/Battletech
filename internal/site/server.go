@@ -343,6 +343,7 @@ func NewHandler(contentRoot string, store *storage.Store, opts ...Option) http.H
 	mux.HandleFunc("POST /api/hotspots/track/terrain", s.trackTerrain)
 	mux.HandleFunc("POST /api/hotspots/hire/keep", s.keepHire)
 	mux.HandleFunc("POST /api/hotspots/track/cancel", s.cancelTrack)
+	mux.HandleFunc("POST /api/hotspots/track/pass", s.passTrack)
 	mux.HandleFunc("POST /api/hotspots/track/report", s.trackReportHandler)
 	mux.HandleFunc("POST /api/hotspots/track/complete", s.completeTrack)
 	mux.HandleFunc("POST /api/aces/force", s.createAcesForce)

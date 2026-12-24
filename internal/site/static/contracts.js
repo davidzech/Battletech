@@ -147,6 +147,11 @@
           var prep = button('Prepare track', 'button', function () { prepareTrack(a); });
           prep.id = 'track-prepare';
           acts.appendChild(prep);
+          if (g.next.skip) { // a track the attacker may leave alone (Mississauga's Rail Hub and Aeroplex)
+            var pass = button('Pass over', 'button button-outline', function () { passTrack(a); });
+            pass.id = 'track-pass';
+            acts.appendChild(pass);
+          }
         }
       } else {
         var next = button('Next month', 'button', nextMonth);
@@ -450,6 +455,8 @@
           li.appendChild(el('b', null, t.pending ? 'Track ' + t.n + ': decided by the tracks before it' : t.type));
           if (!t.pending) li.appendChild(el('span', 'contract-track-role role-' + (t.role || 'choice').toLowerCase(), t.role || 'Your choice'));
           if (t.optional) li.appendChild(el('span', 'contract-track-tag', 'May be declined'));
+          if (t.passed) li.appendChild(el('span', 'contract-track-tag', 'Passed over'));
+          else if (t.skip && !t.done) li.appendChild(el('span', 'contract-track-tag', 'May be passed over'));
           if (t.scale) li.appendChild(el('span', 'contract-track-tag', 'Scale ' + t.scale));
           if (t.carry) li.appendChild(el('span', 'contract-track-tag', 'No repairs before it'));
           if (t.next) li.appendChild(el('span', 'contract-track-now', 'Next'));
@@ -731,7 +738,8 @@
     if (comp) {
       function modText(mod) { return mod ? (mod > 0 ? '+' : '−') + Math.abs(mod) : ''; }
       steps.push({ title: 'Complications', render: function (body) {
-        body.appendChild(el('p', 'track-line', 'Roll ' + comp.dice + modText(comp.modifier) + ' before the track' + (comp.you > 1 ? ', ' + comp.you + ' times' : '') + '.' + (comp.note ? ' ' + comp.note : '')));
+        if (comp.you) body.appendChild(el('p', 'track-line', 'Roll ' + comp.dice + modText(comp.modifier) + ' before the track' + (comp.you > 1 ? ', ' + comp.you + ' times' : '') + '.' + (comp.note ? ' ' + comp.note : '')));
+        else if (comp.note) body.appendChild(el('p', 'track-line', comp.note));
         if (comp.opforRolls && comp.opforRolls.length) body.appendChild(el('p', 'track-line', 'The OpFor rolls ' + comp.opforDice + modText(comp.opforModifier) + ' (' + comp.opforCommand + ' command rights, the other side’s terms or the standard terms), and the site rolls for it.'));
         function look(table, total) {
           var found = null;
@@ -966,6 +974,17 @@
         data.trip[data.trip.length - 1].month + (a ? ', when ' + a.name + ' begins.' : '.') + ' Maintenance is paid every month of it.',
       items: items, confirmLabel: 'Travel', busyLabel: 'Travelling',
       action: function () { return post('/api/hotspots/month/next', form({ travel: '1' })).then(function (msg) { if (!msg) window.location.reload(); return msg; }); }
+    });
+  }
+
+  // Passes over the next track, one its brief lets the attacker leave alone: the track after it comes.
+  function passTrack(a) {
+    var t = a.guide.next;
+    Confirm.ask({
+      title: 'Pass over ' + t.type + '?',
+      message: 'Track ' + t.n + ' isn’t fought: nobody completes it and it pays nothing. The contract goes on to the track after it.',
+      confirmLabel: 'Pass over', busyLabel: 'Passing over',
+      action: function () { return post('/api/hotspots/track/pass', '').then(function (msg) { if (!msg) window.location.reload(); return msg; }); }
     });
   }
 

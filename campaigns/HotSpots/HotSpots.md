@@ -61,9 +61,9 @@ hot_spots:
     region: Draconis Reach
     pages: "78-81"
     system: "Alta Vista"
-    terrain: "Urban"
+    terrain: "Light Urban"
     tracks: "1-4"
-    complications: {liaison: 0, house: 0, integrated: 0, kinds: [Meeting Engagement], you_only: true, repeat: true, note: "Meeting Engagements only, and only the Escobar side rolls: once with Liaison command, twice with House, three times with Integrated."}
+    complications: {liaison: 0, house: 0, integrated: 0, kinds: [Meeting Engagement], only: A, repeat: true, note: "Meeting Engagements only, and only the Escobar side rolls: once with Liaison command, twice with House, three times with Integrated."}
     brief:
       tracks:
         - {n: 1, month: 2, track: Meeting Engagement, attacker: B}
@@ -217,6 +217,7 @@ hot_spots:
     planet: "PZH2"
     terrain: "Wooded"
     tracks: "2-6"
+    complications: {kinds: [Recon, Breakthrough, Objective Raid, Pushback, Pursuit, Assault], note: "The Bio-Gen Raid rolls none."}
     brief:
       roll:
         months: [1, 2, 3, 4, 5, 6]
@@ -327,6 +328,8 @@ hot_spots:
           A: 'siona_survived > 0 and nobles_operational > 0'
           B: 'won("B") > 0'
         note: "The Stephensons win if Siona survives the third track and she or Sir Duncan keeps an operational 'Mech; the ISF by winning a track. Both can win."
+      # The side that destroyed more building hexes loses a point of Reputation as the contract ends.
+      reputation: {A: 'buildings_a > buildings_b ? -1 : 0', B: 'buildings_b > buildings_a ? -1 : 0'}
     contracts:
       - id: "421145A"
         name: "Asset Recovery"
@@ -517,8 +520,8 @@ hot_spots:
       counters:
         - {id: trainees_lost, name: "Legion trainees destroyed", from: 1}
       units:
-        - {name: Legion trainees, side: B, tracks: [1], gunnery: 4, piloting: 6, by_scale: [[BMVindicator_VND7L], [BMVindicator_VND7L, BMCicada_CDA4A], [BMVindicator_VND7L, BMCicada_CDA4A, BMCicada_CDA4A]]}
-        - {name: Legion trainees, side: A, tracks: [2], gunnery: 4, piloting: 6, less: trainees_lost, by_scale: [[BMVindicator_VND7L], [BMVindicator_VND7L, BMCicada_CDA4A], [BMVindicator_VND7L, BMCicada_CDA4A, BMCicada_CDA4A]]}
+        - {name: Legion trainees, side: B, tracks: [1], gunnery: 4, piloting: 6, by_scale: [[BMVindicator_VND7L], [BMVindicator_VND7L, BMCicada_CDA4A], ["BMVindicator_VND7L 4/5", BMCicada_CDA4A, BMCicada_CDA4A]]}
+        - {name: Legion trainees, side: A, tracks: [2], gunnery: 4, piloting: 6, less: trainees_lost, by_scale: [[BMVindicator_VND7L], [BMVindicator_VND7L, BMCicada_CDA4A], ["BMVindicator_VND7L 4/5", BMCicada_CDA4A, BMCicada_CDA4A]]}
         - {name: Roughriders liaison, side: B, tracks: [2], gunnery: 3, piloting: 3, by_scale: [[BMCaesar_CES5D]]}
       victory: {rule: any, note: "Completing a track wins; both sides can."}
     hires:
@@ -606,7 +609,7 @@ hot_spots:
     terrain: "Random"
     tracks: "1"
     repeat: true
-    complications: {liaison: 0, house: 0, integrated: 0, note: "One roll for the track, not one per player."}
+    complications: {liaison: 0, house: 0, integrated: 0, once: true, note: "One roll for the track, not one per player."}
     brief:
       special: piracy
       systems:
@@ -669,7 +672,7 @@ hot_spots:
         - {n: 3, month: 3, track: Duel, attacker: choice, note: "No open (class six) duels."}
       counters:
         - {id: vp, name: "Duel VP scored (the objectives' VP, paid as combat pay)"}
-        - {id: class, name: "The duel's class (2 light, 3 medium, 4 heavy, 5 assault, 6 open)", max: 6}
+        - {id: class, name: "The duel's class (2 light, 3 medium, 4 heavy, 5 assault)", max: 5}
       victory: {rule: wins, wins: 2, note: "Two duels won make the three months a victory, with a tournament trophy."}
     contracts:
       - id: "GW-CarcassonneA"
@@ -691,7 +694,7 @@ hot_spots:
     pages: "128-131"
     system: "Xhosa"
     terrain: "Woods"
-    tracks: "1-3"
+    tracks: "1"
     mapsheets:
       - {roll: "1-2", name: "Woodland (MP: Grasslands)"}
       - {roll: "3-4", name: "Scattered Woods (MP: Grasslands)"}
@@ -705,19 +708,17 @@ hot_spots:
       duel_bonus: 0.5
       tracks:
         - {n: 1, month: 1, track: Duel, attacker: choice, note: "The Easter Ice Fights: once a year, one duel a command, in a Freezing Blizzard."}
-        - {n: 2, month: 2, track: Duel, attacker: choice, note: "The Easter Ice Fights: once a year, one duel a command, in a Freezing Blizzard."}
-        - {n: 3, month: 3, track: Duel, attacker: choice, note: "The Easter Ice Fights: once a year, one duel a command, in a Freezing Blizzard."}
       counters:
         - {id: vp, name: "Duel VP scored (the objectives' VP, paid as combat pay)"}
         - {id: class, name: "The duel's class (2 light, 3 medium, 4 heavy, 5 assault, 6 open)", max: 6}
-      victory: {rule: wins, wins: 2, note: "Two duels won make the three months a victory, with a tournament trophy."}
+      victory: {rule: wins, wins: 2, note: "A single duel, paid half as much again: too few for a victory and its trophy, which take two."}
     contracts:
       - id: "GW-XhosaA"
         name: "Duels: Xhosa VII"
         employer: ""
         side: "Gladiators"
         type: "Duels"
-        months: 3
+        months: 1
         fixed: [base_pay, command, salvage, support, transport]
         terms:
           base_pay: 0
@@ -873,6 +874,7 @@ hot_spots:
       - {roll: "4", name: "Hilltops #1 (CI)"}
       - {roll: "5", name: "Open Terrain #2 (MP: Grasslands)"}
       - {roll: "6", name: "Open Terrain #3 (MP: Grasslands)"}
+    complications: {only: B, note: "Only the mercenaries roll."}
     brief:
       tracks:
         - {n: 1, month: 2, track: Meeting Engagement, attacker: B, note: "The Hell's Horses field Star Captain Vasilii in place of one 'Mech."}
@@ -883,7 +885,7 @@ hot_spots:
         - {n: 4, month: 3, track: Pursuit, attacker: A, when: 'track[3] == "Meeting Engagement" && winner[3] != "B"'}
       units:
         - {name: "Star Captain Vasilii", side: A, tracks: [1], by_scale: [[BMThor_Q]], gunnery: 1, piloting: 3}
-        - {name: "Star Captain Vasilii", side: A, tracks: [3], when: 'track[2] == "Recon"', by_scale: [[BMThor_Q]], gunnery: 1, piloting: 3}
+        - {name: "Star Captain Vasilii", side: A, tracks: [3], when: 'track[2] == "Recon" && winner[2] == "B"', by_scale: [[BMThor_Q]], gunnery: 1, piloting: 3}
       victory:
         rule: expr
         sides:
@@ -1123,8 +1125,8 @@ hot_spots:
       tracks:
         - {n: 1, month: 2, track: Breakthrough, attacker: A, note: "Landing Zone: no buildings."}
         - {n: 2, month: 3, track: Defend, attacker: B, note: "Combat Depot."}
-        - {n: 3, month: 4, track: Objective Raid, attacker: A, optional: true, when: 'winner[2] == "A"', note: "Rail Hub, open once the Rattler held the Combat Depot."}
-        - {n: 4, month: 4, track: Meeting Engagement, attacker: A, optional: true, note: "Aeroplex: whoever completes it keeps 40 BSP (800 BV) of aerospace support for a later track."}
+        - {n: 3, month: 4, track: Objective Raid, attacker: A, skip: true, when: 'winner[2] == "A"', note: "Rail Hub, open once the Rattler took the Combat Depot. The Rattler may leave it alone."}
+        - {n: 4, month: 4, track: Meeting Engagement, attacker: A, skip: true, note: "Aeroplex: whoever completes it keeps 40 BSP (800 BV) of aerospace support for a later track. The Rattler may leave it alone."}
         - {n: 5, month: 5, track: Pushback, attacker: A, note: "Palace Gardens."}
         - {n: 6, month: 5, track: Assault, attacker: A, note: "Palace Gates: completing it wins the contract."}
       victory: {rule: final, note: "The side completing the Palace Gates wins."}
@@ -1214,7 +1216,7 @@ hot_spots:
       - {roll: "4", name: "Badlands #1 (MP: Deserts)"}
       - {roll: "5", name: "Washout #2 (MP: Deserts)"}
       - {roll: "6", name: "Sand Drift #1 (MP: Deserts)"}
-    complications: {liaison: 0, house: 0, integrated: 0}
+    complications: {liaison: 0, house: 0, integrated: 0, only: A, note: "Only the mercenaries roll."}
     brief:
       tracks:
         - {n: 1, month: 2, track: Breakthrough, attacker: B, note: "Crystalline Canyon. All three tracks fall in one month, in any order. Night fight.", sheets: ["Crystalline Canyon (MP: Alien Worlds)"], sheets_only: true}
@@ -1368,7 +1370,7 @@ hot_spots:
           - {track: Pursuit, attacker: A}
           - {track: Retreat, attacker: A}
           - {track: Retreat, attacker: A}
-      victory: {rule: most, streak: 2, note: "Two tracks completed in a row win at once; otherwise the side with more tracks completed."}
+      victory: {rule: streak, streak: 2, note: "Only two tracks completed in a row win, at once."}
     hires:
       - {id: eir, name: Eir, unit: BMCrusader_CRD2R, gunnery: 4, piloting: 5, edge: 1, pay: 75, rearm: true}
     contracts:
@@ -1406,7 +1408,7 @@ hot_spots:
     terrain: "Random"
     tracks: "1"
     repeat: true
-    complications: {liaison: 0, house: 0, integrated: 0, note: "One roll for the track, not one per player."}
+    complications: {liaison: 0, house: 0, integrated: 0, once: true, note: "One roll for the track, not one per player."}
     brief:
       special: piracy
       no_goods: true
@@ -1472,7 +1474,12 @@ Judgement calls:
 - 181999A: typed Expedition as printed, though the contract is called Objective Raid.
 - Contracts against Clan Hell's Horses (Benfled, Evciler, Mogyorod, Toland) have one contract each, under the number the book prints (Benfled's carries a B, Mogyorod's and Toland's no letter); Wotan's numbers end in N and M as printed.
 - Dahar and Xhosa VII are the map's Dahar and Xhosa systems; the book's planet is kept in `planet`, as is Lucerne's continent PZH2.
-- Act of Piracy (Draconis Reach) and the Game Worlds are taken again and again (`repeat`); Act of Piracy's system is rolled from its table when it is signed. Homebrew: Tancredi IV's repairs-only doubling of the payment is dropped. The Game Worlds are one hot spot a world, its contract the three months of duels.
+- Act of Piracy (Draconis Reach) and the Game Worlds are taken again and again (`repeat`); Act of Piracy's system is rolled from its table when it is signed. Homebrew: Tancredi IV's repairs-only doubling of the payment is dropped. The Game Worlds are one hot spot a world, its contract the three months of duels (Xhosa VII's one).
 - Hinterlands' Act of Piracy is printed with no contract number for the pirates and 0000015 for the Law; here H0000015A and H0000015B, apart from Draconis Reach's. It is paid for components only (no Piracy Goods roll), and the book offers it at the Almotacen hall; here, anywhere in the Hinterlands.
 - Hinterlands contracts whose ids end in no A or B take a side in their brief with `brief_side` (Toland, Mogyorod: A; Wotan's N: A, M: B). A one-contract hot spot's other side is the OpFor.
 - Skipped, not an ordinary contract block: Mallory's World.
+- Lucerne, Chahar: a table's double and triple tracks count toward the six, and the track that would reach six is the last one the brief names (Bio-Gen Raid, Flashpoint).
+- Tigress: the Trainers' contract is Cadre Duty, but its brief keeps track 1's internal damage, so the random contracts' Cadre Duty rules (a quarter of the pay, no lasting damage) don't apply to it.
+- Wotan: only two tracks in a row win; four tracks without them have no victor.
+- Game World Xhosa VII: one duel a command, so its contract is one month with one duel, and no victory or trophy.
+- New Ivaarsen: the Reputation lost for the more building hexes destroyed is taken as the contract ends, unless it is broken.

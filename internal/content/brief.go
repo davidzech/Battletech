@@ -40,6 +40,10 @@ type Brief struct {
 	Units    []BriefUnits   `yaml:"units"`
 	// Special names the site's own rules for the hot spot: "piracy" (Act of Piracy's target system, payment and Reputation) or "duels" (Game Worlds).
 	Special string `yaml:"special"`
+	// Reputation is what each side's Reputation changes by as the contract ends, whoever wins it, an expression over the tracks (New Ivaarsen: -1 for the
+	// side that destroyed more buildings); by side letter, none for a side left out.
+	Reputation map[string]string `yaml:"reputation"`
+	reputation map[string]*Expr
 	// Systems is a hot spot of no one system's table of them (Act of Piracy's Track Table): rolled 1D6 when the contract is signed, the contract's system.
 	Systems []BriefSystem `yaml:"systems"`
 	// The Game Worlds' duels: the world's Max Reputation (each point of the command's Reputation up to it adds 10% to a duel's pay) and its own bonus (Xhosa
@@ -60,6 +64,8 @@ type BriefTrack struct {
 	When     string `yaml:"when"`
 	// Optional is a track the side may decline, which ends the contract's tracks (Alta Vista's Extraction).
 	Optional bool `yaml:"optional"`
+	// Skip is a track that may be passed over, and the tracks after it still come (Mississauga's Rail Hub and Aeroplex).
+	Skip bool `yaml:"skip"`
 	// Scale fixes the track Scale (Melcher's Scale 1 halves); 0 leaves it to the players, up to the Contract Scale.
 	Scale int `yaml:"scale"`
 	// Carry says no repairs or rearming since the track before it: its damage and ammunition carry over (Pascagoula).
@@ -119,6 +125,7 @@ type BriefRollRow struct {
 //	most     completing more tracks than the other side (tie: both, when tie is "both" and each completed one; else no victor)
 //	final    completing the last track fought
 //	wins     completing `wins` tracks (`ends`: the tracks stop there)
+//	streak   nothing but the streak below (Wotan)
 //	expr     each side's condition in `sides`
 //
 // streak (with most) is the book's "two in a row": a side completing that many tracks in a row wins at once, and the tracks stop.
@@ -154,7 +161,8 @@ type BriefUnits struct {
 	From     int    `yaml:"from"`
 	When     string `yaml:"when"`
 	Provided bool   `yaml:"provided"` // they replace the side's own units
-	// Units are by track Scale (scale 1, 2, 3 ...; the last for any higher), or per_scale those units for each Scale of the track.
+	// Units are by track Scale (scale 1, 2, 3 ...; the last for any higher), or per_scale those units for each Scale of the track. A unit whose crew isn't the
+	// others' carries its own skills: "BMVindicator_VND7L 4/5".
 	ByScale  [][]string `yaml:"by_scale"`
 	PerScale []string   `yaml:"per_scale"`
 	Gunnery  int        `yaml:"gunnery"`
@@ -174,9 +182,11 @@ type BriefSystem struct {
 	Bonus  int    `yaml:"bonus"` // +1 to the Piracy Components roll there
 }
 
-// BriefResult is a track fought, as the schedule and victory read it: the side that took part's results by side letter.
+// BriefResult is a track fought, as the schedule and victory read it: the side that took part's results by side letter. Passed is a track passed over
+// instead: it keeps its number, with no winner.
 type BriefResult struct {
 	Track    string
+	Passed   bool
 	Done     map[string]bool // the sides that completed it
 	Counters map[string]int
 }
@@ -189,6 +199,8 @@ type Scheduled struct {
 	Role     string    `json:"role"`               // the command's: Attacker, Defender, or "" for the players' choice
 	Pending  bool      `json:"pending,omitempty"`  // decided by tracks not fought yet
 	Optional bool      `json:"optional,omitempty"` // the command may decline it, ending the tracks
+	Skip     bool      `json:"skip,omitempty"`     // it may be passed over
+	Passed   bool      `json:"passed,omitempty"`   // and was
 	Scale    int       `json:"scale,omitempty"`
 	Carry    bool      `json:"carry,omitempty"`
 	Note     string    `json:"note,omitempty"`
@@ -331,6 +343,10 @@ func (b *Brief) check(sides []string) []string {
 	v := &b.Victory
 	switch v.Rule {
 	case "any", "all", "most", "final":
+	case "streak":
+		if v.Streak < 2 {
+			bad = append(bad, "brief victory streak: needs streak")
+		}
 	case "wins":
 		if v.Wins < 1 {
 			bad = append(bad, "brief victory wins: needs wins")
@@ -352,7 +368,7 @@ func (b *Brief) check(sides []string) []string {
 			v.sides[s] = e
 		}
 	default:
-		bad = append(bad, fmt.Sprintf("brief victory rule %q is not any, all, most, final, wins or expr", v.Rule))
+		bad = append(bad, fmt.Sprintf("brief victory rule %q is not any, all, most, final, wins, streak or expr", v.Rule))
 	}
 	if v.Bonus != "" {
 		e, err := CompileAmount(v.Bonus, env)
@@ -360,6 +376,14 @@ func (b *Brief) check(sides []string) []string {
 			bad = append(bad, fmt.Sprintf("brief victory bonus: %v", err))
 		}
 		v.bonus = e
+	}
+	b.reputation = map[string]*Expr{}
+	for s, src := range b.Reputation {
+		e, err := CompileAmount(src, env)
+		if err != nil || (s != "A" && s != "B") {
+			bad = append(bad, fmt.Sprintf("brief reputation %s: %v", s, err))
+		}
+		b.reputation[s] = e
 	}
 	if v.Tie != "" && v.Tie != "both" {
 		bad = append(bad, "brief victory tie is only both")
@@ -379,7 +403,7 @@ func (b *Brief) check(sides []string) []string {
 		}
 		for _, list := range append(slices.Clone(u.ByScale), u.PerScale) {
 			for _, id := range list {
-				if _, ok := catalog.ByName(id); !ok {
+				if _, ok := catalog.ByName(u.unit(id).Unit); !ok {
 					bad = append(bad, fmt.Sprintf("%s: %s is not in the catalog", what, id))
 				}
 			}
@@ -472,17 +496,12 @@ func (b *Brief) Schedule(side string, results []BriefResult, scale int, seed uin
 					alts = append(alts, t)
 				}
 			}
-			decided := true // every track before it is fought
-			for _, m := range ns {
-				if m < n && m > len(results) {
-					decided = false
-				}
-			}
+			decided := len(out) <= len(results) // every track before it is fought (or isn't one, none of its alternatives holding)
 			if !decided && (len(alts) > 1 && alts[0].Rolls == nil || alts[0].when != nil || strings.Contains(alts[0].Attacker, ":")) {
 				out = append(out, Scheduled{N: n, Month: alts[0].Month, Pending: true, Optional: alts[0].Optional})
 				continue
 			}
-			face := trackDie(seed, n)
+			face := TrackDie(seed, n)
 			for _, t := range alts {
 				if len(t.Rolls) > 0 && !slices.Contains(t.Rolls, face) {
 					continue
@@ -492,7 +511,7 @@ func (b *Brief) Schedule(side string, results []BriefResult, scale int, seed uin
 						continue
 					}
 				}
-				out = append(out, Scheduled{N: n, Month: t.Month, Track: t.Track, Role: role(t.Attacker, side, results), Optional: t.Optional, Scale: t.Scale,
+				out = append(out, Scheduled{N: n, Month: t.Month, Track: t.Track, Role: role(t.Attacker, side, results), Optional: t.Optional, Skip: t.Skip, Scale: t.Scale,
 					Carry: t.Carry, Note: t.Note, Maps: t.BriefMaps})
 				break
 			}
@@ -505,6 +524,7 @@ func (b *Brief) Schedule(side string, results []BriefResult, scale int, seed uin
 		if out[i].Done && results[i].Track != "" {
 			out[i].Track = results[i].Track
 		}
+		out[i].Passed = out[i].Done && results[i].Passed
 	}
 	if b.endedEarly(results) && len(out) > len(results) {
 		out = out[:len(results)]
@@ -517,8 +537,14 @@ type rolledRow struct {
 	month int
 }
 
-// trackDie is the 1D6 that chooses among a fixed track's rolled alternatives, the same for the contract every time.
-func trackDie(seed uint64, n int) int {
+// BriefDice rolls a contract's Track Table dice in order, 1D6 each time it is called, the same for the contract every time.
+func BriefDice(seed uint64) func() int {
+	d := rand.New(rand.NewPCG(seed, seed^0x9b05688c2b3e6c1f))
+	return func() int { return d.IntN(6) + 1 }
+}
+
+// TrackDie is the 1D6 that chooses among a fixed track's rolled alternatives, the same for the contract every time.
+func TrackDie(seed uint64, n int) int {
 	return rand.New(rand.NewPCG(seed^uint64(n)*0x9e3779b97f4a7c15, seed)).IntN(6) + 1
 }
 
@@ -526,7 +552,7 @@ func trackDie(seed uint64, n int) int {
 // the months of those still to come (one each).
 func (b *Brief) rolled(seed uint64, results []BriefResult, scale int) (out []rolledRow, pending []int) {
 	r := b.Roll
-	d := rand.New(rand.NewPCG(seed, seed^0x9b05688c2b3e6c1f))
+	roll := BriefDice(seed)
 	used := map[int]bool{}
 	count := 0
 	first := r.First
@@ -541,7 +567,7 @@ func (b *Brief) rolled(seed uint64, results []BriefResult, scale int) (out []rol
 				first = nil
 				continue
 			}
-			die := d.IntN(6) + 1
+			die := roll()
 			i := die - 1
 			if len(r.Mods) > 0 {
 				if len(out) > len(results) { // the tracks before it aren't all fought
@@ -565,7 +591,7 @@ func (b *Brief) rolled(seed uint64, results []BriefResult, scale int) (out []rol
 			if row.Track == "" {
 				continue
 			}
-			if r.Last != nil && r.Max > 0 && (count+1 == r.Max || count+max(row.Counts, 1) > r.Max) { // the track that is always the last
+			if r.Last != nil && r.Max > 0 && count+max(row.Counts, 1) >= r.Max { // the track that is always the last
 				row = *r.Last
 				out = append(out, rolledRow{row, m})
 				return out, pending
@@ -659,6 +685,19 @@ func (b *Brief) VictoryBonus(results []BriefResult, scale int) int {
 	return max(roundInt(n), 0)
 }
 
+// ReputationChange is what a side's Reputation changes by as the contract ends, whoever wins it (0 for most briefs).
+func (b *Brief) ReputationChange(side string, results []BriefResult, scale int) int {
+	e := b.reputation[side]
+	if e == nil {
+		return 0
+	}
+	n, err := e.Number(b.vars(results, scale))
+	if err != nil {
+		return 0
+	}
+	return roundInt(n)
+}
+
 // Allies are the units a side brings to track n (counted from 1) besides its own, after the tracks fought before it, at a track Scale; provided reports
 // that they replace the side's own units.
 func (b *Brief) Allies(side string, n int, results []BriefResult, scale, trackScale int) (units []BriefUnit, provided bool) {
@@ -688,11 +727,22 @@ func (b *Brief) Allies(side string, n int, results []BriefResult, scale, trackSc
 			list = list[:max(len(list)-lost, 0)]
 		}
 		for _, id := range list {
-			units = append(units, BriefUnit{Group: u.Name, Unit: id, Gunnery: u.Gunnery, Piloting: u.Piloting})
+			units = append(units, u.unit(id))
 		}
 		provided = provided || u.Provided
 	}
 	return units, provided
+}
+
+// unit is one of the brief's units as listed: its catalog name, with skills of its own when it has them ("BMVindicator_VND7L 4/5").
+func (u BriefUnits) unit(listed string) BriefUnit {
+	out := BriefUnit{Group: u.Name, Unit: listed, Gunnery: u.Gunnery, Piloting: u.Piloting}
+	if name, skills, ok := strings.Cut(listed, " "); ok {
+		if _, err := fmt.Sscanf(skills, "%d/%d", &out.Gunnery, &out.Piloting); err == nil {
+			out.Unit = name
+		}
+	}
+	return out
 }
 
 // BriefUnit is one unit a brief adds to a track.

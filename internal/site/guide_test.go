@@ -79,14 +79,13 @@ func TestComplicationsFor(t *testing.T) {
 		if h.ID != "alta_vista" {
 			continue
 		}
-		if r, ok := h.Rolls("House", "Meeting Engagement"); !ok || r.You != 2 || r.OpFor != 0 {
-			t.Errorf("Alta Vista with House command: %+v %v", r, ok)
-		}
-		if r, ok := h.Rolls("Integrated", "Meeting Engagement"); !ok || r.You != 3 {
-			t.Errorf("Alta Vista with Integrated command: %+v %v", r, ok)
-		}
-		if _, ok := h.Rolls("Liaison", "Extraction"); ok {
-			t.Error("an Extraction rolls no complications")
+		for _, x := range []struct {
+			side, command, kind string
+			n                   int
+		}{{"A", "House", "Meeting Engagement", 2}, {"A", "Integrated", "Meeting Engagement", 3}, {"B", "Integrated", "Meeting Engagement", 0}, {"A", "Liaison", "Extraction", 0}} {
+			if _, n, _ := h.Rolls(x.side, x.command, x.kind); n != x.n {
+				t.Errorf("Alta Vista, side %s with %s command, %s: %d rolls, want %d", x.side, x.command, x.kind, n, x.n)
+			}
 		}
 	}
 }

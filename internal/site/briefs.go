@@ -51,7 +51,7 @@ func briefResults(side string, ct storage.Contract, all []storage.Track) []conte
 	out := make([]content.BriefResult, len(done))
 	for i, t := range done {
 		r := res[i]
-		out[i] = content.BriefResult{Track: t.Kind, Counters: r.Counters,
+		out[i] = content.BriefResult{Track: t.Kind, Passed: r.Result == trackPassed, Counters: r.Counters,
 			Done: map[string]bool{side: r.Result == hotspots.TrackSuccessful || r.Result == hotspots.TrackAll, content.Other(side): r.OpForWon}}
 	}
 	return out
@@ -88,7 +88,7 @@ func scheduleViews(ct storage.Contract, s []content.Scheduled) []trackView {
 	out := []trackView{}
 	for _, t := range s {
 		out = append(out, trackView{Month: content.MonthLabel(ct.SignedMonth + ct.Travel + t.Month - 1), Type: t.Track, Role: t.Role, N: t.N,
-			Now: ct.Active() && t.Month == now, Past: t.Month < now, Pending: t.Pending, Optional: t.Optional, Note: t.Note, Done: t.Done, Scale: t.Scale,
+			Now: ct.Active() && t.Month == now, Past: t.Month < now, Pending: t.Pending, Optional: t.Optional, Skip: t.Skip, Passed: t.Passed, Note: t.Note, Done: t.Done, Scale: t.Scale,
 			Carry: t.Carry, Next: ct.Active() && hasNext && t.N == next.N && t.Month <= now})
 	}
 	return out
@@ -253,31 +253,41 @@ func briefScenario(sc *content.Scenario, playthroughID string, c *content.Campai
 	}
 }
 
-// briefUnitLines name a brief's units for a track's page, grouped: "Defectors: J. Edgar Light Hover Tank ×2 (4/5)".
+// briefUnitLines name a brief's units for a track's page, grouped: "Defectors: J. Edgar Light Hover Tank ×2 (4/5)", or each with its own skills where the
+// group's differ.
 func briefUnitLines(units []content.BriefUnit) []string {
+	type kind struct{ name, skills string }
 	var out []string
 	for i := 0; i < len(units); {
 		g := units[i].Group
-		counts, order := map[string]int{}, []string{}
-		skills := fmt.Sprintf("%d/%d", units[i].Gunnery, units[i].Piloting)
+		counts, order, one := map[kind]int{}, []kind{}, true
 		for ; i < len(units) && units[i].Group == g; i++ {
-			name := units[i].Unit
-			if u, ok := catalog.ByName(name); ok {
-				name = catalog.DisplayName(u)
+			k := kind{units[i].Unit, fmt.Sprintf("%d/%d", units[i].Gunnery, units[i].Piloting)}
+			if u, ok := catalog.ByName(k.name); ok {
+				k.name = catalog.DisplayName(u)
 			}
-			if counts[name] == 0 {
-				order = append(order, name)
+			if counts[k] == 0 {
+				order = append(order, k)
 			}
-			counts[name]++
+			counts[k]++
+			one = one && k.skills == order[0].skills
 		}
 		var parts []string
-		for _, n := range order {
-			if counts[n] > 1 {
-				n = fmt.Sprintf("%s ×%d", n, counts[n])
+		for _, k := range order {
+			p := k.name
+			if counts[k] > 1 {
+				p = fmt.Sprintf("%s ×%d", p, counts[k])
 			}
-			parts = append(parts, n)
+			if !one {
+				p += " (" + k.skills + ")"
+			}
+			parts = append(parts, p)
 		}
-		out = append(out, fmt.Sprintf("%s: %s (%s)", g, strings.Join(parts, ", "), skills))
+		line := g + ": " + strings.Join(parts, ", ")
+		if one {
+			line += " (" + order[0].skills + ")"
+		}
+		out = append(out, line)
 	}
 	return out
 }
