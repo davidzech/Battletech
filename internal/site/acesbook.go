@@ -80,6 +80,9 @@ type acesReconView struct {
 
 // acesObjectiveText is an objective's SP and what it counts, as its page and Complete sortie show them.
 func acesObjectiveText(o aces.Objective) (sp, note string) {
+	if o.SPFromBook {
+		return "SP in the book", ""
+	}
 	sp = format.Commas(o.SP) + " SP"
 	if o.Each == nil {
 		return sp, ""

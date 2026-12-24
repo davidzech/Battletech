@@ -341,10 +341,16 @@ type Objective struct {
 		SP int    `yaml:"sp"`
 		Of string `yaml:"of"`
 	} `yaml:"each"`
+	// SPFromBook: we don't have what it pays (Scouring Sands' data came without it), so the players enter the SP their book gives when they complete the
+	// sortie. The SP entered takes the place of a count (Earned).
+	SPFromBook bool `yaml:"sp_from_book"`
 }
 
-// Earned is the SP the objective earns when met, with count of what it counts.
+// Earned is the SP the objective earns when met, with count of what it counts (or, SPFromBook, the SP the players entered).
 func (o Objective) Earned(count int) int {
+	if o.SPFromBook {
+		return count
+	}
 	sp := o.SP
 	if o.Each != nil {
 		sp += o.Each.SP * count
@@ -526,6 +532,9 @@ func parseBook(data []byte) (*Book, error) {
 			}
 			if o.Label == "" || (o.Each != nil && (o.Each.Of == "" || o.Each.SP == 0)) {
 				return nil, fmt.Errorf("%s: an objective needs a label, and its each an SP and what it counts", where)
+			}
+			if o.SPFromBook && (o.SP != 0 || o.Each != nil || o.FailsAt != 0) {
+				return nil, fmt.Errorf("%s: %s takes its SP from the book, so it can't have an SP, an each or a failing count", where, o.Label)
 			}
 		}
 		for _, o := range s.Objectives {

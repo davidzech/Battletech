@@ -5,7 +5,63 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/davidzech/Battletech/internal/catalog"
 )
+
+// Scouring Sands' opposing forces come to the PV its book prints, at their crews' Skills, with the emplacements the site leaves out. Where they don't, the
+// difference is listed: either a unit was entered wrong or the book's own total is off, to be settled from the book's page. Its data wasn't taken from the
+// book, so this is the one check of its units there is.
+func TestScouringSandsOpForPV(t *testing.T) {
+	b, _ := BookFor("scouring_sands")
+	const medium, heavy = 10, 15 // an emplacement card's PV
+	emplacements := map[string]int{"03": 2 * heavy, "04": 4 * medium, "08": 2 * medium, "09": 2*heavy + 2*medium, "11": 4 * medium, "17": 4 * medium}
+	// The book's total less ours. 16, 17 and 18 are each what a Thunderbolt IIC 2 would come to in place of the Thunderbolt IIC, and 09 a Howler 6 in place of
+	// the Howler.
+	differs := map[string]int{"05": -22, "07": -26, "09": 4, "10": 34, "16": -7, "17": -7, "18": -7, "19": 16}
+	pv := func(u OpForUnit) int {
+		cu, ok := catalog.ByName(u.Unit)
+		if !ok {
+			t.Fatalf("no unit %s", u.Unit)
+		}
+		// Each Skill point better than 4 adds 1 PV, and 1 more for every 5 PV from 8 up.
+		step := 1
+		if cu.PV > 7 {
+			step += (cu.PV - 3) / 5
+		}
+		return (cu.PV + (4-u.SkillOrDefault())*step) * u.Count
+	}
+	for _, s := range b.Sorties {
+		held := Held{}
+		if s.ID == "19" {
+			held["sendoff"] = 1 // its printed total leaves out the Thunderbolt that joins without Sendoff; 11's counts the Bane that joins without Hidden Raid
+		}
+		got := emplacements[s.ID]
+		for _, u := range s.OpFor.UnitsFor(held) {
+			got += pv(u)
+		}
+		if s.OpFor.PV-got != differs[s.ID] {
+			t.Errorf("%s: the units come to %d PV and the book prints %d, a difference of %d, not %d", s.ID, got, s.OpFor.PV, s.OpFor.PV-got, differs[s.ID])
+		}
+	}
+}
+
+// An objective whose SP we don't have earns what the players enter, and can't also have an SP of its own.
+func TestObjectiveSPFromBook(t *testing.T) {
+	b, _ := BookFor("scouring_sands")
+	s, _ := b.Sortie("14")
+	if o := s.Objectives[1]; !o.SPFromBook || o.Earned(600) != 600 || o.Earned(0) != 0 { // 600 is what a paper log of 14 has
+		t.Errorf("14's secondary: %+v", o)
+	}
+	if s, _ := b.Sortie("04"); len(s.Primaries()) != 2 {
+		t.Errorf("04's primaries are alternatives: %v", s.Primaries())
+	}
+	for _, bad := range []string{", sp: 100", ", each: {sp: 5, of: unit}"} {
+		if _, err := parseBook([]byte(`{id: x, openings: [{label: a, to: "01"}], sorties: [{id: "01", title: T, force_pv: 100, finale: true, objectives: [{label: O, sp_from_book: true` + bad + `}]}]}`)); err == nil || !strings.Contains(err.Error(), "from the book") {
+			t.Errorf("sp_from_book with %s: %v", bad, err)
+		}
+	}
+}
 
 // Scouring Sands' book loads and checks out: 21 sorties, three openings, every route meeting at 10 and ending at a finale.
 func TestScouringSandsBook(t *testing.T) {

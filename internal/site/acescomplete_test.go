@@ -102,18 +102,31 @@ func TestAcesBookSortieComplete(t *testing.T) {
 		}
 	}
 	keywords := []string{"hidden_raid"} // 04 grants it by its data: not one to tick
+	counts := map[int]int{}
 	complete := func(objectives []int, mvp string) (int, string) {
-		return postJSON(t, srv, "/api/aces/sortie/complete", map[string]any{"force": created.ID, "playedOn": "2026-11-30", "objectives": objectives,
+		return postJSON(t, srv, "/api/aces/sortie/complete", map[string]any{"force": created.ID, "playedOn": "2026-11-30", "objectives": objectives, "counts": counts,
 			"units": map[string]any{wolfID: map[string]string{"damage": "armor"}}, "mvp": mvp, "keywords": keywords}, cookie, srv.URL)
 	}
-	if code, text := complete([]int{0, 1}, steve); code != http.StatusBadRequest || !strings.Contains(text, "keyword") {
+	// Recovering the supplies and destroying them are alternatives. What recovering them pays is the book's (SPFromBook): it must be entered, 0 included.
+	if code, text := complete([]int{0, 1}, steve); code != http.StatusBadRequest || !strings.Contains(text, "only the primary") {
+		t.Errorf("both of 04's primaries: %d %s", code, text)
+	}
+	if code, text := complete([]int{0}, steve); code != http.StatusBadRequest || !strings.Contains(text, "Enter the SP your book gives for Recover Supplies") {
+		t.Errorf("no SP entered: %d %s", code, text)
+	}
+	counts[0] = 10000
+	if code, text := complete([]int{0}, steve); code != http.StatusBadRequest || !strings.Contains(text, "Enter the SP") {
+		t.Errorf("too much SP entered: %d %s", code, text)
+	}
+	counts[0] = 900
+	if code, text := complete([]int{0}, steve); code != http.StatusBadRequest || !strings.Contains(text, "keyword") {
 		t.Errorf("a keyword the sortie grants anyway, ticked: %d %s", code, text)
 	}
 	keywords = []string{"early_warning"} // the book's outcome text grants it, the data doesn't
-	if code, text := complete([]int{0, 1}, ""); code != http.StatusBadRequest || !strings.Contains(text, "MVP") {
+	if code, text := complete([]int{0}, ""); code != http.StatusBadRequest || !strings.Contains(text, "MVP") {
 		t.Errorf("no MVP: %d %s", code, text)
 	}
-	code, text = complete([]int{0, 1}, steve)
+	code, text = complete([]int{0}, steve)
 	if code != http.StatusOK {
 		t.Fatalf("complete: %d %s", code, text)
 	}
@@ -122,7 +135,7 @@ func TestAcesBookSortieComplete(t *testing.T) {
 	var done acesForceView
 	_ = json.Unmarshal([]byte(text), &done)
 	so := done.Sorties[len(done.Sorties)-1]
-	if done.Operation != nil || so.Number != 4 || !so.Win || so.Log.Primary != 0 || so.Log.Other != 900 || so.Keywords != "Early Warning, Hidden Raid, Recovered" || so.Log.Armor != 6 ||
+	if done.Operation != nil || so.Number != 4 || !so.Win || so.Log.Primary != 900 || so.Log.Other != 0 || so.Keywords != "Early Warning, Hidden Raid, Recovered" || so.Log.Armor != 6 ||
 		so.Earnings != 770 || so.PilotsSP != 120 || so.Log.Rearm != 1 || so.Log.Recon != 50 {
 		t.Errorf("04 completed: %+v", so)
 	}
