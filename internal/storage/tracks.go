@@ -113,6 +113,17 @@ func (s *Store) TrackByID(ctx context.Context, playthroughID, campaign, id strin
 
 // PlanTrack records a planned track, numbered next in its contract; refused while another track isn't completed. It answers the track with its number.
 func (s *Store) PlanTrack(ctx context.Context, playthroughID, campaign string, t Track) (Track, error) {
+	t.Status, t.Result = TrackPlanned, ""
+	return s.addTrack(ctx, playthroughID, campaign, t)
+}
+
+// PassTrack records a track passed over: one over without a battle, with its Result, numbered as PlanTrack numbers it and refused as it refuses.
+func (s *Store) PassTrack(ctx context.Context, playthroughID, campaign string, t Track) (Track, error) {
+	t.Status = TrackCompleted
+	return s.addTrack(ctx, playthroughID, campaign, t)
+}
+
+func (s *Store) addTrack(ctx context.Context, playthroughID, campaign string, t Track) (Track, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return t, err
@@ -131,7 +142,6 @@ func (s *Store) PlanTrack(ctx context.Context, playthroughID, campaign string, t
 	if err := tx.QueryRowContext(ctx, s.q(`SELECT COALESCE(MAX(num), 0) + 1 FROM hotspots_tracks WHERE playthrough_id = ? AND campaign = ? AND contract_seq = ?`), playthroughID, campaign, t.Seq).Scan(&t.Num); err != nil {
 		return t, err
 	}
-	t.Status, t.Result = TrackPlanned, ""
 	if _, err := tx.ExecContext(ctx, s.q(`INSERT INTO hotspots_tracks (playthrough_id, campaign, `+trackColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
 		playthroughID, campaign, t.Seq, t.Num, t.Month, t.Name, t.Kind, t.Role, t.Scale, t.OpFor, t.OpForName, t.OpForBV, boolInt(t.OpForRandom), t.Status, t.Result, hiresJSON(t.Hires), t.Complications, t.Terrain); err != nil {
 		return t, err

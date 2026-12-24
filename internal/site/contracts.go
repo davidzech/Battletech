@@ -681,6 +681,12 @@ func (s *Server) finishContract(w http.ResponseWriter, r *http.Request, pt stora
 				special += fmt.Sprintf(" The brief's victory bonus: %s SP.", format.Commas(bonus)) + settle(e, e.Month, 0, bonus)
 			}
 		}
+		if h, side, ok := contractBrief(c, ended); ok && outcome != storage.ContractBroken {
+			if n := h.Brief.ReputationChange(side, briefResults(side, ended, state.Tracks), ended.Scale); n != 0 {
+				e.Reputation += n
+				special += fmt.Sprintf(" By its brief: Reputation %+d.", n)
+			}
+		}
 		if ended.Deferred > 0 { // after the payouts, the maintenance put off: beyond the warchest, Warchest Debt
 			special += fmt.Sprintf(" Deferred maintenance −%s SP.", format.Commas(ended.Deferred)) + settle(e, e.Month, ended.Deferred, 0)
 		}
@@ -813,6 +819,8 @@ type trackView struct {
 	N        int    `json:"n,omitempty"`
 	Pending  bool   `json:"pending,omitempty"`
 	Optional bool   `json:"optional,omitempty"`
+	Skip     bool   `json:"skip,omitempty"`   // it may be passed over
+	Passed   bool   `json:"passed,omitempty"` // and was
 	Done     bool   `json:"done,omitempty"`
 	Next     bool   `json:"next,omitempty"`
 	Scale    int    `json:"scale,omitempty"`

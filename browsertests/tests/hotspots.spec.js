@@ -615,6 +615,43 @@ test('prepares, fights and completes a track', async ({ page }) => {
   await expect(box.locator('#track-prepare')).toBeVisible();
 });
 
+// Mississauga's Rail Hub and Aeroplex may be left alone: Pass over goes on to the track after, and the schedule says so.
+test('passes over a track the brief lets the attacker leave alone', async ({ page }) => {
+  await newAccount(page, 'Arthur');
+  const start = await page.request.post('/api/campaign/start', { form: {
+    campaign: 'hotspots', force_name: 'Henshin Tigers', command: 'standard', region: 'Hinterlands', system: 'Matahari', faction: 'Mercenary', unit: 'BMKoshi_E', players: '1',
+    pilot0_name: 'Aiko', pilot0_gunnery: '90', pilot0_edge_tokens: '60', pilot1_name: 'Damon', pilot1_gunnery: '90', pilot1_edge_tokens: '60',
+  } });
+  expect(start.ok()).toBeTruthy();
+  const sign = await page.request.post('/api/hotspots/contract/sign', { form: {
+    campaign: 'hotspots', contract: '12099834A', scale: '1', agreed_base_pay: '7', agreed_command: '8', agreed_salvage: '5', agreed_support: '8', agreed_transport: '8',
+  } });
+  expect(sign.ok()).toBeTruthy();
+  const month = async () => expect((await page.request.post('/api/hotspots/month/next', { form: { campaign: 'hotspots' } })).ok()).toBeTruthy();
+  for (let i = 0; i < 2; i++) { // the Landing Zone in month 2, the Combat Depot in month 3, both won
+    await month();
+    expect((await page.request.post('/__test/fought', { data: { results: ['successful'] } })).ok()).toBeTruthy();
+  }
+  await month();
+
+  await page.goto('/classic/hotspots/1/');
+  const box = page.locator('#hotspots-contract');
+  const railHub = box.locator('#contract-schedule li').nth(2);
+  await expect(railHub).toContainText('Objective Raid');
+  await expect(railHub).toContainText('May be passed over');
+  await expect(box.locator('#track-prepare')).toBeVisible();
+  await box.locator('#track-pass').click();
+  const confirm = page.locator('dialog.confirm-dialog');
+  await expect(confirm.locator('#confirm-title')).toHaveText('Pass over Objective Raid?');
+  await confirm.getByRole('button', { name: 'Pass over' }).click();
+  await expect(railHub).toContainText('Passed over');
+  await expect(box.locator('#contract-schedule li.now')).toContainText('Meeting Engagement'); // the Aeroplex, passed over too
+  await box.locator('#track-pass').click();
+  await confirm.getByRole('button', { name: 'Pass over' }).click();
+  await expect(box.locator('#track-pass')).toHaveCount(0);
+  await expect(box.locator('#contract-next')).toBeVisible(); // the Palace Gardens are next month's
+});
+
 // A track's OpFor is rolled for it by default, shown as unit rows that Reroll changes; the plan takes the rolled force (its Share link), commander and all.
 test('prepares a track against a random OpFor', async ({ page }) => {
   await newAccount(page, 'Arthur');

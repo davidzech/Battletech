@@ -112,7 +112,10 @@ func activeContract(st storage.HotSpotsState) (storage.Contract, bool) {
 }
 
 // isCadre says a contract is Cadre Duty: its tracks are training, paid a quarter, and the battles' damage doesn't stay (random contracts' rule).
-func isCadre(ct storage.Contract) bool { return strings.EqualFold(ct.Kind, "Cadre Duty") }
+// A hot spot's (Tigress's Trainers) is not: its brief is the rules of its battles, which are fought in earnest.
+func isCadre(ct storage.Contract) bool {
+	return strings.EqualFold(ct.Kind, "Cadre Duty") && (ct.Offer == "" || strings.HasPrefix(ct.Offer, "random:"))
+}
 
 // trackLabel is a track as History lines name it: "Track 2: Ambush".
 func trackLabel(c *content.Campaign, t storage.Track) string {
@@ -294,6 +297,53 @@ func (s *Server) cancelTrack(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// trackPassed is the result of a track passed over (passTrack), beside the outcomes of one fought (hotspots.TrackResults).
+const trackPassed = "passed"
+
+// passTrack is POST /api/hotspots/track/pass: the contract's next track, one its brief lets the attacker leave alone, is passed over, and the track after it
+// comes. It keeps its number, with no winner and no pay.
+func (s *Server) passTrack(w http.ResponseWriter, r *http.Request) {
+	pt, c, run, ok := s.hotSpotsRequest(w, r)
+	if !ok {
+		return
+	}
+	st, err := s.store.HotSpots(r.Context(), pt.ID, c.Key)
+	if err != nil {
+		http.Error(w, "could not read the contracts", http.StatusInternalServerError)
+		return
+	}
+	ct, ok := activeContract(st)
+	if !ok {
+		http.Error(w, "The command has no contract in force.", http.StatusConflict)
+		return
+	}
+	g, _ := guideFor(pt.ID, c, ct, st.Tracks)
+	if !g.Now || !g.Next.Skip {
+		http.Error(w, "There is no track to pass over now.", http.StatusConflict)
+		return
+	}
+	b, _ := json.Marshal(trackResult{Result: trackPassed})
+	t, err := s.store.PassTrack(r.Context(), pt.ID, c.Key, storage.Track{Seq: ct.Seq, Month: run.Month, Kind: g.Next.Type, Role: g.Next.Role, Scale: ct.Scale, Result: string(b)})
+	switch {
+	case errors.Is(err, storage.ErrTrackPlanned):
+		http.Error(w, "Another track is prepared: fight or cancel it first.", http.StatusConflict)
+		return
+	case err != nil:
+		log.Printf("pass a track over: %v", err)
+		http.Error(w, "could not save the track", http.StatusInternalServerError)
+		return
+	}
+	s.logHistory(r, pt.ID, c.Key, storage.HistoryContract, 0, fmt.Sprintf("Passed over track %d of %s, %s.", t.Num, ct.Name, t.Kind))
+	s.recordCheckpoint(r.Context(), pt.ID, c.Key, "Passed over "+trackLabel(c, t))
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// wasPassed reports whether a track was passed over rather than fought.
+func wasPassed(t storage.Track) bool {
+	var res trackResult
+	return t.Status == storage.TrackCompleted && json.Unmarshal([]byte(t.Result), &res) == nil && res.Result == trackPassed
+}
+
 // trackUnit is a unit of a track's battle as Complete track shows it.
 type trackUnit struct {
 	ID        string `json:"id"`
@@ -421,6 +471,9 @@ func (s *Server) readTrackBattle(w http.ResponseWriter, r *http.Request, pt stor
 		PilotPool: hotspots.PilotPayPerScale * t.Scale, PilotMax: hotspots.PilotPayMax, MVPSP: c.MVPSP, Pilots: []trackPilotView{}, Ours: []trackUnit{},
 		OpFor: []trackUnit{}, OpForName: t.OpForName, Salvage: salvage, CanBuy: salvage.CanBuy(), Support: support, Warchest: run.Warchest, Debt: run.Debt}
 	mult := 1.0
+	if h, side, ok := contractBrief(c, ct); ok && h.Brief.Special == content.SpecialPiracy && side == "A" {
+		mult = 0 // the pirates have no employer: they are paid by what they take, as the contract ends
+	}
 	if _, hc, ok := c.HotSpotContractByID(ct.Offer); ok && hc.CombatPay > 0 { // Sun Prairie's Raid pays double
 		mult = hc.CombatPay
 	}
@@ -900,7 +953,7 @@ func (s *Server) trackPage(w http.ResponseWriter, r *http.Request, c *content.Ca
 		http.Error(w, "could not load the track", http.StatusInternalServerError)
 		return
 	}
-	if !found {
+	if !found || wasPassed(t) {
 		s.notFound(w, r)
 		return
 	}
@@ -933,11 +986,11 @@ func (s *Server) trackPage(w http.ResponseWriter, r *http.Request, c *content.Ca
 	}
 	v.Terrain = readTerrain(t.Terrain)
 	v.Rules = c.RulesFor(t.Kind)
-	if h, _, ok := c.HotSpotContractByID(ct.Offer); ok {
-		if roll, note, has := h.ComplicationsFor(v.Command); has {
-			v.Complications, v.ComplicationsNote = roll.String(), note
-		} else {
-			v.ComplicationsNote = note
+	if h, mine, ok := c.HotSpotContractByID(ct.Offer); ok {
+		roll, _, note := h.Rolls(mine.Letter(), v.Command, t.Kind)
+		v.ComplicationsNote = note
+		if g, has := complicationsFor(playthroughID(seed), c, ct, t.Kind, t.Num); has && g.You > 0 {
+			v.Complications = roll.String()
 		}
 	} else {
 		v.Complications = hotspots.RandomComplications(v.Command).String()
@@ -1018,7 +1071,7 @@ func playedTracks(c *content.Campaign, ct storage.Contract, all []storage.Track)
 	out := []playedTrack{}
 	for i := len(all) - 1; i >= 0; i-- {
 		t := all[i]
-		if t.Seq != ct.Seq {
+		if t.Seq != ct.Seq || wasPassed(t) {
 			continue
 		}
 		id := storage.TrackID(t.Seq, t.Num)
@@ -1038,8 +1091,8 @@ func playedTracks(c *content.Campaign, ct storage.Contract, all []storage.Track)
 // contractComplications is the Command Complications roll before each of a contract's tracks: its hot spot's, or a random contract's by its Command rights.
 func contractComplications(c *content.Campaign, ct storage.Contract) string {
 	command := ct.Terms.Label(hotspots.Command)
-	if h, _, ok := c.HotSpotContractByID(ct.Offer); ok {
-		if roll, _, has := h.ComplicationsFor(command); has {
+	if h, mine, ok := c.HotSpotContractByID(ct.Offer); ok {
+		if roll, _, has := h.ComplicationsFor(command); has && (h.Complications == nil || h.Complications.Only == "" || h.Complications.Only == mine.Letter()) {
 			return roll.String()
 		}
 		return ""

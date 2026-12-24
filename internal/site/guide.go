@@ -29,6 +29,7 @@ type guideTrack struct {
 	Role     string `json:"role"`            // the command's: Attacker, Defender, or "" (its choice, a duel)
 	Scale    int    `json:"scale,omitempty"` // a fixed Scale (the brief's, a duel's 1); 0 for any up to the Contract Scale
 	Optional bool   `json:"optional,omitempty"`
+	Skip     bool   `json:"skip,omitempty"` // it may be passed over (passTrack)
 	Note     string `json:"note,omitempty"`
 }
 
@@ -66,39 +67,31 @@ type guideComplications struct {
 // complicationsFor is a track's complications for a contract: its hot spot's, else the random contracts'.
 func complicationsFor(playthroughID string, c *content.Campaign, ct storage.Contract, kind string, num int) (*guideComplications, bool) {
 	command := ct.Terms.Label(hotspots.Command)
-	var rolls content.ComplicationRolls
-	if h, _, ok := c.HotSpotContractByID(ct.Offer); ok {
-		var has bool
-		if rolls, has = h.Rolls(command, kind); !has {
-			return nil, false
-		}
-	} else {
-		rolls = content.RandomRolls(command)
-	}
-	g := &guideComplications{ComplicationRolls: rolls}
 	// The OpFor rolls under its own Command rights: the other side's terms of the hot spot, else the standard terms' (House).
-	g.OpForCommand = "House"
+	g := &guideComplications{OpForCommand: "House"}
 	tableID, mySide, theirSide := "random", "", ""
+	var op hotspots.Complications
 	if h, mine, ok := c.HotSpotContractByID(ct.Offer); ok {
 		tableID, mySide = h.ID, mine.Side
 		if other, has := h.OtherSide(ct.Offer); has {
-			theirSide = other.Side
+			theirSide, g.OpForCommand = other.Side, other.Terms.Label(hotspots.Command)
 		}
+		var roll hotspots.Complications
+		roll, g.You, g.Note = h.Rolls(mine.Letter(), command, kind)
+		g.Dice, g.Modifier = roll.Dice, roll.Modifier
+		op, g.OpFor, _ = h.Rolls(content.Other(mine.Letter()), g.OpForCommand, kind)
+		if h.Complications != nil && h.Complications.Once {
+			g.OpFor = 0
+		}
+		if g.You == 0 && g.OpFor == 0 {
+			return nil, false
+		}
+	} else {
+		g.ComplicationRolls, op = content.RandomRolls(command), hotspots.RandomComplications(g.OpForCommand)
 	}
 	g.Table = c.ComplicationTableFor(tableID, mySide)
 	g.OpForTable = c.ComplicationTableFor(tableID, theirSide)
-	op := content.RandomRolls("House")
-	if h, _, ok := c.HotSpotContractByID(ct.Offer); ok {
-		if other, has := h.OtherSide(ct.Offer); has {
-			g.OpForCommand = other.Terms.Label(hotspots.Command)
-		}
-		if op, ok = h.Rolls(g.OpForCommand, kind); !ok {
-			op = content.ComplicationRolls{}
-		}
-	}
-	if op.Dice == "" {
-		g.OpForRolls = nil
-		g.OpFor = 0
+	if g.OpFor == 0 {
 		return g, true
 	}
 	g.OpForDice, g.OpForModifier = op.Dice, op.Modifier
@@ -108,7 +101,7 @@ func complicationsFor(playthroughID string, c *content.Campaign, ct storage.Cont
 	if op.Dice == "2D6" {
 		faces = 2
 	}
-	for range rolls.OpFor {
+	for range g.OpFor {
 		total := 0
 		for range faces {
 			total += 1 + d.IntN(6)
@@ -124,7 +117,7 @@ func guideFor(playthroughID string, c *content.Campaign, ct storage.Contract, al
 	now := ct.MonthsPaid - ct.Travel
 	if sched, ok := contractSchedule(playthroughID, c, ct, all); ok {
 		if next, has := nextScheduled(sched); has && !next.Pending {
-			g.Next = &guideTrack{N: next.N, Month: next.Month, Type: next.Track, Role: next.Role, Scale: next.Scale, Optional: next.Optional, Note: next.Note}
+			g.Next = &guideTrack{N: next.N, Month: next.Month, Type: next.Track, Role: next.Role, Scale: next.Scale, Optional: next.Optional, Skip: next.Skip, Note: next.Note}
 			if h, _, _ := contractBrief(c, ct); h.Brief.Special == content.SpecialDuels {
 				g.Next.Scale = 1
 			}
@@ -166,6 +159,8 @@ func guideRefusal(g contractGuide, ct storage.Contract) string {
 	switch {
 	case ct.Travelling():
 		return ""
+	case g.Now && g.Next.Skip:
+		return fmt.Sprintf("Track %d, %s, may be fought this month: prepare it or pass it over first.", g.Next.N, g.Next.Type)
 	case g.Now && !g.Next.Optional:
 		return fmt.Sprintf("Track %d, %s, is to be fought this month: prepare it first.", g.Next.N, g.Next.Type)
 	case g.Over:
@@ -228,11 +223,13 @@ func (tc trackComplications) Text() string {
 		}
 		return strings.Join(parts, ", ")
 	}
-	out := "you rolled " + with(tc.You, tc.Modifier)
-	if len(tc.OpFor) > 0 {
-		out += "; the OpFor " + with(tc.OpFor, tc.OpForModifier)
+	switch {
+	case len(tc.OpFor) == 0:
+		return "you rolled " + with(tc.You, tc.Modifier)
+	case len(tc.You) == 0:
+		return "the OpFor rolled " + with(tc.OpFor, tc.OpForModifier)
 	}
-	return out
+	return "you rolled " + with(tc.You, tc.Modifier) + "; the OpFor " + with(tc.OpFor, tc.OpForModifier)
 }
 
 // planComplications checks the command's rolls a guided contract's next track asks for (the form's roll_you values, each the dice's total) and answers the

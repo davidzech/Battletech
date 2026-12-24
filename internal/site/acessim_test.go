@@ -46,7 +46,9 @@ type acesSim struct {
 	hired  int  // recruits so far, so that no callsign repeats
 }
 
-func newAcesSim(t *testing.T, seed uint64) *acesSim {
+func newAcesSim(t *testing.T, seed uint64) *acesSim { return newSim(t, seed, "../../campaigns") }
+
+func newSim(t *testing.T, seed uint64, campaigns string) *acesSim {
 	t.Helper()
 	store, err := storage.OpenSQLite(t.TempDir() + "/sim.db")
 	if err != nil {
@@ -54,7 +56,7 @@ func newAcesSim(t *testing.T, seed uint64) *acesSim {
 	}
 	t.Cleanup(func() { store.Close() })
 	mb := &fakeMekBay{hangar: startingHangar()}
-	s := &acesSim{t: t, h: NewHandler("../../campaigns", store, WithMekBay(mb)), store: store, mb: mb, rng: rand.New(rand.NewPCG(seed, 1))}
+	s := &acesSim{t: t, h: NewHandler(campaigns, store, WithMekBay(mb), withoutSeedLimit), store: store, mb: mb, rng: rand.New(rand.NewPCG(seed, 1))}
 	const account = "acessimulator2026"
 	rec := s.do("POST", "/api/seed", "application/x-www-form-urlencoded", url.Values{"seed": {account}}.Encode())
 	s.cookie, s.pt = rec.Result().Cookies()[0], playthroughID(account)

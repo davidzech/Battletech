@@ -129,26 +129,26 @@ func TestBriefRolled(t *testing.T) {
 	}
 }
 
-// Lucerne: the tracks rolled count Pursuit and Assault as two, and the sixth is always Bio-Gen Raid.
+// Lucerne: the tracks rolled count Pursuit and Assault as two, and the one that makes six is always Bio-Gen Raid.
 func TestBriefLucerne(t *testing.T) {
 	b := hotSpot(t, "lucerne").Brief
 	sawRaid := false
 	for seed := uint64(0); seed < 200; seed++ {
 		s := b.Schedule("A", nil, 1, seed)
-		count := 0
+		count, raid := 0, false
 		for i, x := range s {
 			count += map[string]int{"Pursuit": 2, "Assault": 2}[x.Track]
 			if x.Track != "Pursuit" && x.Track != "Assault" {
 				count++
 			}
 			if x.Track == "Bio-Gen Raid" {
-				sawRaid = true
-				if i != len(s)-1 || count != 6 {
+				sawRaid, raid = true, true
+				if i != len(s)-1 || count < 5 {
 					t.Errorf("seed %d: %s", seed, tracksOf(s))
 				}
 			}
 		}
-		if count > 6 {
+		if count > 6 || count == 6 && !raid {
 			t.Errorf("seed %d: %d tracks: %s", seed, count, tracksOf(s))
 		}
 	}
