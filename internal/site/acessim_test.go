@@ -748,6 +748,15 @@ func simPlays(b *aces.Book, so aces.Sortie, held aces.Held) []simPlay {
 								}
 							}
 						}
+						met := map[int]bool{}
+						for _, i := range p.objectives {
+							met[i] = true
+						}
+						for i, n := range p.counts {
+							if limit := so.CountLimit(i, met); limit > 0 {
+								p.counts[i] = min(n, limit)
+							}
+						}
 						out = append(out, p)
 					}
 				}
@@ -1185,6 +1194,13 @@ func (s *acesSim) sortie(b *aces.Book, so aces.Sortie, harsh float64, marks map[
 			p.counts[i] = r.IntN(10)
 			if so.Objectives[i].NeedsCount {
 				p.counts[i]++
+			}
+			met := map[int]bool{}
+			for _, j := range p.objectives {
+				met[j] = true
+			}
+			if limit := so.CountLimit(i, met); limit > 0 {
+				p.counts[i] = min(p.counts[i], limit)
 			}
 		}
 	}

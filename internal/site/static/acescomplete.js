@@ -72,18 +72,28 @@
     rep.objectives.forEach(function (o, i) { if (o.primary) out.push(i); });
     return out.length || !rep.objectives.length ? out : [0];
   }
+  // The most an objective can count with what is ticked (05's Show of Force: 1 with an ally), 0 for no limit; and its count, held to that.
+  function limit(i) {
+    var n = (rep.objectives[i] && rep.objectives[i].maxCount) || 0;
+    rep.objectives.forEach(function (o, j) {
+      var m = o.limits && o.limits[i];
+      if (m && state.objectives[j] && (!n || m < n)) n = m;
+    });
+    return n;
+  }
+  function countOf(i) { return Math.min(state.counts[i] || 0, limit(i) || 999); }
   // A book's objective ticked, unless what it counts reached its failing count (06: 8 destroyed buildings), which fails it.
-  function failed(i) { var o = rep.objectives[i]; return !!(o && o.failsAt && (state.counts[i] || 0) >= o.failsAt); }
+  function failed(i) { var o = rep.objectives[i]; return !!(o && o.failsAt && countOf(i) >= o.failsAt); }
   // Ticked, unless the objective that removes it is ticked too (04's Capture the Convoy removes Smooth Ride).
   function removed(i) { var o = rep.objectives[i]; return !!(o && o.notWith != null && state.objectives[o.notWith]); }
   function ticked(i) { return !!state.objectives[i] && !removed(i); }
   function isMet(i) { return ticked(i) && !failed(i); }
   // An objective met that still needs something counted.
-  function uncounted() { return rep.objectives.filter(function (o, i) { return o.needsCount && isMet(i) && !state.counts[i]; })[0]; }
+  function uncounted() { return rep.objectives.filter(function (o, i) { return o.needsCount && isMet(i) && !countOf(i); })[0]; }
   function primaryMet() { return rep.book ? primaries().some(isMet) : state.primaryMet; }
   // What a book's objective earns when met: its SP, and its SP for each one counted (never below 0 unless it may be).
   function earned(o, i) {
-    var sp = o.sp + (o.eachSp ? o.eachSp * (state.counts[i] || 0) : 0);
+    var sp = o.sp + (o.eachSp ? o.eachSp * countOf(i) : 0);
     return sp < 0 && !o.negative ? 0 : sp;
   }
   // The destroyed units in the order the Damage step shows them: those still in the battle, then those removed in MekBay. The checks list them so too.
@@ -308,12 +318,15 @@
         // An objective that counts: how many, once it is met, its SP following the count.
         var sp = el('b', 'aces-objective-sp', commas(ticked(i) ? earned(o, i) : (o.eachSp && !o.sp ? o.eachSp : o.sp)) + ' SP' + (o.eachSp && !o.sp && !ticked(i) ? ' each' : ''));
         if (o.eachSp && ticked(i)) {
-          var count = number('How many: ' + o.of, state.counts[i], function (n) {
-            state.counts[i] = Math.min(999, n);
+          var most = limit(i);
+          var count = number('How many: ' + o.of, state.counts[i] && countOf(i), function (n) {
+            state.counts[i] = Math.min(most || 999, n);
+            if (n > state.counts[i]) count.querySelector('input').value = state.counts[i];
             sp.textContent = commas(earned(o, i)) + ' SP';
             changed();
           });
           count.classList.add('aces-goal-count');
+          if (most) count.querySelector('input').max = most;
           row.appendChild(count);
         }
         row.appendChild(sp);
@@ -813,7 +826,7 @@
     Object.keys(state.objectives).forEach(function (i) {
       if (!ticked(i)) return;
       objectives.push(parseInt(i, 10));
-      if (rep.objectives[i] && rep.objectives[i].eachSp) counts[i] = state.counts[i] || 0;
+      if (rep.objectives[i] && rep.objectives[i].eachSp) counts[i] = countOf(i);
     });
     Object.keys(state.results).forEach(function (i) { if (state.results[i] && primaryMet()) results.push(parseInt(i, 10)); });
     var units = {};

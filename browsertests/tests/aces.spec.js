@@ -1080,6 +1080,40 @@ test('keeps Snowblind 04’s convoy objectives to what the book allows', async (
   await expect(dlg.locator('.keyword-chip')).toHaveText(['Denier-1']);
 });
 
+// Snowblind 05 has eight supplies, and an ally leaves Show of Force one opposing force to count: a count is held to what there can be.
+test('holds Snowblind 05’s counts to what there can be', async ({ page }) => {
+  await newAccount(page, 'Ice Wolves');
+  const r = await page.request.post('/api/aces/force', { data: { name: 'Thule Watch', campaign: 'snowblind', pvLevel: 'standard', spLevel: 'standard',
+    pilots: [{ callsign: 'Steve', type: 'BM', sp: { skill: 150 } }, { callsign: 'Mario', type: 'CV', sp: { skill: 150 } }], units: ['BMMadCat_Prime'].concat(Array(7).fill('SVSaviorRepairVehicle')) } });
+  const { url, id } = await r.json();
+  const wolf = (await (await page.request.get('/api/aces/sortie/setup?force=' + id)).json()).units.find((u) => u.unit === 'BMMadCat_Prime').id;
+  expect((await page.request.post('/api/aces/sorties', { data: { force: id, playedOn: '2026-12-23', number: 1, name: 'x', win: true, primary: 1000 } })).ok()).toBeTruthy();
+  const form = new URLSearchParams({ force: id, sortie_number: '5', sortie_name: 'x', book_pv: '1', players: '1', commander: 'Steve', recon_pick: '0:1' });
+  form.append('p1_units', wolf); form.append('p1_assign_unit', wolf); form.append('p1_assign_pilot', 'Steve');
+  expect((await page.request.post('/api/aces/sortie/start', { headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, data: form.toString() })).ok()).toBeTruthy();
+  expect((await page.request.post('/__test/battle-units', { data: { [wolf]: { id: wolf, state: {} } } })).ok()).toBeTruthy();
+  await page.goto(url + '05/#operation');
+  await page.locator('#aces-complete-open').click();
+  const dlg = page.locator('#aces-complete-dialog');
+  const goal = (i) => dlg.locator('.aces-complete-goal').nth(i);
+  // Siding with the Deniers (the option taken): its primary starts ticked.
+  const supplies = goal(0).getByRole('spinbutton');
+  await supplies.fill('12');
+  await expect(supplies).toHaveValue('8');
+  await goal(4).locator('label.themed-check').click();
+  const forces = goal(4).getByRole('spinbutton');
+  await forces.fill('2');
+  await expect(forces).toHaveValue('1');
+  await expect(goal(4).locator('.aces-objective-sp')).toHaveText('250 SP');
+  // Seizing the supplies instead leaves both forces opposing.
+  await goal(2).locator('label.themed-check').click();
+  await forces.fill('2');
+  await expect(goal(4).locator('.aces-objective-sp')).toHaveText('500 SP');
+  // Back with an ally, the count comes down with the limit.
+  await goal(0).locator('label.themed-check').click();
+  await expect(forces).toHaveValue('1');
+});
+
 // A sortie that has the players take exactly one Reconnaissance option (Snowblind 05) shows them as radio buttons, and the wizard waits for one.
 test('makes a Snowblind sortie take exactly one reconnaissance option', async ({ page }) => {
   await newAccount(page, 'Ice Wolves');

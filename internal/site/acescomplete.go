@@ -263,9 +263,12 @@ type acesReportGoal struct {
 	FailsAt  int    `json:"failsAt,omitempty"`
 	FailNote string `json:"failNote,omitempty"`
 	// NotWith is the index of the objective that removes this one; NeedsCount: it isn't met without at least one counted.
-	NotWith    *int   `json:"notWith,omitempty"`
-	NeedsCount bool   `json:"needsCount,omitempty"`
-	Salvage    string `json:"salvage,omitempty"`
+	NotWith    *int `json:"notWith,omitempty"`
+	NeedsCount bool `json:"needsCount,omitempty"`
+	// MaxCount and Limits (by objective index) are aces.Objective's.
+	MaxCount int         `json:"maxCount,omitempty"`
+	Limits   map[int]int `json:"limits,omitempty"`
+	Salvage  string      `json:"salvage,omitempty"`
 	// SalvageHalf is the salvage's size on the Repairs lines, in half points (its repairs as a destroyed unit).
 	SalvageHalf int `json:"salvageHalf,omitempty"`
 	// Closed: a result that needs a Reconnaissance option the players didn't take, left off the wizard.
@@ -361,7 +364,15 @@ func (s *Server) acesSortieReport(w http.ResponseWriter, r *http.Request) {
 		}
 		primaries := so.Primaries()
 		for i, o := range so.Objectives {
-			g := acesReportGoal{Label: o.Label, SP: o.SP, Grants: []string{}, Primary: slices.Contains(primaries, i), Negative: o.Negative, FailsAt: o.FailsAt, FailNote: o.FailNote, NeedsCount: o.NeedsCount}
+			g := acesReportGoal{Label: o.Label, SP: o.SP, Grants: []string{}, Primary: slices.Contains(primaries, i), Negative: o.Negative, FailsAt: o.FailsAt, FailNote: o.FailNote, NeedsCount: o.NeedsCount, MaxCount: o.MaxCount}
+			for j, x := range so.Objectives {
+				if n, ok := o.Limits[x.Label]; ok {
+					if g.Limits == nil {
+						g.Limits = map[int]int{}
+					}
+					g.Limits[j] = n
+				}
+			}
 			if j := slices.IndexFunc(so.Objectives, func(x aces.Objective) bool { return x.Label == o.NotWith }); o.NotWith != "" && j >= 0 {
 				g.NotWith = &j
 			}
@@ -579,6 +590,9 @@ func (s *Server) acesSortieComplete(w http.ResponseWriter, r *http.Request) {
 				}
 				if j := slices.IndexFunc(so.Objectives, func(x aces.Objective) bool { return x.Label == o.NotWith }); o.NotWith != "" && met[j] {
 					return acesProblem(o.Label + " can't be met with " + o.NotWith + ".")
+				}
+				if limit := so.CountLimit(i, met); limit > 0 && n > limit {
+					return acesProblem(fmt.Sprintf("Count at most %d for %s.", limit, o.Label))
 				}
 				// A failed sortie records no objectives, so what they count doesn't matter.
 				if details.Win && o.NeedsCount && n == 0 {

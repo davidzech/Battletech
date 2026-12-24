@@ -186,6 +186,21 @@ func TestAcesSimCounts(t *testing.T) {
 					base := simPlays(b, so, at.held)[0]
 					var plays []simPlay
 					vary := func(objectives []int, counts map[int]int, picks map[int]int) {
+						met := map[int]bool{}
+						for _, i := range objectives {
+							met[i] = true
+						}
+						for i, n := range counts {
+							if limit := so.CountLimit(i, met); limit > 0 && n > limit {
+								return // refused: see TestAcesCountLimits
+							}
+						}
+						won := slices.ContainsFunc(objectives, func(i int) bool { return slices.Contains(so.Primaries(), i) })
+						for _, i := range objectives {
+							if won && so.Objectives[i].NeedsCount && counts[i] == 0 {
+								return // refused: see TestAcesConvoyObjectives
+							}
+						}
 						p := base
 						p.objectives, p.counts = objectives, counts
 						if picks != nil {

@@ -221,12 +221,13 @@ sorties:
         - {unit: BMRimeOtter_Prime, skill: 3, deck: Scout}
         - {unit: CVManticoreHeavyTank, skill: 3, deck: Brawler, count: 2}
     objectives:
+      # Eight supplies (05-A to 05-H). Show of Force counts the opposing forces: two, or one with the other side as an ally (05-W, 05-X).
       # The primary is the one the reconnaissance chose (or 05-L changed it to); 05-OUTCOME reads 05-M (Armed: Denier-1) or 05-N (Loaded: Joiner-1).
-      - {label: Deny the Joiners (05-W), sp: 0, primary: true, each: {sp: 250, of: supply token you or your Denier allies hold or escape with}, grants: [armed, denier-1]}
-      - {label: Deny the Deniers (05-X), sp: 0, primary: true, each: {sp: 250, of: supply token you or your Joiner allies hold or escape with}, grants: [loaded, joiner-1]}
-      - {label: Seize the Supplies (05-Y), sp: 0, primary: true, each: {sp: 250, of: supply escaped with or carried at the end}, grants: [stockpile]}
-      - {label: Destroy the Supplies (05-Z), sp: 0, primary: true, each: {sp: 120, of: supply token destroyed}, grants: [burned]}
-      - {label: Show of Force, sp: 0, each: {sp: 250, of: opposing force that lost more units than yours}}
+      - {label: Deny the Joiners (05-W), sp: 0, primary: true, max_count: 8, limits: {Show of Force: 1}, each: {sp: 250, of: supply token you or your Denier allies hold or escape with}, grants: [armed, denier-1]}
+      - {label: Deny the Deniers (05-X), sp: 0, primary: true, max_count: 8, limits: {Show of Force: 1}, each: {sp: 250, of: supply token you or your Joiner allies hold or escape with}, grants: [loaded, joiner-1]}
+      - {label: Seize the Supplies (05-Y), sp: 0, primary: true, max_count: 8, each: {sp: 250, of: supply escaped with or carried at the end}, grants: [stockpile]}
+      - {label: Destroy the Supplies (05-Z), sp: 0, primary: true, max_count: 8, each: {sp: 120, of: supply token destroyed}, grants: [burned]}
+      - {label: Show of Force, sp: 0, max_count: 2, each: {sp: 250, of: opposing force that lost more units than yours}}
     branches:
       - {label: Seize the armory, to: "07"}
       - {label: Provide security for the peaceful protest, to: "08"}
