@@ -134,6 +134,8 @@ type Recon struct {
 	Damages []OpForUnit `yaml:"damages"`
 	// SidesWith makes one of the opposing forces ("opfor" or "opfor2") the players' allies (05-W: the Deniers): built on their side in MekBay.
 	SidesWith string `yaml:"sides_with"`
+	// After is another of the sortie's options (by label, listed before it) this one adds to, and can't be taken without (19-Z's two more cards).
+	After string `yaml:"after"`
 }
 
 // Offered says whether the option is open to a force holding these keywords.
@@ -161,6 +163,26 @@ type Result struct {
 	// Salvage is a unit (its MekBay name) the players may claim (Snowblind 18-S: the Bearslayer's Kingfisher D, if its Check Casualties roll leaves it):
 	// it joins the roster, and its repairs as a destroyed unit are paid on the sortie's log.
 	Salvage string `yaml:"salvage"`
+	// After is the Reconnaissance option (by label) it can only follow from (17-V: only the scouts sent out can be rescued).
+	After string `yaml:"after"`
+}
+
+// AfterMet says whether what an option or result comes after (its After, "" for nothing) is among the Reconnaissance options taken (index -> times).
+func (s Sortie) AfterMet(after string, taken map[int]int) bool {
+	return after == "" || taken[s.reconIndex(after)] > 0
+}
+
+// reconIndex is the index of the Reconnaissance option with this label, -1 when it has none.
+func (s Sortie) reconIndex(label string) int {
+	return slices.IndexFunc(s.Recon, func(r Recon) bool { return r.Label == label })
+}
+
+// AfterIndex is the index of the option this one comes after, -1 for none.
+func (s Sortie) AfterIndex(r Recon) int {
+	if r.After == "" {
+		return -1
+	}
+	return s.reconIndex(r.After)
 }
 
 // Primaries are the indexes of its primary objectives: those marked primary (alternatives, of which one is met), else the first.
@@ -498,6 +520,9 @@ func parseBook(data []byte) (*Book, error) {
 			if r.Label == "" || (r.SP == 0 && len(r.Grants) == 0 && r.Salvage == "") {
 				return nil, fmt.Errorf("%s: a result needs a label and SP or keywords", where)
 			}
+			if r.After != "" && s.reconIndex(r.After) < 0 {
+				return nil, fmt.Errorf("%s: %s comes after %q, which isn't one of its reconnaissance options", where, r.Label, r.After)
+			}
 			if err := grant(where+" ("+r.Label+")", r.Grants); err != nil {
 				return nil, err
 			}
@@ -513,7 +538,10 @@ func parseBook(data []byte) (*Book, error) {
 				return nil, fmt.Errorf("%s: a correction names sortie %q, which it doesn't lead to", where, c.Branch)
 			}
 		}
-		for _, r := range s.Recon {
+		for i, r := range s.Recon {
+			if j := s.reconIndex(r.After); r.After != "" && (j < 0 || j >= i) {
+				return nil, fmt.Errorf("%s: %s comes after %q, which isn't a reconnaissance option listed before it", where, r.Label, r.After)
+			}
 			if r.Label == "" || r.SP < 0 || r.Max < 0 || (r.Cheaper != nil && r.Cheaper.By <= 0) {
 				return nil, fmt.Errorf("%s: a reconnaissance option needs a label, and its SP and max can't be negative", where)
 			}

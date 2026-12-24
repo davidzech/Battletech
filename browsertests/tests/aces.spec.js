@@ -1065,6 +1065,33 @@ test('makes a Snowblind sortie take exactly one reconnaissance option', async ({
   await expect(dlg.locator('.deploy-recon input[type=radio]:checked')).toHaveCount(1);
 });
 
+// An option that adds to another (19's two more cards, for its Air Support) can be ticked only with it, and goes when it does.
+test('ties a Snowblind reconnaissance option to the one it adds to', async ({ page }) => {
+  await newAccount(page, 'Ice Wolves');
+  const r = await page.request.post('/api/aces/force', { data: { name: 'Thule Watch', campaign: 'snowblind', pvLevel: 'standard', spLevel: 'standard',
+    pilots: [{ callsign: 'Steve', type: 'BM', sp: { skill: 150 } }, { callsign: 'Mario', type: 'CV', sp: { skill: 150 } }], units: ['BMMadCat_Prime'].concat(Array(7).fill('SVSaviorRepairVehicle')) } });
+  const { url, id } = await r.json();
+  for (const number of [1, 6, 7, 14, 16]) {
+    expect((await page.request.post('/api/aces/sorties', { data: { force: id, playedOn: '2026-12-06', number, name: 'x', win: true, primary: 1000 } })).ok()).toBeTruthy();
+  }
+  await page.goto(url + '19/');
+  await page.locator('#sortie-launch').click();
+  const dlg = page.locator('#deploy-dialog');
+  const support = dlg.getByLabel(/Request Air Support/);
+  const more = dlg.getByLabel(/Two more Battlefield Support cards/);
+  const total = dlg.locator('.deploy-recon-total');
+  await expect(more).toBeDisabled();
+  await dlg.getByText(/Request Air Support/).click();
+  await dlg.getByText(/Two more Battlefield Support cards/).click();
+  await expect(more).toBeChecked();
+  await expect(total).toHaveText('Reconnaissance: 300 SP');
+  await dlg.getByText(/Request Air Support/).click();
+  await expect(support).not.toBeChecked();
+  await expect(more).not.toBeChecked();
+  await expect(more).toBeDisabled();
+  await expect(total).toHaveText('Reconnaissance: 0 SP');
+});
+
 // A unit card opened above its row (no room below, at the bottom of the page) sits right above it, even once it has settled (it can change size after
 // it opens: it is placed again then).
 test('places a unit card right above a row at the bottom of the window', async ({ page }) => {

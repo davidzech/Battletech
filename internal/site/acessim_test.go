@@ -641,9 +641,19 @@ func simPlays(b *aces.Book, so aces.Sortie, held aces.Held) []simPlay {
 		if so.ReconOne && len(recon) != 1 {
 			continue
 		}
+		taken := map[int]int{}
+		for _, i := range recon {
+			taken[i] = 1
+		}
+		if slices.ContainsFunc(recon, func(i int) bool { return !so.AfterMet(so.Recon[i].After, taken) }) {
+			continue // an option can't be taken without the one it adds to
+		}
 		for _, one := range prim {
 			for _, more := range subsets(others) {
 				for _, res := range subsets(results) {
+					if slices.ContainsFunc(res, func(i int) bool { return !so.AfterMet(so.Results[i].After, taken) }) {
+						continue
+					}
 					for k, outcome := range outcomes {
 						p := simPlay{picks: map[int]int{}, objectives: append([]int{one}, more...), counts: map[int]int{}, results: res, outcome: outcome}
 						for _, i := range recon {
@@ -981,6 +991,9 @@ func (s *acesSim) sortie(b *aces.Book, so aces.Sortie, harsh float64, marks map[
 	for i, k := range so.Recon {
 		if k.Offered(held) && !so.ReconOne && r.IntN(2) == 0 && (k.NeedsSpecial == "" || special) {
 			p.picks[i] = 1 + r.IntN(max(1, k.Max))
+			if !so.AfterMet(k.After, p.picks) { // it adds to an option not taken
+				delete(p.picks, i)
+			}
 		}
 	}
 	if so.ReconOne {
@@ -1046,7 +1059,7 @@ func (s *acesSim) sortie(b *aces.Book, so aces.Sortie, harsh float64, marks map[
 	}
 	if !failed {
 		for i := range so.Results {
-			if r.IntN(2) == 0 {
+			if r.IntN(2) == 0 && so.AfterMet(so.Results[i].After, p.picks) {
 				p.results = append(p.results, i)
 			}
 		}

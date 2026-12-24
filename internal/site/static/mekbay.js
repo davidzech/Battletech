@@ -784,6 +784,16 @@
     if (reconOne) box.appendChild(el('p', 'muted', 'The book has you take exactly one of these.'));
     if (!reconOptions.length) box.appendChild(el('p', 'muted', 'None of this sortie\u2019s options is open to your force.'));
     var total = el('p', 'deploy-recon-total', '');
+    var boxes = {};
+    // An option that adds to another (19's two more cards) waits for it, and goes when it does.
+    function follow() {
+      reconOptions.forEach(function (o) {
+        if (o.after === undefined || !boxes[o.i]) return;
+        var open = reconPicks[o.after] > 0;
+        if (!open) { reconPicks[o.i] = 0; boxes[o.i].checked = false; }
+        boxes[o.i].disabled = !open;
+      });
+    }
     function showTotal() { total.textContent = 'Reconnaissance: ' + fmt(reconTotal()) + ' SP'; }
     reconOptions.forEach(function (o) {
       var row = el('label', 'outcome-field check themed-check deploy-recon-option');
@@ -807,7 +817,8 @@
       } else {
         input.type = 'checkbox'; input.className = 'themed-box';
         input.checked = !!reconPicks[o.i];
-        input.addEventListener('change', function () { reconPicks[o.i] = input.checked ? 1 : 0; showTotal(); saveState(); });
+        input.addEventListener('change', function () { reconPicks[o.i] = input.checked ? 1 : 0; follow(); showTotal(); saveState(); });
+        boxes[o.i] = input;
       }
       row.appendChild(input);
       row.appendChild(el('span', null, o.label + (o.read ? ' (read ' + o.read + ')' : '')));
@@ -815,6 +826,7 @@
       box.appendChild(row);
     });
     box.appendChild(total);
+    follow();
     showTotal();
     sortieBox.appendChild(box);
   }
