@@ -1,6 +1,7 @@
 package aces
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -278,6 +279,46 @@ func TestSnowblindBook(t *testing.T) {
 	}
 	if p := s06.Primaries(); len(p) != 1 || p[0] != 0 {
 		t.Errorf("06's primary is its first: %v", p)
+	}
+}
+
+// Every Snowblind sortie can be played: some route's keywords open it. 10 needs Denier-2 after 08, which 04 or 05 on the Deniers' side and 08 make.
+func TestSnowblindSortiesReachable(t *testing.T) {
+	b, _ := BookFor("snowblind")
+	played := map[string]bool{}
+	var play func(id string, held Held)
+	play = func(id string, held Held) {
+		played[id] = true
+		s, _ := b.Sortie(id)
+		primaries := s.Primaries()
+		for _, p := range primaries { // each way to win it, with everything else it can grant
+			after := maps.Clone(held)
+			grants := slices.Clone(s.Grants)
+			for i, o := range s.Objectives {
+				if i == p || !slices.Contains(primaries, i) {
+					grants = append(grants, o.Grants...)
+				}
+			}
+			for _, r := range s.Results {
+				grants = append(grants, r.Grants...)
+			}
+			for _, g := range grants {
+				after.Add(g)
+			}
+			for _, br := range s.Branches {
+				if br.Open(after) {
+					play(br.To, after)
+				}
+			}
+		}
+	}
+	for _, o := range b.Openings {
+		play(o.To, Held{})
+	}
+	for _, s := range b.Sorties {
+		if !played[s.ID] {
+			t.Errorf("no route can open sortie %s", s.ID)
+		}
 	}
 }
 

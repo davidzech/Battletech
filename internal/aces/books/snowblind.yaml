@@ -290,6 +290,8 @@ sorties:
     title: Keeping Watch
     force_pv: 240
     pilot_sp_cap: 120
+    # Not printed in 08-OUTCOME (p. 77), whose Denier-2 check could then never pass and 10 never be played: our correction, mirroring 07's Joiner-1.
+    grants: [denier-1]
     recon:
       - {label: Mount additional crowd control gear, sp: 120, read: 08-X}
       - {label: Establish a larger perimeter, sp: 120, read: 08-Y}
