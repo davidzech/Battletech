@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// Rolling a track's terrain (Hot Spots: Draconis Reach pp. 150-151, Books/Rules/HotSpots/terrain-and-mapsheets.md): the contract's primary terrain (a hot
+// Rolling a track's terrain (Hot Spots: Draconis Reach pp. 150-151, Books/Books/DraconisReach/terrain-and-mapsheets.md): the contract's primary terrain (a hot
 // spot's, or the system's of a random contract), whether the contract uses it (the Contract Terrain Table; random contracts only, a hot spot's brief names its
 // terrain), then one roll on the terrain's Mapsheet Table per mapsheet the track's Scale needs. Only names and numbers.
 
