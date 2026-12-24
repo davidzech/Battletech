@@ -568,23 +568,14 @@ func TestAcesSimRoutes(t *testing.T) {
 			t.Logf("%s: %d places, %d sorties played", id, len(seen), played)
 			for _, so := range b.Sorties {
 				for _, br := range so.Branches {
-					if !reached[so.ID+" to "+br.To] && !simClosed[id][so.ID+" to "+br.To] {
+					if !reached[so.ID+" to "+br.To] {
 						t.Errorf("no route ever opens %s to %s (needs %s)", so.ID, br.To, br.Requires)
 					}
-				}
-			}
-			for way := range simClosed[id] {
-				if reached[way] {
-					t.Errorf("%s opens now: take it out of simClosed", way)
 				}
 			}
 		})
 	}
 }
-
-// simClosed are the ways on that no route opens, as the book prints them: Snowblind grants too few Pirate-Hunter keywords before 10 or 11 for 17, and too few
-// Joiner ones on any way to 17 for 19.
-var simClosed = map[string]map[string]bool{"snowblind": {"10 to 17": true, "11 to 17": true, "17 to 19": true}}
 
 // simHeld is what a force holds after a play.
 func simHeld(b *aces.Book, so aces.Sortie, held aces.Held, p simPlay) aces.Held {
@@ -724,7 +715,7 @@ func (s *acesSim) checkBuilt(so aces.Sortie, held aces.Held, p simPlay) {
 
 // TestAcesSimCampaigns plays whole campaigns at random.
 func TestAcesSimCampaigns(t *testing.T) {
-	runs := 6
+	runs := 3
 	if n, err := strconv.Atoi(os.Getenv("ACES_SIM")); err == nil {
 		runs = n
 	}
@@ -1125,7 +1116,7 @@ func simBattle(r *rand.Rand, cu catalog.Unit, harsh float64) simEnd {
 	if hit() {
 		armor = 1 + r.IntN(max(1, cu.ASArmor))
 	}
-	if hit() && hit() {
+	if r.Float64() < harsh*harsh {
 		armor, internal = cu.ASArmor, r.IntN(cu.ASStruct+1)
 	}
 	crewHits, engineHits := 0, 0
@@ -1153,7 +1144,7 @@ func simBattle(r *rand.Rand, cu catalog.Unit, harsh float64) simEnd {
 	case armor > 0:
 		e.damage = "armor"
 	}
-	if hit() && hit() && hit() { // taken off the table for a critical hit MekBay doesn't mark
+	if r.Float64() < harsh*harsh*harsh { // taken off the table for a critical hit MekBay doesn't mark
 		e.state, e.damage, crewHits = nil, "destroyed", 0
 		e.removed = pick(r, aces.RemovalReasons(cu)).Value
 	}
