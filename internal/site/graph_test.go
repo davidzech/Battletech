@@ -1,6 +1,7 @@
 package site
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -33,14 +34,14 @@ func TestScenarioGraph(t *testing.T) {
 	}
 
 	// Nothing done: 000 is offered, nothing else is reached, one lane.
-	rows, kinds, lanes := scenarioGraph(scs, set(), c.Available(set()), "")
+	rows, kinds, lanes := scenarioGraph(scs, nil, set(), c.Available(set()), "")
 	if lanes != 1 || kinds[0] != graphNext || kinds[1] != graphLocked || strings.Contains(string(rows[0]), "<path") {
 		t.Errorf("unstarted: %d lanes, %v", lanes, kinds)
 	}
 
 	// 000 and 001 done: a solid line 000 -> 001, then a dotted line on past both choices, each hanging off it on a stub in the second lane.
 	done := set("scenario_000", "scenario_001")
-	rows, kinds, lanes = scenarioGraph(scs, done, c.Available(done), "")
+	rows, kinds, lanes = scenarioGraph(scs, nil, done, c.Available(done), "")
 	if lanes != 2 || kinds[0] != graphDone || kinds[1] != graphDone || kinds[2] != graphNext || kinds[3] != graphNext {
 		t.Errorf("a choice: %d lanes, %v", lanes, kinds)
 	}
@@ -55,14 +56,14 @@ func TestScenarioGraph(t *testing.T) {
 
 	// One mission offered (after 000) is not a fork: it sits on the line.
 	done = set("scenario_000")
-	rows, kinds, lanes = scenarioGraph(scs, done, c.Available(done), "")
+	rows, kinds, lanes = scenarioGraph(scs, nil, done, c.Available(done), "")
 	if lanes != 1 || kinds[1] != graphNext || node(string(rows[1])) != `sg-next" style="--lane-n: 0` {
 		t.Errorf("a single next mission: %d lanes, %s", lanes, rows[1])
 	}
 
 	// 000 -> 001 -> 003: the solid line runs straight past 002, and 002, the choice not taken, hangs off it, faded.
 	done = set("scenario_000", "scenario_001", "scenario_003")
-	rows, kinds, lanes = scenarioGraph(scs, done, c.Available(done), "")
+	rows, kinds, lanes = scenarioGraph(scs, nil, done, c.Available(done), "")
 	if lanes != 2 || kinds[2] != graphPassed || kinds[3] != graphDone {
 		t.Errorf("002 passed over: %d lanes, %v", lanes, kinds)
 	}
@@ -85,7 +86,8 @@ func TestScenarioGraph(t *testing.T) {
 func TestScenarioGraphOpensWithAChoice(t *testing.T) {
 	scs := []content.Scenario{{Slug: "01"}, {Slug: "02"}, {Slug: "03"}, {Slug: "04"}}
 	open := map[string]bool{"01": true, "02": true, "03": true}
-	rows, kinds, lanes := scenarioGraph(scs, map[string]bool{}, open, "")
+	openings := []string{"01", "02", "03"}
+	rows, kinds, lanes := scenarioGraph(scs, openings, map[string]bool{}, open, "")
 	if lanes != 2 || kinds[0] != graphNext || kinds[2] != graphNext || kinds[3] != graphLocked {
 		t.Fatalf("the openings: %d lanes, %v", lanes, kinds)
 	}
@@ -97,12 +99,27 @@ func TestScenarioGraphOpensWithAChoice(t *testing.T) {
 	if strings.Contains(string(rows[0]), `d="M8 0V50"`) || !strings.Contains(string(rows[0]), `class="sg-next" d="M8 50V100"`) || strings.Contains(string(rows[2]), `d="M8 50V100"`) {
 		t.Errorf("the dotted line runs from the first opening to the last: %s / %s", rows[0], rows[2])
 	}
+
+	// Whichever opening was played, it keeps its place beside the line, which starts at the first of them, and the others hang off it, passed over.
+	for _, played := range openings {
+		scs[slices.Index(openings, played)].Branches = []string{"04"}
+		rows, kinds, _ = scenarioGraph(scs, openings, map[string]bool{played: true}, map[string]bool{played: true, "04": true}, "")
+		for r, id := range openings {
+			want := graphPassed
+			if id == played {
+				want = graphDone
+			}
+			if kinds[r] != want || !strings.Contains(string(rows[r]), `class="sg-`+want+`" d="M8 50H24"`) {
+				t.Errorf("%s played: opening %s is %s: %s", played, id, kinds[r], rows[r])
+			}
+		}
+	}
 }
 
 // The mission in progress is one offered now with its node filled; the others offered keep theirs hollow.
 func TestScenarioGraphActive(t *testing.T) {
 	scs := []content.Scenario{{Slug: "a", Branches: []string{"b", "c"}}, {Slug: "b"}, {Slug: "c"}}
-	rows, _, _ := scenarioGraph(scs, map[string]bool{"a": true}, map[string]bool{"a": true, "b": true, "c": true}, "c")
+	rows, _, _ := scenarioGraph(scs, nil, map[string]bool{"a": true}, map[string]bool{"a": true, "b": true, "c": true}, "c")
 	if !strings.Contains(string(rows[2]), "sg-next sg-active") || strings.Contains(string(rows[1]), "sg-active") {
 		t.Errorf("rows: %s / %s", rows[1], rows[2])
 	}

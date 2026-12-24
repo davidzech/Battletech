@@ -33,8 +33,10 @@ type graphCell struct {
 }
 
 // scenarioGraph lays out the path for a campaign's scenarios (in number order) and returns each row's drawing, each row's node kind and the number of lanes
-// (1, or 2 when something sits beside the line). active is the mission in progress ("" for none): offered now like the others, its node is filled.
-func scenarioGraph(scs []content.Scenario, completed, available map[string]bool, active string) ([]template.HTML, []string, int) {
+// (1, or 2 when something sits beside the line). openings are the missions a campaign starts with a choice of (an Aces book's; none for a campaign that starts at
+// its first): once one is played, the others are choices not taken, like a fork's. active is the mission in progress ("" for none): offered now like the others,
+// its node is filled.
+func scenarioGraph(scs []content.Scenario, openings []string, completed, available map[string]bool, active string) ([]template.HTML, []string, int) {
 	n := len(scs)
 	row := map[string]int{}
 	first, last := -1, -1
@@ -103,6 +105,23 @@ func scenarioGraph(scs []content.Scenario, completed, available map[string]bool,
 		}
 	}
 
+	// The openings were offered by no mission. With one of a choice of them played, the solid line starts at the first, the one played and the others beside it.
+	if last >= 0 && len(openings) > 1 {
+		for _, id := range openings {
+			j, ok := row[id]
+			if !ok {
+				continue
+			}
+			first = min(first, j)
+			switch {
+			case completed[id]:
+				chosen[j] = true
+			case !available[id]:
+				passed[j] = true
+			}
+		}
+	}
+
 	cells := make([]graphCell, n)
 	kinds := make([]string, n)
 	lanes := 1
@@ -131,7 +150,7 @@ func scenarioGraph(scs []content.Scenario, completed, available map[string]bool,
 			c.node = graphNext
 		case passed[r]:
 			c.node, c.lane = graphPassed, 1
-			if c.top != "" { // the line passes here: hang it off the line
+			if c.top != "" || c.bottom != "" { // the line passes here (or starts, at a first opening): hang it off the line
 				c.stub = graphPassed
 			}
 		default:
