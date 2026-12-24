@@ -1046,6 +1046,40 @@ test('marks our correction to the book in a Snowblind sortie’s outcome', async
   await expect(page.locator('.aces-correction')).toContainText('p. 77');
 });
 
+// Snowblind 04's Capture the Convoy removes Smooth Ride, and Smooth Ride takes at least one vehicle counted.
+test('keeps Snowblind 04’s convoy objectives to what the book allows', async ({ page }) => {
+  await newAccount(page, 'Ice Wolves');
+  const r = await page.request.post('/api/aces/force', { data: { name: 'Thule Watch', campaign: 'snowblind', pvLevel: 'standard', spLevel: 'standard',
+    pilots: [{ callsign: 'Steve', type: 'BM', sp: { skill: 150 } }, { callsign: 'Mario', type: 'CV', sp: { skill: 150 } }], units: ['BMMadCat_Prime'].concat(Array(7).fill('SVSaviorRepairVehicle')) } });
+  const { url, id } = await r.json();
+  const wolf = (await (await page.request.get('/api/aces/sortie/setup?force=' + id)).json()).units.find((u) => u.unit === 'BMMadCat_Prime').id;
+  expect((await page.request.post('/api/aces/sorties', { data: { force: id, playedOn: '2026-12-23', number: 1, name: 'x', win: true, primary: 1000 } })).ok()).toBeTruthy();
+  const form = new URLSearchParams({ force: id, sortie_number: '4', sortie_name: 'x', book_pv: '1', players: '1', commander: 'Steve' });
+  form.append('p1_units', wolf); form.append('p1_assign_unit', wolf); form.append('p1_assign_pilot', 'Steve');
+  expect((await page.request.post('/api/aces/sortie/start', { headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, data: form.toString() })).ok()).toBeTruthy();
+  expect((await page.request.post('/__test/battle-units', { data: { [wolf]: { id: wolf, state: {} } } })).ok()).toBeTruthy();
+  await page.goto(url + '04/#operation');
+  await page.locator('#aces-complete-open').click();
+  const dlg = page.locator('#aces-complete-dialog');
+  const goal = (i) => dlg.locator('.aces-complete-goal').nth(i);
+  const next = dlg.locator('#aces-complete-next');
+  // Protect the Convoy with Smooth Ride: nothing counted yet, so it waits.
+  await goal(0).locator('label.themed-check').click();
+  await goal(2).locator('label.themed-check').click();
+  await expect(next).toBeDisabled();
+  await goal(2).getByRole('spinbutton').fill('2');
+  await expect(next).toBeEnabled();
+  await expect(goal(2).locator('.aces-objective-sp')).toHaveText('300 SP');
+  // Capture the Convoy removes it, and its SP and keyword with it.
+  await goal(1).locator('label.themed-check').click();
+  await expect(goal(2).getByRole('checkbox')).toBeDisabled();
+  await expect(goal(2).getByRole('checkbox')).not.toBeChecked();
+  await expect(goal(2)).toContainText('Not with Capture the Convoy');
+  await next.click();
+  await expect(dlg.locator('#aces-complete-step')).toHaveText('Keywords');
+  await expect(dlg.locator('.keyword-chip')).toHaveText(['Denier-1']);
+});
+
 // A sortie that has the players take exactly one Reconnaissance option (Snowblind 05) shows them as radio buttons, and the wizard waits for one.
 test('makes a Snowblind sortie take exactly one reconnaissance option', async ({ page }) => {
   await newAccount(page, 'Ice Wolves');

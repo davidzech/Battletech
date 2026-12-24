@@ -186,7 +186,7 @@ sorties:
       # 04-N turns the sortie around: Capture the Convoy replaces Protect the Convoy as the primary, and the secondary goes.
       - {label: Protect the Convoy, sp: 900, primary: true, grants: [joiner-1]}
       - {label: Capture the Convoy (04-N), sp: 1350, primary: true, hidden: true, grants: [denier-1]}
-      - {label: Smooth Ride, sp: 0, each: {sp: 150, of: Joiner convoy vehicle with no structure damage}, grants: [safe]}
+      - {label: Smooth Ride, sp: 0, each: {sp: 150, of: Joiner convoy vehicle with no structure damage}, needs_count: true, not_with: Capture the Convoy (04-N), grants: [safe]}
     branches:
       - {label: Seize the armory, to: "07"}
       - {label: Provide security for the peaceful protest, to: "08"}

@@ -614,6 +614,13 @@ func subsets(list []int) [][]int {
 	return out
 }
 
+// simRemoved says whether the list has an objective along with the one that removes it.
+func simRemoved(so aces.Sortie, objectives []int) bool {
+	return slices.ContainsFunc(objectives, func(i int) bool {
+		return slices.ContainsFunc(objectives, func(j int) bool { return so.Objectives[j].Label == so.Objectives[i].NotWith })
+	})
+}
+
 // simPlays are the ways to win a sortie: every set of Reconnaissance options open to the force, each primary objective, every set of the others and of the
 // results, each outcome, and the keywords the book leaves to the players.
 func simPlays(b *aces.Book, so aces.Sortie, held aces.Held) []simPlay {
@@ -651,7 +658,7 @@ func simPlays(b *aces.Book, so aces.Sortie, held aces.Held) []simPlay {
 		for _, one := range prim {
 			for _, more := range subsets(others) {
 				for _, res := range subsets(results) {
-					if slices.ContainsFunc(res, func(i int) bool { return !so.AfterMet(so.Results[i].After, taken) }) {
+					if simRemoved(so, append([]int{one}, more...)) || slices.ContainsFunc(res, func(i int) bool { return !so.AfterMet(so.Results[i].After, taken) }) {
 						continue
 					}
 					for k, outcome := range outcomes {
@@ -662,6 +669,9 @@ func simPlays(b *aces.Book, so aces.Sortie, held aces.Held) []simPlay {
 						for _, i := range p.objectives {
 							if so.Objectives[i].Each != nil {
 								p.counts[i] = len(more) + k // some of them
+								if so.Objectives[i].NeedsCount {
+									p.counts[i] = max(1, p.counts[i])
+								}
 							}
 						}
 						out = append(out, p)
@@ -1052,9 +1062,15 @@ func (s *acesSim) sortie(b *aces.Book, so aces.Sortie, harsh float64, marks map[
 			p.objectives = append(p.objectives, i)
 		}
 	}
+	p.objectives = slices.DeleteFunc(p.objectives, func(i int) bool {
+		return slices.ContainsFunc(p.objectives, func(j int) bool { return so.Objectives[j].Label == so.Objectives[i].NotWith })
+	})
 	for _, i := range p.objectives {
 		if so.Objectives[i].Each != nil {
 			p.counts[i] = r.IntN(10)
+			if so.Objectives[i].NeedsCount {
+				p.counts[i]++
+			}
 		}
 	}
 	if !failed {

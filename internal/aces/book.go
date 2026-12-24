@@ -325,6 +325,10 @@ type Objective struct {
 	Negative bool     `yaml:"negative"`
 	// Hidden: an objective only a waypoint reveals (Snowblind 04-N's Capture the Convoy), left off the sortie's page until it is completed.
 	Hidden bool `yaml:"hidden"`
+	// NotWith is another of the sortie's objectives (by label) that removes this one: the two can't both be met (Snowblind 04-N removes Smooth Ride).
+	NotWith string `yaml:"not_with"`
+	// NeedsCount: it is only met with at least one of what it counts (Snowblind 04's Smooth Ride, whose keyword takes a vehicle brought through).
+	NeedsCount bool `yaml:"needs_count"`
 	// FailsAt: with that many of what it counts, the sortie fails (Snowblind 06: 8 destroyed buildings). FailNote says how else it fails, for the players
 	// (15: "The sortie is a failure if the Viking IIC escapes").
 	FailsAt  int    `yaml:"fails_at"`
@@ -509,6 +513,12 @@ func parseBook(data []byte) (*Book, error) {
 		for _, o := range s.Objectives {
 			if o.FailsAt < 0 || (o.FailsAt > 0 && o.Each == nil) {
 				return nil, fmt.Errorf("%s: %s fails at a count, so it needs each", where, o.Label)
+			}
+			if o.NeedsCount && o.Each == nil {
+				return nil, fmt.Errorf("%s: %s needs a count, so it needs each", where, o.Label)
+			}
+			if o.NotWith != "" && (o.NotWith == o.Label || !slices.ContainsFunc(s.Objectives, func(x Objective) bool { return x.Label == o.NotWith })) {
+				return nil, fmt.Errorf("%s: %s is not with %q, which isn't another of its objectives", where, o.Label, o.NotWith)
 			}
 		}
 		for _, r := range s.Results {
