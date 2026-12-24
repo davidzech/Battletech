@@ -101,8 +101,9 @@
   // A unit out of play by a critical hit MekBay can't mark: deleted from the battle there (missing), or reported from its crit-roll dialog (reported).
   function out(u) { return !!(u.missing || u.reported); }
   function trulyFixed(st) { return st.removed === 'ammo' || st.removed === 'crash'; }
-  function settle(st) {
-    if (st.damage !== 'destroyed') { st.lost = false; st.crew = 'fine'; st.salvageRoll = st.crewRoll = ''; return; }
+  // A unit that survived rolls nothing: its crew is as the report has it (u.crew: wounded by a crew hit, or stunned), also when the wizard is restored.
+  function settle(st, u) {
+    if (st.damage !== 'destroyed') { st.lost = false; st.crew = u.crew || 'fine'; st.salvageRoll = st.crewRoll = ''; return; }
     if (crewFixed(st)) { st.crew = 'killed'; st.crewRoll = ''; }
     if (trulyFixed(st)) { st.lost = true; st.salvageRoll = ''; }
   }
@@ -399,7 +400,7 @@
       var li = el('li');
       li.dataset.unit = u.id;
       var why = select([{ value: '', label: '\u2014' }].concat(u.removal || []), st.removed, 'Why ' + u.name + ' was removed', function (v) {
-        st.removed = v; settle(st); why.classList.toggle('needs-input', !v); changed();
+        st.removed = v; settle(st, u); why.classList.toggle('needs-input', !v); changed();
       });
       why.classList.add('aces-removed-why');
       why.classList.toggle('needs-input', !st.removed);
@@ -755,7 +756,7 @@
   }
   function fresh() {
     var st = { objectives: {}, counts: {}, results: {}, outcome: '', keywords: [], primaryMet: true, primary: 0, other: 0, cap: 0, waypoints: null, units: {}, mvp: '' };
-    rep.units.forEach(function (u) { st.units[u.id] = { damage: u.damage || '', lost: false, crew: u.crew || 'fine', removed: u.reported || '', salvageRoll: '', crewRoll: '' }; if (u.reported) settle(st.units[u.id]); });
+    rep.units.forEach(function (u) { st.units[u.id] = { damage: u.damage || '', lost: false, crew: u.crew || 'fine', removed: u.reported || '', salvageRoll: '', crewRoll: '' }; if (u.reported) settle(st.units[u.id], u); });
     (rep.preset || []).forEach(function (i) { st.objectives[i] = true; }); // the primary the Reconnaissance chose (05)
     return st;
   }
@@ -785,7 +786,7 @@
         if (Array.isArray(s[k]) && s[k].length === 2) t[k] = s[k].map(function (n) { return Math.max(1, Math.min(6, parseInt(n, 10) || 1)); });
       });
       t.crewRoll = typeof s.crewRoll === 'string' ? s.crewRoll.slice(0, 80) : '';
-      settle(t);
+      settle(t, u);
     });
     return st;
   }

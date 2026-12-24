@@ -561,7 +561,7 @@ func parseAcesSortie(form url.Values, f storage.AcesForce, units []storage.AcesU
 	for _, sw := range swaps {
 		cost += sw.cost
 	}
-	if cost > f.Warchest() {
+	if cost > 0 && cost > f.Warchest() { // a force in debt still plays on
 		return fail("Reconfiguring costs %d SP; the warchest holds %d SP.", cost, f.Warchest())
 	}
 	if total > op.PVLimit {

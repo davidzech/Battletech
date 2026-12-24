@@ -605,6 +605,7 @@ func (s *Server) createAcesForce(w http.ResponseWriter, r *http.Request) {
 // as they are and its units.
 type acesImport struct {
 	Warchest int
+	digital  bool
 	name     string
 	pilots   []storage.NewAcesPilot
 	units    []string
@@ -623,7 +624,7 @@ func (s *Server) acesDigitalImport(r *http.Request, playthroughID, from, campaig
 		}
 		return nil, errors.New("Only a force whose campaign is complete can be imported.")
 	}
-	in := &acesImport{Warchest: f.Warchest(), name: f.Name}
+	in := &acesImport{Warchest: f.Warchest(), digital: true, name: f.Name}
 	// Each pilot's service record comes along: the force's sorties, marked with its campaign and name, and what they brought into it.
 	service := acesView(f, units, pilots).Service
 	camp, _ := aces.CampaignByID(f.Campaign)
@@ -640,7 +641,7 @@ func (s *Server) acesDigitalImport(r *http.Request, playthroughID, from, campaig
 				record = string(b)
 			}
 			in.pilots = append(in.pilots, storage.NewAcesPilot{Callsign: p.Callsign, Type: p.Type, Portrait: p.View().Portrait, TotalSP: p.TotalSP, SP: p.SP,
-				Abilities: append([]string(nil), p.Abilities...), MVPs: p.MVPs, Sorties: p.Sorties, Record: record})
+				Abilities: append([]string(nil), p.Abilities...), MVPs: p.MVPs, Sorties: p.Sorties, Record: record, Unpaid: p.Unpaid})
 		}
 	}
 	for _, u := range units {
@@ -670,7 +671,7 @@ func parseNewAcesForce(name, campaign, pvLevel, spLevel string, pilots []acesNew
 	if imported != nil {
 		nf.StartingWarchest = max(c.StartingWarchest, imported.Warchest) // never less than a new force's
 	}
-	if imported != nil && imported.pilots != nil { // a digital import: its pilots as they are
+	if imported != nil && imported.digital { // its pilots as they are, none if all were killed
 		nf.Pilots = imported.pilots
 	} else if err := parsePilots(&nf, c, pilots, imported != nil); err != nil {
 		return nf, err
@@ -832,7 +833,13 @@ func (s *Server) acesBuy(w http.ResponseWriter, r *http.Request) {
 		if len(req.Units) == 0 {
 			return acesProblem("Choose a unit to buy.")
 		}
-		if len(e.Units)+len(req.Units) > aces.MaxUnits {
+		held := len(req.Units)
+		for _, u := range e.Units {
+			if !u.Lost { // the Memorial's take no room
+				held++
+			}
+		}
+		if held > aces.MaxUnits {
 			return acesProblem(fmt.Sprintf("A force holds at most %d units.", aces.MaxUnits))
 		}
 		cost := 0
