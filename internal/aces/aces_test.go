@@ -194,3 +194,16 @@ func TestRemovalReasons(t *testing.T) {
 		}
 	}
 }
+
+// A total below 0 rounds as the page rounds it, and only the other objectives may be below 0.
+func TestNegativeIncome(t *testing.T) {
+	if got := Percent(-300, 90); got != -270 {
+		t.Errorf("90%% of -300: %d", got)
+	}
+	if err := (SortieLog{Primary: 1200, Other: -600, SPPercent: 100}).Valid(); err != nil {
+		t.Errorf("a secondary that cost SP: %v", err)
+	}
+	if (SortieLog{Primary: -1, SPPercent: 100}).Valid() == nil {
+		t.Error("a primary below 0 is accepted")
+	}
+}

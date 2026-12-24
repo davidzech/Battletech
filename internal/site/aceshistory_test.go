@@ -84,7 +84,7 @@ func TestAcesHistoryAndRollback(t *testing.T) {
 	}
 	// Back to the start: the recruit and the sortie are gone too.
 	f = do("/api/aces/rollback", map[string]any{"checkpoint": f.History[len(f.History)-1].Checkpoint})
-	if f.Warchest != 400 || len(f.Units) != 8 || len(f.Pilots) != 2 || len(f.Sorties) != 0 {
+	if f.Warchest != f.StartingWarchest || f.OpeningPurchases != 0 || len(f.Units) != 8 || len(f.Pilots) != 2 || len(f.Sorties) != 0 {
 		t.Fatalf("back at the start: warchest %d, %d units, %d pilots, %d sorties", f.Warchest, len(f.Units), len(f.Pilots), len(f.Sorties))
 	}
 	// While a sortie is in progress, no rollback.

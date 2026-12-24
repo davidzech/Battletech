@@ -141,7 +141,7 @@
     c.repairs = 0;
     Object.keys(c.sizes).forEach(function (k) { c.repairs += c.sizes[k] * rep.rates[k]; });
     c.repairs /= 2;
-    c.expenses = rep.recon + (state.waypoints || 0) + c.rearm * rep.rates.rearm + c.wounded * rep.rates.wounded + c.repairs;
+    c.expenses = rep.recon + (state.waypoints || 0) + c.rearm * rep.rates.rearm + c.wounded * rep.rates.wounded + (rep.newPilots || 0) * rep.rates.newPilot + c.repairs;
     c.earnings = c.income - c.expenses;
     c.took = 0; c.satOut = 0;
     rep.pilots.forEach(function (p) { if (!p.played) c.satOut++; else if (crewOf(p) !== 'killed') c.took++; });
@@ -235,8 +235,10 @@
     box.appendChild(el('h3', 'alloc-head', 'Granted by this sortie'));
     if (auto.length) {
       var got = el('ul', 'keyword-list');
-      auto.forEach(function (n) { got.appendChild(el('li', 'keyword-chip', n)); });
+      var fixes = rep.corrections.filter(function (c) { return auto.indexOf(c.grant) >= 0; });
+      auto.forEach(function (n) { got.appendChild(el('li', 'keyword-chip', n + (fixes.some(function (c) { return c.grant === n; }) ? '*' : ''))); });
       box.appendChild(got);
+      fixes.forEach(function (c) { box.appendChild(el('p', 'aces-correction', '* Our correction. ' + c.text)); });
     } else box.appendChild(el('p', 'muted', 'None, by the objectives you met.'));
     // The book's keywords our data doesn't grant anywhere yet, as toggle chips: added (filled, ticked) when the book's outcome text grants one.
     if (rep.keywords.length) {
@@ -633,8 +635,9 @@
     log.block('Waypoints', 'SP amounts from waypoint text read during the sortie', [{ label: 'Waypoints read', field: field }]);
     log.block('Rearming', 'Units without the ENE special that took part (not truly destroyed)', [
       { label: 'Units', rate: R.rearm, qty: function (c) { return c.rearm; } }]);
-    log.block('Personnel', 'Unnamed crews wounded or killed, and named pilots wounded', [
-      { label: 'Wounded (or killed) crew', rate: R.wounded, qty: function (c) { return c.wounded; } }]);
+    log.block('Personnel', 'Unnamed crews wounded or killed, named pilots wounded, and named pilots recruited', [
+      { label: 'Wounded (or killed) crew', rate: R.wounded, qty: function (c) { return c.wounded; } },
+      { label: 'New named pilots', rate: R.newPilot, qty: function () { return rep.newPilots || 0; } }]);
     log.block('Repairs', 'Total size per category; units other than \u2019Mechs count as half size', [
       ['destroyed', 'Destroyed units'], ['crippled', 'Crippled units'], ['structure', 'Structure damage or criticals'], ['armor', 'Only armor damage']
     ].map(function (k) { return { label: k[1], rate: R[k[0]], qty: function (c) { return c.sizes[k[0]] / 2; } }; }));

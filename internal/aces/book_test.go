@@ -1,6 +1,7 @@
 package aces
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -87,6 +88,9 @@ func TestParseBookRefusesBrokenBooks(t *testing.T) {
 		"recon with negative SP": "  - {id: \"01\", title: A, force_pv: 100, finale: true, recon: [{label: R, sp: -5}]}\n",
 		"recon needs unknown":    "  - {id: \"01\", title: A, force_pv: 100, finale: true, recon: [{label: R, sp: 5, requires: [nope]}]}\n",
 		"empty result":           "  - {id: \"01\", title: A, force_pv: 100, finale: true, results: [{label: R}]}\n",
+		"corrects no grant":      "  - {id: \"01\", title: A, force_pv: 100, finale: true, corrections: [{grant: k, text: T}]}\n",
+		"corrects no branch":     "  - {id: \"01\", title: A, force_pv: 100, finale: true, corrections: [{branch: \"02\", text: T}]}\n",
+		"correction of nothing":  "  - {id: \"01\", title: A, force_pv: 100, finale: true, corrections: [{text: T}]}\n",
 	} {
 		if _, err := parseBook([]byte(base + body)); err == nil {
 			t.Errorf("%s: accepted", name)
@@ -278,6 +282,53 @@ func TestSnowblindBook(t *testing.T) {
 	}
 	if p := s06.Primaries(); len(p) != 1 || p[0] != 0 {
 		t.Errorf("06's primary is its first: %v", p)
+	}
+}
+
+// Every Snowblind sortie can be played and every branch taken: some route's keywords open it. As printed, 08 to 10, 10 and 11 to 17, and 17 to 19 never
+// opened (the sorties' corrections).
+func TestSnowblindBranchesOpen(t *testing.T) {
+	b, _ := BookFor("snowblind")
+	played, taken := map[string]bool{}, map[string]bool{}
+	var play func(id string, held Held)
+	play = func(id string, held Held) {
+		played[id] = true
+		s, _ := b.Sortie(id)
+		primaries := s.Primaries()
+		for _, p := range primaries { // each way to win it, with everything else it can grant
+			after := maps.Clone(held)
+			grants := slices.Clone(s.Grants)
+			for i, o := range s.Objectives {
+				if i == p || !slices.Contains(primaries, i) {
+					grants = append(grants, o.Grants...)
+				}
+			}
+			for _, r := range s.Results {
+				grants = append(grants, r.Grants...)
+			}
+			for _, g := range grants {
+				after.Add(g)
+			}
+			for _, br := range s.Branches {
+				if br.Open(after) {
+					taken[id+" to "+br.To] = true
+					play(br.To, after)
+				}
+			}
+		}
+	}
+	for _, o := range b.Openings {
+		play(o.To, Held{})
+	}
+	for _, s := range b.Sorties {
+		if !played[s.ID] {
+			t.Errorf("no route can open sortie %s", s.ID)
+		}
+		for _, br := range s.Branches {
+			if !taken[s.ID+" to "+br.To] {
+				t.Errorf("no route can take %s to %s", s.ID, br.To)
+			}
+		}
 	}
 }
 

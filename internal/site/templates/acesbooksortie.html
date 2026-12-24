@@ -28,10 +28,11 @@
 {{end}}{{if eq .State "available"}}<p class="downloads"><button type="button" class="button{{if .InProgress}} live-pulse{{end}}" id="sortie-launch"{{if $.OtherBattle}} disabled title="{{$.Lock.Mission}} is in progress. Complete or abort it first."{{end}}>{{if .InProgress}}View sortie{{else}}Start sortie{{end}}</button></p>{{end}}
 {{if and .Next (eq .State "completed")}}<section class="next-missions" id="next-missions">
 <h2>{{if ne .State "completed"}}Leads to{{else if eq (len .Next) 1}}Next sortie{{else}}Next sorties{{end}}</h2>
-<ul class="cards scenarios" id="sortie-next" style="--graph-lanes: {{$.GraphLanes}}">{{range .Next}}<li class="{{.State}}"><span class="sgraph">{{.Graph}}</span><a class="card {{.State}}" href="{{.URL}}"><span class="num">{{.Num}}</span><span class="name">{{.Name}}<span class="sub">{{.Sub}}</span>{{if .Tag}}<span class="branch-tag {{.TagKind}}">{{.Tag}}</span>{{end}}</span><span class="go">{{if eq .State "completed"}}Completed{{else if eq .State "locked"}}Locked{{else}}Open &rsaquo;{{end}}</span></a></li>{{end}}</ul>
+<ul class="cards scenarios" id="sortie-next" style="--graph-lanes: {{$.GraphLanes}}">{{range .Next}}<li class="{{.State}}"><span class="sgraph">{{.Graph}}</span><a class="card {{.State}}" href="{{.URL}}"><span class="num">{{.Num}}</span><span class="name">{{.Name}}<span class="sub">{{.Sub}}</span>{{if .Tag}}<span class="branch-tag {{.TagKind}}">{{.Tag}}{{if .Corrected}}*{{end}}</span>{{end}}</span><span class="go">{{if eq .State "completed"}}Completed{{else if eq .State "locked"}}Locked{{else}}Open &rsaquo;{{end}}</span></a></li>{{end}}</ul>
 </section>
 {{else if and .Finale (eq .State "completed")}}<p class="muted">The finale: the campaign ended here, and the epilogue follows.</p>{{end}}
-{{end}}{{end}}{{with .AcesDeploy}}{{if eq $.AcesBook.Sortie.State "available"}}{{template "acesdeploy" .}}
+{{range .Notes}}<p class="aces-correction">* Our correction. {{.}}</p>
+{{end}}{{end}}{{end}}{{with .AcesDeploy}}{{if eq $.AcesBook.Sortie.State "available"}}{{template "acesdeploy" .}}
 {{end}}{{end}}{{/* The unit rows (the opposing force's on every sortie page, the Start dialog's on an open one) and their cards. */}}
 <script src="/static/mechrow.js" defer></script>
 <script src="/static/unitcard.js" defer></script>

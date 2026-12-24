@@ -2227,6 +2227,8 @@ dialog.aces-complete { width: min(60rem, calc(100vw - 2rem)); }
 .aces-opfor-facts { margin: 0.4rem 0 0.6rem; } /* a force's name, PV and Command deck: in the panel the sortie's own facts use */
 /* A sortie's objective or reconnaissance option: what it counts or needs under its label; an option the force can't take is dimmed. */
 .aces-objective-note { display: block; font-size: 0.85rem; color: var(--muted); }
+/* A footnote on a fix of ours to the printed book, for what an asterisk marks. */
+.aces-correction { margin: 1rem 0 0; font-size: 0.85rem; color: var(--muted); }
 .aces-recon li.unavailable { opacity: 0.5; }
 .aces-fail-note { color: #e5594f; }
 /* A named pilot's service record (More, Service record): their totals, then a line per sortie, newest first; a sortie sat out dimmed. */

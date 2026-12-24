@@ -218,7 +218,8 @@
     }
     function minUnits() { var c = campaignOf(state.campaign); return state.imported ? 0 : (c && c.minStartingUnits) || 0; } // an import has any number
     function minWarchest() { var c = campaignOf(state.campaign); return (c && c.startingWarchest) || 0; }
-    function warchest() { return state.imported ? Math.max(minWarchest(), state.warchest || 0) : minWarchest(); } // never less than a new force's
+    function warchest() { return state.imported ? Math.max(minWarchest(), state.warchest || 0) : minWarchest() + unspentPV() * rules.spPerPV; } // an import's: never less than a new force's
+    function unspentPV() { return Math.max(0, limit() - picksPV()); } // each becomes SP in a new force's warchest (aces.StartingWarchest)
     function overLimit() { return !state.imported && picksPV() > limit(); }
     function picksPV() { return state.units.reduce(function (n, u) { return n + (u.pv || 0); }, 0); }
     function pickCount(id) { return state.units.filter(function (u) { return u.unit === id; }).length; }
@@ -291,7 +292,7 @@
           progress.setAttribute('aria-valuemax', total());
           return;
         }
-        var lines = [state.imported ? ['Any', ' units'] : [limit(), ' PV of units'], [warchest(), ' SP warchest'], [pilotCount(), pilotCount() === 1 ? ' named pilot' : ' named pilots']];
+        var lines = [state.imported ? ['Any', ' units'] : [limit(), ' PV of units'], [state.imported ? warchest() : minWarchest(), ' SP warchest'], [pilotCount(), pilotCount() === 1 ? ' named pilot' : ' named pilots']];
         lines.forEach(function (x) {
           var sp = el('span');
           sp.appendChild(el('b', null, typeof x[0] === 'number' ? commas(x[0]) : x[0]));
@@ -476,6 +477,12 @@
       pv.appendChild(el('b', null, commas(picksPV())));
       pv.appendChild(document.createTextNode(state.imported ? ' PV' : ' of ' + commas(limit()) + ' PV'));
       pickSummary.appendChild(pv);
+      if (!state.imported) {
+        var chest = el('span');
+        chest.appendChild(el('b', null, commas(warchest())));
+        chest.appendChild(document.createTextNode(' SP warchest'));
+        pickSummary.appendChild(chest);
+      }
       if (!state.units.length) picksBox.appendChild(el('p', 'muted purchase-empty', 'No units yet. Search above and click a unit to add it to your force.'));
       state.units.forEach(function (u, i) {
         var row = MechRow.withoutPilot(u);
@@ -489,7 +496,7 @@
 
     function renderBuild() {
       title.textContent = 'Build your force';
-      body.appendChild(el('p', 'muted', (state.imported ? 'Pick the units your force has: ' + (minUnits() ? 'at least ' + minUnits() + ', ' : '') + 'any PV.' : 'Pick the units of your starting force: ' + (minUnits() ? 'at least ' + minUnits() + ' units, ' : '') + 'up to ' + commas(limit()) + ' PV in all at Skill 4.') + ' Any era: ’Mechs, vehicles (VTOLs too), battle armor, infantry and ProtoMeks. Click a unit to add it, and again to add another of it; right-click it to take one off.'));
+      body.appendChild(el('p', 'muted', (state.imported ? 'Pick the units your force has: ' + (minUnits() ? 'at least ' + minUnits() + ', ' : '') + 'any PV.' : 'Pick the units of your starting force: ' + (minUnits() ? 'at least ' + minUnits() + ' units, ' : '') + 'up to ' + commas(limit()) + ' PV in all at Skill 4. Each PV you leave unspent adds ' + rules.spPerPV + ' SP to your warchest.') + ' Any era: ’Mechs, vehicles (VTOLs too), battle armor, infantry and ProtoMeks. Click a unit to add it, and again to add another of it; right-click it to take one off.'));
       unitSearch = UnitSearch.create({
         ground: true, idPrefix: 'wiz-units', placeholder: 'Search units, e.g. Timber Wolf, Savior, Elemental',
         onChange: function () { search = unitSearch.state(); saveState(); },

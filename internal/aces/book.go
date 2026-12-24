@@ -91,6 +91,16 @@ type Sortie struct {
 	Results []Result `yaml:"results"`
 	// ReconOne: exactly one Reconnaissance option must be taken (Snowblind 05: "Perform only one").
 	ReconOne bool `yaml:"recon_one"`
+	// Corrections are where the site departs from the printed book because its own numbers can't work (Snowblind 08), told to the players.
+	Corrections []Correction `yaml:"corrections"`
+}
+
+// Correction is a fix of ours to a sortie as the book prints it: the keyword it grants (one of its Grants) or the sortie a branch leads to that was
+// corrected, which is marked with an asterisk, and the footnote that explains it.
+type Correction struct {
+	Grant  string `yaml:"grant"`
+	Branch string `yaml:"branch"`
+	Text   string `yaml:"text"`
 }
 
 // Recon is a Reconnaissance option: its SP cost (each time, up to Max times; 1 when not given), the keywords one of which it needs (none: always
@@ -490,6 +500,17 @@ func parseBook(data []byte) (*Book, error) {
 			}
 			if err := grant(where+" ("+r.Label+")", r.Grants); err != nil {
 				return nil, err
+			}
+		}
+		for _, c := range s.Corrections {
+			if c.Text == "" || (c.Grant == "") == (c.Branch == "") {
+				return nil, fmt.Errorf("%s: a correction needs a text and the grant or the branch it corrects", where)
+			}
+			if c.Grant != "" && !slices.Contains(s.Grants, c.Grant) {
+				return nil, fmt.Errorf("%s: a correction names %q, which it doesn't grant", where, c.Grant)
+			}
+			if c.Branch != "" && !slices.ContainsFunc(s.Branches, func(b Branch) bool { return b.To == c.Branch }) {
+				return nil, fmt.Errorf("%s: a correction names sortie %q, which it doesn't lead to", where, c.Branch)
 			}
 		}
 		for _, r := range s.Recon {

@@ -100,6 +100,7 @@ type AcesForce struct {
 	BookList         bool   // buys only units on its book's purchase list (aces.Book.Purchases), by the players' choice
 	StartingWarchest int
 	OpeningPurchases int // SP spent before the first sortie
+	Recruits         int // named pilots recruited and not charged on a sortie log yet: the next completed sortie's New pilots line
 	Sorties          []AcesSortie
 	Operation        *AcesOperation // the sortie in progress, launched in MekBay and not logged yet (nil when none)
 }
@@ -155,6 +156,8 @@ type AcesSortieEffects struct {
 	Grants []string `json:"grants,omitempty"`
 	// Added are the units the sortie added to the roster (salvage claimed: Snowblind's Kingfisher D), by roster ID: undoing it removes them.
 	Added []string `json:"added,omitempty"`
+	// Recruits are the pilots whose recruitment the sortie charged: undoing it leaves them owed again.
+	Recruits []string `json:"recruits,omitempty"`
 }
 
 // NewAcesSortie is a sortie to log: the campaign log's line and what it did to the pilots and units.
@@ -302,8 +305,9 @@ type querier interface {
 
 func (s *Store) loadAcesForce(ctx context.Context, q querier, playthroughID, forceID string) (f AcesForce, units []AcesUnit, pilots []pilot.AcesPilot, err error) {
 	var bookList int
-	err = q.QueryRowContext(ctx, s.q(`SELECT id, name, campaign, book, pv_level, sp_level, starting_warchest, opening_purchases, book_list FROM aces_forces WHERE id = ? AND playthrough_id = ?`),
-		forceID, playthroughID).Scan(&f.ID, &f.Name, &f.Campaign, &f.Book, &f.PVLevel, &f.SPLevel, &f.StartingWarchest, &f.OpeningPurchases, &bookList)
+	err = q.QueryRowContext(ctx, s.q(`SELECT id, name, campaign, book, pv_level, sp_level, starting_warchest, opening_purchases, book_list,
+		(SELECT COUNT(*) FROM aces_pilots WHERE force_id = aces_forces.id AND unpaid <> 0) FROM aces_forces WHERE id = ? AND playthrough_id = ?`),
+		forceID, playthroughID).Scan(&f.ID, &f.Name, &f.Campaign, &f.Book, &f.PVLevel, &f.SPLevel, &f.StartingWarchest, &f.OpeningPurchases, &bookList, &f.Recruits)
 	f.BookList = bookList != 0
 	if errors.Is(err, sql.ErrNoRows) {
 		return f, nil, nil, ErrAcesForceNotFound
@@ -508,12 +512,42 @@ func (e *AcesEdit) RemoveUnit(id string) error {
 }
 
 // AddPilot adds a named pilot, with the SP it is given (TotalSP) to allocate.
+//
+// What hiring them costs is owed until a sortie is completed (aces.SortieLog's NewPilots line): they are marked unpaid.
 func (e *AcesEdit) AddPilot(p NewAcesPilot) (string, error) {
 	seq := 0
 	if err := e.tx.QueryRowContext(e.ctx, e.s.q(`SELECT COALESCE(MAX(seq), 0) FROM aces_pilots WHERE force_id = ?`), e.Force.ID).Scan(&seq); err != nil {
 		return "", err
 	}
-	return e.s.insertAcesPilot(e.ctx, e.tx, e.Force.ID, seq+1, p)
+	id, err := e.s.insertAcesPilot(e.ctx, e.tx, e.Force.ID, seq+1, p)
+	if err != nil {
+		return "", err
+	}
+	e.Force.Recruits++
+	return id, e.exec(`UPDATE aces_pilots SET unpaid = 1 WHERE id = ? AND force_id = ?`, id, e.Force.ID)
+}
+
+// payRecruits marks the pilots owed for as charged on the sortie being logged, and returns their IDs.
+func (e *AcesEdit) payRecruits() ([]string, error) {
+	rows, err := e.tx.QueryContext(e.ctx, e.s.q(`SELECT id FROM aces_pilots WHERE force_id = ? AND unpaid <> 0 ORDER BY seq`), e.Force.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	e.Force.Recruits = 0
+	return ids, e.exec(`UPDATE aces_pilots SET unpaid = 0 WHERE force_id = ?`, e.Force.ID)
 }
 
 // SavePilot writes a pilot's card (everything but its ID and type, which never change).
@@ -614,6 +648,10 @@ func (s *Store) migrateAces() error {
 	if err := s.ensureColumn("aces_pilots", "record", "TEXT NOT NULL DEFAULT ''"); err != nil {
 		return err
 	}
+	// Whether a pilot's recruitment is still to be charged on a sortie log (1); those recruited before this was kept count as paid.
+	if err := s.ensureColumn("aces_pilots", "unpaid", "INTEGER NOT NULL DEFAULT 0"); err != nil {
+		return err
+	}
 	// The SP a sortie in progress spent on reconnaissance, entered when it starts (0 for one started before).
 	if err := s.ensureColumn("aces_operations", "recon", "INTEGER NOT NULL DEFAULT 0"); err != nil {
 		return err
@@ -685,6 +723,13 @@ func (e *AcesEdit) LogSortie(n NewAcesSortie) (AcesSortie, error) {
 		for _, u := range e.Units[before:] {
 			eff.Added = append(eff.Added, u.ID)
 		}
+	}
+	if n.Log.NewPilots > 0 {
+		paid, err := e.payRecruits()
+		if err != nil {
+			return AcesSortie{}, err
+		}
+		eff.Recruits = paid
 	}
 	pilotsSP := 0
 	for _, a := range n.Awards {
@@ -786,6 +831,11 @@ func (e *AcesEdit) UndoLatestSortie() (AcesSortie, error) {
 			p.Abilities = p.Abilities[:p.EdgeAbilities()]
 		}
 		if err := e.SavePilot(p); err != nil {
+			return so, err
+		}
+	}
+	for _, id := range so.Effects.Recruits {
+		if err := e.exec(`UPDATE aces_pilots SET unpaid = 1 WHERE id = ? AND force_id = ?`, id, e.Force.ID); err != nil {
 			return so, err
 		}
 	}

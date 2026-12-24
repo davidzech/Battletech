@@ -161,3 +161,77 @@ func withBookOpFor(t *testing.T, id string, opfor *aces.OpFor) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// Money the sortie log must follow: a new force's unspent PV is SP, a recruit is charged on the next sortie completed (not a failed one), once, and 08's
+// secondary may cost more than it is worth.
+func TestAcesSortieMoney(t *testing.T) {
+	fake := &fakeMekBay{hangar: startingHangar()}
+	srv, _ := newMekBayTestServer(t, fake)
+	cookie := post(t, srv, "/api/seed", url.Values{"seed": {"snowmoney2026xxx"}}, nil, "").Cookies()[0]
+	post(t, srv, "/api/account", url.Values{"account": {"Ice Wolves"}}, cookie, srv.URL)
+	units, pv := []string{"BMMadCat_Prime"}, mustUnit(t, "BMMadCat_Prime").PV
+	for i := 0; i < 7; i++ {
+		units = append(units, "SVSaviorRepairVehicle")
+		pv += mustUnit(t, "SVSaviorRepairVehicle").PV
+	}
+	code, text := postJSON(t, srv, "/api/aces/force", map[string]any{"name": "Thule Watch", "campaign": "snowblind", "pvLevel": "veteran", "spLevel": "standard",
+		"pilots": []map[string]any{{"callsign": "Steve", "type": "BM", "sp": map[string]int{"skill": 150}}, {"callsign": "Mario", "type": "CV", "sp": map[string]int{"skill": 150}}},
+		"units":  units}, cookie, srv.URL)
+	if code != http.StatusOK {
+		t.Fatalf("create: %d %s", code, text)
+	}
+	var created struct{ ID, URL string }
+	_ = json.Unmarshal([]byte(text), &created)
+	f := acesForceFrom(t, srv, cookie, created.ID)
+	if want := 400 + (360-pv)*40; f.Warchest != want { // Veteran: 90% of 400 PV
+		t.Fatalf("the starting warchest: %d, want %d", f.Warchest, want)
+	}
+	wolf, steve := "", f.Pilots[0].ID
+	for _, u := range f.Units {
+		if u.Unit == "BMMadCat_Prime" {
+			wolf = u.ID
+		}
+	}
+	fake.battleUnits = map[string]map[string]any{wolf: {"id": wolf, "state": map[string]any{"armor": []any{0.0, 0.0}}}}
+	do := func(path string, req map[string]any) acesForceView {
+		t.Helper()
+		req["force"] = created.ID
+		code, text := postJSON(t, srv, path, req, cookie, srv.URL)
+		if code != http.StatusOK {
+			t.Fatalf("%s: %d %s", path, code, text)
+		}
+		var v acesForceView
+		_ = json.Unmarshal([]byte(text), &v)
+		return v
+	}
+	play := func(number string, req map[string]any) acesForceView {
+		t.Helper()
+		form := url.Values{"force": {created.ID}, "sortie_number": {number}, "sortie_name": {"x"}, "book_pv": {"1"}, "players": {"1"}, "p1_units": {wolf},
+			"p1_assign_unit": {wolf}, "p1_assign_pilot": {"Steve"}}
+		if res := post(t, srv, "/api/aces/sortie/start", form, cookie, srv.URL); res.StatusCode != http.StatusOK {
+			t.Fatalf("start %s: %d", number, res.StatusCode)
+		}
+		req["playedOn"], req["mvp"], req["units"] = "2026-12-23", steve, map[string]any{wolf: map[string]string{"damage": ""}}
+		return do("/api/aces/sortie/complete", req)
+	}
+	last := func(f acesForceView) acesSortieView { return f.Sorties[len(f.Sorties)-1] }
+
+	do("/api/aces/pilots/add", map[string]any{"callsign": "Newbie", "type": "BM", "sp": map[string]int{"skill": 150}})
+	if so := last(play("1", map[string]any{"objectives": []int{}})); so.Win || so.Earnings != 0 {
+		t.Errorf("a failed sortie charges nothing: %+v", so)
+	}
+	if so := last(play("1", map[string]any{"objectives": []int{0}})); so.Log.NewPilots != 1 || so.Earnings != 1200-20-150 {
+		t.Errorf("the recruit is charged on the next completed sortie: %+v", so)
+	}
+	do("/api/aces/sorties/undo", map[string]any{})
+	if so := last(play("1", map[string]any{"objectives": []int{0}})); so.Log.NewPilots != 1 {
+		t.Errorf("undone, the recruit is owed again: %+v", so)
+	}
+	if so := last(play("4", map[string]any{"objectives": []int{0}})); so.Log.NewPilots != 0 {
+		t.Errorf("the recruit is charged once: %+v", so)
+	}
+	// 08: 1,200 for the Speaker, and 600 - 4 x 300 for the mobs killed.
+	if so := last(play("8", map[string]any{"objectives": []int{0, 1}, "counts": map[string]int{"1": 4}})); so.Log.Other != -600 || so.Earnings != 1200-600-20 {
+		t.Errorf("08 with four mobs killed: %+v", so)
+	}
+}

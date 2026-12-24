@@ -162,6 +162,7 @@ type Card struct {
 	Passed bool
 	// Tag and TagKind: a note on the card and its kind (a coded Aces sortie's Leads to: always, unlocked or locked, by the branch's keyword conditions).
 	Tag, TagKind string
+	Corrected    bool // the branch is our correction to the book: the tag gets an asterisk, explained at the bottom of the page
 	// InProgress marks the mission (or sortie) in progress, and Held a mission offered now that waits on it: it shows as locked until that one is completed
 	// or aborted (its node on the path stays as it is).
 	InProgress, Held bool
