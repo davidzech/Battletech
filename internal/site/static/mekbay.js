@@ -1315,7 +1315,7 @@
     var ok = !busy && !overUnits();
     var sortieBad = sortieProblem() !== ''; // an Aces sortie needs its name and the book's PV before anything else
     if (!last) next.disabled = sortieBad || (isPlayerStep() ? !ok || countOf(ps()) === 0 || unmanned(ps()) > 0 || countOf(ps()) > roomFor(ps()) || leavesTooFew(ps()) : !ok || (isCommanderStep() && !effectiveCommander()));
-    else { var allHave = true; for (var i = 0; i < playerCount; i++) if (countOf(i) === 0) allHave = false; go.disabled = sortieBad || !ok || overBV() || dropCost() > warchest || !allHave || anyUnmanned() || (needCommander() && !effectiveCommander()); }
+    else { var allHave = true; for (var i = 0; i < playerCount; i++) if (countOf(i) === 0) allHave = false; go.disabled = sortieBad || !ok || overBV() || (dropCost() > 0 && dropCost() > warchest) || !allHave || anyUnmanned() || (needCommander() && !effectiveCommander()); }
     if (aces) { var why = sortieProblem(); if (why) next.title = go.title = why; else { next.removeAttribute('title'); go.removeAttribute('title'); } }
   }
 

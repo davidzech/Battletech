@@ -205,6 +205,7 @@ type NewAcesPilot struct {
 	Abilities                []string     // Edge abilities chosen at the start (IDs)
 	MVPs, Sorties            int          // an imported pilot's record: times MVP, sorties played
 	Record                   string       // a digitally imported pilot's service in earlier forces (pilot.AcesPilot.Record)
+	Unpaid                   bool         // an imported pilot recruited and never charged for: still owed
 }
 
 // CreateAcesForce makes a force with its starting units and pilots, and returns its ID.
@@ -238,9 +239,9 @@ func (s *Store) CreateAcesForce(ctx context.Context, playthroughID string, f New
 
 func (s *Store) insertAcesPilot(ctx context.Context, tx *sql.Tx, forceID string, seq int, p NewAcesPilot) (string, error) {
 	id := mekbay.NewID()
-	_, err := tx.ExecContext(ctx, s.q(`INSERT INTO aces_pilots (id, force_id, seq, callsign, type, portrait, sp_total, sp_skill, sp_edge_tokens, sp_edge_abilities, abilities, mvps, sorties, record)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
-		id, forceID, seq, p.Callsign, p.Type, p.Portrait, max(p.TotalSP, p.SP.Total()), p.SP.Skill, p.SP.EdgeTokens, p.SP.EdgeAbilities, strings.Join(p.Abilities, ","), p.MVPs, p.Sorties, p.Record)
+	_, err := tx.ExecContext(ctx, s.q(`INSERT INTO aces_pilots (id, force_id, seq, callsign, type, portrait, sp_total, sp_skill, sp_edge_tokens, sp_edge_abilities, abilities, mvps, sorties, record, unpaid)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+		id, forceID, seq, p.Callsign, p.Type, p.Portrait, max(p.TotalSP, p.SP.Total()), p.SP.Skill, p.SP.EdgeTokens, p.SP.EdgeAbilities, strings.Join(p.Abilities, ","), p.MVPs, p.Sorties, p.Record, boolInt(p.Unpaid))
 	return id, err
 }
 
@@ -347,7 +348,7 @@ func (s *Store) loadAcesForce(ctx context.Context, q querier, playthroughID, for
 	if err := rows.Err(); err != nil {
 		return f, nil, nil, err
 	}
-	rows, err = q.QueryContext(ctx, s.q(`SELECT id, callsign, type, portrait, sp_total, sp_skill, sp_edge_tokens, sp_edge_abilities, mvps, sorties, wounded, fallen, abilities, record
+	rows, err = q.QueryContext(ctx, s.q(`SELECT id, callsign, type, portrait, sp_total, sp_skill, sp_edge_tokens, sp_edge_abilities, mvps, sorties, wounded, fallen, abilities, record, unpaid
 		FROM aces_pilots WHERE force_id = ? ORDER BY seq`), forceID)
 	if err != nil {
 		return f, nil, nil, err
@@ -355,13 +356,13 @@ func (s *Store) loadAcesForce(ctx context.Context, q querier, playthroughID, for
 	for rows.Next() {
 		var p pilot.AcesPilot
 		var abilities string
-		var wounded, fallen int
+		var wounded, fallen, unpaid int
 		if err := rows.Scan(&p.ID, &p.Callsign, &p.Type, &p.Portrait, &p.TotalSP, &p.SP.Skill, &p.SP.EdgeTokens, &p.SP.EdgeAbilities, &p.MVPs, &p.Sorties,
-			&wounded, &fallen, &abilities, &p.Record); err != nil {
+			&wounded, &fallen, &abilities, &p.Record, &unpaid); err != nil {
 			rows.Close()
 			return f, nil, nil, err
 		}
-		p.Wounded, p.Fallen = wounded != 0, fallen != 0
+		p.Wounded, p.Fallen, p.Unpaid = wounded != 0, fallen != 0, unpaid != 0
 		if abilities != "" {
 			p.Abilities = strings.Split(abilities, ",")
 		}
@@ -464,10 +465,10 @@ func (e *AcesEdit) Unit(id string) (AcesUnit, bool) {
 	return AcesUnit{}, false
 }
 
-// Spend charges the warchest sp (refusing with ErrInsufficientFunds when it can't pay), on the campaign log's Purchases column: the latest sortie's, or
-// before the first sortie.
+// Spend charges the warchest sp (refusing with ErrInsufficientFunds when it can't pay; a sale, sp below 0, never is), on the campaign log's Purchases column:
+// the latest sortie's, or before the first sortie.
 func (e *AcesEdit) Spend(sp int) error {
-	if sp > e.Force.Warchest() {
+	if sp > 0 && sp > e.Force.Warchest() { // a force in debt still sells
 		return ErrInsufficientFunds
 	}
 	if n := len(e.Force.Sorties); n > 0 {

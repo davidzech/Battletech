@@ -102,6 +102,7 @@ type AcesPilot struct {
 	Sorties  int  // sorties played
 	Wounded  bool // must sit out the next sortie
 	Fallen   bool // killed in action: kept, on the Memorial
+	Unpaid   bool // recruited, and not charged on a sortie log yet
 	// Abilities are the IDs of the Edge abilities learned, in order (AcesAbilityCatalog's).
 	Abilities []string
 }

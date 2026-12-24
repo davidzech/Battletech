@@ -1223,3 +1223,58 @@ test('a book force may buy only from its purchase list, shown whole in the Purch
   await dlg.getByRole('searchbox').fill('cyclops');
   await expect(dlg.locator('.purchase-found .mech-row')).toHaveCount(2);
 });
+
+// Steve in the Timber Wolf, launched through the API.
+async function startSortie(page, force) {
+  const setup = await (await page.request.get('/api/aces/sortie/setup?force=' + force)).json();
+  const wolf = setup.units.find((u) => u.unit === 'BMMadCat_Prime').id;
+  const res = await page.request.post('/api/aces/sortie/start', { form: { force: force, sortie_number: '4', sortie_name: 'Tunnel Raid', book_pv: '300', players: '1',
+    p1_units: wolf, p1_assign_unit: wolf, p1_assign_pilot: 'Steve', commander: 'Steve' } });
+  expect(res.ok()).toBeTruthy();
+  return wolf;
+}
+
+test('keeps a surviving unit\u2019s wounded crew when the Complete sortie wizard is reloaded', async ({ page }) => {
+  await makeForce(page);
+  const force = page.url().match(/\/aces\/custom\/([^/]+)\//)[1];
+  const wolf = await startSortie(page, force);
+  // One crew hit wounds Steve; the Timber Wolf fights on.
+  expect((await page.request.post('/__test/battle-units', { data: { [wolf]: { id: wolf, state: { crits: [{ key: 'crew', timestamp: 1 }] } } } })).ok()).toBeTruthy();
+  await page.reload();
+  await page.locator('#battle-lock').getByRole('button', { name: 'View sortie' }).click();
+  await page.locator('#aces-complete-open').click();
+  const dlg = page.locator('#aces-complete-dialog');
+  await dlg.getByRole('spinbutton', { name: 'Primary objective SP' }).fill('900');
+  await dlg.locator('#aces-complete-next').click();
+  await dlg.locator('#aces-complete-next').click();
+  await expect(dlg.locator('#aces-complete-step')).toHaveText('Named pilots');
+  const steve = dlg.locator('#aces-pilot-cards .aces-pilot-line', { hasText: 'Steve' });
+  await expect(steve).toContainText('Wounded');
+  const earnings = await dlg.locator('#aces-complete-earnings').textContent();
+  await page.reload();
+  await expect(dlg.locator('#aces-complete-step')).toHaveText('Named pilots');
+  await expect(steve).toContainText('Wounded');
+  await expect(dlg.locator('#aces-complete-earnings')).toHaveText(earnings);
+});
+
+test('starts a sortie in debt', async ({ page }) => {
+  await makeForce(page);
+  const force = page.url().match(/\/aces\/custom\/([^/]+)\//)[1];
+  expect((await page.request.post('/api/aces/sorties', { data: { force: force, playedOn: '2025-12-22', number: 1, name: 'A bad day', win: true, waypoints: 20000 } })).ok()).toBeTruthy();
+  await page.reload();
+  await expect(page.locator('#aces-warchest')).toContainText('7,160 SP');
+  await page.locator('#aces-launch').click();
+  const dlg = page.locator('#deploy-dialog');
+  await dlg.locator('#deploy-sortie-number').fill('2');
+  await dlg.locator('#deploy-sortie-name').fill('Next');
+  await dlg.locator('#deploy-sortie-pv').fill('300');
+  await dlg.locator('#deploy-next').click();
+  const wolf = dlg.locator('#deploy-list .deploy-unit', { hasText: 'Timber Wolf' });
+  await wolf.locator('input[type=checkbox]').check();
+  await dlg.locator('#deploy-pilots-list .deploy-pilot', { hasText: 'Steve' }).dragTo(wolf.locator('.deploy-slot'));
+  await dlg.locator('#deploy-next').click();
+  await expect(dlg.locator('#deploy-step')).toHaveText('Review your plan');
+  await expect(dlg.locator('#deploy-go')).toBeEnabled();
+  await dlg.locator('#deploy-go').click();
+  await expect(dlg.locator('#deploy-title')).toHaveText('Sortie in progress');
+});

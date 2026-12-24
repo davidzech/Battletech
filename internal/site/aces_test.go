@@ -469,3 +469,45 @@ func TestAcesImportForce(t *testing.T) {
 		t.Errorf("the digital import: warchest %d (from %d), %d units, pilots %+v", got.Warchest, src.Warchest, len(got.Units), got.Pilots)
 	}
 }
+
+// A force in debt plays on: it still starts a sortie and sells its units, and buys nothing. (Found by the simulator, acessim_test.go: comparing a cost of 0,
+// or a sale, with a warchest below 0 refused both.)
+func TestAcesForceInDebt(t *testing.T) {
+	srv, cookie := acesAccount(t, "acesindebt2026xx")
+	units := []string{"BMMadCat_Prime"}
+	for range 7 {
+		units = append(units, "SVSaviorRepairVehicle")
+	}
+	code, text := postJSON(t, srv, "/api/aces/force", map[string]any{"name": "Sand Foxes", "campaign": "custom", "pvLevel": "veteran", "spLevel": "standard", "units": units,
+		"pilots": []map[string]any{{"callsign": "Steve", "type": "BM", "sp": map[string]int{"skill": 150}}, {"callsign": "Mario", "type": "CV", "sp": map[string]int{"skill": 150}}}}, cookie, srv.URL)
+	var created struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal([]byte(text), &created); err != nil || created.ID == "" {
+		t.Fatalf("create: %d %s", code, text)
+	}
+	held := acesForceFrom(t, srv, cookie, created.ID).Warchest
+	if code, text := postJSON(t, srv, "/api/aces/sorties", map[string]any{"force": created.ID, "playedOn": "2026-12-24", "number": 1, "name": "A bad day", "win": true, "waypoints": held + 5000},
+		cookie, srv.URL); code != http.StatusOK {
+		t.Fatalf("log: %d %s", code, text)
+	}
+	f := acesForceFrom(t, srv, cookie, created.ID)
+	if f.Warchest != -5000 {
+		t.Fatalf("the warchest holds %d", f.Warchest)
+	}
+	if code, _ := postJSON(t, srv, "/api/aces/units/buy", map[string]any{"force": created.ID, "units": []string{"BMOstscout_OTT9S"}}, cookie, srv.URL); code != http.StatusConflict {
+		t.Errorf("bought in debt: %d", code)
+	}
+	sold := f.Units[len(f.Units)-1]
+	if code, text := postJSON(t, srv, "/api/aces/units/sell", map[string]any{"force": created.ID, "unit": sold.ID}, cookie, srv.URL); code != http.StatusOK {
+		t.Errorf("sell in debt: %d %s", code, text)
+	}
+	if now := acesForceFrom(t, srv, cookie, created.ID); now.Warchest <= f.Warchest || now.Warchest >= 0 {
+		t.Errorf("the warchest after the sale: %d", now.Warchest)
+	}
+	form := url.Values{"force": {created.ID}, "sortie_number": {"2"}, "sortie_name": {"Next"}, "book_pv": {"300"}, "players": {"1"}, "p1_units": {f.Units[0].ID}, "commander": {"Steve"},
+		"p1_assign_unit": {f.Units[0].ID}, "p1_assign_pilot": {"Steve"}}
+	if res := post(t, srv, "/api/aces/sortie/start", form, cookie, srv.URL); res.StatusCode != http.StatusOK {
+		t.Errorf("start a sortie in debt: %d", res.StatusCode)
+	}
+}
