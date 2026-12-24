@@ -87,6 +87,8 @@ func TestParseBookRefusesBrokenBooks(t *testing.T) {
 		"each counting nothing":  "  - {id: \"01\", title: A, force_pv: 100, finale: true, objectives: [{label: O, sp: 0, each: {sp: 100}}]}\n",
 		"recon with negative SP": "  - {id: \"01\", title: A, force_pv: 100, finale: true, recon: [{label: R, sp: -5}]}\n",
 		"recon needs unknown":    "  - {id: \"01\", title: A, force_pv: 100, finale: true, recon: [{label: R, sp: 5, requires: [nope]}]}\n",
+		"recon after nothing":    "  - {id: \"01\", title: A, force_pv: 100, finale: true, recon: [{label: R, sp: 5, after: Q}]}\n",
+		"result after nothing":   "  - {id: \"01\", title: A, force_pv: 100, finale: true, results: [{label: R, sp: 5, after: Q}]}\n",
 		"empty result":           "  - {id: \"01\", title: A, force_pv: 100, finale: true, results: [{label: R}]}\n",
 		"corrects no grant":      "  - {id: \"01\", title: A, force_pv: 100, finale: true, corrections: [{grant: k, text: T}]}\n",
 		"corrects no branch":     "  - {id: \"01\", title: A, force_pv: 100, finale: true, corrections: [{branch: \"02\", text: T}]}\n",
@@ -290,10 +292,19 @@ func TestSnowblindBook(t *testing.T) {
 func TestSnowblindBranchesOpen(t *testing.T) {
 	b, _ := BookFor("snowblind")
 	played, taken := map[string]bool{}, map[string]bool{}
+	offered := map[string]bool{} // each Reconnaissance option, and what it does more for a force holding a keyword
 	var play func(id string, held Held)
 	play = func(id string, held Held) {
 		played[id] = true
 		s, _ := b.Sortie(id)
+		for _, r := range s.Recon {
+			if r.Offered(held) {
+				offered[id+" "+r.Label] = true
+			}
+			if (r.With != nil && held.Has(r.With.Keyword)) || (r.Cheaper != nil && held.Has(r.Cheaper.With)) {
+				offered[id+" "+r.Label+" (more)"] = true
+			}
+		}
 		primaries := s.Primaries()
 		for _, p := range primaries { // each way to win it, with everything else it can grant
 			after := maps.Clone(held)
@@ -304,6 +315,9 @@ func TestSnowblindBranchesOpen(t *testing.T) {
 				}
 			}
 			for _, r := range s.Results {
+				grants = append(grants, r.Grants...)
+			}
+			for _, r := range s.Recon {
 				grants = append(grants, r.Grants...)
 			}
 			for _, g := range grants {
@@ -323,6 +337,14 @@ func TestSnowblindBranchesOpen(t *testing.T) {
 	for _, s := range b.Sorties {
 		if !played[s.ID] {
 			t.Errorf("no route can open sortie %s", s.ID)
+		}
+		for _, r := range s.Recon {
+			if !offered[s.ID+" "+r.Label] {
+				t.Errorf("no route can take %s's %s", s.ID, r.Label)
+			}
+			if (r.With != nil || r.Cheaper != nil) && !offered[s.ID+" "+r.Label+" (more)"] {
+				t.Errorf("no route gets all of %s's %s", s.ID, r.Label)
+			}
 		}
 		for _, br := range s.Branches {
 			if !taken[s.ID+" to "+br.To] {

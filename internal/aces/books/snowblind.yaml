@@ -586,7 +586,7 @@ sorties:
       - {label: Pirate Hunting, sp: 1800}
       - {label: Clear the Site, sp: 900}
     results:
-      - {label: The scouts escaped or survived (17-V), sp: 350, grants: [plans]}
+      - {label: The scouts escaped or survived (17-V), sp: 350, grants: [plans], after: Scout}
     branches:
       - {label: Your Joiner keywords add up to 4 or more, to: "19", requires: joiner-4}
       - {label: Otherwise, to: "20", forbids: joiner-4}
@@ -656,7 +656,7 @@ sorties:
         removes: [{unit: CVManticoreHeavyTank}]
         with: {keyword: pirate_hunter-3, removes: [{unit: BMGrizzly_3}]}
       - {label: Request Air Support, sp: 200, read: 19-Z}
-      - {label: Two more Battlefield Support cards (19-Z), sp: 100}
+      - {label: Two more Battlefield Support cards (19-Z), sp: 100, after: Request Air Support}
     opfor:
       name: Pirate Occupation Force
       pv: 283

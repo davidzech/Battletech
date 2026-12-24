@@ -306,9 +306,10 @@
         goals.appendChild(row);
       });
       // What the outcome text rewards beyond the objectives, ticked when it happened.
-      if ((rep.results || []).length && primaryMet()) {
+      if ((rep.results || []).some(function (r) { return !r.closed; }) && primaryMet()) {
         goals.appendChild(el('span', 'outcome-label', 'Also rewarded'));
         rep.results.forEach(function (r, i) {
+          if (r.closed) return; // its Reconnaissance option wasn't taken
           var row = el('div', 'aces-complete-goal');
           row.appendChild(check(r.label, state.results[i], function (on) { state.results[i] = on; render(); }));
           if (r.grants.length) {
@@ -773,7 +774,7 @@
       var n = parseInt(saved.counts[i], 10);
       if (rep.objectives[i] && rep.objectives[i].eachSp && n >= 0) st.counts[i] = Math.min(999, n);
     });
-    if (saved.results && typeof saved.results === 'object') Object.keys(saved.results).forEach(function (i) { if ((rep.results || [])[i]) st.results[i] = !!saved.results[i]; });
+    if (saved.results && typeof saved.results === 'object') Object.keys(saved.results).forEach(function (i) { if ((rep.results || [])[i] && !rep.results[i].closed) st.results[i] = !!saved.results[i]; });
     if (rep.outcomes.some(function (o) { return o.id === saved.outcome; })) st.outcome = saved.outcome;
     if (rep.pilots.some(function (p) { return p.id === saved.mvp; })) st.mvp = saved.mvp;
     if (Array.isArray(saved.keywords)) st.keywords = saved.keywords.filter(function (id) { return rep.keywords.some(function (k) { return k.id === id; }); });
