@@ -266,9 +266,11 @@ type acesReportGoal struct {
 	NotWith    *int `json:"notWith,omitempty"`
 	NeedsCount bool `json:"needsCount,omitempty"`
 	// MaxCount and Limits (by objective index) are aces.Objective's.
-	MaxCount int         `json:"maxCount,omitempty"`
-	Limits   map[int]int `json:"limits,omitempty"`
-	Salvage  string      `json:"salvage,omitempty"`
+	MaxCount int `json:"maxCount,omitempty"`
+	// SPFromBook: the players enter its SP from their book (aces.Objective's), sent as its count.
+	SPFromBook bool        `json:"spFromBook,omitempty"`
+	Limits     map[int]int `json:"limits,omitempty"`
+	Salvage    string      `json:"salvage,omitempty"`
 	// SalvageHalf is the salvage's size on the Repairs lines, in half points (its repairs as a destroyed unit).
 	SalvageHalf int `json:"salvageHalf,omitempty"`
 	// Closed: a result that needs a Reconnaissance option the players didn't take, left off the wizard.
@@ -364,7 +366,7 @@ func (s *Server) acesSortieReport(w http.ResponseWriter, r *http.Request) {
 		}
 		primaries := so.Primaries()
 		for i, o := range so.Objectives {
-			g := acesReportGoal{Label: o.Label, SP: o.SP, Grants: []string{}, Primary: slices.Contains(primaries, i), Negative: o.Negative, FailsAt: o.FailsAt, FailNote: o.FailNote, NeedsCount: o.NeedsCount, MaxCount: o.MaxCount}
+			g := acesReportGoal{Label: o.Label, SP: o.SP, Grants: []string{}, Primary: slices.Contains(primaries, i), Negative: o.Negative, FailsAt: o.FailsAt, FailNote: o.FailNote, NeedsCount: o.NeedsCount, MaxCount: o.MaxCount, SPFromBook: o.SPFromBook}
 			for j, x := range so.Objectives {
 				if n, ok := o.Limits[x.Label]; ok {
 					if g.Limits == nil {
@@ -516,7 +518,7 @@ func (s *Server) acesSortieComplete(w http.ResponseWriter, r *http.Request) {
 		forceReq
 		PlayedOn   string      `json:"playedOn"`
 		Objectives []int       `json:"objectives"` // a book's sortie: the objectives met, by index (one of its primaries, aces.Sortie.Primaries)
-		Counts     map[int]int `json:"counts"`     // and, for an objective that counts, how many (by index)
+		Counts     map[int]int `json:"counts"`     // and, for an objective that counts, how many (by index); for one whose SP is the book's (SPFromBook), that SP
 		Results    []int       `json:"results"`    // and what of its results happened (by index)
 		Outcome    string      `json:"outcome"`    // a book's sortie with outcomes: the one that happened (a keyword ID)
 		Keywords   []string    `json:"keywords"`   // a book's sortie: other keywords its outcome text grants (IDs from acesExtraKeywords)
@@ -584,8 +586,12 @@ func (s *Server) acesSortieComplete(w http.ResponseWriter, r *http.Request) {
 				if !met[i] {
 					continue
 				}
-				n := req.Counts[i]
-				if n < 0 || n > 999 || (o.Each == nil && n != 0) {
+				n, entered := req.Counts[i]
+				if o.SPFromBook {
+					if n < 0 || n > 9999 || (details.Win && !entered) {
+						return acesProblem("Enter the SP your book gives for " + o.Label + ", a whole number from 0 to 9,999.")
+					}
+				} else if n < 0 || n > 999 || (o.Each == nil && n != 0) {
 					return acesProblem("Count what an objective counts as a whole number from 0 up.")
 				}
 				if j := slices.IndexFunc(so.Objectives, func(x aces.Objective) bool { return x.Label == o.NotWith }); o.NotWith != "" && met[j] {

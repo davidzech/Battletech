@@ -257,6 +257,9 @@ func (s *acesSim) expect(b *aces.Book, so aces.Sortie, before simForce, p simPla
 		if o.Each != nil {
 			sp += o.Each.SP * p.counts[i]
 		}
+		if o.SPFromBook {
+			sp = p.counts[i] // what the players entered
+		}
 		if sp < 0 && !o.Negative {
 			sp = 0
 		}
@@ -743,6 +746,9 @@ func simPlays(b *aces.Book, so aces.Sortie, held aces.Held) []simPlay {
 							p.picks[i] = max(1, so.Recon[i].Max)
 						}
 						for _, i := range p.objectives {
+							if so.Objectives[i].SPFromBook {
+								p.counts[i] = 150 * (len(more) + k)
+							}
 							if so.Objectives[i].Each != nil {
 								p.counts[i] = len(more) + k // some of them
 								if so.Objectives[i].NeedsCount {
@@ -1192,6 +1198,9 @@ func (s *acesSim) sortie(b *aces.Book, so aces.Sortie, harsh float64, marks map[
 		return slices.ContainsFunc(p.objectives, func(j int) bool { return so.Objectives[j].Label == so.Objectives[i].NotWith })
 	})
 	for _, i := range p.objectives {
+		if so.Objectives[i].SPFromBook {
+			p.counts[i] = 50 * r.IntN(40)
+		}
 		if so.Objectives[i].Each != nil {
 			p.counts[i] = r.IntN(10)
 			if so.Objectives[i].NeedsCount {

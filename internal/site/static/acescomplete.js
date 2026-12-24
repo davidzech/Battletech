@@ -90,9 +90,12 @@
   function isMet(i) { return ticked(i) && !failed(i); }
   // An objective met that still needs something counted.
   function uncounted() { return rep.objectives.filter(function (o, i) { return o.needsCount && isMet(i) && !countOf(i); })[0]; }
+  // An objective met whose SP the players still have to enter from their book.
+  function unpriced() { return rep.objectives.filter(function (o, i) { return o.spFromBook && isMet(i) && state.counts[i] == null; })[0]; }
   function primaryMet() { return rep.book ? primaries().some(isMet) : state.primaryMet; }
   // What a book's objective earns when met: its SP, and its SP for each one counted (never below 0 unless it may be).
   function earned(o, i) {
+    if (o.spFromBook) return state.counts[i] || 0;
     var sp = o.sp + (o.eachSp ? o.eachSp * countOf(i) : 0);
     return sp < 0 && !o.negative ? 0 : sp;
   }
@@ -180,6 +183,8 @@
       if (!rep.book || !primaryMet()) return '';
       var u = uncounted();
       if (u) return 'Count at least one for ' + u.label + ', or untick it.';
+      var p = unpriced();
+      if (p) return 'Enter the SP your book gives for ' + p.label + '.';
       return rep.outcomes.length && !state.outcome ? 'Choose how the sortie ended.' : '';
     } },
     { id: 'failed', title: 'Sortie failed', draw: drawFailed, only: function () { return !primaryMet(); } },
@@ -315,8 +320,25 @@
           o.grants.forEach(function (k) { chips.appendChild(el('li', 'keyword-chip', k)); });
           row.appendChild(chips);
         }
-        // An objective that counts: how many, once it is met, its SP following the count.
+        // An objective that counts: how many, once it is met, its SP following the count. One whose SP is the book's asks for it.
         var sp = el('b', 'aces-objective-sp', commas(ticked(i) ? earned(o, i) : (o.eachSp && !o.sp ? o.eachSp : o.sp)) + ' SP' + (o.eachSp && !o.sp && !ticked(i) ? ' each' : ''));
+        if (o.spFromBook && !ticked(i)) sp.textContent = 'SP in the book';
+        if (o.spFromBook && ticked(i)) {
+          var priced = number('SP the book gives', state.counts[i], function () {
+            var n = parseInt(price.value, 10);
+            if (isNaN(n) || n < 0) delete state.counts[i]; else state.counts[i] = Math.min(9999, n);
+            if (n > 9999) price.value = 9999;
+            price.classList.toggle('needs-input', state.counts[i] == null);
+            sp.textContent = commas(earned(o, i)) + ' SP';
+            changed();
+          });
+          var price = priced.querySelector('input');
+          price.max = 9999; price.placeholder = '';
+          if (state.counts[i] === 0) price.value = 0;
+          price.classList.toggle('needs-input', state.counts[i] == null);
+          priced.classList.add('aces-goal-count');
+          row.appendChild(priced);
+        }
         if (o.eachSp && ticked(i)) {
           var most = limit(i);
           var count = number('How many: ' + o.of, state.counts[i] && countOf(i), function (n) {
@@ -800,6 +822,7 @@
     if (saved.counts && typeof saved.counts === 'object') Object.keys(saved.counts).forEach(function (i) {
       var n = parseInt(saved.counts[i], 10);
       if (rep.objectives[i] && rep.objectives[i].eachSp && n >= 0) st.counts[i] = Math.min(999, n);
+      if (rep.objectives[i] && rep.objectives[i].spFromBook && n >= 0) st.counts[i] = Math.min(9999, n);
     });
     if (saved.results && typeof saved.results === 'object') Object.keys(saved.results).forEach(function (i) { if ((rep.results || [])[i] && !rep.results[i].closed) st.results[i] = !!saved.results[i]; });
     if (rep.outcomes.some(function (o) { return o.id === saved.outcome; })) st.outcome = saved.outcome;
@@ -827,6 +850,7 @@
       if (!ticked(i)) return;
       objectives.push(parseInt(i, 10));
       if (rep.objectives[i] && rep.objectives[i].eachSp) counts[i] = countOf(i);
+      if (rep.objectives[i] && rep.objectives[i].spFromBook && state.counts[i] != null) counts[i] = state.counts[i];
     });
     Object.keys(state.results).forEach(function (i) { if (state.results[i] && primaryMet()) results.push(parseInt(i, 10)); });
     var units = {};

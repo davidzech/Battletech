@@ -1352,6 +1352,37 @@ test('keeps a surviving unit\u2019s wounded crew when the Complete sortie wizard
   await expect(dlg.locator('#aces-complete-earnings')).toHaveText(earnings);
 });
 
+// Some of Scouring Sands' objectives have no SP in our data: Complete sortie asks for what the book gives, and won't go on without it (0 is an answer).
+test('asks for an objective\u2019s SP the book gives', async ({ page }) => {
+  await newAccount(page, 'Desert Rats');
+  const r = await page.request.post('/api/aces/force', { data: { name: "Wolf's Dragoons", campaign: 'scouring_sands', pvLevel: 'standard', spLevel: 'standard',
+    pilots: [{ callsign: 'Steve', type: 'BM', sp: { skill: 150 } }, { callsign: 'Mario', type: 'BM', sp: { skill: 150 } }],
+    units: ['BMMadCat_Prime'].concat(Array(7).fill('SVSaviorRepairVehicle')) } });
+  const { id, url } = await r.json();
+  expect((await page.request.post('/api/aces/sorties', { data: { force: id, playedOn: '2026-11-29', number: 1, name: 'Meeting the Locals', win: true, primary: 900 } })).ok()).toBeTruthy();
+  await page.goto(url + '04/');
+  await expect(page.locator('#sortie-objectives li', { hasText: 'Recover Supplies' })).toContainText('SP in the book');
+  await startSortie(page, id);
+  await page.reload();
+  await page.locator('#sortie-launch').click();
+  await page.locator('#aces-complete-open').click();
+  const dlg = page.locator('#aces-complete-dialog');
+  await dlg.getByText('Recover Supplies').click();
+  const sp = dlg.getByRole('spinbutton', { name: 'SP the book gives' });
+  await expect(dlg.locator('#aces-complete-next')).toBeDisabled();
+  await expect(sp).toHaveClass(/needs-input/);
+  await sp.fill('0');
+  await expect(dlg.locator('#aces-complete-next')).toBeEnabled();
+  await sp.fill('900');
+  await expect(dlg.locator('.aces-complete-goal', { hasText: 'Recover Supplies' }).locator('.aces-objective-sp')).toHaveText('900 SP');
+  await page.reload(); // kept
+  await expect(sp).toHaveValue('900');
+  // Destroying the supplies is the other way to win it.
+  await dlg.getByText('Destroy the Supplies').click();
+  await expect(sp).toHaveCount(0);
+  await expect(dlg.locator('#aces-complete-next')).toBeEnabled();
+});
+
 test('starts a sortie in debt', async ({ page }) => {
   await makeForce(page);
   const force = page.url().match(/\/aces\/custom\/([^/]+)\//)[1];

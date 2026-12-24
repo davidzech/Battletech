@@ -7,10 +7,17 @@
 #   recovered            004's "Recover Supplies"
 #   duel/escape/overpower 010's outcomes: how it was resolved, one of the three, recorded when it is completed
 #
+# The tracker listed ten objectives at 0 SP. One is known to be wrong (a paper log sheet of 014 has 600 SP for its other objectives), so none is
+# trusted: they are sp_from_book, and the players enter what their book gives when they complete the sortie, until each is read from the book.
+#
+# 004's Recover Supplies and Destroy the Supplies are alternatives (primary: true on both): its way on to 007 requires Recovered, which would mean nothing if
+# the sortie could only be completed by recovering them.
+#
 # The opposing forces are from FolkFirebrand's aces-companion (GPL-3.0, src/lib/campaign-books/scouring-sands.ts; see NOTICE.md): units, Skill, AI deck and
 # deployment only. Its book quirks are kept: 014 prints no unit 3 (six units), 003 says "5-9" for its four reserve units, and 004 numbers its emplacements
 # 5, 7, 9, 11. Emplacements stand as comments: MekBay has no emplacement units, and the players set them up from the book's map and track them on the
-# table (a die), so the site never builds or lists them.
+# table (a die), so the site never builds or lists them. The units come to the PV the book prints except in 005, 007, 009, 010 and 016 to 019
+# (TestScouringSandsOpForPV lists the differences), which are to be checked against the book.
 #
 # A sortie's opposing force (opfor:) is built in MekBay as the operation's enemy force when the sortie starts: its name, the PV the book prints, the Aces
 # Command deck and starting card, and its units: each a unit by its MekBay name (data/units.json's name; checked against the catalog) with skill (Alpha
@@ -126,8 +133,8 @@ sorties:
         - {unit: BMThor_A, skill: 3, deck: "Sniper", commander: true}
         # 4x Medium Emplacement (2x AC/5), Skill 4: on the table only (see the top)
     objectives:
-      - {label: Recover Supplies, sp: 0, grants: [recovered]}
-      - {label: Destroy the Supplies, sp: 900}
+      - {label: Recover Supplies, primary: true, sp_from_book: true, grants: [recovered]}
+      - {label: Destroy the Supplies, primary: true, sp: 900}
       - {label: Destroy the Defenders, sp: 600}
     branches:
       - {label: Intercept the convoy, to: "07", requires: recovered}
@@ -225,7 +232,7 @@ sorties:
         - {unit: BMBaboon, skill: 3, deck: "Striker", deploy: reserve}
     objectives:
       - {label: Retrieve Data Core, sp: 800}
-      - {label: Search and Destroy, sp: 0}
+      - {label: Search and Destroy, sp_from_book: true}
     branches:
       - {label: Continue, to: "10"}
 
@@ -270,7 +277,7 @@ sorties:
         - {unit: BMLocustIIC, skill: 3, deck: "Striker", deploy: reserve}
     objectives:
       - {label: Resolve the Situation, sp: 1800}
-      - {label: Bring the Pain, sp: 0}
+      - {label: Bring the Pain, sp_from_book: true}
     outcomes: [duel, escape, overpower]
     branches:
       - {label: Duel completed, to: "11", requires: duel}
@@ -321,7 +328,7 @@ sorties:
         - {unit: CVFulcrumHeavyHovertank_II, skill: 3, deck: "Striker[Hover]", deploy: reserve, count: 2}
     objectives:
       - {label: Escort the Apolakkians to Safety, sp: 1400}
-      - {label: Discourage Pursuit, sp: 0}
+      - {label: Discourage Pursuit, sp_from_book: true}
     branches:
       - {label: Defend the plant, to: "15"}
       - {label: Sacrifice the plant and counterattack, to: "17"}
@@ -343,7 +350,7 @@ sorties:
         - {unit: CVFulcrumHeavyHovertank_II, skill: 3, deck: "Striker[Hover]", deploy: enters, count: 2}
     objectives:
       - {label: Survive or Withdraw, sp: 600}
-      - {label: Claim Salvage, sp: 0}
+      - {label: Claim Salvage, sp_from_book: true}
     branches:
       - {label: Defend the plant, to: "15"}
       - {label: Sacrifice the plant and counterattack, to: "17"}
@@ -366,7 +373,7 @@ sorties:
         - {unit: BAElementalBattleArmor_APGaussSqd5, skill: 3, deck: "Ambusher[Infantry]", deploy: reserve, count: 2}
     objectives:
       - {label: Cut the Line, sp: 1400}
-      - {label: Destroy the Enemy Force, sp: 0}
+      - {label: Destroy the Enemy Force, sp_from_book: true}
     branches:
       - {label: Seek honorable resolution, to: "21"}
 
@@ -389,7 +396,7 @@ sorties:
         - {unit: CIClanFootPoint_LaserAdvanced, skill: 3, deck: "Ambusher[Infantry]", deploy: reserve, count: 5}
     objectives:
       - {label: Save the Plant, sp: 1500}
-      - {label: Fend Off the Falcons, sp: 0}
+      - {label: Fend Off the Falcons, sp_from_book: true}
     branches:
       - {label: Assault before the Falcons reach Rhodes, to: "18", requires: artillery}
       - {label: Defend Rhodes, to: "19", forbids: artillery}
@@ -410,7 +417,7 @@ sorties:
         - {unit: CVFulcrumHeavyHovertank_II, skill: 3, deck: "Striker[Hover]", count: 2}
     objectives:
       - {label: Spring the Trap and Stop Conrad Sender, sp: 1300}
-      - {label: Hands Off!, sp: 0}
+      - {label: Hands Off!, sp_from_book: true}
     branches:
       - {label: Defend Rhodes, to: "19"}
 
@@ -456,7 +463,7 @@ sorties:
         - {unit: CVFulcrumHeavyHovertank_II, skill: 3, deck: "Striker[Hover]", deploy: reserve, count: 2}
     objectives:
       - {label: Hold the Field, sp: 2400}
-      - {label: Hunt Them Down, sp: 0}
+      - {label: Hunt Them Down, sp_from_book: true}
 
   - id: "19"
     title: Hold the Line
@@ -523,4 +530,4 @@ sorties:
         - {unit: BMBaboon_6, skill: 3, deck: "Striker"}
     objectives:
       - {label: Win the Duel, sp: 1500}
-      - {label: Uphold Your Honor, sp: 0}
+      - {label: Uphold Your Honor, sp_from_book: true}
