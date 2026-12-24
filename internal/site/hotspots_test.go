@@ -11,6 +11,7 @@ import (
 
 	"github.com/davidzech/Battletech/internal/catalog"
 	"github.com/davidzech/Battletech/internal/content"
+	"github.com/davidzech/Battletech/internal/format"
 	"github.com/davidzech/Battletech/internal/storage"
 )
 
@@ -37,6 +38,16 @@ func startCommand(kind, region string, units ...string) url.Values {
 	v.Set("system", map[string]string{"hinterlands": "Matahari", "draconis reach": "Tybalt"}[strings.ToLower(region)]) // the region's first hiring hall
 	v.Set("faction", "Mercenary")
 	return v
+}
+
+// startWarchest is the warchest of a standard command started with these units: 3,000 SP, plus 1 SP for each of its 3,500 BV they leave unspent.
+func startWarchest(units ...string) int {
+	sp := 3000 + 3500
+	for _, id := range units {
+		u, _ := catalog.ByName(id)
+		sp -= u.BV
+	}
+	return sp
 }
 
 // A Hot Spots command starts as the book's standard command (Scale 1: up to 3,000 BV of one or two 'Mechs, 3,000 SP, Reputation 1, two pilots with 150 SP)
@@ -160,14 +171,14 @@ func TestStartHotSpotsCommand(t *testing.T) {
 		t.Fatalf("start: %d %q", res.StatusCode, res.Header.Get("Location"))
 	}
 	run, ok, err := store.Run(ctx, playthroughID(seed), "hotspots")
-	if err != nil || !ok || run.Standing != (storage.Standing{Scale: 1, Reputation: 1, Location: "Hinterlands", Faction: "Clan Jade Falcon", Month: 3151*12 + 3, System: "Matahari", MechCommander: true}) || run.Warchest != 3000 || run.ForceName != "Henshin Tigers" {
+	if err != nil || !ok || run.Standing != (storage.Standing{Scale: 1, Reputation: 1, Location: "Hinterlands", Faction: "Clan Jade Falcon", Month: 3151*12 + 3, System: "Matahari", MechCommander: true}) || run.Warchest != 3000+3500-bv(two...) || run.ForceName != "Henshin Tigers" {
 		t.Fatalf("the command: %+v %v %v", run, ok, err)
 	}
 	if h := runHangar(t, store, seed, "hotspots"); len(h.Units) != 2 {
 		t.Errorf("its hangar: %+v", h)
 	}
 	hist, err := store.History(ctx, playthroughID(seed), "hotspots")
-	if err != nil || len(hist) != 1 || hist[0].Text != "Started the command Henshin Tigers (Clan Jade Falcon) at Kandersteg (Matahari) in the Hinterlands in April 3151, at Scale 1, Reputation 1, with the named pilots Aiko and Damon and a warchest of 3,000 SP." {
+	if err != nil || len(hist) != 1 || hist[0].Text != "Started the command Henshin Tigers (Clan Jade Falcon) at Kandersteg (Matahari) in the Hinterlands in April 3151, at Scale 1, Reputation 1, with the named pilots Aiko and Damon and a warchest of "+format.Commas(6500-bv(two...))+" SP. The warchest includes "+format.Commas(3500-bv(two...))+" SP for its unspent starting BV." {
 		t.Errorf("its history: %+v %v", hist, err)
 	}
 
@@ -185,8 +196,17 @@ func TestStartHotSpotsCommand(t *testing.T) {
 	if vet.RunID != "2" {
 		vet = runs[1]
 	}
-	if vet.Standing != (storage.Standing{Scale: 3, Reputation: 5, Location: "Draconis Reach", Faction: "Mercenary", Month: 3151*12 + 3, Handicap: true, System: "Tybalt", MechCommander: true}) || vet.Warchest != 6000 {
+	if vet.Standing != (storage.Standing{Scale: 3, Reputation: 5, Location: "Draconis Reach", Faction: "Mercenary", Month: 3151*12 + 3, Handicap: true, System: "Tybalt", MechCommander: true}) || vet.Warchest != 6000+13500-bv(nine[1:]...) {
 		t.Errorf("the Veteran Command: %+v", vet)
+	}
+	// With Battlefield Support Points the starting BV is 3,000; a force that spends it all adds nothing.
+	bspForm := startCommand("standard", "Hinterlands", two...)
+	bspForm.Set("bsp", "1")
+	if res := post(t, srv, "/api/campaign/start", bspForm, cookie, srv.URL); res.StatusCode != http.StatusNoContent {
+		t.Fatalf("a start with Battlefield Support Points: %d", res.StatusCode)
+	}
+	if run, _, _ := store.Run(ctx, playthroughID(seed), "hotspots~3"); run.Warchest != 3000+3000-bv(two...) {
+		t.Errorf("its warchest: %d", run.Warchest)
 	}
 	pilots, err := store.Pilots(ctx, playthroughID(seed), vet.Campaign)
 	if err != nil || len(pilots) != 4 || pilots[0].SP.Gunnery != 1000 || pilots[0].Gunnery() != 2 {
@@ -257,7 +277,7 @@ func TestHotSpotsPages(t *testing.T) {
 	if strings.Contains(page, "<h2>Scenarios</h2>") || strings.Contains(page, `id="force-keywords"`) || !strings.Contains(page, `id="overview-standing">Scale <b>1</b> &middot; Reputation <b>1</b> &middot; <b>April 3151</b>`) {
 		t.Errorf("the command's page:\n%s", page)
 	}
-	if list := body(t, srv, "/classic/hotspots/", cookie); !strings.Contains(list, "Scale 1 · Reputation 1 · April 3151 · 2 named pilots · 3,000 SP") {
+	if list := body(t, srv, "/classic/hotspots/", cookie); !strings.Contains(list, "Scale 1 · Reputation 1 · April 3151 · 2 named pilots · "+format.Commas(startWarchest("BMKoshi_E"))+" SP") {
 		t.Errorf("the command's card:\n%s", list)
 	}
 	manage := body(t, srv, "/classic/hotspots/1/manage/", cookie)
@@ -353,7 +373,7 @@ func TestHotSpotsPages(t *testing.T) {
 	if code := post(t, srv, "/api/pilots", url.Values{"campaign": {"hotspots"}, "name": {"Kirby"}}, cookie, srv.URL).StatusCode; code != http.StatusNoContent && code != http.StatusOK {
 		t.Fatalf("recruit: %d", code)
 	}
-	if run, _, _ := store.Run(ctx, playthroughID(seed), "hotspots"); run.Warchest != 3000-150 {
+	if run, _, _ := store.Run(ctx, playthroughID(seed), "hotspots"); run.Warchest != startWarchest("BMKoshi_E")-150 {
 		t.Errorf("the recruit cost: %d", run.Warchest)
 	}
 }

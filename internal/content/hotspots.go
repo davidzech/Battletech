@@ -338,6 +338,15 @@ func (c *Campaign) WithBSP() *Campaign {
 	return &cp
 }
 
+// UnspentBVSP is the SP a new Hot Spots command's warchest gains for the starting BV its units (unitsBV) leave unspent: 1 SP a BV, what buying units costs
+// later. A house rule (the book gives nothing for it), as Aces' unspent starting PV; 0 for any other campaign.
+func (c *Campaign) UnspentBVSP(unitsBV int) int {
+	if !c.HotSpots() {
+		return 0
+	}
+	return max(0, c.StartingBV-unitsBV)
+}
+
 // WithMechCommander is the campaign as a command plays it, with 'Mech Commander or with Battlefield Support Points.
 func (c *Campaign) WithMechCommander(on bool) *Campaign {
 	cp := *c
