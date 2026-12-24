@@ -236,8 +236,10 @@
     box.appendChild(el('h3', 'alloc-head', 'Granted by this sortie'));
     if (auto.length) {
       var got = el('ul', 'keyword-list');
-      auto.forEach(function (n) { got.appendChild(el('li', 'keyword-chip', n)); });
+      var fixes = rep.corrections.filter(function (c) { return auto.indexOf(c.grant) >= 0; });
+      auto.forEach(function (n) { got.appendChild(el('li', 'keyword-chip', n + (fixes.some(function (c) { return c.grant === n; }) ? '*' : ''))); });
       box.appendChild(got);
+      fixes.forEach(function (c) { box.appendChild(el('p', 'aces-correction', '* Our correction. ' + c.text)); });
     } else box.appendChild(el('p', 'muted', 'None, by the objectives you met.'));
     // The book's keywords our data doesn't grant anywhere yet, as toggle chips: added (filled, ticked) when the book's outcome text grants one.
     if (rep.keywords.length) {

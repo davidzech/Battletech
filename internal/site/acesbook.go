@@ -53,11 +53,11 @@ type acesBookSortieView struct {
 	InProgress bool   // launched in MekBay and not completed yet
 	Held       bool   // offered now, but another sortie is in progress: locked until it is completed or aborted
 	MayField   int    // its force PV at the force's Player Force PV %
-	Grants     []string
 	Objective  []acesObjectiveView
 	Forces     []*acesOpForView // the forces the book sets: its opposing force, a second one, its allies (none: the players run it from the cards)
 	ReconView  []acesReconView
 	ResultView []acesObjectiveView // what the outcome text rewards beyond the objectives (SP and Grants; Note unused)
+	Notes      []string            // once completed: our corrections to the book (its Corrections), what they correct marked with an asterisk
 	Next       []Card              // where it leads, as the overview's cards (Sub: what a branch needs)
 }
 
@@ -99,6 +99,19 @@ func abs(n int) int {
 		return -n
 	}
 	return n
+}
+
+// acesFixedGrants are the keywords completing a sortie grants whatever happens, by name, one we corrected marked with an asterisk ("Denier-1*").
+func acesFixedGrants(b *aces.Book, so *aces.Sortie) []string {
+	out := make([]string, 0, len(so.Grants))
+	for _, k := range so.Grants {
+		name := b.KeywordName(k)
+		if slices.ContainsFunc(so.Corrections, func(c aces.Correction) bool { return c.Grant == k }) {
+			name += "*"
+		}
+		out = append(out, name)
+	}
+	return out
 }
 
 // acesReconViews are a sortie's Reconnaissance options for a force holding these keywords.
@@ -264,9 +277,6 @@ func (s *Server) acesForceSubpage(w http.ResponseWriter, r *http.Request) {
 	completed, held := bookProgress(v.Book, v.Force)
 	available := v.Book.Available(completed, held)
 	sv := &acesBookSortieView{Sortie: *so, Label: aces.SortieLabel(*so), State: scenarioState(so.ID, completed, available), MayField: aces.Percent(so.ForcePV, v.PVPercent)}
-	for _, k := range so.Grants {
-		sv.Grants = append(sv.Grants, v.Book.KeywordName(k))
-	}
 	// Until it is completed, the page keeps what the book only reveals in its waypoints and outcome: the keywords objectives grant, the results, and the
 	// objectives a waypoint reveals (Hidden). Complete sortie offers them all.
 	done := sv.State == "completed"
@@ -283,6 +293,14 @@ func (s *Server) acesForceSubpage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		sv.Objective = append(sv.Objective, ov)
+	}
+	if done {
+		for _, c := range so.Corrections {
+			sv.Notes = append(sv.Notes, c.Text)
+		}
+		if len(so.Grants) > 0 {
+			sv.ResultView = append(sv.ResultView, acesObjectiveView{Label: "Completing the sortie", Grants: acesFixedGrants(v.Book, so)})
+		}
 	}
 	for _, r := range so.Results {
 		if !done {
@@ -316,7 +334,7 @@ func (s *Server) acesForceSubpage(w http.ResponseWriter, r *http.Request) {
 			}
 			to, _ := v.Book.Sortie(br.To)
 			sv.Next = append(sv.Next, Card{Num: to.ID, Name: to.Title, Sub: br.Label, URL: v.URL + to.ID + "/", State: scenarioState(to.ID, completed, available),
-				Tag: branchTag(v.Book, br, kind), TagKind: kind})
+				Tag: branchTag(v.Book, br, kind), TagKind: kind, Corrected: slices.ContainsFunc(so.Corrections, func(c aces.Correction) bool { return c.Branch == br.To })})
 		}
 	}
 	// Where it leads, drawn as a completed Classic mission's Next missions (a bracket for a choice), muted until it is completed.

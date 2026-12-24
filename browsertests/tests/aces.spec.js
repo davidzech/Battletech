@@ -1012,6 +1012,40 @@ test('ticks a Snowblind sortie’s reconnaissance and counts its objectives', as
   await expect(done.locator('.aces-pilot-line', { hasText: 'Steve' }).getByRole('checkbox', { name: 'MVP' })).not.toBeChecked();
 });
 
+// A keyword we correct the book on (Snowblind 08's Denier-1) carries an asterisk with its footnote on Complete sortie's Keywords step, and on the completed
+// sortie's page.
+test('marks our correction to the book in a Snowblind sortie’s outcome', async ({ page }) => {
+  await newAccount(page, 'Ice Wolves');
+  const r = await page.request.post('/api/aces/force', { data: { name: 'Thule Watch', campaign: 'snowblind', pvLevel: 'standard', spLevel: 'standard',
+    pilots: [{ callsign: 'Steve', type: 'BM', sp: { skill: 150 } }, { callsign: 'Mario', type: 'CV', sp: { skill: 150 } }], units: ['BMMadCat_Prime'].concat(Array(7).fill('SVSaviorRepairVehicle')) } });
+  const { url, id } = await r.json();
+  const wolf = (await (await page.request.get('/api/aces/sortie/setup?force=' + id)).json()).units.find((u) => u.unit === 'BMMadCat_Prime').id;
+  await page.goto(url + 'manage/');
+  const pilots = JSON.parse(await page.locator('#aces-force').getAttribute('data-force')).pilots;
+  const by = (name) => pilots.find((p) => p.name === name).id;
+  for (const number of [1, 4]) {
+    expect((await page.request.post('/api/aces/sorties', { data: { force: id, playedOn: '2026-12-23', number, name: 'x', win: true, primary: 1000,
+      awards: [{ pilot: by('Steve'), sp: 0, played: true, mvp: true }, { pilot: by('Mario'), sp: 0 }] } })).ok()).toBeTruthy();
+  }
+  const form = new URLSearchParams({ force: id, sortie_number: '8', sortie_name: 'x', book_pv: '1', players: '1', commander: 'Steve' });
+  form.append('p1_units', wolf); form.append('p1_assign_unit', wolf); form.append('p1_assign_pilot', 'Steve');
+  expect((await page.request.post('/api/aces/sortie/start', { headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, data: form.toString() })).ok()).toBeTruthy();
+  expect((await page.request.post('/__test/battle-units', { data: { [wolf]: { id: wolf, state: {} } } })).ok()).toBeTruthy();
+  await page.goto(url + '08/#operation');
+  await expect(page.locator('.aces-correction')).toHaveCount(0);
+  await page.locator('#aces-complete-open').click();
+  const dlg = page.locator('#aces-complete-dialog');
+  await dlg.locator('.aces-complete-goal').nth(0).locator('label').click();
+  await dlg.locator('#aces-complete-next').click();
+  await expect(dlg.locator('#aces-complete-step')).toHaveText('Keywords');
+  await expect(dlg.locator('.keyword-chip')).toHaveText(['Denier-1*']);
+  await expect(dlg.locator('.aces-correction')).toContainText('* Our correction.');
+  expect((await page.request.post('/api/aces/sortie/complete', { data: { force: id, playedOn: '2026-12-23', mvp: by('Steve'), objectives: [0], units: { [wolf]: { damage: '' } } } })).ok()).toBeTruthy();
+  await page.goto(url + '08/');
+  await expect(page.locator('#sortie-results .keyword-chip').first()).toHaveText('Denier-1*');
+  await expect(page.locator('.aces-correction')).toContainText('p. 77');
+});
+
 // A sortie that has the players take exactly one Reconnaissance option (Snowblind 05) shows them as radio buttons, and the wizard waits for one.
 test('makes a Snowblind sortie take exactly one reconnaissance option', async ({ page }) => {
   await newAccount(page, 'Ice Wolves');
