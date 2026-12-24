@@ -22,6 +22,8 @@
 # Also left to the book: the OpFor changes waypoints make (19-N's emplacements, 10-L aside), the starting damage the players choose or roll for (02's
 # Battered Forces, 17-Y, 20-X: marked in MekBay), 20-X's two vehicles returned to the box at Pirate-Hunter 5 (the players choose them), and the
 # crowd-control weapons 08, 11 and 16 have the players choose before deploying.
+#
+# Where the book's own numbers make a sortie or a way on impossible, we correct it, and corrections: says so to the players (08, 10, 11).
 id: snowblind
 theater: Thule
 opponent: the pirates, and both sides of the Rasalhague Dominion's split
@@ -290,8 +292,9 @@ sorties:
     title: Keeping Watch
     force_pv: 240
     pilot_sp_cap: 120
-    # Not printed in 08-OUTCOME (p. 77), whose Denier-2 check could then never pass and 10 never be played: our correction, mirroring 07's Joiner-1.
     grants: [denier-1]
+    corrections:
+      - {grant: denier-1, text: "The book doesn't grant Denier-1 here (p. 77), so no force could ever hold the Denier-2 that sortie 10 needs. We read it as a line left out: sortie 07, its counterpart, grants Joiner-1."}
     recon:
       - {label: Mount additional crowd control gear, sp: 120, read: 08-X}
       - {label: Establish a larger perimeter, sp: 120, read: 08-Y}
@@ -375,10 +378,12 @@ sorties:
         - {unit: BMRimeOtter_Prime, skill: 3, deck: Skirmisher, deploy: enters}
     objectives:
       - {label: Rescue the Denier, sp: 1875}
-    branches: # 10-OUTCOME, with 10-O (Pirate-Hunter-2 or more)
+    branches: # 10-OUTCOME, with 10-O (printed Pirate-Hunter-2 or more: corrected)
       - {label: "Attack the Joiner leader, Gunhild Bekker", to: "15"}
       - {label: Quell the riots for the Valdherre, to: "16"}
-      - {label: Take out the pirate landing site, to: "17", requires: pirate_hunter-2}
+      - {label: Take out the pirate landing site, to: "17", requires: pirate_hunter-1}
+    corrections:
+      - {branch: "17", text: "The book asks for Pirate-Hunter 2 or more (p. 79), but a force that reaches this sortie can hold 1 at most. We ask for 1."}
 
   - id: "11"
     title: Scramble!
@@ -410,10 +415,12 @@ sorties:
       - {label: Protect the Infrastructure, sp: 500}
     results:
       - {label: "Only non-lethal attacks on mobs, and none destroyed otherwise", grants: [guardian-1]}
-    branches: # 11-OUTCOME, with 11-N (Pirate-Hunter-2 or more)
+    branches: # 11-OUTCOME, with 11-N (printed Pirate-Hunter-2 or more: corrected)
       - {label: "Attack the Joiner leader, Gunhild Bekker", to: "15"}
       - {label: Quell the riots for the Valdherre, to: "16"}
-      - {label: Take out the pirate landing site, to: "17", requires: pirate_hunter-2}
+      - {label: Take out the pirate landing site, to: "17", requires: pirate_hunter-1}
+    corrections:
+      - {branch: "17", text: "The book asks for Pirate-Hunter 2 or more (pp. 80-81), but a force that reaches this sortie can hold 1 at most. We ask for 1, which also lets a Joiner force go on from 17 to 19."}
 
   - id: "12"
     title: Nobody Home

@@ -150,6 +150,35 @@ func TestAcesSnowblindSorties(t *testing.T) {
 			t.Errorf("the overview after 04 lacks %q", want)
 		}
 	}
+
+	// 08's Denier-1 is our correction to the book: marked and explained in Complete sortie and, once completed, on its page, not before.
+	if page = body(t, srv, created.URL+"08/", cookie); strings.Contains(page, "Our correction") || strings.Contains(page, "Denier-1*") {
+		t.Error("08's page gives its correction away before it is completed")
+	}
+	start("8", nil)
+	rep = acesReport{}
+	_ = json.NewDecoder(get(t, srv, "/api/aces/sortie/report?force="+created.ID, cookie).Body).Decode(&rep)
+	if len(rep.Grants) != 1 || rep.Grants[0] != "Denier-1" || len(rep.Corrections) != 1 || rep.Corrections[0].Grant != "Denier-1" || !strings.Contains(rep.Corrections[0].Text, "p. 77") {
+		t.Errorf("08's report: grants %v, corrections %+v", rep.Grants, rep.Corrections)
+	}
+	if code, text = complete(map[string]any{"objectives": []int{0}}); code != http.StatusOK {
+		t.Fatalf("complete 08: %d %s", code, text)
+	}
+	page = html.UnescapeString(body(t, srv, created.URL+"08/", cookie))
+	for _, want := range []string{"Denier-1*", "* Our correction.", "Unlocked by Denier 2+<"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("08's page, completed, lacks %q", want)
+		}
+	}
+	// 10's way on to 17 is corrected: its branch is the one marked.
+	start("10", nil)
+	if code, text = complete(map[string]any{"objectives": []int{0}}); code != http.StatusOK {
+		t.Fatalf("complete 10: %d %s", code, text)
+	}
+	page = html.UnescapeString(body(t, srv, created.URL+"10/", cookie))
+	if !strings.Contains(page, "Locked: needs Pirate-Hunter 1+*<") || strings.Count(page, "* Our correction.") != 1 || strings.Contains(page, "Denier-2*") {
+		t.Error("10's page doesn't mark its corrected branch, and only it")
+	}
 }
 
 // 18's two opposing forces are built into one enemy force, the second's groups named after it.

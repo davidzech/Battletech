@@ -225,8 +225,10 @@ type acesReport struct {
 	Recon      int                 `json:"recon"`      // SP spent on reconnaissance, entered when it started
 	NewPilots  int                 `json:"newPilots"`  // named pilots recruited since the last completed sortie, charged on this one
 	Grants     []string            `json:"grants"`     // the keywords completing it grants whatever happens (a book's sortie; its reconnaissance's too), by name
-	Results    []acesReportGoal    `json:"results"`    // a book's sortie: what its outcome text rewards beyond the objectives, ticked if it happened
-	Preset     []int               `json:"preset"`     // a book's sortie: the primary objective its Reconnaissance chose (05-W..Z), ticked to begin with
+	// Corrections are the fixed keywords the printed book leaves out (aces.Correction): marked with an asterisk on the Keywords step, and explained there.
+	Corrections []acesReportCorrection `json:"corrections"`
+	Results     []acesReportGoal       `json:"results"` // a book's sortie: what its outcome text rewards beyond the objectives, ticked if it happened
+	Preset      []int                  `json:"preset"`  // a book's sortie: the primary objective its Reconnaissance chose (05-W..Z), ticked to begin with
 	// Keywords are the book's keywords no sortie grants by its data and the force doesn't hold: the players add what the book's outcome text gives that the
 	// data doesn't (the Keywords step; acesExtraKeywords).
 	Keywords  []acesReportOutcome `json:"keywords"`
@@ -239,6 +241,11 @@ type acesReport struct {
 	MekBay    string              `json:"mekbay,omitempty"` // why the battle couldn't be read ("" when it was)
 	// Missing are the units the players deleted from the battle in MekBay, by name: each starts as destroyed, and the dialog warns before committing.
 	Missing []string `json:"missing"`
+}
+
+type acesReportCorrection struct {
+	Grant string `json:"grant"` // the keyword's name
+	Text  string `json:"text"`
 }
 
 type acesReportGoal struct {
@@ -326,7 +333,7 @@ func (s *Server) acesSortieReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sp, _ := aces.DifficultyByID(f.SPLevel)
-	rep := acesReport{Number: op.Number, Name: op.Name, Label: acesSortieLabel(op.Number, op.Name), SPPercent: sp.Percent, SPLevel: sp.Name, Recon: op.Recon, NewPilots: f.Recruits, Grants: []string{},
+	rep := acesReport{Number: op.Number, Name: op.Name, Label: acesSortieLabel(op.Number, op.Name), SPPercent: sp.Percent, SPLevel: sp.Name, Recon: op.Recon, NewPilots: f.Recruits, Grants: []string{}, Corrections: []acesReportCorrection{},
 		Warchest: f.Warchest(), Missing: []string{}, Objectives: []acesReportGoal{}, Results: []acesReportGoal{}, Preset: []int{}, Outcomes: []acesReportOutcome{}, Units: []acesReportUnit{}, Pilots: []acesReportPilot{}, Keywords: []acesReportOutcome{},
 		Rates: map[string]int{"rearm": aces.RearmRate, "wounded": aces.WoundedRate, "newPilot": aces.NewPilotRate, "mvp": aces.MVPBonus, "armor": aces.RepairRate(aces.DamageArmor),
 			"structure": aces.RepairRate(aces.DamageStructure), "crippled": aces.RepairRate(aces.DamageCrippled), "destroyed": aces.RepairRate(aces.DamageDestroyed)}}
@@ -334,6 +341,11 @@ func (s *Server) acesSortieReport(w http.ResponseWriter, r *http.Request) {
 		rep.Book, rep.PilotSPCap = true, so.PilotSPCap
 		for _, k := range so.Grants {
 			rep.Grants = append(rep.Grants, b.KeywordName(k))
+		}
+		for _, c := range so.Corrections {
+			if c.Grant != "" {
+				rep.Corrections = append(rep.Corrections, acesReportCorrection{Grant: b.KeywordName(c.Grant), Text: c.Text})
+			}
 		}
 		for i, k := range so.Recon {
 			if op.Plan.Recon[i] > 0 {

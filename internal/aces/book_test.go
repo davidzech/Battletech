@@ -88,6 +88,9 @@ func TestParseBookRefusesBrokenBooks(t *testing.T) {
 		"recon with negative SP": "  - {id: \"01\", title: A, force_pv: 100, finale: true, recon: [{label: R, sp: -5}]}\n",
 		"recon needs unknown":    "  - {id: \"01\", title: A, force_pv: 100, finale: true, recon: [{label: R, sp: 5, requires: [nope]}]}\n",
 		"empty result":           "  - {id: \"01\", title: A, force_pv: 100, finale: true, results: [{label: R}]}\n",
+		"corrects no grant":      "  - {id: \"01\", title: A, force_pv: 100, finale: true, corrections: [{grant: k, text: T}]}\n",
+		"corrects no branch":     "  - {id: \"01\", title: A, force_pv: 100, finale: true, corrections: [{branch: \"02\", text: T}]}\n",
+		"correction of nothing":  "  - {id: \"01\", title: A, force_pv: 100, finale: true, corrections: [{text: T}]}\n",
 	} {
 		if _, err := parseBook([]byte(base + body)); err == nil {
 			t.Errorf("%s: accepted", name)
@@ -282,10 +285,11 @@ func TestSnowblindBook(t *testing.T) {
 	}
 }
 
-// Every Snowblind sortie can be played: some route's keywords open it. 10 needs Denier-2 after 08, which 04 or 05 on the Deniers' side and 08 make.
-func TestSnowblindSortiesReachable(t *testing.T) {
+// Every Snowblind sortie can be played and every branch taken: some route's keywords open it. As printed, 08 to 10, 10 and 11 to 17, and 17 to 19 never
+// opened (the sorties' corrections).
+func TestSnowblindBranchesOpen(t *testing.T) {
 	b, _ := BookFor("snowblind")
-	played := map[string]bool{}
+	played, taken := map[string]bool{}, map[string]bool{}
 	var play func(id string, held Held)
 	play = func(id string, held Held) {
 		played[id] = true
@@ -307,6 +311,7 @@ func TestSnowblindSortiesReachable(t *testing.T) {
 			}
 			for _, br := range s.Branches {
 				if br.Open(after) {
+					taken[id+" to "+br.To] = true
 					play(br.To, after)
 				}
 			}
@@ -318,6 +323,11 @@ func TestSnowblindSortiesReachable(t *testing.T) {
 	for _, s := range b.Sorties {
 		if !played[s.ID] {
 			t.Errorf("no route can open sortie %s", s.ID)
+		}
+		for _, br := range s.Branches {
+			if !taken[s.ID+" to "+br.To] {
+				t.Errorf("no route can take %s to %s", s.ID, br.To)
+			}
 		}
 	}
 }
