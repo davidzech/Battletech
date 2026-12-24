@@ -224,3 +224,16 @@ func TestHotSpotsSettingsAreChecked(t *testing.T) {
 		t.Error("a narrative campaign with no scenarios is not a campaign")
 	}
 }
+
+// A new command's unspent starting BV is worth 1 SP a BV; a force at or over the limit, or another campaign, gets nothing.
+func TestUnspentBVSP(t *testing.T) {
+	c := &Campaign{Kind: KindHotSpots, StartingBV: 3500}
+	for bv, want := range map[int]int{0: 3500, 2823: 677, 3500: 0, 3600: 0} {
+		if got := c.UnspentBVSP(bv); got != want {
+			t.Errorf("%d BV: %d SP, want %d", bv, got, want)
+		}
+	}
+	if got := (&Campaign{StartingBV: 3500}).UnspentBVSP(100); got != 0 {
+		t.Errorf("a narrative campaign: %d SP", got)
+	}
+}

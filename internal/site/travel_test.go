@@ -61,7 +61,7 @@ func TestHotSpotsTravel(t *testing.T) {
 	if code, msg := send("/api/hotspots/month/next", url.Values{}); code != http.StatusNoContent {
 		t.Fatalf("next month: %d %q", code, msg)
 	}
-	if run := runNow(); run.Warchest != 2900 {
+	if run := runNow(); run.Warchest != startWarchest("BMKoshi_E")-100 {
 		t.Errorf("a month at the hall: %d SP", run.Warchest)
 	}
 	// To Proserpina: the route's transport, and its months of travel.
@@ -82,8 +82,8 @@ func TestHotSpotsTravel(t *testing.T) {
 		}
 		cost += 500 * (toProserpina.Jumps / 4) // the travel months' maintenance, at the standard rate
 	}
-	if run := runNow(); run.System != "Proserpina" || run.Warchest != 2900-cost {
-		t.Errorf("at Proserpina: at %q with %d SP, want %d", run.System, run.Warchest, 2900-cost)
+	if run := runNow(); run.System != "Proserpina" || run.Warchest != startWarchest("BMKoshi_E")-100-cost {
+		t.Errorf("at Proserpina: at %q with %d SP, want %d", run.System, run.Warchest, startWarchest("BMKoshi_E")-100-cost)
 	}
 	// From Proserpina, no port: no Sea Fox passage.
 	if code, _ := send("/api/hotspots/travel", url.Values{"to": {"Stonarboi"}, "service": {"express"}}); code != http.StatusBadRequest {

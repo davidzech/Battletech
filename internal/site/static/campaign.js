@@ -199,6 +199,14 @@
     var scale = vet ? veteran.scale : parseInt(wiz.dataset.scale, 10) || 1;
     return (vet ? veteran.bv : baseBV) - (bsp ? 500 * scale : 0);
   }
+  // The summary's line on a Hot Spots command's warchest: its kind's, plus 1 SP for each BV its units leave unspent (Campaign.UnspentBVSP; data-unspent-bv).
+  function appendWarchest(summary, bv, limit) {
+    if (wiz.dataset.unspentBv !== '1' || !limit || bv > limit) return;
+    var line = el('span', 'wiz-warchest');
+    line.appendChild(el('b', null, number((command === 'veteran' ? veteran.warchest : baseWarchest) + limit - bv)));
+    line.appendChild(document.createTextNode(' SP warchest' + (bv < limit ? ' (' + number(limit - bv) + ' from unspent BV)' : '')));
+    summary.appendChild(line);
+  }
   // The starting limits, pilots and steps of the kind of command chosen (a campaign without kinds keeps its own).
   function applyCommand() {
     var vet = command === 'veteran';
@@ -697,6 +705,7 @@
       bv.appendChild(el('b', null, number(r.bv)));
       bv.appendChild(document.createTextNode(r.maxBV ? ' of ' + number(r.maxBV) + ' BV' : ' BV'));
       summary.appendChild(bv);
+      if (r.units.length) appendWarchest(summary, r.bv, r.maxBV);
       statusBox.appendChild(summary);
       r.problems.forEach(function (t) { statusBox.appendChild(el('p', 'hc-problem', t)); });
       if (r.units.length) {
@@ -839,6 +848,7 @@
     bv.appendChild(el('b', null, number(picksBV())));
     bv.appendChild(document.createTextNode(maxBV ? ' of ' + number(maxBV) + ' BV' : ' BV'));
     pickSummary.appendChild(bv);
+    if (picks.length) appendWarchest(pickSummary, picksBV(), maxBV);
     var checked = command === 'veteran' && vetCheck.key === picksKey() && vetCheck.result;
     if (checked && vetCheck.result.maxOpen !== undefined) {
       var open = el('span', vetCheck.result.openUnits > vetCheck.result.maxOpen ? 'bad' : null);
@@ -865,7 +875,8 @@
     else if (minMechs) limits.push('at least ' + minMechs + ' mechs');
     else if (maxMechs) limits.push('at most ' + maxMechs + ' mechs');
     if (maxBV) limits.push('up to ' + number(maxBV) + ' BV in all');
-    body.appendChild(el('p', 'muted', 'Pick the ' + (mixed() ? 'units' : 'mechs') + ' of your starting force' + (limits.length ? ': ' + limits.join(', ') : '') + '. Click a ' + (mixed() ? 'unit' : 'mech') + ' to add it, and again to add another of it; right-click it to take one off. Each starts fully repaired, with an unnamed 4/5 ' + (mixed() ? 'crew' : 'pilot') + '.'));
+    var unspent = maxBV && wiz.dataset.unspentBv === '1' ? ' Each BV you leave unspent adds 1 SP to your warchest.' : '';
+    body.appendChild(el('p', 'muted', 'Pick the ' + (mixed() ? 'units' : 'mechs') + ' of your starting force' + (limits.length ? ': ' + limits.join(', ') : '') + '.' + unspent + ' Click a ' + (mixed() ? 'unit' : 'mech') + ' to add it, and again to add another of it; right-click it to take one off. Each starts fully repaired, with an unnamed 4/5 ' + (mixed() ? 'crew' : 'pilot') + '.'));
     unitSearch = UnitSearch.create({
       campaign: wiz.dataset.campaign, faction: searchFilter().faction, era: searchFilter().era, idPrefix: 'wiz-units', units: mixed(),
       onChange: function () { search = unitSearch.state(); saveState(); },

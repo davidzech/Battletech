@@ -136,6 +136,12 @@ test('starts a Hot Spots Veteran Command in a region', async ({ page }) => {
   // Under 'Mech Commander the search offers combat vehicles and battle armor too.
   await search.fill('Drillson');
   await expect(found('Drillson')).toBeVisible();
+  // What the force leaves of its starting BV goes into the warchest, 1 SP a BV.
+  await expect(wiz.locator('#wiz-body')).toContainText('Each BV you leave unspent adds 1 SP to your warchest.');
+  const num = (s) => Number(s.replace(/,/g, ''));
+  const spent = num((await wiz.locator('.hc-summary').textContent()).match(/([\d,]+) of 13,500 BV/)[1]);
+  const warchest = (6000 + 13500 - spent).toLocaleString('en-US');
+  await expect(wiz.locator('.wiz-warchest')).toHaveText(warchest + ' SP warchest (' + (13500 - spent).toLocaleString('en-US') + ' from unspent BV)');
   await next.click();
 
   await expect(page).toHaveURL(/\/classic\/hotspots\/1\/$/);
@@ -163,7 +169,7 @@ test('starts a Hot Spots Veteran Command in a region', async ({ page }) => {
   await expect(page.locator('#starmap-system h2')).toHaveText('Matahari');
   await page.goBack();
   await expect(page.locator('.page-head .page-banner')).toHaveAttribute('src', '/classic/hotspots/images/hinterlands-banner.jpg');
-  await expect(page.locator('.overview-warchest').last()).toContainText('6,000 SP');
+  await expect(page.locator('.overview-warchest').last()).toContainText(warchest + ' SP');
   await expect(page.locator('h2', { hasText: 'Scenarios' })).toHaveCount(0);
 
   // With the handicap rule, Manage shows the pilots' handicaps (Gunnery 1: 48; Gunnery 2: 28; Gunnery 3: 12) and their average, rounded up.
@@ -293,7 +299,7 @@ test('signs a contract, moves on a month and ends it in victory', async ({ page 
   await slide(command, 8); // back to its offer
   await expect(power).toHaveText('0 of 2 steps to raise left');
   // Half the transport (300) and April's Base Pay (1,100); April's maintenance was paid as the command began.
-  await expect(dlg.locator('#contract-money')).toContainText('3,000 → 3,800 SP');
+  await expect(dlg.locator('#contract-money')).toContainText('5,503 → 6,303 SP');
   await sign.click();
 
   await expect(box.locator('#contract-active .contract-name')).toHaveText('Operation Sundown');
@@ -304,13 +310,13 @@ test('signs a contract, moves on a month and ends it in victory', async ({ page 
   await expect(box.locator('#contract-active .contract-terms')).toContainText('110% (offered 100%)');
   await expect(box.locator('#contract-active .contract-trip')).toHaveText('On Le Blanc (from Tybalt)');
   await expect(page.locator('#starmap-inline-title')).toHaveText('Location: Le Blanc');
-  await expect(page.locator('.overview-warchest').last()).toContainText('3,800 SP');
+  await expect(page.locator('.overview-warchest').last()).toContainText('6,303 SP');
   await expect(box.locator('#contract-find')).toHaveCount(0); // no offers while under contract
 
   await box.locator('#contract-next').click();
   const confirm = page.locator('dialog.confirm-dialog');
   await expect(confirm.locator('#confirm-title')).toHaveText('Move on to May 3151?');
-  await expect(confirm).toContainText('3,800 → 3,900 SP');
+  await expect(confirm).toContainText('6,303 → 6,403 SP');
   await confirm.getByRole('button', { name: 'Next month' }).click();
   await expect(box.locator('#contract-active')).toContainText('Month 2 of 3');
   await expect(page.locator('#starmap-date')).toHaveText('Date May 3151');
@@ -386,9 +392,9 @@ test('charges the jumps to the contract\'s system for a command that tracks jump
   // 4 jumps or more take months of travel: April pays Base Pay at the 50% transportation term (250 SP), for a third of the 3 months at most.
   const travel = Math.floor(n / 4), first = travel ? 250 : 500;
   if (travel) await expect(dlg.locator('#contract-money')).toContainText(travel + (travel === 1 ? ' month' : ' months') + ' of travel');
-  await expect(dlg.locator('#contract-money')).toContainText('3,000 → ' + (3000 - share + first).toLocaleString('en-US') + ' SP');
+  await expect(dlg.locator('#contract-money')).toContainText('5,503 → ' + (5503 - share + first).toLocaleString('en-US') + ' SP');
   await dlg.getByRole('button', { name: 'Sign contract' }).click();
-  await expect(page.locator('.overview-warchest').last()).toContainText((3000 - share + first).toLocaleString('en-US') + ' SP');
+  await expect(page.locator('.overview-warchest').last()).toContainText((5503 - share + first).toLocaleString('en-US') + ' SP');
   expect(travel).toBeGreaterThan(0);
   // Signing sets out: the command is still at Tybalt, the map drawing its route on, and the month's button is Travel.
   await expect(box.locator('#contract-active .contract-trip')).toHaveText('En route to Le Blanc (from Tybalt, ' + n + ' jumps)');
@@ -463,7 +469,7 @@ test('travels between contracts', async ({ page }) => {
   await express.getByRole('button', { name: 'Travel' }).click();
   const confirm = page.locator('dialog.confirm-dialog');
   await expect(confirm.locator('#confirm-title')).toHaveText('Book the express passage to Almotacen (Stonarboi)?');
-  await expect(confirm).toContainText('3,000 → 500 SP');
+  await expect(confirm).toContainText('5,503 → 3,003 SP');
   await confirm.getByRole('button', { name: 'Travel' }).click();
   await expect(box.locator('#contract-idle')).toContainText('En route');
   await expect(box.locator('#contract-idle .contract-idle-cost')).toHaveText('Clan Sea Fox express passage to Almotacen (Stonarboi), in the Hinterlands · month 1 of 3');
