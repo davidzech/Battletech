@@ -73,51 +73,62 @@ func simRuns(b *aces.Book) []simRun {
 // TestAcesSimRuns plays every different run of each book for real, one sortie after the other, from the opening to an epilogue (simRuns).
 func TestAcesSimRuns(t *testing.T) {
 	for _, id := range aces.BookIDs() {
-		t.Run(id, func(t *testing.T) {
-			s := newAcesSim(t, 1)
-			b, _ := aces.BookFor(id)
-			runs := simRuns(b)
-			orders, keys := map[string]bool{}, map[string]bool{}
-			for _, w := range runs {
-				orders[strings.Join(w.order, " ")], keys[w.key] = true, true
-			}
-			if len(keys) != len(runs) {
-				t.Fatalf("%d runs, %d different", len(runs), len(keys))
-			}
-			step := 1
-			if !simFull() {
-				step = max(1, len(runs)/8)
-			}
-			home := s.create(map[string]any{"name": "Runs", "campaign": id, "pvLevel": "standard", "spLevel": "standard", "pilots": simPilots, "units": simUnits})
-			scout, played := s.scout(), 0
-			for i := 0; i < len(runs); i += step {
-				w := runs[i]
-				s.put(b, simPlace{})
-				s.trail = []string{"the run " + w.key}
-				for k, sid := range w.order {
-					so, _ := b.Sortie(sid)
-					if code, text := s.start(*so, w.plays[k], [][]string{{scout}}, map[string]string{scout: "Ash"}, "Ash", nil); code != http.StatusOK {
-						s.fail("start %s: %d %s", sid, code, text)
-					}
-					s.complete(b, *so, w.plays[k], map[string]simEnd{scout: {state: map[string]any{}, crew: "fine"}})
+		b, _ := aces.BookFor(id)
+		runs := simRuns(b)
+		orders, keys := map[string]bool{}, map[string]bool{}
+		for _, w := range runs {
+			orders[strings.Join(w.order, " ")], keys[w.key] = true, true
+		}
+		if len(keys) != len(runs) {
+			t.Fatalf("%d runs, %d different", len(runs), len(keys))
+		}
+		step, shards := 1, 4
+		if !simFull() {
+			step, shards = max(1, len(runs)/8), 1
+		}
+		t.Logf("%s: %d orders of sorties, %d different runs, one in %d played", id, len(orders), len(runs), step)
+		for shard := range shards {
+			t.Run(fmt.Sprintf("%s/%d", id, shard), func(t *testing.T) {
+				if shards > 1 {
+					t.Parallel()
 				}
-				played++
-				f := s.load()
-				if len(f.next(b)) != 0 || !acesCampaignComplete(f.Force) {
-					s.fail("the campaign isn't complete")
+				s := newAcesSim(t, 1)
+				home := s.create(map[string]any{"name": "Runs", "campaign": id, "pvLevel": "standard", "spLevel": "standard", "pilots": simPilots, "units": simUnits})
+				scout := s.scout()
+				for i := shard * step; i < len(runs); i += step * shards {
+					s.run(b, runs[i], home, scout, i%20 == 0)
 				}
-				if _, held := bookProgress(b, f.Force); !maps.Equal(held, w.held) {
-					s.fail("it ends holding %v, not %v", held, w.held)
-				}
-				s.page(home)
-				if played%20 == 1 {
-					for _, sid := range w.order {
-						s.page(home + sid + "/")
-					}
-				}
-			}
-			t.Logf("%s: %d orders of sorties, %d different runs, %d played", id, len(orders), len(runs), played)
-		})
+			})
+		}
+	}
+}
+
+// run plays a run with one unit, and checks that it ends the campaign holding what it should; pages also reads each sortie's page then.
+func (s *acesSim) run(b *aces.Book, w simRun, home, unit string, pages bool) {
+	s.t.Helper()
+	s.put(b, simPlace{})
+	s.trail = []string{"the run " + w.key}
+	for k, sid := range w.order {
+		so, _ := b.Sortie(sid)
+		_, held := bookProgress(b, s.load().Force)
+		if code, text := s.start(*so, w.plays[k], [][]string{{unit}}, map[string]string{unit: "Ash"}, "Ash", nil); code != http.StatusOK {
+			s.fail("start %s: %d %s", sid, code, text)
+		}
+		s.checkBuilt(*so, held, w.plays[k])
+		s.complete(b, *so, w.plays[k], map[string]simEnd{unit: {state: map[string]any{}, crew: "fine"}})
+	}
+	f := s.load()
+	if len(f.next(b)) != 0 || !acesCampaignComplete(f.Force) {
+		s.fail("the campaign isn't complete")
+	}
+	if _, held := bookProgress(b, f.Force); !maps.Equal(held, w.held) {
+		s.fail("it ends holding %v, not %v", held, w.held)
+	}
+	s.page(home)
+	if pages {
+		for _, sid := range w.order {
+			s.page(home + sid + "/")
+		}
 	}
 }
 
@@ -211,6 +222,21 @@ func TestAcesSimCounts(t *testing.T) {
 					}
 					vary([]int{}, map[int]int{}, nil)
 					vary(others, map[int]int{}, nil)
+					for i, r := range so.Results {
+						if r.After == "" {
+							continue
+						}
+						// Claimed without the option it follows from: refused, the sortie still in progress.
+						s.put(b, at)
+						s.trail = []string{fmt.Sprintf("%s claiming %s", so.ID, r.Label)}
+						if code, text := s.start(so, simPlay{}, [][]string{{scout}}, map[string]string{scout: "Ash"}, "Ash", nil); code != http.StatusOK {
+							s.fail("start %s: %d %s", so.ID, code, text)
+						}
+						if code, text := s.json("/api/aces/sortie/complete", map[string]any{"force": s.id, "playedOn": "2026-12-24", "objectives": prim[:1], "results": []int{i},
+							"units": map[string]any{scout: map[string]any{"crew": "fine"}}, "mvp": s.load().Pilots[0].ID}); code != http.StatusBadRequest || s.load().Force.Operation == nil {
+							s.fail("completed: %d %s", code, text)
+						}
+					}
 					for _, p := range plays {
 						s.put(b, at)
 						s.trail = []string{fmt.Sprintf("%s at %s holding %v", level, at.last, at.held)}

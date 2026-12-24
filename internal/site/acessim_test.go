@@ -634,6 +634,9 @@ func (s *acesSim) refused(b *aces.Book, at simPlace, offers []aces.Sortie, unit 
 				try(so, simPlay{picks: map[int]int{i: 1}})
 			}
 			try(so, simPlay{picks: map[int]int{i: max(1, r.Max) + 1}})
+			if r.After != "" { // without the option it adds to
+				try(so, simPlay{picks: map[int]int{i: 1}})
+			}
 			if r.NeedsSpecial != "" { // taken with no unit that has it
 				had := unit
 				unit = s.load().Units[0].ID
