@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -158,7 +159,8 @@ func TestAcesForce(t *testing.T) {
 		return v
 	}
 	f := force(postJSON(t, srv, "/api/aces/force/settings", map[string]any{"force": created.ID, "name": "Sand Foxes", "pvLevel": "standard", "spLevel": "standard"}, cookie, srv.URL))
-	if f.Warchest != 400 || f.TotalPV != wolf.PV+lynx.PV+6*savior.PV || len(f.Units) != 8 || len(f.Pilots) != 2 || f.PVLevel.ID != "standard" || f.SPLevel.ID != "standard" {
+	start := 400 + (400-wolf.PV-lynx.PV-6*savior.PV)*aces.SPPerPV // the unspent starting PV is SP
+	if f.Warchest != start || f.TotalPV != wolf.PV+lynx.PV+6*savior.PV || len(f.Units) != 8 || len(f.Pilots) != 2 || f.PVLevel.ID != "standard" || f.SPLevel.ID != "standard" {
 		t.Fatalf("the new force: %+v", f)
 	}
 	if p := f.Pilots[1]; p.Earned != 150 || p.EdgeTokens != 2 || p.EdgeAbilities != 1 || len(p.Learned) != 1 || p.Learned[0].Name != "Nimble" || f.Pilots[0].Skill != 4 {
@@ -176,11 +178,11 @@ func TestAcesForce(t *testing.T) {
 	}
 
 	// Buying costs PV x40; more than the warchest holds is refused.
-	if code, _ := postJSON(t, srv, "/api/aces/units/buy", map[string]any{"force": created.ID, "units": []string{"BMAtlas_AS7D"}}, cookie, srv.URL); code != http.StatusConflict {
-		t.Errorf("an Atlas on 400 SP: %d", code)
+	if code, _ := postJSON(t, srv, "/api/aces/units/buy", map[string]any{"force": created.ID, "units": slices.Repeat([]string{"BMAtlas_AS7D"}, 10)}, cookie, srv.URL); code != http.StatusConflict {
+		t.Errorf("ten Atlases on %d SP: %d", start, code)
 	}
 	f = force(postJSON(t, srv, "/api/aces/units/buy", map[string]any{"force": created.ID, "units": []string{savior.Name}}, cookie, srv.URL))
-	if f.Warchest != 400-savior.PV*40 || f.OpeningPurchases != savior.PV*40 {
+	if f.Warchest != start-savior.PV*40 || f.OpeningPurchases != savior.PV*40 {
 		t.Fatalf("after buying a Savior: %+v", f)
 	}
 

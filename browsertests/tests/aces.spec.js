@@ -83,6 +83,7 @@ async function makeForce(page) {
   await expect(wolf.locator('.mr-pick')).toBeDisabled();
   for (let i = 0; i < 5; i++) await wolf.click({ button: 'right' });
   await expect(dlg.locator('.hc-summary')).toContainText('89 of 400 PV');
+  await expect(dlg.locator('.hc-summary')).toContainText('12,840 SP warchest'); // 400 + 311 PV unspent x 40
   await expect(wolf).not.toHaveClass(/too-dear/);
   await dlg.locator('#wiz-next').click();
   await expect(page).toHaveURL(/\/aces\/custom\/[^/]+\/$/);
@@ -91,7 +92,7 @@ async function makeForce(page) {
 
 test('creates a force through the wizard', async ({ page }) => {
   await makeForce(page);
-  await expect(page.locator('#aces-warchest')).toContainText('400 SP');
+  await expect(page.locator('#aces-warchest')).toContainText('12,840 SP');
   await expect(page.locator('#aces-total-pv')).toContainText('89');
   await expect(page.locator('#aces-roster .mech-row')).toHaveCount(8);
   const cards = page.locator('#aces-pilots .pilot');
@@ -103,7 +104,7 @@ test('creates a force through the wizard', async ({ page }) => {
   await page.goto('/aces/custom/');
   const card = page.locator('.aces-card', { hasText: 'Desert Rats' });
   await expect(card.locator('.aces-card-stat .aces-stat-label')).toHaveText(['Warchest', 'Sorties', 'Units', 'Pilots']);
-  await expect(card.locator('.aces-card-stat.warchest b')).toHaveText('400 SP');
+  await expect(card.locator('.aces-card-stat.warchest b')).toHaveText('12,840 SP');
   await expect(card.locator('.aces-card-tag')).toHaveText(['PV Standard 100%', 'SP Standard 100%']);
   await expect(page.locator('h1')).toHaveText('Custom'); // the campaign's own list
 });
@@ -144,11 +145,11 @@ test('sells a unit for half its purchase price', async ({ page }) => {
   const dlg = page.locator('dialog.confirm-dialog');
   await expect(dlg.locator('#confirm-title')).toHaveText('Sell Savior Repair Vehicle?');
   await expect(dlg).toContainText('5 PV \u00d7 40 \u00b7 200 SP');
-  await expect(dlg).toContainText('Warchest 400 \u2192 500 SP.');
+  await expect(dlg).toContainText('Warchest 12,840 \u2192 12,940 SP.');
   await dlg.getByRole('button', { name: 'Sell for 100 SP' }).click();
   await expect(dlg).toBeHidden();
   await expect(page.locator('#aces-roster .mech-row', { hasText: 'Savior' })).toHaveCount(saviors - 1);
-  await expect(page.locator('.aces-stat', { hasText: 'Warchest' })).toContainText('500 SP');
+  await expect(page.locator('.aces-stat', { hasText: 'Warchest' })).toContainText('12,940 SP');
 });
 
 test('buys a unit for its PV times 40', async ({ page }) => {
@@ -156,16 +157,16 @@ test('buys a unit for its PV times 40', async ({ page }) => {
   await page.locator('#aces-buy').click();
   const dlg = page.locator('dialog.aces-purchase');
   await expect(dlg.locator('#aces-purchase-title')).toHaveText('Purchase new units');
-  await expect(dlg.locator('.purchase-warchest')).toHaveText('Warchest: 400 SP');
+  await expect(dlg.locator('.purchase-warchest')).toHaveText('Warchest: 12,840 SP');
   await expect(dlg.locator('.purchase-empty')).toHaveText('Your cart is empty. Click a unit above to add it.');
   await expect(dlg.locator('#aces-buy-confirm')).toHaveText('Buy');
-  // A Fire Moth A (20 PV, 800 SP) is more than the 400 SP warchest holds.
+  // Seventeen Fire Moth As (20 PV, 800 SP each) are more than the 12,840 SP warchest holds.
   await dlg.locator('#aces-buy-search').fill('fire moth a');
-  await dlg.locator('#aces-buy-results .mech-row', { hasText: 'Fire Moth' }).first().locator('.mr-pick').click();
-  await expect(dlg.locator('.repair-cost')).toHaveText('Total cost: 800 SP');
+  for (let i = 0; i < 17; i++) await dlg.locator('#aces-buy-results .mech-row', { hasText: 'Fire Moth' }).first().locator('.mr-pick').click();
+  await expect(dlg.locator('.repair-cost')).toHaveText('Total cost: 13,600 SP');
   await expect(dlg.locator('.repair-cost')).toHaveClass(/short/);
   await expect(dlg.locator('#aces-buy-confirm')).toBeDisabled();
-  await dlg.locator('.purchase-staged').getByRole('button', { name: /Remove/ }).click();
+  for (let i = 0; i < 17; i++) await dlg.locator('.purchase-staged').getByRole('button', { name: /Remove/ }).first().click();
   // Two Saviors (5 PV each): a result clicked again adds another.
   await dlg.locator('#aces-buy-search').fill('savior repair');
   const savior = dlg.locator('#aces-buy-results .mech-row', { hasText: 'Savior' }).first();
@@ -177,7 +178,7 @@ test('buys a unit for its PV times 40', async ({ page }) => {
   await dlg.locator('#aces-buy-confirm').click();
   await expect(dlg).toBeHidden();
   await expect(page.locator('#aces-roster .mech-row')).toHaveCount(10);
-  await expect(page.locator('#aces-warchest')).toContainText('0 SP');
+  await expect(page.locator('#aces-warchest')).toContainText('12,440 SP');
 });
 
 // A logged sortie (the endpoint the sortie's completion posts to) is a line of the campaign log: its sheet, line by line, and Undo puts everything back.
@@ -193,7 +194,7 @@ test('applies a logged sortie, shows it in the History, and undoes it', async ({
   expect(res.ok()).toBeTruthy();
   await page.reload();
   await expect(page.locator('#aces-log')).toHaveCount(0); // no campaign log on the page: the History holds the sorties
-  await expect(page.locator('#aces-warchest')).toContainText('1,570 SP'); // 400 + (1,350 - 80) - 100 (the MVP's +20 comes from nowhere)
+  await expect(page.locator('#aces-warchest')).toContainText('14,010 SP'); // 12,840 + (1,350 - 80) - 100 (the MVP's +20 comes from nowhere)
   await page.locator('#history-open').click();
   await expect(page.locator('#history-dialog .history-entry').first()).toContainText('Logged Sortie 01: Meeting the Locals');
   await page.locator('#history-dialog').getByRole('button', { name: 'Close' }).click();
@@ -211,7 +212,7 @@ test('applies a logged sortie, shows it in the History, and undoes it', async ({
   // Undoing the sortie puts the warchest back.
   expect((await page.request.post('/api/aces/sorties/undo', { data: { force: force } })).ok()).toBeTruthy();
   await page.reload();
-  await expect(page.locator('#aces-warchest')).toContainText('400 SP');
+  await expect(page.locator('#aces-warchest')).toContainText('12,840 SP');
 });
 
 test('deletes a force from its Danger zone, after two confirmations', async ({ page }) => {
@@ -366,7 +367,7 @@ test('launches a sortie with pilots of the right type and a commander', async ({
   const cheaper = await swap.locator('#swap-select option.swap-down:not([value=""]), #swap-select option.swap-same:not([value=""])').first().getAttribute('value');
   await swap.locator('#swap-select').selectOption(cheaper);
   await expect(swap.locator('#swap-breakdown')).toContainText('SZ 3 \u00b7 15 SP');
-  await expect(swap.locator('#swap-cost')).toContainText('Warchest 400 \u2192 385 SP.');
+  await expect(swap.locator('#swap-cost')).toContainText('Warchest 11,240 \u2192 11,225 SP.');
   await swap.getByRole('button', { name: 'Choose' }).click();
   await expect(swap).toBeHidden();
   await expect(dlg.locator('.deploy-review-player .mech-row', { hasText: 'Timber Wolf' })).toContainText('Prime \u2192');
@@ -383,7 +384,7 @@ test('launches a sortie with pilots of the right type and a commander', async ({
   await expect(page.locator('#aces-launch')).toBeDisabled(); // shown, greyed out, as Classic's Deploy force
   await expect(page.locator('#aces-buy')).toBeDisabled();
   // The reconfiguration was paid for and made on the roster at launch.
-  await expect(page.locator('.aces-stat', { hasText: 'Warchest' })).toContainText('385 SP');
+  await expect(page.locator('.aces-stat', { hasText: 'Warchest' })).toContainText('11,225 SP');
   await expect(page.locator('#aces-roster .mech-row', { hasText: 'Timber Wolf' })).not.toContainText('Prime');
   // View sortie opens its link again; Abort sortie (under More options) gives it up, with Classic's two ways: Roll back (here) or Just close.
   await page.locator('#battle-lock').getByRole('button', { name: 'View sortie' }).click();
@@ -397,7 +398,7 @@ test('launches a sortie with pilots of the right type and a commander', async ({
   await expect(page.locator('#aces-launch')).toBeEnabled();
   await expect(page.locator('#battle-lock')).toHaveCount(0);
   // Rolled back to the force's creation: the reconfiguration paid at launch is undone.
-  await expect(page.locator('.aces-stat', { hasText: 'Warchest' })).toContainText('400 SP');
+  await expect(page.locator('.aces-stat', { hasText: 'Warchest' })).toContainText('11,240 SP');
   await expect(page.locator('#aces-roster .mech-row', { hasText: 'Timber Wolf' })).toContainText('Prime');
 });
 
@@ -642,6 +643,8 @@ test('renames the force and a pilot in place', async ({ page }) => {
 test('completes a sortie in progress from its Operation view, with MekBay’s damage', async ({ page }) => {
   await makeForce(page);
   const force = page.url().match(/\/aces\/custom\/([^/]+)\//)[1];
+  // A pilot recruited since the last sortie is charged on this one.
+  expect((await page.request.post('/api/aces/pilots/add', { data: { force: force, callsign: 'Sorrel', type: 'BM', sp: { skill: 150 } } })).ok()).toBeTruthy();
   const setup = await (await page.request.get('/api/aces/sortie/setup?force=' + force)).json();
   const wolf = setup.units.find((u) => u.unit === 'BMMadCat_Prime').id;
   const res = await page.request.post('/api/aces/sortie/start', { form: { force: force, sortie_number: '4', sortie_name: 'Tunnel Raid', book_pv: '300', players: '1',
@@ -695,31 +698,32 @@ test('completes a sortie in progress from its Operation view, with MekBay’s da
   await expect(steve.getByRole('checkbox', { name: 'MVP' })).toBeChecked();
   await expect(dlg.locator('#aces-complete-next')).toBeEnabled();
   await dlg.locator('#aces-complete-next').click();
-  // Expenses: rearming 20, the armor 60 (size 3 x 20): 80, so 820 earned.
+  // Expenses: rearming 20, the armor 60 (size 3 x 20) and the recruit 150: 230, so 670 earned.
   await expect(dlg.locator('#aces-complete-step')).toHaveText('Expenses');
   const armor = dlg.locator('.aces-log-line', { hasText: 'Only armor damage' });
   await expect(armor.locator('.aces-log-qty')).toHaveText('3');
   await expect(armor.locator('.aces-log-sp')).toHaveText('60');
-  await expect(dlg.locator('.aces-log-total .aces-log-sp')).toHaveText('80');
-  await expect(dlg.locator('#aces-complete-earnings')).toHaveText('Earnings: 820 SP');
+  await expect(dlg.locator('.aces-log-total .aces-log-sp')).toHaveText('230');
+  await expect(dlg.locator('.aces-log-line', { hasText: 'New named pilots' }).locator('.aces-log-sp')).toHaveText('150');
+  await expect(dlg.locator('#aces-complete-earnings')).toHaveText('Earnings: 670 SP');
   // The waypoints' SP is the one entry, required (0 if none): it is an expense too.
   await expect(dlg.locator('#aces-complete-next')).toBeDisabled();
   await dlg.getByRole('textbox', { name: 'Waypoints SP' }).fill('20');
-  await expect(dlg.locator('.aces-log-total .aces-log-sp')).toHaveText('100');
+  await expect(dlg.locator('.aces-log-total .aces-log-sp')).toHaveText('250');
   await dlg.getByRole('textbox', { name: 'Waypoints SP' }).fill('0');
   await expect(dlg.locator('#aces-complete-next')).toBeEnabled();
   await dlg.locator('#aces-complete-next').click();
-  // Review: the rest of the Sortie Log (earnings 900 - 80; the pilots' shares: Steve took part, 50, the two others sat out, 25 each; the warchest
-  // 400 + 820 - 100), then what the sortie does.
+  // Review: the rest of the Sortie Log (earnings 900 - 230; the pilots' shares: Steve took part, 50, the three others sat out, 25 each; the warchest
+  // 12,840 + 670 - 125), then what the sortie does.
   await expect(dlg.locator('#aces-complete-step')).toHaveText('Review');
-  await expect(dlg.locator('.aces-log-earnings .aces-log-sp.total')).toHaveText('820');
+  await expect(dlg.locator('.aces-log-earnings .aces-log-sp.total')).toHaveText('670');
   const tookPart = dlg.locator('.aces-log-line', { hasText: 'Took part' });
   await expect(tookPart.locator('.aces-log-qty')).toHaveText('1');
   await expect(tookPart.locator('.aces-log-op').first()).toHaveText('\u00d7 50');
-  await expect(dlg.locator('.aces-log-line', { hasText: 'Sat out' }).locator('.aces-log-sp')).toHaveText('50');
-  await expect(dlg.locator('.aces-log-warchest .aces-log-sp.total')).toHaveText('1,120');
+  await expect(dlg.locator('.aces-log-line', { hasText: 'Sat out' }).locator('.aces-log-sp')).toHaveText('75');
+  await expect(dlg.locator('.aces-log-warchest .aces-log-sp.total')).toHaveText('13,385');
   await expect(dlg.locator('.aces-review-facts')).toContainText('MVP: Steve (+20 SP)');
-  // Each pilot's SP is their share of the earnings (Steve took part, 50, +20 as MVP; the two others sat out, 25 each), allocated later.
+  // Each pilot's SP is their share of the earnings (Steve took part, 50, +20 as MVP; the three others sat out, 25 each), allocated later.
   await expect(dlg.locator('.aces-review-facts')).toContainText('Steve +70');
   await expect(dlg.locator('.aces-review-facts')).toContainText('Mario +25 (sat out)');
   await dlg.locator('#aces-complete-commit').click();

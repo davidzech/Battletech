@@ -383,3 +383,41 @@ func TestAcesCritRemovedMigration(t *testing.T) {
 		t.Errorf("the column after the migration: %v %v", ok, err)
 	}
 }
+
+// A recruited pilot is owed for until a sortie log charges them; pilots of a database from before that was kept count as paid.
+func TestAcesRecruitsOwed(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "recruits.db")
+	s, err := OpenSQLite(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if _, err := s.EnsurePlaythrough(ctx, testAccount); err != nil {
+		t.Fatal(err)
+	}
+	id, err := s.CreateAcesForce(ctx, testAccount, NewAcesForce{Name: "F", Campaign: "custom", PVLevel: "standard", SPLevel: "standard", StartingWarchest: 400,
+		Pilots: []NewAcesPilot{{Callsign: "Steve", Type: "BM"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.EditAcesForce(ctx, testAccount, id, func(e *AcesEdit) error {
+		_, err := e.AddPilot(NewAcesPilot{Callsign: "Newbie", Type: "BM"})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if f, _, _, _ := s.AcesForce(ctx, testAccount, id); f.Recruits != 1 { // the starting pilot isn't one
+		t.Fatalf("owed for: %d", f.Recruits)
+	}
+	if _, err := s.db.Exec(`ALTER TABLE aces_pilots DROP COLUMN unpaid`); err != nil { // a database from before
+		t.Fatal(err)
+	}
+	s.Close()
+	if s, err = OpenSQLite(path); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if f, _, pilots, err := s.AcesForce(ctx, testAccount, id); err != nil || f.Recruits != 0 || len(pilots) != 2 {
+		t.Errorf("after the migration: %d owed for, %d pilots, %v", f.Recruits, len(pilots), err)
+	}
+}

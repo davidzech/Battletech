@@ -666,7 +666,7 @@ func parseNewAcesForce(name, campaign, pvLevel, spLevel string, pilots []acesNew
 	if !ok || !ok2 {
 		return nf, errors.New("Choose both difficulty modifiers: Player Force PV % and SP Earned %.")
 	}
-	nf.Campaign, nf.PVLevel, nf.SPLevel, nf.StartingWarchest = c.ID, d.ID, sp.ID, c.StartingWarchest
+	nf.Campaign, nf.PVLevel, nf.SPLevel = c.ID, d.ID, sp.ID
 	if imported != nil {
 		nf.StartingWarchest = max(c.StartingWarchest, imported.Warchest) // never less than a new force's
 	}
@@ -692,6 +692,9 @@ func parseNewAcesForce(name, campaign, pvLevel, spLevel string, pilots []acesNew
 	}
 	if limit := aces.StartingPVLimit(c, d); imported == nil && pv > limit {
 		return nf, fmt.Errorf("The starting units come to %d PV; a %s force at %s starts with at most %d PV.", pv, c.Name, d.Name, limit)
+	}
+	if imported == nil {
+		nf.StartingWarchest = aces.StartingWarchest(c, d, pv) // unspent PV becomes SP
 	}
 	return nf, nil
 }
@@ -1135,6 +1138,9 @@ func (s *Server) acesLogSortie(w http.ResponseWriter, r *http.Request) {
 		details, err := req.acesSortieDetails.parse()
 		if err != nil {
 			return err
+		}
+		if req.Other < 0 {
+			return acesProblem("Every amount on the sortie log must be a whole number from 0 up.")
 		}
 		label, err = applyAcesSortie(e, acesSortieInput{details: details, log: aces.SortieLog{Primary: req.Primary, Other: req.Other, Recon: req.Recon,
 			Waypoints: req.Waypoints, Rearm: req.Rearm, Wounded: req.Wounded, NewPilots: req.NewPilots}, damage: req.Damage, lost: req.Lost, awards: req.Awards})

@@ -60,6 +60,9 @@ func applyAcesSortie(e *storage.AcesEdit, in acesSortieInput) (string, error) {
 	l := in.log
 	l.SPPercent = d.Percent
 	l.Armor, l.Structure, l.Crippled, l.Destroyed = 0, 0, 0, 0
+	if !in.failed { // a failed sortie charges nothing: the recruits stay owed
+		l.NewPilots = max(l.NewPilots, e.Force.Recruits)
+	}
 	// Salvage claimed is repaired as a destroyed unit of the force (Snowblind 20-S: "the cost for a size-4 destroyed 'Mech, and no additional cost for a
 	// replacement crew").
 	for _, name := range in.salvage {
@@ -220,6 +223,7 @@ type acesReport struct {
 	Outcomes   []acesReportOutcome `json:"outcomes"`
 	PilotSPCap int                 `json:"pilotSPCap"` // the most SP a pilot earns on it (before the MVP's bonus); 0: no cap
 	Recon      int                 `json:"recon"`      // SP spent on reconnaissance, entered when it started
+	NewPilots  int                 `json:"newPilots"`  // named pilots recruited since the last completed sortie, charged on this one
 	Grants     []string            `json:"grants"`     // the keywords completing it grants whatever happens (a book's sortie; its reconnaissance's too), by name
 	Results    []acesReportGoal    `json:"results"`    // a book's sortie: what its outcome text rewards beyond the objectives, ticked if it happened
 	Preset     []int               `json:"preset"`     // a book's sortie: the primary objective its Reconnaissance chose (05-W..Z), ticked to begin with
@@ -322,9 +326,9 @@ func (s *Server) acesSortieReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sp, _ := aces.DifficultyByID(f.SPLevel)
-	rep := acesReport{Number: op.Number, Name: op.Name, Label: acesSortieLabel(op.Number, op.Name), SPPercent: sp.Percent, SPLevel: sp.Name, Recon: op.Recon, Grants: []string{},
+	rep := acesReport{Number: op.Number, Name: op.Name, Label: acesSortieLabel(op.Number, op.Name), SPPercent: sp.Percent, SPLevel: sp.Name, Recon: op.Recon, NewPilots: f.Recruits, Grants: []string{},
 		Warchest: f.Warchest(), Missing: []string{}, Objectives: []acesReportGoal{}, Results: []acesReportGoal{}, Preset: []int{}, Outcomes: []acesReportOutcome{}, Units: []acesReportUnit{}, Pilots: []acesReportPilot{}, Keywords: []acesReportOutcome{},
-		Rates: map[string]int{"rearm": aces.RearmRate, "wounded": aces.WoundedRate, "mvp": aces.MVPBonus, "armor": aces.RepairRate(aces.DamageArmor),
+		Rates: map[string]int{"rearm": aces.RearmRate, "wounded": aces.WoundedRate, "newPilot": aces.NewPilotRate, "mvp": aces.MVPBonus, "armor": aces.RepairRate(aces.DamageArmor),
 			"structure": aces.RepairRate(aces.DamageStructure), "crippled": aces.RepairRate(aces.DamageCrippled), "destroyed": aces.RepairRate(aces.DamageDestroyed)}}
 	if b, so := acesBookSortieOf(f, op.Number); so != nil {
 		rep.Book, rep.PilotSPCap = true, so.PilotSPCap
@@ -370,12 +374,12 @@ func (s *Server) acesSortieReport(w http.ResponseWriter, r *http.Request) {
 		}
 		rep.Keywords = acesExtraKeywords(b, f)
 	}
-	// The battle's units, by roster ID (the sortie built them with their roster IDs). A battle MekBay can't give back leaves every unit undamaged, to set by hand.
+	// The battle's units, by roster ID (the sortie built them with their roster IDs). A battle MekBay can't give back leaves every unit undamaged.
 	var battle map[string]map[string]any
 	read := true // MekBay answered (an empty battle too: every unit deleted there)
 	if battle, err = s.mekbay.ReadBattleUnits(r.Context(), mekbay.AccountUID(seed, mekbay.SlotHangar), op.OperationID, nil); err != nil {
 		log.Printf("read the Aces sortie's battle: %v", err)
-		rep.MekBay = "MekBay couldn't be read, so each unit's damage starts at none: set it from the record sheets."
+		rep.MekBay = "MekBay couldn't be read, so your units' damage is missing here and each one shows as undamaged. Close this and try again later."
 		read = false
 	}
 	deployed, crew := acesDeployed(op)
@@ -471,7 +475,7 @@ func plural(n int) string {
 //     expenses, keywords or pilot SP, every unit as before), and it must be replayed;
 //   - otherwise each destroyed unit's Salvage Check (truly destroyed: gone, not rearmed or repaired) and crew roll (fine, wounded or killed) are given;
 //     income is the objectives' SP at the SP Earned %; expenses are reconnaissance and waypoints as entered, rearming every unit without ENE that took part and
-//     wasn't truly destroyed, personnel (100 for each unnamed crew wounded or killed and each named pilot wounded), and repairs by damage level and size;
+//     wasn't truly destroyed, personnel (100 for each unnamed crew wounded or killed and each named pilot wounded, 150 for each named pilot recruited since), and repairs by damage level and size;
 //   - the named pilots' shares come out of the earnings (aces.PilotShares: the sortie's cap, half for a pilot who sat out, none for one killed), and the MVP,
 //     who took part and survived, earns 20 more from nowhere.
 //

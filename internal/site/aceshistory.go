@@ -193,12 +193,12 @@ func acesCreatedHistory(nf storage.NewAcesForce, imported bool) string {
 	for _, p := range nf.Pilots {
 		pilots = append(pilots, fmt.Sprintf("%s (%s)", p.Callsign, acesTypeName(p.Type)))
 	}
-	verb, warchest := "Created", ""
+	verb := "Created"
 	if imported {
-		verb, warchest = "Imported", fmt.Sprintf("; warchest %s SP", format.Commas(nf.StartingWarchest))
+		verb = "Imported"
 	}
-	return fmt.Sprintf("%s %s for %s (Player Force PV %d%%, SP Earned %d%%): %s; pilots %s%s.", verb, nf.Name, c.Name, pv.Percent, sp.Percent,
-		acesUnitList(nf.Units), strings.Join(pilots, ", "), warchest)
+	return fmt.Sprintf("%s %s for %s (Player Force PV %d%%, SP Earned %d%%): %s; pilots %s; warchest %s SP.", verb, nf.Name, c.Name, pv.Percent, sp.Percent,
+		acesUnitList(nf.Units), strings.Join(pilots, ", "), format.Commas(nf.StartingWarchest))
 }
 
 // acesLaunchHistory describes a sortie as it launches: who took which units, flown by whom, the force's PV and its commander.

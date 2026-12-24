@@ -5,6 +5,7 @@ package aces
 
 import (
 	"errors"
+	"math"
 	"sort"
 	"strings"
 	"sync"
@@ -83,11 +84,16 @@ func DifficultyByID(id string) (Difficulty, bool) {
 	return Difficulty{}, false
 }
 
-// Percent is pct percent of n, rounded to the nearest whole number (halves up).
-func Percent(n, pct int) int { return (n*pct + 50) / 100 }
+// Percent is pct percent of n, rounded to the nearest whole number (halves up, below 0 too, as acescomplete.js works it out).
+func Percent(n, pct int) int { return int(math.Floor(float64(n*pct+50) / 100)) }
 
 // StartingPVLimit is the most PV of units a new force of the campaign may start with at this Player Force PV level.
 func StartingPVLimit(c Campaign, pv Difficulty) int { return Percent(c.StartingPV, pv.Percent) }
+
+// StartingWarchest is a new force's warchest: the campaign's, plus SPPerPV for each PV its units (unitsPV) leave of its starting limit (Snowblind p.25).
+func StartingWarchest(c Campaign, pv Difficulty, unitsPV int) int {
+	return c.StartingWarchest + max(0, StartingPVLimit(c, pv)-unitsPV)*SPPerPV
+}
 
 const (
 	// SPPerPV is what a unit costs to buy: its PV (at Skill 4) times 40 SP.
@@ -268,9 +274,9 @@ func (l SortieLog) Expenses() int {
 // Earnings is income minus expenses, what the campaign log records (it may be negative).
 func (l SortieLog) Earnings() int { return l.Income() - l.Expenses() }
 
-// Valid reports whether every number is in range.
+// Valid reports whether every number is in range. Only Other may be below 0: a secondary can cost SP (Snowblind 08's civilian casualties).
 func (l SortieLog) Valid() error {
-	for _, n := range []int{l.Primary, l.Other, l.Recon, l.Waypoints, l.Rearm, l.Wounded, l.NewPilots, l.Destroyed, l.Crippled, l.Structure, l.Armor} {
+	for _, n := range []int{l.Primary, max(l.Other, -l.Other), l.Recon, l.Waypoints, l.Rearm, l.Wounded, l.NewPilots, l.Destroyed, l.Crippled, l.Structure, l.Armor} {
 		if n < 0 || n > 1_000_000 {
 			return errors.New("Every amount on the sortie log must be a whole number from 0 up.")
 		}

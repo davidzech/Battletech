@@ -5,9 +5,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/davidzech/Battletech/internal/aces"
 	"github.com/davidzech/Battletech/internal/mekbay"
 )
 
@@ -289,6 +291,7 @@ func TestAcesSortieReconfigure(t *testing.T) {
 	for i := 0; i < 7; i++ {
 		units = append(units, savior.Name)
 	}
+	start := 400 + (400-wolf.PV-7*savior.PV)*aces.SPPerPV // the unspent starting PV is SP
 	code, text := postJSON(t, srv, "/api/aces/force", map[string]any{"name": "Sand Foxes", "campaign": "custom", "pvLevel": "standard", "spLevel": "standard",
 		"pilots": []map[string]any{{"callsign": "Steve", "type": "BM", "sp": map[string]int{"skill": 150}}, {"callsign": "Mario", "type": "CV", "sp": map[string]int{"skill": 150}}},
 		"units":  units}, cookie, srv.URL)
@@ -297,6 +300,14 @@ func TestAcesSortieReconfigure(t *testing.T) {
 	}
 	var created struct{ ID string }
 	_ = json.Unmarshal([]byte(text), &created)
+	// Spend it down to at most 400 SP, so a configuration can cost more than the warchest holds.
+	if n := (start - 400) / (savior.PV * aces.SPPerPV); n > 0 {
+		buy := slices.Repeat([]string{savior.Name}, min(n, aces.MaxUnits-8))
+		if code, text := postJSON(t, srv, "/api/aces/units/buy", map[string]any{"force": created.ID, "units": buy}, cookie, srv.URL); code != http.StatusOK {
+			t.Fatalf("spend the warchest down: %d %s", code, text)
+		}
+		start -= len(buy) * savior.PV * aces.SPPerPV
+	}
 	var setup struct {
 		Units     []hangarUnitView
 		Swaps     bool
@@ -306,7 +317,7 @@ func TestAcesSortieReconfigure(t *testing.T) {
 	if err := json.Unmarshal([]byte(body(t, srv, "/api/aces/sortie/setup?force="+created.ID, cookie)), &setup); err != nil {
 		t.Fatal(err)
 	}
-	if !setup.Swaps || !setup.PaidSwaps || setup.Warchest != 400 || len(setup.Units[0].SwapOptions) == 0 {
+	if !setup.Swaps || !setup.PaidSwaps || setup.Warchest != start || len(setup.Units[0].SwapOptions) == 0 {
 		t.Fatalf("setup: swaps %v, paid %v, warchest %d, %d options", setup.Swaps, setup.PaidSwaps, setup.Warchest, len(setup.Units[0].SwapOptions))
 	}
 	// The cheapest other configuration (equal or lower PV costs size x5), and one the warchest can't pay for, if any.
@@ -322,7 +333,7 @@ func TestAcesSortieReconfigure(t *testing.T) {
 				pv, cost int
 			}{o.Unit, o.PV, o.Cost}
 		}
-		if o.Cost > 400 && dear == nil {
+		if o.Cost > start && dear == nil {
 			dear = &struct {
 				name     string
 				pv, cost int
@@ -345,15 +356,15 @@ func TestAcesSortieReconfigure(t *testing.T) {
 			t.Errorf("more than the warchest holds: %d", res.StatusCode)
 		}
 	}
-	if f := acesForceFrom(t, srv, cookie, created.ID); f.Warchest != 400 || len(fake.battles) != 0 {
+	if f := acesForceFrom(t, srv, cookie, created.ID); f.Warchest != start || len(fake.battles) != 0 {
 		t.Fatalf("a refused launch changed something: warchest %d, %d battles", f.Warchest, len(fake.battles))
 	}
 	if res := launch(cheap.name); res.StatusCode != http.StatusOK {
 		t.Fatalf("launch: %d", res.StatusCode)
 	}
 	f := acesForceFrom(t, srv, cookie, created.ID)
-	if f.Warchest != 400-cheap.cost {
-		t.Errorf("warchest %d, want %d", f.Warchest, 400-cheap.cost)
+	if f.Warchest != start-cheap.cost {
+		t.Errorf("warchest %d, want %d", f.Warchest, start-cheap.cost)
 	}
 	for _, u := range f.Units {
 		if u.ID == wolfID && u.Unit != cheap.name {
