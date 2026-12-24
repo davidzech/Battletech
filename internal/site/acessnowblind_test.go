@@ -395,6 +395,43 @@ func TestAcesSnowblindStartRules(t *testing.T) {
 		t.Errorf("undone, the Kingfisher leaves the roster: %d", kingfishers(f))
 	}
 
+	// 19's two more cards (19-Z) can't be taken without the Air Support they add to.
+	c, _, wolfC := newForce()
+	for _, n := range []int{1, 6, 7, 14, 16} {
+		logByHand(c, n)
+	}
+	if code := start(c, wolfC, "19", "2"); code != http.StatusBadRequest {
+		t.Errorf("19's two more cards alone: %d", code)
+	}
+	if code := start(c, wolfC, "19", "2", "1"); code != http.StatusOK {
+		t.Errorf("19's Air Support with two more cards: %d", code)
+	}
+	if rep := report(c); rep.Recon != 300 {
+		t.Errorf("19's reconnaissance: %d SP", rep.Recon)
+	}
+
+	// 17's scouts (17-V) can be rescued only when the Scout option sent them.
+	for _, scouted := range []bool{false, true} {
+		d, _, wolfD := newForce()
+		fake.battleUnits = map[string]map[string]any{wolfD: {"id": wolfD, "state": map[string]any{"armor": []any{0.0, 0.0}}}}
+		for _, n := range []int{1, 6, 9, 12} {
+			logByHand(d, n)
+		}
+		picks, want, keywords := []string{}, http.StatusBadRequest, ""
+		if scouted {
+			picks, want, keywords = []string{"3"}, http.StatusOK, "Pirate-Hunter-1, Plans, Scouts"
+		}
+		if code := start(d, wolfD, "17", picks...); code != http.StatusOK {
+			t.Fatalf("17: %d", code)
+		}
+		if rep := report(d); len(rep.Results) != 1 || rep.Results[0].Closed == scouted {
+			t.Errorf("17's results, scouted %v: %+v", scouted, rep.Results)
+		}
+		if code, f := complete(d, wolfD, map[string]any{"objectives": []int{0}, "results": []int{0}}); code != want || (scouted && f.Sorties[len(f.Sorties)-1].Keywords != keywords) {
+			t.Errorf("17's scouts rescued, scouted %v: %d %+v", scouted, code, f.Sorties)
+		}
+	}
+
 	b, _, wolfB := newForce()
 	fake.battleUnits = map[string]map[string]any{wolfB: {"id": wolfB, "state": map[string]any{"armor": []any{0.0, 0.0}}}}
 	logByHand(b, 1)

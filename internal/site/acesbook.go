@@ -364,11 +364,16 @@ func (s *Server) acesForceSubpage(w http.ResponseWriter, r *http.Request) {
 		Cost  int    `json:"cost"`
 		Max   int    `json:"max"`
 		Read  string `json:"read,omitempty"`
+		After *int   `json:"after,omitempty"` // the option (its i) this one can't be taken without
 	}
 	var options []reconOption
 	for i, r := range so.Recon {
 		if r.Offered(held) {
-			options = append(options, reconOption{I: i, Label: r.Label, Cost: r.Cost(held), Max: max(1, r.Max), Read: r.Read})
+			o := reconOption{I: i, Label: r.Label, Cost: r.Cost(held), Max: max(1, r.Max), Read: r.Read}
+			if j := so.AfterIndex(r); j >= 0 {
+				o.After = &j
+			}
+			options = append(options, o)
 		}
 	}
 	deploy.FixedReconOne = so.ReconOne

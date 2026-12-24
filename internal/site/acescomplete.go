@@ -265,6 +265,8 @@ type acesReportGoal struct {
 	Salvage  string `json:"salvage,omitempty"`
 	// SalvageHalf is the salvage's size on the Repairs lines, in half points (its repairs as a destroyed unit).
 	SalvageHalf int `json:"salvageHalf,omitempty"`
+	// Closed: a result that needs a Reconnaissance option the players didn't take, left off the wizard.
+	Closed bool `json:"closed,omitempty"`
 }
 
 type acesReportOutcome struct {
@@ -372,7 +374,7 @@ func (s *Server) acesSortieReport(w http.ResponseWriter, r *http.Request) {
 			rep.Objectives = append(rep.Objectives, g)
 		}
 		for _, r := range so.Results {
-			g := acesReportGoal{Label: r.Label, SP: r.SP, Grants: []string{}, Salvage: r.Salvage}
+			g := acesReportGoal{Label: r.Label, SP: r.SP, Grants: []string{}, Salvage: r.Salvage, Closed: !so.AfterMet(r.After, op.Plan.Recon)}
 			if cu, ok := catalog.ByName(r.Salvage); ok {
 				g.Salvage, g.SalvageHalf = catalog.DisplayName(cu), aces.HalfSize(cu)
 			}
@@ -580,6 +582,9 @@ func (s *Server) acesSortieComplete(w http.ResponseWriter, r *http.Request) {
 			for _, i := range req.Results {
 				if i < 0 || i >= len(so.Results) || done[i] {
 					return acesProblem("Tick each result once.")
+				}
+				if r := so.Results[i]; !so.AfterMet(r.After, op.Plan.Recon) {
+					return acesProblem(fmt.Sprintf("%s needs the Reconnaissance option %s, which wasn't taken.", r.Label, r.After))
 				}
 				done[i] = true
 				in.log.Other += so.Results[i].SP

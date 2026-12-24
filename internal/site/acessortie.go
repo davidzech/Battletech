@@ -369,6 +369,11 @@ func acesReconPicks(so *aces.Sortie, held aces.Held, posted []string) (map[int]i
 		picks[i] = n
 		sp += r.Cost(held) * n
 	}
+	for i := range picks {
+		if r := so.Recon[i]; !so.AfterMet(r.After, picks) {
+			return nil, 0, fmt.Errorf("%s needs %s too", r.Label, r.After)
+		}
+	}
 	if len(picks) == 0 {
 		return nil, 0, nil
 	}
