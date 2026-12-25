@@ -9,15 +9,15 @@
 <script src="/static/wizardkeys.js" defer></script>
 <script src="/static/confirm.js" defer></script>
 {{if .DevReload}}<script src="/static/devreload.js"></script>{{end}}
-<link rel="icon" type="image/png" href="/static/favicon.png">
-<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="{{asset "favicon.png"}}">
+<link rel="apple-touch-icon" href="{{asset "apple-touch-icon.png"}}">
 <link rel="preload" href="/static/bt_oldstyle.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
 <div class="hazard" aria-hidden="true"></div>
 <header class="top">
-  <a class="brand" href="/"><img class="mark" src="/static/emblem.png" alt="" width="32" height="32"> Campaigns</a>
+  <a class="brand" href="/"><img class="mark" src="{{asset "emblem.png"}}" alt="" width="32" height="32"> Campaigns</a>
   <nav class="crumbs" aria-label="Breadcrumb">{{range $i, $c := .Crumbs}}{{if $i}}<span class="sep">/</span>{{end}}{{if $c.Menu}}<details class="crumb-menu"><summary>{{$c.Label}}</summary><ul>{{range $c.Menu}}<li><a href="{{.URL}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a></li>{{end}}</ul></details>{{else}}<a href="{{$c.URL}}">{{$c.Label}}</a>{{end}}{{end}}</nav>
   {{if and .Campaign .Run.Started (not .OnManagePage)}}<a class="chip manage-chip" href="{{.Campaign.Base}}manage/">Manage Force</a>{{end}}
   <button id="seed-btn" type="button" class="chip account-chip" aria-haspopup="dialog"><svg class="account-icon" viewBox="3 3 18 18.5" width="16" height="16" fill="currentColor" aria-hidden="true"><circle cx="12" cy="7.5" r="4.5"/><path d="M3 21.5c0-5 4-8.5 9-8.5s9 3.5 9 8.5z"/></svg>{{if not .Seed}}Sign in{{else if not .Play.Configured}}Finish setup{{else}}<span class="account">{{.Play.AccountName}}</span>{{end}}</button>
@@ -161,7 +161,7 @@ document.querySelectorAll('.waypoint').forEach(function(w){
 {{define "keywords"}}<div class="keywords" id="force-keywords"><h3>Keywords</h3>{{if .Keywords}}<ul class="keyword-list">{{range .Keywords}}<li class="keyword-chip" data-text="{{.Text}}" data-from="{{.From}}">{{.Name}}</li>{{end}}</ul>{{else}}<p class="muted">No keywords earned yet.</p>{{end}}</div>{{end}}
 {{define "battlelock"}}{{if .OtherBattle}}<div class="battle-lock" id="battle-lock" role="status"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="1"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><p><b>{{.Lock.Mission}}</b> is in progress.</p>{{if .Lock.URL}}<a class="button" href="{{.Lock.URL}}">Go to the {{or .Lock.Term "mission"}}</a>{{else}}<button type="button" class="button" data-open-deploy>View {{.Lock.Term}}</button>{{end}}</div>{{end}}{{end}}
 {{/* The campaign's emblem as a faded crest on the right of a page's kicker and title (.page-head), on the campaign page and every page under it. */}}
-{{define "crest"}}{{if .Campaign}}{{with .RegionBanner}}<img class="page-banner" src="{{.}}" alt="">{{else}}{{with .Campaign.IconURL}}<img class="page-crest" src="{{.}}" alt="">{{end}}{{end}}{{else if .AcesCampaign.Banner}}<img class="page-banner" src="/static/{{.AcesCampaign.Banner}}" alt="">{{else if .AcesCampaign.Icon}}<img class="page-crest round" src="/static/{{.AcesCampaign.Icon}}" alt="">{{end}}{{end}}
+{{define "crest"}}{{if .Campaign}}{{with .RegionBanner}}<img class="page-banner" src="{{.}}" alt="">{{else}}{{with .Campaign.IconURL}}<img class="page-crest" src="{{.}}" alt="">{{end}}{{end}}{{else if .AcesCampaign.Banner}}<img class="page-banner" src="{{asset .AcesCampaign.Banner}}" alt="">{{else if .AcesCampaign.Icon}}<img class="page-crest round" src="{{asset .AcesCampaign.Icon}}" alt="">{{end}}{{end}}
 {{/* The Start sortie dialog of an Aces force (mekbay.js in its Aces mode), on its force page and, for a coded campaign, its sortie pages (with the sortie fixed). */}}
 {{define "acesdeploy"}}<button type="button" id="deploy-open" hidden>{{if .InProgress}}View sortie{{else}}Start sortie{{end}}</button>
 <dialog id="deploy-dialog" class="deploy" aria-labelledby="deploy-title" data-mode="aces" data-term="sortie" data-force="{{.Force}}" data-load-url="/api/aces/sortie/setup?force={{.Force}}" data-start-url="/api/aces/sortie/start" data-abort-url="/api/aces/sortie/abort" data-pv-percent="{{.PVPercent}}" data-pv-level="{{.PVLevel}}" data-in-progress="{{if .InProgress}}1{{end}}" data-operation-url="{{.OperationURL}}"{{if .BattleCache}} data-cached-status="{{.BattleCache}}"{{end}} data-sortie-title="{{.Title}}"{{if .FixedName}} data-sortie-number="{{.FixedNumber}}" data-sortie-name="{{.FixedName}}" data-sortie-pv="{{.FixedPV}}"{{end}}{{if .FixedRecon}} data-sortie-recon="{{.FixedRecon}}"{{if .FixedReconOne}} data-sortie-recon-one="1"{{end}}{{end}} data-commander="1" data-default-players="{{.MinPlayers}}" data-min-players="{{.MinPlayers}}" data-max-players="{{.MaxPlayers}}" data-pilots="{{.Pilots}}">

@@ -22,7 +22,7 @@ func TestRefusalWarPlayersOnHomePage(t *testing.T) {
 		t.Fatalf("Refusal War should be for 1-2 players: %+v", c)
 	}
 	srv, _ := newTestServer(t)
-	home := body(t, srv, "/", nil)
+	home := unversioned(body(t, srv, "/", nil))
 	if !strings.Contains(home, `<span class="sub">1-2 players</span>`) {
 		t.Fatalf("the campaigns list should show the player range: %.1500s", home)
 	}
@@ -79,7 +79,7 @@ func TestCampaignBanner(t *testing.T) {
 		t.Errorf("a missing banner is a problem: %q %v", c.Image, c.Problems)
 	}
 	srv, _ := newTestServer(t)
-	page := body(t, srv, "/classic/refusalwar/preview/", nil)
+	page := unversioned(body(t, srv, "/classic/refusalwar/preview/", nil))
 	if !strings.Contains(page, `<figure class="scenario-art campaign-art"><div class="scenario-art-pic"><img src="/classic/refusalwar/images/wolf_hall.png" alt=""></div></figure>`) {
 		t.Errorf("Refusal War's page shows its banner, with no readout: %.400s", page)
 	}
@@ -327,7 +327,7 @@ func TestCampaignPagesShowTheCrest(t *testing.T) {
 	const crest = `<div class="page-head"><img class="page-crest" src="/classic/refusalwar/images/icon.webp" alt="">`
 	srv, _, cookie := startedCompany(t)
 	for _, path := range []string{"/classic/refusalwar/1/", "/classic/refusalwar/1/scenario_000/", "/classic/refusalwar/1/scenario_001/", "/classic/refusalwar/1/manage/"} {
-		if !strings.Contains(body(t, srv, path, cookie), crest) {
+		if !strings.Contains(unversioned(body(t, srv, path, cookie)), crest) {
 			t.Errorf("%s shows the campaign's crest", path)
 		}
 	}
@@ -336,7 +336,7 @@ func TestCampaignPagesShowTheCrest(t *testing.T) {
 	}
 }
 
-// Scenario banners and campaign emblems are revalidated on every visit, so an image replaced under the same name shows at once; an unchanged one is a 304.
+// Without their hash, scenario banners and campaign emblems are revalidated on every visit, so an image replaced under the same name shows at once; an unchanged one is a 304.
 func TestCampaignImagesAreRevalidated(t *testing.T) {
 	store, err := storage.OpenSQLite(t.TempDir() + "/images.db")
 	if err != nil {

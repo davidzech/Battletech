@@ -48,7 +48,7 @@ func (p *starMapPage) Emblems() string {
 	urls := map[string]string{}
 	for id, name := range starMapEmblems {
 		if name != "" {
-			urls[id] = "/static/faction-" + name + ".png"
+			urls[id] = staticURL("faction-" + name + ".png")
 		}
 	}
 	b, _ := json.Marshal(urls)
@@ -81,7 +81,7 @@ func (s *Server) starMapData(w http.ResponseWriter, r *http.Request) {
 	h.Set("ETag", `"`+starmap.Hash+`"`)
 	h.Set("Vary", "Accept-Encoding")
 	if r.URL.Query().Get("v") == starmap.Hash {
-		h.Set("Cache-Control", "public, max-age=31536000, immutable")
+		h.Set("Cache-Control", cacheForGood)
 	} else {
 		h.Set("Cache-Control", "no-cache")
 	}

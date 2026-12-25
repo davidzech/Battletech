@@ -19,7 +19,5 @@ func (s *Server) icon(w http.ResponseWriter, r *http.Request) {
 		s.notFound(w, r)
 		return
 	}
-	w.Header().Set("Content-Type", "image/png")
-	w.Header().Set("Cache-Control", "public, max-age=86400")
-	_, _ = w.Write(b)
+	serveEmbeddedPNG(w, r, b)
 }

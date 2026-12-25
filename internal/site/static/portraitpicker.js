@@ -66,5 +66,29 @@
     else grid.scrollTop = 0;
   }
 
-  window.PortraitPicker = { open: open };
+  // ---- A start wizard's pilots ([{ name, portrait }], a step each): a pilot is dealt a portrait only when their step is reached, and holds it once they are
+  // named (a step can't be passed without a name), so an earlier pilot chooses from every portrait nobody has settled on.
+
+  // Gives a pilot without a portrait a random one none of the pilots has.
+  function deal(portraits, pilots, p) {
+    if (p.portrait) return;
+    var free = portraits.filter(function (q) { return !pilots.some(function (o) { return o.portrait === q.file; }); });
+    if (free.length) p.portrait = free[Math.floor(Math.random() * free.length)].file;
+  }
+
+  // Opens the picker for one of the pilots. An unnamed pilot whose portrait is picked is dealt another at their step.
+  function openFor(portraits, pilots, p, onPick) {
+    var others = pilots.filter(function (o) { return o !== p; });
+    open({
+      portraits: portraits, selected: p.portrait,
+      taken: others.filter(function (o) { return o.portrait && o.name.trim(); }).map(function (o) { return o.portrait; }),
+      onPick: function (file) {
+        others.forEach(function (o) { if (o.portrait === file) o.portrait = ''; });
+        p.portrait = file;
+        onPick(file);
+      }
+    });
+  }
+
+  window.PortraitPicker = { open: open, openFor: openFor, deal: deal };
 })();

@@ -108,7 +108,7 @@ func TestStarMapEmblems(t *testing.T) {
 			t.Errorf("emblem for %s: %v", id, err)
 		}
 	}
-	if got := (&starMapPage{}).Emblems(); !strings.Contains(got, `"CJF":"/static/faction-clan-jade-falcon.png"`) || strings.Contains(got, `"3SL"`) {
+	if got := unversioned((&starMapPage{}).Emblems()); !strings.Contains(got, `"CJF":"/static/faction-clan-jade-falcon.png"`) || strings.Contains(got, `"3SL"`) {
 		t.Errorf("Emblems: %s", got)
 	}
 }

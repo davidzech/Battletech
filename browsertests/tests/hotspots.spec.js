@@ -48,7 +48,7 @@ test('starts a Hot Spots Veteran Command in a region', async ({ page }) => {
   const options = wiz.locator('#wiz-faction .option-row b');
   const pick = (name) => wiz.locator('#wiz-faction .option-row', { hasText: name }).click();
   await expect(options).toHaveText(['Mercenary', 'Lyran Commonwealth', 'Clan Jade Falcon', 'Pirates', 'Custom']);
-  await expect(wiz.locator('#wiz-faction .option-row img').first()).toHaveAttribute('src', '/static/faction-mercenary.png');
+  await expect(wiz.locator('#wiz-faction .option-row img').first()).toHaveAttribute('src', /^\/static\/faction-mercenary\.png\?v=[0-9a-f]{16}$/);
   await wiz.locator('#wiz-any-region').check();
   await expect(options).toHaveText(['Mercenary', 'Lyran Commonwealth', 'Clan Jade Falcon', 'Pirates', 'Draconis Combine', 'Federated Suns', 'Republic of the Sphere', 'Custom']);
   // The list scrolls on its own: the dialog keeps its height.
@@ -170,7 +170,7 @@ test('starts a Hot Spots Veteran Command in a region', async ({ page }) => {
   await expect(page).toHaveURL(/\/starmap\/\?era=3151&sys=Matahari$/);
   await expect(page.locator('#starmap-system h2')).toHaveText('Matahari');
   await page.goBack();
-  await expect(page.locator('.page-head .page-banner')).toHaveAttribute('src', '/classic/hotspots/images/hinterlands-banner.jpg');
+  await expect(page.locator('.page-head .page-banner')).toHaveAttribute('src', /^\/classic\/hotspots\/images\/hinterlands-banner\.jpg(\?v=[0-9a-f]{16})?$/);
   await expect(page.locator('.overview-warchest').last()).toContainText(warchest + ' SP');
   await expect(page.locator('h2', { hasText: 'Scenarios' })).toHaveCount(0);
 
@@ -722,6 +722,54 @@ test('prepares a track against a random OpFor', async ({ page }) => {
   await expect(page).toHaveURL(/\/classic\/hotspots\/1\/track-1-1\/$/);
   await expect(page.locator('#track-opfor .mech-row')).not.toHaveCount(0);
   expect(shown).toBeGreaterThan(0);
+});
+
+// Prepare track's OpFor step is redrawn when its roll arrives: the progress stays under it, and a roll that arrives once the players have gone on with a
+// pasted link leaves the step they are on alone.
+test('a late OpFor roll keeps the wizard as it is', async ({ page }) => {
+  await newAccount(page, 'Arthur');
+  const start = await page.request.post('/api/campaign/start', { form: {
+    campaign: 'hotspots', force_name: 'Jewel Thieves', command: 'standard', region: 'Draconis Reach', system: 'Tybalt', faction: 'Mercenary', unit: 'BMKoshi_E', players: '1',
+    pilot0_name: 'Aiko', pilot0_gunnery: '90', pilot0_edge_tokens: '60', pilot1_name: 'Damon', pilot1_gunnery: '90', pilot1_edge_tokens: '60',
+  } });
+  expect(start.ok()).toBeTruthy();
+  const sign = await page.request.post('/api/hotspots/contract/sign', { form: {
+    campaign: 'hotspots', contract: '145202A', scale: '1', agreed_base_pay: '7', agreed_command: '11', agreed_salvage: '13', agreed_support: '1', agreed_transport: '5',
+  } });
+  expect(sign.ok()).toBeTruthy();
+  expect((await page.request.post('/api/hotspots/month/next', { form: { campaign: 'hotspots' } })).ok()).toBeTruthy();
+  // Each roll is held until the test lets it through.
+  let release;
+  await page.route('**/api/hotspots/track/opfor', async (route) => {
+    await new Promise((resolve) => { release = resolve; });
+    await route.continue();
+  });
+  await page.goto('/classic/hotspots/1/');
+  await page.locator('#track-prepare').click();
+  const prep = page.locator('dialog.track-prepare-dialog');
+  const step = prep.locator('#track-step');
+  await expect(prep).toContainText('Rolling');
+  await expect(step).toHaveText('Step 1 of 5');
+  await expect.poll(() => typeof release).toBe('function');
+  release();
+  await expect(prep.locator('.track-opfor-sum')).toBeVisible();
+  await expect(step).toHaveText('Step 1 of 5');
+
+  release = undefined;
+  await prep.locator('#track-opfor-reroll').click();
+  await expect.poll(() => typeof release).toBe('function');
+  await prep.locator('[data-mode=link]').click();
+  await expect(step).toHaveText('Step 1 of 5');
+  await prep.locator('#track-opfor').fill('https://mekbay.com/?instance=0b7c1f3e-6d2a-4c11-9a3e-5f1d2c3b4a59');
+  await prep.locator('#track-next').click();
+  await expect(step).toHaveText('Step 2 of 5');
+  const arrived = page.waitForResponse('**/api/hotspots/track/opfor');
+  release();
+  await (await arrived).finished();
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 100))); // the reply's handlers have run
+  await expect(prep.locator('h2')).toHaveText('Prepare track · Special rules');
+  await expect(prep.locator('[data-mode=link]')).toHaveCount(0);
+  await expect(step).toHaveText('Step 2 of 5');
 });
 
 // A hot spot's brief: the contract card lists its tracks as they stand (one decided by the first), Prepare track takes the next one, and Complete track asks

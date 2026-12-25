@@ -432,7 +432,7 @@ func (c *Campaign) RegionBannerURL(region string) string {
 	if c == nil || c.RegionBanners[region] == "" {
 		return ""
 	}
-	return c.Home() + "images/" + c.RegionBanners[region]
+	return imageURL(c.Home(), c.Dir, c.RegionBanners[region])
 }
 
 // InRegion is a Hot Spots campaign as a command in that region sees it: titled after the region's book ("Hot Spots: Hinterlands"). Any other campaign, or

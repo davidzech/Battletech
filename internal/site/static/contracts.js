@@ -623,7 +623,11 @@
     }
 
     var steps = [];
+    var prog = null; // the progress bar and count under the step shown
     steps.push({ title: 'OpFor', render: function redrawStep(body) {
+      // Redrawn on its own (without a body) when its mode changes or a roll arrives: not over a later step, and keeping the progress bar.
+      if (!body && at !== 0) return;
+      var redrawn = !body;
       body = body || m.body;
       body.textContent = '';
       if (guided) body.appendChild(leadLine());
@@ -681,6 +685,7 @@
         link.oninput = updateNext;
         setTimeout(function () { link.focus(); }, 0);
       }
+      if (redrawn && prog) body.appendChild(prog);
     }, ready: function () {
       if (op.mode === 'random') return op.gen && !op.busy ? true : op.error || 'Rolling the OpFor.';
       return !!link.value.trim() || 'Paste the OpFor\u2019s MekBay link.';
@@ -912,13 +917,14 @@
     function updateNext() { var ok = steps[at].ready ? steps[at].ready() : true; next.disabled = ok !== true; }
     function go(i) {
       at = Math.max(0, Math.min(steps.length - 1, i));
+      prog = null;
       m.error('');
       m.body.textContent = '';
       m.actions.textContent = '';
       title.textContent = 'Prepare track · ' + steps[at].title;
       steps[at].render(m.body);
       // The progress bar and count the other wizards show above their buttons (the Deploy wizard's).
-      var prog = el('div', 'deploy-progress');
+      prog = el('div', 'deploy-progress');
       var track = el('div', 'wiz-progress');
       track.setAttribute('role', 'progressbar');
       track.setAttribute('aria-valuemin', '0'); track.setAttribute('aria-valuemax', String(steps.length)); track.setAttribute('aria-valuenow', String(at + 1));
