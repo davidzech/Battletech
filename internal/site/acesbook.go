@@ -231,7 +231,11 @@ func (s *Server) acesOverview(w http.ResponseWriter, r *http.Request) {
 	if op := v.Force.Operation; op != nil {
 		active = fmt.Sprintf("%02d", op.Number)
 	}
-	graph, kinds, lanes := scenarioGraph(scs, completed, available, active)
+	openings := make([]string, len(v.Book.Openings))
+	for i, br := range v.Book.Openings {
+		openings[i] = br.To
+	}
+	graph, kinds, lanes := scenarioGraph(scs, openings, completed, available, active)
 	p := Page{Title: v.Force.Name + " | Aces", Crumbs: []Crumb{{Label: v.Campaign.Name, URL: acesCampaignURL(v.Campaign.ID)}, {Label: v.Force.Name, URL: v.URL}},
 		AcesCampaign: v.Campaign, AcesBook: v, GraphLanes: lanes, AcesDeploy: s.acesDeploy(r, playthroughID(currentSeed(r)), v.Force, v.roster, pilots),
 		Lock: acesLock(v.Force, acesOperationURL(v.Force))}

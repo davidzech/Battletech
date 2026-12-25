@@ -686,7 +686,7 @@ func (s *Server) campaign(w http.ResponseWriter, r *http.Request) {
 			active = sc.Slug
 		}
 	}
-	graph, kinds, lanes := scenarioGraph(c.Scenarios, completed, available, active)
+	graph, kinds, lanes := scenarioGraph(c.Scenarios, nil, completed, available, active)
 	p.GraphLanes = lanes
 	lastDone := -1
 	for i, sc := range c.Scenarios {
