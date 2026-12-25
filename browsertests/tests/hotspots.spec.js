@@ -17,6 +17,8 @@ test('starts a Hot Spots Veteran Command in a region', async ({ page }) => {
   const wiz = page.locator('#start-wizard');
   const next = wiz.locator('#wiz-next');
   await expect(wiz.locator('#wiz-count')).toHaveText('Step 1 of 8');
+  await wiz.getByRole('button', { name: 'Random name' }).click();
+  await expect(wiz.locator('#wiz-force')).not.toHaveValue('');
   await wiz.locator('#wiz-force').fill('Henshin Tigers');
   await next.click();
 

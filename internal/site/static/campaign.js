@@ -249,7 +249,7 @@
     input.value = forceName;
     input.addEventListener('input', function () { forceName = input.value; error.textContent = ''; updateNext(); });
     body.appendChild(label);
-    body.appendChild(input);
+    body.appendChild(window.PilotNames ? Dom.nameField(input, PilotNames.randomForce).field : input);
     input.focus();
   }
 

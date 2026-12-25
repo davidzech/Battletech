@@ -7,6 +7,9 @@
 //   Dom.statBox(label)      a pilot's stat box (a big level, a small "-> next level", the SP so far and a progress bar); box.show(level, next, percent) fills
 //                           it, where next is { level, text, percent } for the next level up, or null at the top of the ladder ("max", with the bar at percent,
 //                           100 if left out)
+//   Dom.nameField(input, suggest)
+//                           the text box with a refresh button inside its right edge, which fills it with another of suggest()'s random names (an input event
+//                           follows, as if it had been typed). Returns { field, button }: the element to put on the page, and the button
 //   Dom.players(box, min, max, onPick)
 //                           fills box with the [1][2][3][4] player-count buttons, from min to max; a click calls onPick(n). Returns show(n, disabled), which marks
 //                           n as the chosen count (and disables every button while disabled is true)
@@ -132,6 +135,24 @@
     t.dispatchEvent(new Event('input', { bubbles: true }));
   });
 
+  // A name box with a button for a random name; suggest may repeat itself, so a name already in the box is drawn again (a few times: a list may hold just one).
+  function nameField(input, suggest) {
+    var field = el('div', 'link-field'), button = el('button', 'refresh');
+    button.type = 'button';
+    button.title = 'Random name';
+    button.setAttribute('aria-label', 'Random name');
+    button.innerHTML = REFRESH_ICON; // a constant, never data
+    button.addEventListener('click', function () {
+      var name = suggest();
+      for (var i = 0; i < 20 && name === input.value; i++) name = suggest();
+      input.value = name.slice(0, input.maxLength > 0 ? input.maxLength : undefined);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    field.appendChild(input);
+    field.appendChild(button);
+    return { field: field, button: button };
+  }
+
   // A number box that takes at most `digits` digits (a number input ignores maxlength): a key that would add another, or anything but a digit (a number box
   // also takes e, + , - and .), is refused, and a paste that goes over is put back to the last value that fitted.
   function capDigits(input, digits) {
@@ -222,5 +243,5 @@
     input.style.setProperty('--reach', at(reach === undefined ? max : reach));
   }
 
-  window.Dom = { el: el, slider: slider, commas: commas, visibleBox: visibleBox, onViewportChange: onViewportChange, place: place, capDigits: capDigits, ARROW: ARROW, REFRESH_ICON: REFRESH_ICON, statBox: statBox, portraitFate: portraitFate, players: players, costLine: costLine, scrollCue: scrollCue };
+  window.Dom = { el: el, slider: slider, commas: commas, visibleBox: visibleBox, onViewportChange: onViewportChange, place: place, capDigits: capDigits, ARROW: ARROW, REFRESH_ICON: REFRESH_ICON, statBox: statBox, nameField: nameField, portraitFate: portraitFate, players: players, costLine: costLine, scrollCue: scrollCue };
 })();

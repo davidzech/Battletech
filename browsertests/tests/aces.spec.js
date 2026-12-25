@@ -11,6 +11,8 @@ async function makeForce(page) {
   const dlg = page.locator('#start-wizard');
   await expect(dlg).toBeVisible();
   await expect(dlg.locator('#wiz-title')).toHaveText('Name your force');
+  await dlg.getByRole('button', { name: 'Random name' }).click();
+  await expect(dlg.locator('#wiz-force')).not.toHaveValue('');
   await dlg.locator('#wiz-force').fill('Desert Rats');
   // Scouring Sands starts with 2 to 6 named pilots.
   await expect(dlg.locator('#wiz-pilot-count .deploy-count')).toHaveText(['2', '3', '4', '5', '6']);
@@ -942,6 +944,7 @@ test('imports another of the account\u2019s forces', async ({ page }) => {
   await dlg.getByText('Import an existing force').click();
   await dlg.getByRole('button', { name: 'Digital' }).click();
   await expect(dlg.locator('#wiz-force')).toBeDisabled(); // it keeps its own name
+  await expect(dlg.getByRole('button', { name: 'Random name' })).toBeDisabled();
   await expect(dlg.locator('.aces-start-summary')).toContainText('The imported force\u2019s name, named pilots, units and warchest');
   await expect(dlg.locator('#wiz-warchest')).toBeHidden();
   await expect(dlg.locator('#wiz-pilot-count')).toBeHidden(); // it brings its own pilots
