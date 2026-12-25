@@ -385,7 +385,7 @@ func (c *Campaign) ImageURL() string {
 	if c == nil || c.Image == "" {
 		return ""
 	}
-	return c.Home() + "images/" + c.Image
+	return imageURL(c.Home(), c.Dir, c.Image)
 }
 
 // IconURL is where the site serves the campaign's icon (its images/ folder), or "" when it has none.
@@ -393,7 +393,7 @@ func (c *Campaign) IconURL() string {
 	if c == nil || c.Icon == "" {
 		return ""
 	}
-	return c.Home() + "images/" + c.Icon
+	return imageURL(c.Home(), c.Dir, c.Icon)
 }
 
 // introMeta is a campaign's Intro.md front matter: the campaign-wide settings (see Campaign).

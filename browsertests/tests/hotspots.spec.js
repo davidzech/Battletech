@@ -46,7 +46,7 @@ test('starts a Hot Spots Veteran Command in a region', async ({ page }) => {
   const options = wiz.locator('#wiz-faction .option-row b');
   const pick = (name) => wiz.locator('#wiz-faction .option-row', { hasText: name }).click();
   await expect(options).toHaveText(['Mercenary', 'Lyran Commonwealth', 'Clan Jade Falcon', 'Pirates', 'Custom']);
-  await expect(wiz.locator('#wiz-faction .option-row img').first()).toHaveAttribute('src', '/static/faction-mercenary.png');
+  await expect(wiz.locator('#wiz-faction .option-row img').first()).toHaveAttribute('src', /^\/static\/faction-mercenary\.png\?v=[0-9a-f]{16}$/);
   await wiz.locator('#wiz-any-region').check();
   await expect(options).toHaveText(['Mercenary', 'Lyran Commonwealth', 'Clan Jade Falcon', 'Pirates', 'Draconis Combine', 'Federated Suns', 'Republic of the Sphere', 'Custom']);
   // The list scrolls on its own: the dialog keeps its height.
@@ -168,7 +168,7 @@ test('starts a Hot Spots Veteran Command in a region', async ({ page }) => {
   await expect(page).toHaveURL(/\/starmap\/\?era=3151&sys=Matahari$/);
   await expect(page.locator('#starmap-system h2')).toHaveText('Matahari');
   await page.goBack();
-  await expect(page.locator('.page-head .page-banner')).toHaveAttribute('src', '/classic/hotspots/images/hinterlands-banner.jpg');
+  await expect(page.locator('.page-head .page-banner')).toHaveAttribute('src', /^\/classic\/hotspots\/images\/hinterlands-banner\.jpg(\?v=[0-9a-f]{16})?$/);
   await expect(page.locator('.overview-warchest').last()).toContainText(warchest + ' SP');
   await expect(page.locator('h2', { hasText: 'Scenarios' })).toHaveCount(0);
 

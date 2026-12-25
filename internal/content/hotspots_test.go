@@ -36,7 +36,7 @@ func TestHotSpotsCampaign(t *testing.T) {
 	if l := c.InRegion("Hinterlands").TitleLines(); len(l) != 2 || l[0] != "Hot Spots:" || l[1] != "Hinterlands" || len(c.TitleLines()) != 1 {
 		t.Errorf("the title's lines: %q", l)
 	}
-	if c.RegionBannerURL("Hinterlands") != "/classic/hotspots/images/hinterlands-banner.jpg" || c.RegionBannerURL("Draconis Reach") != "/classic/hotspots/images/draconis-reach-banner.jpg" ||
+	if !strings.HasPrefix(c.RegionBannerURL("Hinterlands"), "/classic/hotspots/images/hinterlands-banner.jpg?v=") || !strings.HasPrefix(c.RegionBannerURL("Draconis Reach"), "/classic/hotspots/images/draconis-reach-banner.jpg?v=") ||
 		c.RegionBannerURL("Periphery") != "" {
 		t.Errorf("region banners: %v", c.RegionBanners)
 	}

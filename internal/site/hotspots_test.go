@@ -258,7 +258,7 @@ func TestHotSpotsPages(t *testing.T) {
 		t.Fatalf("start: %d", r.StatusCode)
 	}
 	// The forces list has no region: it shows the campaign's own banner, faded in like a region's, not the campaign-art figure.
-	if list := body(t, srv, "/classic/hotspots/", cookie); !strings.Contains(list, `class="page-banner" src="/classic/hotspots/images/banner.jpg"`) || strings.Contains(list, "campaign-art") {
+	if list := unversioned(body(t, srv, "/classic/hotspots/", cookie)); !strings.Contains(list, `class="page-banner" src="/classic/hotspots/images/banner.jpg"`) || strings.Contains(list, "campaign-art") {
 		t.Error("the forces list shows the campaign's banner")
 	}
 	if res := get(t, srv, "/classic/hotspots/images/draconis-reach-banner.jpg", nil); res.StatusCode != http.StatusOK {
@@ -270,7 +270,7 @@ func TestHotSpotsPages(t *testing.T) {
 	}
 	// The command's pages are headed by its region's banner, Aces-style.
 	for _, p := range []string{page, body(t, srv, "/classic/hotspots/1/manage/", cookie)} {
-		if !strings.Contains(p, `<img class="page-banner" src="/classic/hotspots/images/draconis-reach-banner.jpg" alt="">`) {
+		if !strings.Contains(unversioned(p), `<img class="page-banner" src="/classic/hotspots/images/draconis-reach-banner.jpg" alt="">`) {
 			t.Errorf("no Draconis Reach banner:\n%s", p)
 		}
 	}
@@ -283,7 +283,7 @@ func TestHotSpotsPages(t *testing.T) {
 	manage := body(t, srv, "/classic/hotspots/1/manage/", cookie)
 	for _, want := range []string{`id="overview-scale"`, `id="overview-reputation"`, `id="overview-region"`, `id="standing-form"`, `<b class="aces-stat-value">April 3151</b>`, `name="month" placeholder="YYYY-MM" value="3151-04"`, `<option selected>Draconis Reach</option>`,
 		`<option selected>Mercenary</option>`, `<img src="/static/faction-mercenary.png"`, `data-sp="0"`, `data-faction="Mercenary" data-era="ilClan"`, `data-swap-availability="Only variants Mercenary fields in the ilClan era"`} {
-		if !strings.Contains(manage, want) {
+		if !strings.Contains(unversioned(manage), want) {
 			t.Errorf("the Manage page has no %s", want)
 		}
 	}
@@ -325,7 +325,7 @@ func TestHotSpotsPages(t *testing.T) {
 	if run.Standing != (storage.Standing{Scale: 3, Reputation: -2, Location: "Hinterlands", Month: 3151*12 + 3, System: "Tybalt", MechCommander: true}) {
 		t.Errorf("the standing: %+v", run)
 	}
-	if p := body(t, srv, "/classic/hotspots/1/", cookie); !strings.Contains(p, `src="/classic/hotspots/images/hinterlands-banner.jpg"`) || strings.Contains(p, "draconis-reach-banner") {
+	if p := body(t, srv, "/classic/hotspots/1/", cookie); !strings.Contains(unversioned(p), `src="/classic/hotspots/images/hinterlands-banner.jpg"`) || strings.Contains(p, "draconis-reach-banner") {
 		t.Error("the banner follows the command to the Hinterlands")
 	}
 	if p := body(t, srv, "/classic/hotspots/1/manage/", cookie); !strings.Contains(p, "Hot Spots: Hinterlands") || strings.Contains(p, "<title>Hot Spots: Draconis Reach") || strings.Contains(p, "| Hot Spots: Draconis Reach") { // the market names its book, Draconis Reach's
@@ -417,14 +417,14 @@ func TestFactionIcons(t *testing.T) {
 	lib := content.Library{Root: "../../campaigns"}
 	c, _ := lib.Campaign("hotspots")
 	for _, f := range c.Factions {
-		if icon := factionIcon(f.Name); icon == "/static/emblem.png" {
+		if icon := factionIcon(f.Name); icon == staticURL("emblem.png") {
 			t.Errorf("%s has no emblem", f.Name)
 		}
 	}
-	if factionIcon("") != "/static/emblem.png" || factionIcon("Atlantis") != "/static/emblem.png" {
+	if factionIcon("") != staticURL("emblem.png") || factionIcon("Atlantis") != staticURL("emblem.png") {
 		t.Error("Custom and an unknown faction take the site's emblem")
 	}
-	if got := (Page{Campaign: c}).FactionsJSON(); !strings.Contains(got, `{"name":"Pirates","era":"ilClan","regions":["Hinterlands"],"icon":"/static/faction-pirates.png"}`) {
+	if got := unversioned((Page{Campaign: c}).FactionsJSON()); !strings.Contains(got, `{"name":"Pirates","era":"ilClan","regions":["Hinterlands"],"icon":"/static/faction-pirates.png"}`) {
 		t.Errorf("the wizard's factions: %s", got)
 	}
 }

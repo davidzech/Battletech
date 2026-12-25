@@ -78,7 +78,7 @@ test('finds systems, follows the year and plots jump routes', async ({ page }) =
 });
 
 test('draws a faction\'s emblem in its territory', async ({ page }) => {
-  const falcon = page.waitForRequest(r => r.url().endsWith('/static/faction-clan-jade-falcon.png'));
+  const falcon = page.waitForRequest(r => new URL(r.url()).pathname === '/static/faction-clan-jade-falcon.png');
   await page.goto('/starmap/?era=3151&sys=Sudeten');
   await expect(page.locator('#starmap')).toHaveAttribute('data-ready', '1');
   await falcon;

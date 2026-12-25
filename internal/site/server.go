@@ -195,7 +195,7 @@ var eras = map[string]struct {
 func campaignCard(c *content.Campaign) Card {
 	card := Card{Name: c.Label, Sub: c.PlayersLabel(), URL: c.Home(), Icon: c.IconURL()}
 	if card.Icon == "" && c.HotSpots() {
-		card.Icon = "/static/emblem.png" // the site's own emblem: a Hot Spots book's art isn't the site's to show
+		card.Icon = staticURL("emblem.png") // the site's own emblem: a Hot Spots book's art isn't the site's to show
 	}
 	return eraCard(card, c.AvailabilityEra)
 }
@@ -205,7 +205,7 @@ func eraCard(card Card, era string) Card {
 	card.Era = era
 	if e, ok := eras[era]; ok {
 		if e.icon != "" {
-			card.EraIcon = "/static/" + e.icon
+			card.EraIcon = staticURL(e.icon)
 		}
 		if e.to == 0 {
 			card.EraYears = fmt.Sprintf("%d–", e.from)
@@ -266,7 +266,7 @@ func NewHandler(contentRoot string, store *storage.Store, opts ...Option) http.H
 	}
 	s.placeCommands()
 	for _, name := range []string{"home", "classic", "campaign", "manage", "scenario", "notfound", "aces", "acesforce", "acesoverview", "acesbooksortie", "starmap", "track"} {
-		s.pages[name] = template.Must(template.ParseFS(assets, "templates/layout.html", "templates/"+name+".html"))
+		s.pages[name] = template.Must(template.New("layout.html").Funcs(template.FuncMap{"asset": staticURL}).ParseFS(assets, "templates/layout.html", "templates/"+name+".html"))
 	}
 
 	mux := http.NewServeMux()
@@ -277,6 +277,11 @@ func NewHandler(contentRoot string, store *storage.Store, opts ...Option) http.H
 		name := path.Base(r.PathValue("file"))
 		if tag, ok := staticETags[name]; ok {
 			w.Header().Set("ETag", tag)
+			if hasVersion(r, strings.Trim(tag, `"`)) {
+				w.Header().Set("Cache-Control", cacheForGood)
+			} else if strings.HasPrefix(name, "weapon-") {
+				w.Header().Set("Cache-Control", cacheDay) // unitcard.js names these itself, without their hash
+			}
 		}
 		http.ServeFileFS(w, r, assets, path.Join("static", name))
 	})
@@ -553,9 +558,9 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	for _, c := range aces.Campaigns {
-		card := Card{Name: c.Name, Sub: fmt.Sprintf("%d-%d players", c.MinPlayers, c.MaxPlayers), URL: acesCampaignURL(c.ID), Icon: "/static/emblem.png"}
+		card := Card{Name: c.Name, Sub: fmt.Sprintf("%d-%d players", c.MinPlayers, c.MaxPlayers), URL: acesCampaignURL(c.ID), Icon: staticURL("emblem.png")}
 		if c.Icon != "" {
-			card.Icon = "/static/" + c.Icon
+			card.Icon = staticURL(c.Icon)
 		}
 		p.AcesCards = append(p.AcesCards, eraCard(card, c.Era))
 	}
@@ -721,7 +726,7 @@ func (s *Server) scenario(w http.ResponseWriter, r *http.Request) {
 	completed, available := s.progress(r, c)
 	var images []string
 	for _, img := range sc.Images {
-		images = append(images, c.Home()+sc.Slug+"/images/"+path.Base(img))
+		images = append(images, c.ScenarioImageURL(sc, img))
 	}
 	inProgress, operationURL, battleCache := false, "", ""
 	if seed := currentSeed(r); seed != "" && len(sc.Forces) > 0 && !completed[sc.Slug] {
@@ -820,10 +825,15 @@ func (s *Server) image(w http.ResponseWriter, r *http.Request) {
 	serveCampaignFile(w, r, filepath.Join(sc.Dir, "images", filepath.Base(r.PathValue("file"))))
 }
 
-// serveCampaignFile serves an image from a campaign's folders. The browser must check back each time (no-cache): an author replaces a banner under the same
-// name, and without it Safari kept the old one for days on a guess from its age. An unchanged file costs only a 304, from its Last-Modified.
+// serveCampaignFile serves an image from a campaign's folders. Pages link to it with its content's hash (content.ImageVersion), and such a URL is kept for
+// good. Without the current hash the browser must check back each time (no-cache): an author replaces a banner under the same name, and without it Safari
+// kept the old one for days on a guess from its age. An unchanged file costs only a 304, from its Last-Modified.
 func serveCampaignFile(w http.ResponseWriter, r *http.Request, file string) {
-	w.Header().Set("Cache-Control", "no-cache")
+	if hasVersion(r, content.ImageVersion(file)) {
+		w.Header().Set("Cache-Control", cacheForGood)
+	} else {
+		w.Header().Set("Cache-Control", "no-cache")
+	}
 	http.ServeFile(w, r, file)
 }
 

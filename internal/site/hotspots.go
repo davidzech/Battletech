@@ -169,13 +169,13 @@ func runCampaign(c *content.Campaign, run storage.CampaignRun) *content.Campaign
 // factionIcon is the URL of a faction's emblem (static/faction-<name>.png, from MekBay's app), or the site's emblem for Custom ("") and a faction with none.
 func factionIcon(name string) string {
 	if name == "" {
-		return "/static/emblem.png"
+		return staticURL("emblem.png")
 	}
-	file := "static/faction-" + strings.ReplaceAll(strings.ToLower(name), " ", "-") + ".png"
-	if _, err := fs.Stat(assets, file); err != nil {
-		return "/static/emblem.png"
+	file := "faction-" + strings.ReplaceAll(strings.ToLower(name), " ", "-") + ".png"
+	if _, err := fs.Stat(assets, "static/"+file); err != nil {
+		return staticURL("emblem.png")
 	}
-	return "/" + file
+	return staticURL(file)
 }
 
 // FactionsJSON is the campaign's factions for the start wizard: name, era, regions (none: every region) and emblem.
