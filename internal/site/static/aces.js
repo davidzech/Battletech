@@ -245,7 +245,8 @@
       inp.placeholder = typeof PilotNames !== 'undefined' ? PilotNames.randomForce() : 'Force name';
       inp.addEventListener('input', function () { state.name = inp.value; error.textContent = ''; updateNext(); });
       body.appendChild(label);
-      body.appendChild(inp);
+      var nameField = Dom.nameField(inp, function () { return PilotNames.randomForce(); });
+      body.appendChild(nameField.field);
 
       var cl = el('label', null, 'Campaign');
       cl.setAttribute('for', 'wiz-campaign');
@@ -340,7 +341,7 @@
         wbox.hidden = !state.imported || digital();
         wi.placeholder = String(minWarchest()); // left empty (or lower), the campaign's starting warchest
         pick.hidden = digital(); pcl.hidden = digital(); // a Digital import brings its own pilots
-        inp.disabled = digital(); // and its name
+        inp.disabled = nameField.button.disabled = digital(); // and its name
         inp.title = digital() ? 'The imported force keeps its name' : '';
         if (!inp.dataset.suggested) inp.dataset.suggested = inp.placeholder;
         inp.placeholder = digital() ? 'The imported force\u2019s name' : inp.dataset.suggested;

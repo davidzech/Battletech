@@ -241,6 +241,27 @@ test('a restored start wizard keeps only what still holds', async ({ page }) => 
   await expect(page).not.toHaveURL(/#start=/);
 });
 
+// The button inside the force name box fills it with a random name, a different one each time.
+test('the force name box has a button for a random name', async ({ page }) => {
+  await newAccount(page);
+  await page.goto('/classic/refusalwar/');
+  await page.locator('#wizard-open').click();
+  const wiz = page.locator('#start-wizard');
+  const force = wiz.locator('#wiz-force');
+  await expect(wiz.locator('#wiz-next')).toBeDisabled();
+  let last = '';
+  for (let i = 0; i < 5; i++) {
+    await wiz.getByRole('button', { name: 'Random name' }).click();
+    await expect(force).not.toHaveValue(last);
+    last = await force.inputValue();
+    expect(last).toBeTruthy();
+  }
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+  await wiz.locator('#wiz-next').click();
+  await wiz.locator('#wiz-back').click();
+  await expect(force).toHaveValue(last);
+});
+
 // Tab in an empty box with a suggested name (its placeholder) takes the suggestion; in a box with text, or with Shift, Tab moves on as usual (dom.js).
 test('Tab takes the suggested name in an empty box', async ({ page }) => {
   await newAccount(page);
