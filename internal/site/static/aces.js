@@ -223,12 +223,11 @@
     function overLimit() { return !state.imported && picksPV() > limit(); }
     function picksPV() { return state.units.reduce(function (n, u) { return n + (u.pv || 0); }, 0); }
     function pickCount(id) { return state.units.filter(function (u) { return u.unit === id; }).length; }
-    // The campaign's starting pilots, each with a random portrait nobody else has.
+    // The campaign's starting pilots. Each is dealt a portrait at their own step (PortraitPicker.deal).
     function ensurePilots() {
       state.pilotCount = pilotCount();
       while (state.pilots.length < pilotCount()) {
-        var free = portraits.filter(function (q) { return !state.pilots.some(function (o) { return o.portrait === q.file; }); });
-        state.pilots.push({ name: '', type: 'BM', portrait: free.length ? free[Math.floor(Math.random() * free.length)].file : '', sp: { skill: 0, edge_tokens: 0, edge_abilities: 0 }, abilities: [] });
+        state.pilots.push({ name: '', type: 'BM', portrait: '', sp: { skill: 0, edge_tokens: 0, edge_abilities: 0 }, abilities: [] });
       }
       state.pilots.length = pilotCount();
     }
@@ -370,6 +369,7 @@
 
     function renderPilot(idx) {
       var p = state.pilots[idx];
+      PortraitPicker.deal(portraits, state.pilots, p);
       title.textContent = 'Named pilot ' + (idx + 1) + ' of ' + pilotCount();
       body.appendChild(el('p', 'muted', state.imported ?
         'Only named pilots improve their skills, use Edge and earn abilities. Name this pilot, choose their type (they pilot only units of that type, and it never changes), then enter the SP their card holds in each column: all of it allocated.' :
@@ -394,13 +394,9 @@
       nameInput.placeholder = typeof PilotNames !== 'undefined' ? PilotNames.random(PilotNames.groupOf(portraits, p.portrait)) : 'Steve';
       nameInput.addEventListener('input', function () { p.name = nameInput.value; error.textContent = ''; updateNext(); });
       portraitBtn.addEventListener('click', function () {
-        PortraitPicker.open({
-          portraits: portraits, selected: p.portrait,
-          taken: state.pilots.filter(function (o) { return o !== p; }).map(function (o) { return o.portrait; }),
-          onPick: function (file) {
-            p.portrait = file; img.src = portraitURL(file); saveState();
-            if (typeof PilotNames !== 'undefined' && !nameInput.value) nameInput.placeholder = PilotNames.random(PilotNames.groupOf(portraits, file));
-          }
+        PortraitPicker.openFor(portraits, state.pilots, p, function (file) {
+          img.src = portraitURL(file); saveState();
+          if (typeof PilotNames !== 'undefined' && !nameInput.value) nameInput.placeholder = PilotNames.random(PilotNames.groupOf(portraits, file));
         });
       });
       var typeLabel = el('label', null, 'Type');
@@ -706,16 +702,12 @@
         while (p.abilities.length < slots) p.abilities.push('');
         state.pilots.push(p);
       }
-      // A pilot left without a portrait (none saved, or one gone or taken) gets a random one nobody has.
-      state.pilots.forEach(function (p) {
-        if (p.portrait) return;
-        var free = portraits.filter(function (q) { return !claimed[q.file]; });
-        if (free.length) { p.portrait = free[Math.floor(Math.random() * free.length)].file; claimed[p.portrait] = true; }
-      });
       search = { query: str(d.q, 100) };
       var want = Math.min(parseInt(d.s, 10) || 0, total() - 1);
       step = 0;
       while (step < want && !problemAt(step)) step++;
+      // A pilot whose step is already passed but whose portrait is gone or taken gets another; the rest are dealt theirs at their steps.
+      if (!digital()) state.pilots.slice(0, Math.max(0, step - 1)).forEach(function (p) { PortraitPicker.deal(portraits, state.pilots, p); });
     }
     // The units from the URL: each ID looked up once (twenty at a time, GET /api/units' limit), then put back in their order with their counts. A unit no
     // longer known (or not one an Aces force can field) is left out.

@@ -178,11 +178,6 @@
     if (rest < min * left || rest > max * left) return 'That leaves ' + number(rest) + ' SP for the other ' + (left === 1 ? 'pilot' : left + ' pilots') + ', who need ' + number(min * left) + ' to ' + number(max * left) + '.';
     return '';
   }
-  // Every pilot starts with a random portrait nobody else has been given.
-  pilots.forEach(function (p) {
-    var free = portraits.filter(function (q) { return !pilots.some(function (o) { return o.portrait === q.file; }); });
-    if (free.length) p.portrait = free[Math.floor(Math.random() * free.length)].file;
-  });
   var hangar = '';
   // The last step makes the hangar one of two ways: built from mechs picked here ('build', the default) or copied from a MekBay link ('link', a shortcut for a
   // force already built there). picks are the mechs picked, one entry per mech (a design can be picked more than once).
@@ -414,6 +409,7 @@
 
   function renderPilot(idx) {
     var p = pilots[idx];
+    PortraitPicker.deal(portraits, pilots, p);
     var budget = budgetOf(idx);
     title.textContent = 'Named pilot ' + (idx + 1) + ' of ' + pilotCount;
     body.textContent = '';
@@ -458,16 +454,11 @@
     portraitBtn.appendChild(portraitImg);
     portraitBtn.appendChild(el('span', 'portrait-edit', 'Change'));
     portraitBtn.addEventListener('click', function () {
-      if (typeof PortraitPicker === 'undefined') return;
-      PortraitPicker.open({
-        portraits: portraits, selected: p.portrait,
-        taken: pilots.filter(function (o) { return o !== p; }).map(function (o) { return o.portrait; }),
-        onPick: function (file) {
-          p.portrait = file; portraitImg.src = '/portraits/' + file;
-          saveState();
-          // The placeholder name follows the portrait's gender (only while the player hasn't typed a name of their own).
-          if (window.PilotNames && !nameInput.value) nameInput.placeholder = PilotNames.random(PilotNames.groupOf(portraits, file));
-        }
+      PortraitPicker.openFor(portraits, pilots, p, function (file) {
+        portraitImg.src = '/portraits/' + file;
+        saveState();
+        // The placeholder name follows the portrait's gender (only while the player hasn't typed a name of their own).
+        if (window.PilotNames && !nameInput.value) nameInput.placeholder = PilotNames.random(PilotNames.groupOf(portraits, file));
       });
     });
 
@@ -1095,18 +1086,14 @@
       }).slice(0, slots);
       while (p.abilities.length < slots) p.abilities.push('');
     });
-    // A pilot left without a portrait (none saved, or one gone or taken) gets a random one nobody has.
-    pilots.forEach(function (p) {
-      if (p.portrait) return;
-      var free = portraits.filter(function (q) { return !claimed[q.file]; });
-      if (free.length) { p.portrait = free[Math.floor(Math.random() * free.length)].file; claimed[p.portrait] = true; }
-    });
     hangarMode = d.m === 'l' ? 'link' : 'build';
     hangar = str(d.l, 500);
     search = { query: str(d.q, 100), all: !!d.all };
     var want = Math.min(parseInt(d.s, 10) || 0, total - 1);
     step = 0;
     while (step < want && !problemAt(step)) step++;
+    // A pilot whose step is already passed but whose portrait is gone or taken gets another; the rest are dealt theirs at their steps.
+    pilots.slice(0, Math.max(0, Math.min(step - lead, pilotCount))).forEach(function (p) { PortraitPicker.deal(portraits, pilots, p); });
   }
 
   // The picks from the URL: each ID looked up once (twenty at a time, GET /api/units' limit), then put back in their order with their counts. A unit no
