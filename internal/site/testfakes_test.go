@@ -51,6 +51,7 @@ type fakeMekBay struct {
 	battleErr     error
 	status        mekbay.BattleStatus // what ReadBattle answers
 	statusErr     error
+	roster        []mekbay.RosterForce      // what ReadRoster answers
 	statusOps     []string                  // the operations ReadBattle was asked for
 	battleUnits   map[string]map[string]any // what ReadBattleUnits answers: the battle's units by ID
 	unitsErr      error                     // ReadBattleUnits fails with it
@@ -162,6 +163,12 @@ func (f *fakeMekBay) ReadBattle(_ context.Context, operationID string) (mekbay.B
 	defer f.mu.Unlock()
 	f.statusOps = append(f.statusOps, operationID)
 	return f.status, f.statusErr
+}
+
+func (f *fakeMekBay) ReadRoster(_ context.Context, _ string) ([]mekbay.RosterForce, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.roster, f.statusErr
 }
 
 // forceOf is a hangar as MekBay saves it (and the site stores it), built so that it reads back as h: groups, crews, damage, critical hits, spent ammunition, the

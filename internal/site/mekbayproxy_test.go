@@ -688,6 +688,9 @@ func TestMekBayProxyHotSpotsOptions(t *testing.T) {
 		if strings.Contains(page, "/__bt/crit") {
 			t.Errorf("%s link has the Aces crit bridge", key)
 		}
+		if !strings.Contains(page, "/__bt/turn-order") { // every link's page has the turn order panel
+			t.Errorf("%s link's page lacks the turn order panel", key)
+		}
 	}
 	if _, page := p.get(t, p.link(t, "player-1", testAccount), "/"); strings.Contains(page, "realPhases") {
 		t.Errorf("a Classic link's page is MekBay's: %s", page)

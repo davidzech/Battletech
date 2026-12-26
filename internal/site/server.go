@@ -258,6 +258,7 @@ func NewHandler(contentRoot string, store *storage.Store, opts ...Option) http.H
 	}
 	s.proxy = mekbayproxy.New(store)
 	s.proxy.Battles = s.mekbay
+	s.proxy.TurnOrder = s.turnOrder
 	if s.upstream != nil {
 		s.proxy.Web, s.proxy.WS, s.proxy.Origin = s.upstream[0], s.upstream[1], s.upstream[2]
 	}

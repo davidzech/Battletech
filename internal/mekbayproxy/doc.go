@@ -6,10 +6,11 @@
 //
 // How: two parts, both in this program (MekBay's server is closed source and its front end is a stack we don't want to host or fork):
 //
-//   - The web app. MekBay's prebuilt static files are fetched from mekbay.com on demand, cached and served unchanged except for two things:
+//   - The web app. MekBay's prebuilt static files are fetched from mekbay.com on demand, cached and served unchanged except for these:
 //     the one JavaScript string that names its WebSocket (wss://mekbay.com/ws), which now names our relay on the same host, and the service
 //     workers (ngsw-worker.js, safety-worker.js), which become stubs that unregister themselves, because a rewritten file would fail the
-//     worker's own hash checks. Everything else is untouched, so the app is always MekBay's current build and stays in step with its server.
+//     worker's own hash checks. A link's page also gets a few scripts of ours (its campaign's options, the Aces crit-roll APPLY, the turn order panel: see
+//     withOptions, critbridge.js, turnorder.js). Everything else is untouched, so the app is always MekBay's current build and stays in step with its server.
 //   - The relay (/ws). It accepts the browser's WebSocket, opens one to mekbay.com and passes the messages through, replacing the "uuid" of
 //     every message the browser sends with the account of the link the browser was reached through. The browser still believes it is a random
 //     visitor.

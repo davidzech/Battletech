@@ -132,6 +132,8 @@ type MekBay interface {
 	StartBattle(ctx context.Context, req BattleRequest) (BattleResult, error)
 	// ReadBattle reads an operation and every force in it, anonymously, for the battle's live status.
 	ReadBattle(ctx context.Context, operationID string) (BattleStatus, error)
+	// ReadRoster reads an operation and every force in it, the OpFor's too: each side's units and whether they can still move (see roster.go).
+	ReadRoster(ctx context.Context, operationID string) ([]RosterForce, error)
 	// ReadBattleUnits reads the units of a finished battle's players' forces, by their IDs, to write them back into the hangar (see commit.go).
 	ReadBattleUnits(ctx context.Context, account, operationID string, skip []string) (map[string]map[string]any, error)
 	// DeleteBattle deletes a battle's operation and all its forces (best effort).
