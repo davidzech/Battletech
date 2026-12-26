@@ -592,3 +592,31 @@ test('the mech list says how many more mechs are below it', async ({ page }) => 
   await page.locator('#deploy-list').evaluate((l) => { l.scrollTop = 0; });
   await expect(more).toBeVisible();
 });
+
+// The rows the players pick mechs from show the mech's card on hover, in the variant it will be flown as and without a crew (the slot has the pilot); a click
+// on the row still ticks it.
+test('shows a mech’s card on hover where the players pick their mechs', async ({ page }) => {
+  await newAccount(page);
+  await startCampaign(page, 'muster', ['Alrek', 'Katarina']);
+  await setHangar(page, [unit('u0', 'BMMadCat_Prime'), unit('u1', 'BMGrizzly')], 'muster');
+  await page.goto('/classic/muster/1/scenario_000/');
+  await page.locator('#deploy-open').click();
+  const dlg = page.locator('#deploy-dialog');
+  const wolf = dlg.locator('#deploy-list .deploy-unit', { hasText: 'Timber Wolf' });
+  const card = page.locator('#pill-tip .unit-card');
+  await wolf.locator('.mr-name').hover();
+  await expect(card.locator('.tip-model')).toHaveText('Prime');
+  await expect(card.locator('.tip-crew')).toHaveCount(0);
+  await wolf.locator('.mr-name').click();
+  await expect(wolf.locator('input[type=checkbox]')).toBeChecked();
+  await page.mouse.move(0, 0);
+  await expect(card).toBeHidden();
+  await wolf.getByRole('button', { name: 'Reconfigure' }).click();
+  const swap = page.locator('#swap-dialog');
+  await swap.locator('#swap-select').selectOption(await swap.locator('#swap-select option:not([value=""])').first().getAttribute('value'));
+  await swap.locator('#swap-apply').click();
+  await expect(swap).toBeHidden();
+  await wolf.locator('.mr-name').hover();
+  await expect(card).toBeVisible();
+  await expect(card.locator('.tip-model')).not.toHaveText('Prime');
+});
