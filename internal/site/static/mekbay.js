@@ -543,14 +543,17 @@
   }
 
   // A mech step's row for a mech, as it will be flown (the pilot's skills are shown in the slot), with its Reconfigure button when it is an omnimech. The button
-  // sits in the row's label, but a click on it doesn't tick the box (a label ignores clicks on buttons inside it).
+  // sits in the row's label, but a click on it doesn't tick the box (a label ignores clicks on buttons inside it). An Aces unit shows its Alpha Strike card on
+  // hover, in the configuration it will be flown in.
   function mechRowOf(u) {
     var shown = labelled(effective(u));
     var view = {};
     var base = pilots.length ? viewOf(shown) : shown;
     Object.keys(base).forEach(function (k) { view[k] = base[k]; });
     if (configurable(u)) view.actions = [reconfigureAction(u)];
-    return MechRow.build(view);
+    var built = MechRow.build(view);
+    if (aces && typeof UnitCard !== 'undefined') MechRow.attachCard(built, function () { return UnitCard.forUnit(effective(u)); });
+    return built;
   }
 
   // The list's rows by unit ID, so ticking a mech can update the list in place: rebuilding every row on each tick made the icons and portraits flash.
