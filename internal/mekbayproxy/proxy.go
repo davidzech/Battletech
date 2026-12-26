@@ -81,6 +81,8 @@ type Proxy struct {
 	Now          func() time.Time
 	// Battles takes a unit a reported critical hit ends out of its battle force (nil: left to the players).
 	Battles battleUnits
+	// TurnOrder answers the turn order panel (turnorder.js) for a link's battle: a value sent as JSON, or ErrNoBattle (nil: no panel).
+	TurnOrder func(ctx context.Context, linkID, operationID string) (any, error)
 
 	mu         sync.Mutex
 	cache      map[string]*list.Element // path → its element in lru
@@ -226,6 +228,9 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case critPath:
 		p.critReport(w, r)
 		return
+	case turnOrderPath:
+		p.turnOrder(w, r)
+		return
 	case "/ngsw-worker.js", "/safety-worker.js":
 		h.Set("Content-Type", "application/javascript")
 		h.Set("Cache-Control", "no-store")
@@ -240,13 +245,14 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The pages (anything that isn't a file) are only for a valid link; the files themselves are public MekBay files.
-	acesPage, hotSpotsPage := false, false
+	linkPage, acesPage, hotSpotsPage := false, false, false
 	if id, kind := parseMekBayHost(r.Host); kind == linkHost && !strings.Contains(path.Base(r.URL.Path), ".") {
 		if _, status, msg := p.Account(r); status != 0 {
 			h.Set("Cache-Control", "no-store")
 			http.Error(w, msg, status)
 			return
 		}
+		linkPage = true
 		if campaign, ok, err := p.links.MekBayLinkCampaign(r.Context(), id); err == nil && ok && strings.HasPrefix(campaign, storage.AcesCampaignPrefix) {
 			acesPage = true
 		} else if ok && isHotSpotsKey(campaign) {
@@ -271,9 +277,12 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if strings.HasPrefix(f.contentType, "text/html") {
 		switch {
 		case acesPage:
-			body = critBridge(withOptions(body, acesOptions, "battletech.acesCritTable"))
+			body = inHead(withOptions(body, acesOptions, "battletech.acesCritTable"), critBridgeScript)
 		case hotSpotsPage:
 			body = withOptions(body, hotSpotsOptions, "battletech.hotSpotsOptions")
+		}
+		if linkPage && p.TurnOrder != nil {
+			body = inHead(body, turnOrderScript)
 		}
 	}
 	h.Set("Content-Type", f.contentType)
@@ -772,9 +781,8 @@ func (p *Proxy) removeUnit(ctx context.Context, rec storage.AcesCritRecorded, op
 	return ""
 }
 
-// critBridge adds critBridgeScript to an Aces link's page, at the end of its head (or of the page, when it has none).
-func critBridge(page []byte) []byte {
-	script := []byte(critBridgeScript)
+// inHead adds a script to a page, at the end of its head (or of the page, when it has none).
+func inHead(page []byte, script string) []byte {
 	if i := bytes.Index(page, []byte("</head>")); i >= 0 {
 		return append(append(append([]byte{}, page[:i]...), script...), page[i:]...)
 	}
@@ -796,3 +804,48 @@ var critBridgeJS string
 
 // critBridgeScript is critbridge.js as the page's inline script.
 var critBridgeScript = "<script>\n" + critBridgeJS + "</script>"
+
+// turnOrderPath is where a link's injected turn order panel (turnOrderScript) asks for the battle's sides and units.
+const turnOrderPath = "/__bt/turn-order"
+
+// ErrNoBattle is Proxy.TurnOrder's answer for an operation that isn't a battle in progress of the link's campaign.
+var ErrNoBattle = errors.New("This battle is no longer in progress (it was aborted or completed).")
+
+// turnOrder is GET /__bt/turn-order?operation= on a link's host. The link id in the host is the credential, as for its pages.
+func (p *Proxy) turnOrder(w http.ResponseWriter, r *http.Request) {
+	h := w.Header()
+	h.Set("Cache-Control", "no-store")
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	id, kind := parseMekBayHost(r.Host)
+	if kind != linkHost || p.TurnOrder == nil {
+		http.NotFound(w, r)
+		return
+	}
+	if _, status, msg := p.Account(r); status != 0 {
+		http.Error(w, msg, status)
+		return
+	}
+	got, err := p.TurnOrder(r.Context(), id, r.URL.Query().Get("operation"))
+	switch {
+	case errors.Is(err, ErrNoBattle):
+		http.Error(w, err.Error(), http.StatusNotFound)
+		return
+	case err != nil:
+		log.Printf("mekbay proxy: turn order: %v", err)
+		http.Error(w, "The battle could not be read from MekBay.", http.StatusBadGateway)
+		return
+	}
+	h.Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(got)
+}
+
+// turnOrderScript adds a Turn order tab to a link's MekBay: the sides of the battle the link opened (?operation=), who won Initiative, and how many units each
+// side then moves at a time. It draws in a shadow root of its own and touches none of MekBay's markup.
+//
+//go:embed turnorder.js
+var turnOrderJS string
+
+var turnOrderScript = "<script>\n" + turnOrderJS + "</script>"

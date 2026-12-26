@@ -122,3 +122,31 @@ func (s *Store) MekBayLinkCampaign(ctx context.Context, id string) (campaign str
 	}
 	return campaign, err == nil, err
 }
+
+// LinkBattle is what a MekBay link says of a battle in progress: whose campaign it is and, for a Classic one, the allies' force ("" when it has none; an Aces
+// sortie's players' forces are in its plan, AcesForce).
+type LinkBattle struct {
+	PlaythroughID, Campaign, AlliesInstance string
+}
+
+// MekBayLinkBattle finds the battle an operation is among those in progress of a link's campaign; ok is false when it isn't one (completed, aborted, or
+// another campaign's).
+func (s *Store) MekBayLinkBattle(ctx context.Context, linkID, operationID string) (b LinkBattle, ok bool, err error) {
+	if operationID == "" {
+		return b, false, nil
+	}
+	err = s.db.QueryRowContext(ctx, s.q(`SELECT playthrough_id, campaign FROM mekbay_links WHERE id = ?`), linkID).Scan(&b.PlaythroughID, &b.Campaign)
+	if err == nil {
+		if forceID, aces := strings.CutPrefix(b.Campaign, AcesCampaignPrefix); aces {
+			err = s.db.QueryRowContext(ctx, s.q(`SELECT o.operation_id FROM aces_operations o JOIN aces_forces f ON f.id = o.force_id
+				WHERE o.force_id = ? AND o.operation_id = ? AND f.playthrough_id = ?`), forceID, operationID, b.PlaythroughID).Scan(&operationID)
+		} else {
+			err = s.db.QueryRowContext(ctx, s.q(`SELECT allies_instance FROM mekbay_operations WHERE playthrough_id = ? AND campaign = ? AND operation_id = ?`),
+				b.PlaythroughID, b.Campaign, operationID).Scan(&b.AlliesInstance)
+		}
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		return LinkBattle{}, false, nil
+	}
+	return b, err == nil, err
+}

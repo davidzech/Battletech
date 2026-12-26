@@ -1376,3 +1376,36 @@ test('starts a sortie in debt', async ({ page }) => {
   await dlg.locator('#deploy-go').click();
   await expect(dlg.locator('#deploy-title')).toHaveText('Sortie in progress');
 });
+
+// The Start sortie wizard's unit rows show the unit's Alpha Strike card on hover, in the configuration it will be flown in; the row still ticks its box.
+test('shows a unit’s card on hover where the players pick their units', async ({ page }) => {
+  await newAccount(page, 'Sand Foxes');
+  const r = await page.request.post('/api/aces/force', { data: { name: 'Desert Rats', campaign: 'custom', pvLevel: 'standard', spLevel: 'standard',
+    pilots: [{ callsign: 'Steve', type: 'BM', sp: { skill: 150 } }, { callsign: 'Mario', type: 'CV', sp: { skill: 150 } }], units: ['BMMadCat_Prime'].concat(Array(7).fill('SVSaviorRepairVehicle')) } });
+  await page.goto((await r.json()).url);
+  await page.locator('#aces-launch').click();
+  const dlg = page.locator('#deploy-dialog');
+  await dlg.locator('#deploy-sortie-number').fill('4');
+  await dlg.locator('#deploy-sortie-name').fill('Tunnel Raid');
+  await dlg.locator('#deploy-sortie-pv').fill('300');
+  await dlg.locator('#deploy-next').click();
+  const wolf = dlg.locator('#deploy-list .deploy-unit', { hasText: 'Timber Wolf' });
+  const card = page.locator('#pill-tip .as-card');
+  await wolf.locator('.mr-name').hover();
+  await expect(card.locator('.tip-bv')).toHaveText('PV: 54');
+  await expect(card.locator('.tip-model')).toHaveText('Prime');
+  await wolf.locator('.mr-name').click();
+  await expect(wolf.locator('input[type=checkbox]')).toBeChecked();
+  await page.mouse.move(0, 0);
+  await expect(card).toBeHidden();
+  // Reconfigured, its card is the new configuration's.
+  await wolf.getByRole('button', { name: 'Reconfigure' }).click();
+  const swap = page.locator('#swap-dialog');
+  const option = swap.locator('#swap-select option.swap-down:not([value=""]), #swap-select option.swap-same:not([value=""])').first();
+  await swap.locator('#swap-select').selectOption(await option.getAttribute('value'));
+  await swap.locator('#swap-apply').click();
+  await expect(swap).toBeHidden();
+  await wolf.locator('.mr-name').hover();
+  await expect(card).toBeVisible();
+  await expect(card.locator('.tip-model')).not.toHaveText('Prime');
+});

@@ -18,7 +18,8 @@ func TestScriptsParse(t *testing.T) {
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no scripts found: %v", err)
 	}
-	for _, f := range files {
+	injected, _ := filepath.Glob("../mekbayproxy/*.js")
+	for _, f := range append(files, injected...) {
 		if out, err := exec.Command(node, "--check", f).CombinedOutput(); err != nil {
 			t.Errorf("%s does not parse:\n%s", f, out)
 		}
